@@ -7,7 +7,6 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import io.github.bert0ns.anteater.imaging.Argb
-import io.github.bert0ns.anteater.metadata.HDR_TRANSFERS
 import io.github.bert0ns.anteater.metadata.UnreadableVideo
 import io.github.bert0ns.anteater.model.FrameMeasures
 import java.io.File
@@ -16,7 +15,7 @@ import java.io.IOException
 const val FRAMES = 5
 
 /** Bump it when the frames a video gives change, such as their times or their decoding, or what is kept of each frame (its measures): the frames stored at another version are taken again. */
-const val FRAMES_VERSION = 3
+const val FRAMES_VERSION = 4
 
 /** Kept off each end, where a clip fades in, starts black or catches the hand on the button. */
 const val MARGIN_MS = 500
@@ -37,11 +36,10 @@ fun frameTimes(durationMs: Long?): List<Long> {
 }
 
 /**
- * The frame closest to each time ([MediaMetadataRetriever.OPTION_CLOSEST]) by its time, upright, an HDR frame tone mapped by
- * the platform. An HDR video takes the keyframe closest to each time instead ([MediaMetadataRetriever.OPTION_CLOSEST_SYNC]),
- * since the phone gives no exact HDR frame: times that land on one keyframe give it once, under the first of them. Each
+ * The keyframe closest to each time ([MediaMetadataRetriever.OPTION_CLOSEST_SYNC]) by its time, upright, an HDR frame tone
+ * mapped by the platform (docs/design.md §5). Times that land on one keyframe give it once, under the first of them. Each
  * frame's pixels go to [block] and are dropped after it, so memory holds one frame: a 4K one is 33 MB as a bitmap, dropped
- * once its pixels are copied. A time with no frame, or a blank one, fails the video, which the next scan tries again.
+ * once its pixels are copied. A time with no frame, or a blank one, marks the video unreadable at [FRAMES_VERSION].
  */
 internal fun <T> readFrames(file: File, timesMs: List<Long>, block: (Argb) -> T): Map<Long, T> {
     val retriever = MediaMetadataRetriever()
@@ -51,13 +49,11 @@ internal fun <T> readFrames(file: File, timesMs: List<Long>, block: (Argb) -> T)
         } catch (error: IllegalArgumentException) {
             throw UnreadableVideo(file, error)
         }
-        val hdr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)?.toIntOrNull() in HDR_TRANSFERS
-        val option = if (hdr) MediaMetadataRetriever.OPTION_CLOSEST_SYNC else MediaMetadataRetriever.OPTION_CLOSEST
-        // The time in microseconds each frame is asked at: a keyframe's own, so one taken twice shows by its time.
-        val asked = if (hdr) timesMs.zip(keyframeTimesUs(file, timesMs)).distinctBy { it.second } else timesMs.map { it to it * 1000 }
+        // The time in microseconds each frame is asked at: the keyframe's own, so one taken twice shows by its time.
+        val asked = timesMs.zip(keyframeTimesUs(file, timesMs)).distinctBy { it.second }
         val taken = LinkedHashMap<Long, T>()
         for ((time, timeUs) in asked) {
-            val bitmap = retriever.getFrameAtTime(timeUs, option) ?: throw UnreadableVideo(file)
+            val bitmap = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: throw UnreadableVideo(file)
             val pixels = try {
                 // getPixels gives sRGB whatever the bitmap's config and color space.
                 Argb(bitmap.width, bitmap.height, IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) })

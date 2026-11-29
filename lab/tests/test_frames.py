@@ -43,14 +43,14 @@ def index_of(image):
     return round(np.asarray(image).mean() / 8)
 
 
-def test_each_time_gets_the_frame_closest_to_it(tmp_path):
-    video = ramp(tmp_path / "ramp.mp4")  # frame i at 100 * i ms
+def test_each_time_gets_the_keyframe_closest_to_it_once(tmp_path):
+    video = ramp(tmp_path / "ramp.mp4")  # keyframes at frames 0, 10 and 20 (0, 1 and 2 s)
 
     frames = list(read_frames(video, [0, 240, 1260, 1530, 2900, 5000]))
 
-    assert [(t, index_of(f)) for t, f in frames] == [
-        (0, 0), (240, 2), (1260, 13), (1530, 15), (2900, 29), (5000, 29)  # past the end: the last
-    ]  # fmt: skip
+    # 0 and 240 land on keyframe 0, 1260 on keyframe 10, 1530/2900/5000 on keyframe 20:
+    # each keyframe once, under the first time that took it.
+    assert [(t, index_of(f)) for t, f in frames] == [(0, 0), (1260, 10), (1530, 20)]
     assert all(f.size == (64, 48) and f.mode == "RGB" for _, f in frames)
 
 

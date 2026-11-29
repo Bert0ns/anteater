@@ -512,7 +512,7 @@ def _embed_frames(
     progress: Progress,
 ) -> None:
     """Embeds and measures the frames of each readable video with no frames at FRAMES_VERSION, or
-    with one at a time `frame_times` does not give now. An HDR video stores one frame a keyframe,
+    with one at a time `frame_times` does not give now. A video stores one frame a keyframe,
     so some of the times may be missing. A rule that adds times must bump FRAMES_VERSION, or the
     videos sampled before it keep their frames.
 

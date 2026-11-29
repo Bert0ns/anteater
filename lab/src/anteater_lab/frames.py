@@ -16,7 +16,7 @@ from PIL import Image
 from anteater_lab.metadata import HDR_TRANSFERS, UnreadableVideo
 
 FRAMES = 5
-FRAMES_VERSION = 3
+FRAMES_VERSION = 4
 """Bump it when the frames a video gives change, such as their times or their decoding, or what is
 kept of each frame (its measures): the frames stored at another version are sampled again."""
 MARGIN_MS = 500
@@ -34,24 +34,21 @@ def frame_times(duration_ms: int | None) -> list[int]:
 
 
 def read_frames(path: Path, times_ms: Sequence[int]) -> Iterator[tuple[int, Image.Image]]:
-    """The frame closest to each time, as OPTION_CLOSEST gives it on the phone, and the last frame
-    for a time past the end, each with its time. An HDR video takes the keyframe closest to each
-    time instead, as OPTION_CLOSEST_SYNC does, since the phone gives no exact HDR frame: times that
-    land on one keyframe give it once, under the first of them. Each frame comes as displayed:
-    upright, and an HDR frame tone mapped."""
+    """The keyframe closest to each time, as OPTION_CLOSEST_SYNC gives it on the phone
+    (docs/design.md, section 5): times that land on one keyframe give it once, under the first of
+    them. Each frame comes as displayed: upright, and an HDR frame tone mapped."""
     with av.open(str(path)) as container:
         stream = container.streams.video[0]
         targets = {t: Fraction(t, 1000) for t in times_ms}
-        if stream.codec_context.color_trc in HDR_TRANSFERS:
-            frames, keyframes = _frame_times(container, stream, max(targets.values(), default=0))
-            if not keyframes:
-                raise UnreadableVideo(path)
-            # As AOSP's MP4 extractor seeks for OPTION_CLOSEST_SYNC: to the frame nearest the time,
-            # then to the keyframe nearest that frame, a tie going to the later one each time.
-            targets = {t: _nearest(keyframes, _nearest(frames, x)) for t, x in targets.items()}
-            # Only keyframes leave the decoder, so a seek that lands a keyframe early, as FFmpeg's
-            # MP4 seek by decode time can, decodes one frame before the one wanted, not a GOP.
-            stream.codec_context.skip_frame = "NONKEY"
+        frames, keyframes = _frame_times(container, stream, max(targets.values(), default=0))
+        if not keyframes:
+            raise UnreadableVideo(path)
+        # As AOSP's MP4 extractor seeks for OPTION_CLOSEST_SYNC: to the frame nearest the time,
+        # then to the keyframe nearest that frame, a tie going to the later one each time.
+        targets = {t: _nearest(keyframes, _nearest(frames, x)) for t, x in targets.items()}
+        # Only keyframes leave the decoder, so a seek that lands a keyframe early, as FFmpeg's
+        # MP4 seek by decode time can, decodes one frame before the one wanted, not a GOP.
+        stream.codec_context.skip_frame = "NONKEY"
         taken = set()
         for time_ms, target in targets.items():
             if target in taken:
