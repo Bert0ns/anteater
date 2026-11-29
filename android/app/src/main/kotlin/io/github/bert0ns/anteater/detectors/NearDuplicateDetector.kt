@@ -154,8 +154,8 @@ class NearDuplicateDetector : GroupDetector {
 
     /**
      * The mean, over the frames of both videos, of each frame's closest cosine in the other one. Closest and not
-     * same-time frames, since an HDR video's frames are keyframes, fewer and up to half a second off the times a copy's
-     * exact frames are at.
+     * same-time frames, since each video's frames are keyframes, fewer on a short or long-GOP clip and landing at
+     * different moments in a copy.
      */
     private fun frameSimilarity(a: List<FloatArray>, b: List<FloatArray>): Float {
         val cosines = Array(a.size) { i -> FloatArray(b.size) { j -> dot(a[i], b[j]) } }

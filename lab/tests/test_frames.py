@@ -31,7 +31,7 @@ def ramp(path, frames=30, rate=10, gop=10):
     with av.open(str(path), "w") as container:
         stream = container.add_stream("libx264", rate=rate)
         stream.width, stream.height, stream.pix_fmt = 64, 48, "yuv420p"
-        stream.codec_context.gop_size = gop  # a keyframe a second: the reader must seek past it
+        stream.codec_context.gop_size = gop  # a keyframe a second: 0, 1 and 2 s
         for i in range(frames):
             frame = av.VideoFrame.from_ndarray(np.full((48, 64, 3), 8 * i, np.uint8), "rgb24")
             container.mux(stream.encode(frame))

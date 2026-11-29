@@ -54,7 +54,8 @@ def read_frames(path: Path, times_ms: Sequence[int]) -> Iterator[tuple[int, Imag
             if target in taken:
                 continue
             taken.add(target)
-            # To the keyframe at or before the time, then decode up to it.
+            # Seek to the target keyframe (or the one before it on MP4 decode-time seeks) and
+            # decode keyframes up to it.
             container.seek(int(target / stream.time_base), stream=stream)
             best = None
             for frame in container.decode(stream):
@@ -63,7 +64,7 @@ def read_frames(path: Path, times_ms: Sequence[int]) -> Iterator[tuple[int, Imag
                 if best is None or abs(frame.pts * stream.time_base - target) < abs(
                     best.pts * stream.time_base - target
                 ):
-                    best = frame  # a tie goes to the earlier frame
+                    best = frame
                 if frame.pts * stream.time_base >= target:
                     break
             if best is None:
