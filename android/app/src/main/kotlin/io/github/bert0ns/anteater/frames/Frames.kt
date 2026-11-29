@@ -15,10 +15,17 @@ import java.io.IOException
 const val FRAMES = 5
 
 /** Bump it when the frames a video gives change, such as their times or their decoding, or what is kept of each frame (its measures): the frames stored at another version are taken again. */
-const val FRAMES_VERSION = 4
+const val FRAMES_VERSION = 5
 
 /** Kept off each end, where a clip fades in, starts black or catches the hand on the button. */
 const val MARGIN_MS = 500
+
+/**
+ * Longest side a sampled frame is decoded at (#483). Larger videos ask [MediaMetadataRetriever.getScaledFrameAtTime]
+ * to fit within this box, avoiding a 33 MB 4K bitmap and copy while staying above every detector's input size; smaller
+ * videos use [MediaMetadataRetriever.getFrameAtTime] so they are never upscaled.
+ */
+const val FRAME_MAX_SIDE = 1024
 
 /** A sampled frame as the frames step takes it: what the model reads, and what the detectors keep of it, since the frame itself is dropped. */
 class SampledFrame(val input: FloatArray, val measures: FrameMeasures)
@@ -36,10 +43,10 @@ fun frameTimes(durationMs: Long?): List<Long> {
 }
 
 /**
- * The keyframe closest to each time ([MediaMetadataRetriever.OPTION_CLOSEST_SYNC]) by its time, upright, an HDR frame tone
- * mapped by the platform (docs/design.md §5). Times that land on one keyframe give it once, under the first of them. Each
- * frame's pixels go to [block] and are dropped after it, so memory holds one frame: a 4K one is 33 MB as a bitmap, dropped
- * once its pixels are copied. A time with no frame, or a blank one, marks the video unreadable at [FRAMES_VERSION].
+ * The keyframe closest to each time ([MediaMetadataRetriever.OPTION_CLOSEST_SYNC]) by its time, upright, downscaled to fit
+ * [FRAME_MAX_SIDE] when larger, and an HDR frame tone mapped by the platform (docs/design.md §5). Times that land on one
+ * keyframe give it once, under the first of them. Each frame's pixels go to [block] and are dropped after it, so memory holds
+ * one frame at a time. A time with no frame, or a blank one, marks the video unreadable at [FRAMES_VERSION].
  */
 internal fun <T> readFrames(file: File, timesMs: List<Long>, block: (Argb) -> T): Map<Long, T> {
     val retriever = MediaMetadataRetriever()
@@ -49,11 +56,18 @@ internal fun <T> readFrames(file: File, timesMs: List<Long>, block: (Argb) -> T)
         } catch (error: IllegalArgumentException) {
             throw UnreadableVideo(file, error)
         }
+        val track = videoTrack(file, timesMs)
+        val scale = maxOf(track.width, track.height) > FRAME_MAX_SIDE
         // The time in microseconds each frame is asked at: the keyframe's own, so one taken twice shows by its time.
-        val asked = timesMs.zip(keyframeTimesUs(file, timesMs)).distinctBy { it.second }
+        val asked = timesMs.zip(track.keyframeTimesUs).distinctBy { it.second }
         val taken = LinkedHashMap<Long, T>()
         for ((time, timeUs) in asked) {
-            val bitmap = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: throw UnreadableVideo(file)
+            val raw = if (scale) {
+                retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, FRAME_MAX_SIDE, FRAME_MAX_SIDE)
+            } else {
+                retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }
+            val bitmap = raw ?: throw UnreadableVideo(file)
             val pixels = try {
                 // getPixels gives sRGB whatever the bitmap's config and color space.
                 Argb(bitmap.width, bitmap.height, IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) })
@@ -69,12 +83,14 @@ internal fun <T> readFrames(file: File, timesMs: List<Long>, block: (Argb) -> T)
     }
 }
 
+private class VideoTrack(val width: Int, val height: Int, val keyframeTimesUs: List<Long>)
+
 /**
- * The time of the keyframe nearest each time, in microseconds, read from the extractor without decoding. Its
- * [MediaExtractor.SEEK_TO_CLOSEST_SYNC] seeks as the retriever's [MediaMetadataRetriever.OPTION_CLOSEST_SYNC] does, through
- * the same extractor: to the frame nearest the time, then to the keyframe nearest that frame, a tie going to the later.
+ * The coded size and the time of the keyframe nearest each time, in microseconds, read from the extractor without decoding.
+ * Its [MediaExtractor.SEEK_TO_CLOSEST_SYNC] seeks as the retriever's [MediaMetadataRetriever.OPTION_CLOSEST_SYNC] does,
+ * through the same extractor: to the frame nearest the time, then to the keyframe nearest that frame, a tie going to the later.
  */
-private fun keyframeTimesUs(file: File, timesMs: List<Long>): List<Long> {
+private fun videoTrack(file: File, timesMs: List<Long>): VideoTrack {
     val extractor = MediaExtractor()
     try {
         try {
@@ -83,11 +99,15 @@ private fun keyframeTimesUs(file: File, timesMs: List<Long>): List<Long> {
             throw UnreadableVideo(file, error)
         }
         val track = (0 until extractor.trackCount).firstOrNull { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true } ?: throw UnreadableVideo(file)
+        val format = extractor.getTrackFormat(track)
+        val width = if (format.containsKey(MediaFormat.KEY_WIDTH)) format.getInteger(MediaFormat.KEY_WIDTH) else 0
+        val height = if (format.containsKey(MediaFormat.KEY_HEIGHT)) format.getInteger(MediaFormat.KEY_HEIGHT) else 0
         extractor.selectTrack(track)
-        return timesMs.map { time ->
+        val keyframes = timesMs.map { time ->
             extractor.seekTo(time * 1000, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
             extractor.sampleTime.takeIf { it >= 0 } ?: throw UnreadableVideo(file)
         }
+        return VideoTrack(width, height, keyframes)
     } finally {
         extractor.release()
     }

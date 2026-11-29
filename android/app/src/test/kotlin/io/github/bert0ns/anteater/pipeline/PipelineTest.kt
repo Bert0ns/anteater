@@ -399,21 +399,26 @@ class PipelineTest {
     }
 
     @Test
-    fun `a stop loses at most the video it was on`() {
+    fun `a stop keeps the videos stored so far`() {
         val videos = videos()
-        val (clip, prores) = videos.getValue("clip") to videos.getValue("prores")
+        val clip = videos.getValue("clip")
         lateinit var scan: Job
         val pipeline = Pipeline(
             index,
             detectors = emptyList(),
             groupDetectors = emptyList(),
             embedder = MeanColorEmbedder(),
+            parallelism = 1,
             videoMetadataReader = { if (it.nameWithoutExtension == "broken") throw UnreadableVideo(it) else clipMeta },
-            frameReader = { file, times -> grayFrames(file, times).also { if (file == prores) scan.cancel() } },
+            frameReader = ::grayFrames,
         )
 
         runBlocking {
-            scan = launch { pipeline.run(source, images = false, videos = true) }
+            scan = launch {
+                pipeline.run(source, images = false, videos = true) { step, done, _ ->
+                    if (step == VIDEO_FRAMES_STEP && done == 1) scan.cancel()
+                }
+            }
             scan.join()
         }
 

@@ -131,6 +131,9 @@ const val CLASSIFY_STEP = "embedded_detectors"
 /** Workers the detectors that read embeddings leave to the encoder's decodes while it runs. */
 private const val EMBEDDING_DECODERS = 2
 
+/** Videos whose frames decode and measure at once: hardware decoders saturate around four, and the channel bounds memory (#483). */
+private const val VIDEO_DECODERS = 4
+
 /** Images the walk records in one transaction. */
 private const val RECORD_BATCH = 300
 
@@ -512,11 +515,11 @@ class Pipeline(
     /**
      * Embeds the frames of each readable video with no frames at [FRAMES_VERSION], or with one at a time [frameTimes] does not
      * give now (docs/design.md §4). A video stores one frame a keyframe, so some of the times may be missing. A rule
-     * that adds times must bump [FRAMES_VERSION], or the videos sampled before it keep their frames. One video at a time: its frames
-     * decode one after the other, the model takes them as one batch and they are stored together, so a stop loses at most
-     * the video it was on. A video whose frames do not read is marked, as an unreadable image is, and not decoded again
-     * until the file or [FRAMES_VERSION] changes. Any other error is a failure, and the next scan tries it again, as an
-     * image whose embedding fails.
+     * that adds times must bump [FRAMES_VERSION], or the videos sampled before it keep their frames. Up to [VIDEO_DECODERS]
+     * workers decode and measure videos in parallel while the model embeds each video's frames as one batch and stores them
+     * together, so a stop loses at most the in-flight videos. A video whose frames do not read is marked, as an unreadable image
+     * is, and not decoded again until the file or [FRAMES_VERSION] changes. Any other error is a failure, and the next scan tries
+     * it again, as an image whose embedding fails.
      */
     private suspend fun embedFrames(embedder: Embedder, stats: Stats, progress: Progress) {
         val stored = index.sampledTimes(embedder.id, embedder.version, FRAMES_VERSION)
@@ -532,31 +535,51 @@ class Pipeline(
         }
         var frames = 0
         var unreadable = 0
-        for ((done, task) in todo.withIndex()) {
-            val (video, times) = task
-            attempt { frameReader(File(video.path), times).let { taken -> taken to taken.keys.zip(embedder.embedPixels(taken.values.map { it.input })).toMap() } }.fold(
-                onSuccess = { (taken, vectors) ->
-                    // A video gone from the index since the walk keeps nothing. A detector's result belongs to the frames it read: new ones mean analyzing again.
-                    index.batch(listOf(video.path)) { recorded ->
-                        if (video.path in recorded) {
-                            index.forgetAnalyses(listOf(video.path), detectors.filter { it.usesFrames }.map { it.id })
-                            index.setFrameEmbeddings(video.path, embedder.id, embedder.version, FRAMES_VERSION, vectors, taken.mapValues { it.value.measures })
+        var done = 0
+        val workers = parallelism.coerceIn(1, VIDEO_DECODERS)
+        coroutineScope {
+            val queue = Channel<Pair<MediaRef, List<Long>>>(Channel.UNLIMITED)
+            todo.forEach(queue::trySend)
+            queue.close()
+            val decoded = Channel<Pair<MediaRef, Result<Map<Long, SampledFrame>>>>(workers)
+            val jobs = List(workers) {
+                launch(Dispatchers.Default) {
+                    for ((video, times) in queue) decoded.send(video to attempt { frameReader(File(video.path), times) })
+                }
+            }
+            launch {
+                jobs.forEach { it.join() }
+                decoded.close()
+            }
+            for ((video, takenResult) in decoded) {
+                val combined = takenResult.fold(
+                    onSuccess = { taken -> attempt { taken to taken.keys.zip(embedder.embedPixels(taken.values.map { it.input })).toMap() } },
+                    onFailure = { Result.failure(it) },
+                )
+                combined.fold(
+                    onSuccess = { (taken, vectors) ->
+                        // A video gone from the index since the walk keeps nothing. A detector's result belongs to the frames it read: new ones mean analyzing again.
+                        index.batch(listOf(video.path)) { recorded ->
+                            if (video.path in recorded) {
+                                index.forgetAnalyses(listOf(video.path), detectors.filter { it.usesFrames }.map { it.id })
+                                index.setFrameEmbeddings(video.path, embedder.id, embedder.version, FRAMES_VERSION, vectors, taken.mapValues { it.value.measures })
+                            }
                         }
-                    }
-                    frames += vectors.size
-                    stats.detectorRuns += vectors.size
-                },
-                onFailure = { error ->
-                    // A file moved since the walk, such as one the user trashed, is not the video's fault.
-                    if (error is UnreadableVideo && File(video.path).isFile) {
-                        index.batch(listOf(video.path)) { recorded -> if (video.path in recorded) index.setFramesUnreadable(video.path, FRAMES_VERSION) }
-                        unreadable++
-                    } else {
-                        stats.failures += Failure(video.path, VIDEO_FRAMES_STEP, failureMessage(error))
-                    }
-                },
-            )
-            progress(VIDEO_FRAMES_STEP, done + 1, todo.size)
+                        frames += vectors.size
+                        stats.detectorRuns += vectors.size
+                    },
+                    onFailure = { error ->
+                        // A file moved since the walk, such as one the user trashed, is not the video's fault.
+                        if (error is UnreadableVideo && File(video.path).isFile) {
+                            index.batch(listOf(video.path)) { recorded -> if (video.path in recorded) index.setFramesUnreadable(video.path, FRAMES_VERSION) }
+                            unreadable++
+                        } else {
+                            stats.failures += Failure(video.path, VIDEO_FRAMES_STEP, failureMessage(error))
+                        }
+                    },
+                )
+                progress(VIDEO_FRAMES_STEP, ++done, todo.size)
+            }
         }
         stats.counts["$VIDEO_FRAMES_STEP frames"] = frames
         stats.counts["$VIDEO_FRAMES_STEP unreadable"] = unreadable

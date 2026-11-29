@@ -105,6 +105,14 @@ def test_a_portrait_clip_comes_upright():
     assert frame.size == (48, 64)
 
 
+def test_a_large_frame_is_downscaled_and_a_small_one_is_not():
+    ((_, hd),) = read_frames(FIXTURES / "hd.mp4", [300])
+    ((_, small),) = read_frames(FIXTURES / "clip.mp4", [300])
+
+    assert hd.size == (1024, 576)
+    assert small.size == (64, 48)
+
+
 def hdr_gray(path, signal, transfer):
     """A video of one flat gray frame, `signal` of the full 10-bit range, tagged with `transfer`.
     FFV1 is lossless, so the frame holds that signal exactly."""
