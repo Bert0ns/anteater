@@ -1152,8 +1152,8 @@ def test_a_video_run_embeds_the_frames_of_each_readable_video_after_its_metadata
         progress=lambda step, done, total: steps.append(step),
     )
 
-    # The broken video is unreadable: nothing to sample.
-    assert sampled(index) == {"clip.mp4": [300, 400, 500, 600, 700]}
+    # The broken video is unreadable: nothing to sample. clip.mp4 has one keyframe, at its start.
+    assert sampled(index) == {"clip.mp4": [300]}
     frames = index.frame_embeddings(embedder.id, embedder.version, FRAMES_VERSION)
     assert len(frames[videos / "clip.mp4"][300]) == 512
     assert steps.index("video_frames") > steps.index("video_metadata")
@@ -1187,7 +1187,7 @@ def test_frames_stored_at_other_times_are_sampled_again(videos, index):
 
     video_scan(videos, index, embedder)
 
-    assert sampled(index, embedder) == {"clip.mp4": [300, 400, 500, 600, 700]}
+    assert sampled(index, embedder) == {"clip.mp4": [300]}
 
 
 def test_frames_stored_at_another_frame_version_are_sampled_again(videos, index, monkeypatch):
@@ -1218,7 +1218,7 @@ def test_a_video_run_measures_the_frames_it_embeds_and_runs_the_detectors_that_r
         embedder=MeanColorEmbedder(), images=False, videos=True,
     )  # fmt: skip
 
-    assert len(index.frame_measures(FRAMES_VERSION)[videos / "clip.mp4"]) == 5
+    assert len(index.frame_measures(FRAMES_VERSION)[videos / "clip.mp4"]) == 1
     assert set(signals_of(index, videos / "clip.mp4")) == {"blur", "exposure", "faces"}
     assert index.signals(videos / "broken.mp4") == []  # unreadable: no measures, no result
 
@@ -1248,7 +1248,7 @@ def test_frames_sampled_again_make_the_detectors_that_read_them_run_again(
     monkeypatch.setattr(pipeline, "FRAMES_VERSION", FRAMES_VERSION + 1)
     stats = scan()
 
-    assert stats.detector_runs == 5 + 3  # the five frames, and the three detectors again
+    assert stats.detector_runs == 1 + 3  # the keyframe, and the three detectors again
 
 
 def test_a_video_whose_frames_fail_is_a_failure_and_is_tried_again(videos, index, monkeypatch):
@@ -1354,7 +1354,7 @@ def test_the_takes_read_the_stored_frames_and_frames_stored_later_run_them_again
     run(MeanColorEmbedder())
     run(MeanColorEmbedder())  # nothing new: no run
 
-    assert [s["clip.mp4"] for s in seen] == [0, 5]
+    assert [s["clip.mp4"] for s in seen] == [0, 1]
 
 
 def test_takes_kept_after_their_first_take_went_to_the_trash_do_not_come_back(videos, index):

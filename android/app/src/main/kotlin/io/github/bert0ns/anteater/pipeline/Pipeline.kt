@@ -511,7 +511,7 @@ class Pipeline(
 
     /**
      * Embeds the frames of each readable video with no frames at [FRAMES_VERSION], or with one at a time [frameTimes] does not
-     * give now (docs/design.md §4). An HDR video stores one frame a keyframe, so some of the times may be missing. A rule
+     * give now (docs/design.md §4). A video stores one frame a keyframe, so some of the times may be missing. A rule
      * that adds times must bump [FRAMES_VERSION], or the videos sampled before it keep their frames. One video at a time: its frames
      * decode one after the other, the model takes them as one batch and they are stored together, so a stop loses at most
      * the video it was on. A video whose frames do not read is marked, as an unreadable image is, and not decoded again

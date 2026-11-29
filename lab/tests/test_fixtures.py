@@ -68,10 +68,9 @@ def test_the_frame_fixtures_cover_every_video_the_lab_reads_at_the_times_of_the_
     assert FRAMES["videos"].keys() == videos.keys()
     for name, entry in FRAMES["videos"].items():
         times = frame_times(videos[name]["duration_ms"])
-        if entry["hdr"]:  # one frame a keyframe, under the first time that took it
-            assert entry["times_ms"] == sorted(set(entry["times_ms"]) & set(times)), name
-        else:
-            assert entry["times_ms"] == times, name
+        # One frame a keyframe, under the first time that took it.
+        assert entry["times_ms"] == sorted(set(entry["times_ms"]) & set(times)), name
+        assert entry["times_ms"], name
 
 
 def test_the_hdr_fixtures_give_their_only_keyframe_once():
@@ -90,14 +89,16 @@ def test_lab_still_embeds_the_frames_of_the_fixture_videos_as_they_record():
         assert actual[name]["clipped"] == entry["clipped"], name
 
 
-def test_the_ramp_s_frames_are_the_ones_its_times_point_to():
+def test_the_ramp_s_frames_are_the_keyframes_its_times_point_to():
     # Frame i of ramp.mp4 is at 100 * i ms with a luma of 16 + 5 * i, which BT.601 in limited range
-    # reads as a gray of 1.164 * 5 * i. A keyframe instead would be frame 0, 10, 20, 20 or 30.
+    # reads as a gray of 1.164 * 5 * i. Its keyframes sit at frames 0, 10, 20 and 30, so the times
+    # 800, 1400, 2000, 2600 and 3200 snap to keyframes 10, 20 and 30 under 800, 2000 and 2600.
     ramp = FRAMES["videos"]["ramp.mp4"]
 
-    for time_ms, mean_rgb in zip(ramp["times_ms"], ramp["mean_rgb"], strict=True):
-        gray = 1.164 * 5 * round(time_ms / 100)
-        assert max(abs(channel - gray) for channel in mean_rgb) <= 1.5, time_ms
+    assert ramp["times_ms"] == [800, 2000, 2600]
+    for keyframe, mean_rgb in zip((10, 20, 30), ramp["mean_rgb"], strict=True):
+        gray = 1.164 * 5 * keyframe
+        assert max(abs(channel - gray) for channel in mean_rgb) <= 1.5, keyframe
 
 
 def test_a_missing_tone_map_moves_the_mean_of_an_hlg_frame_past_the_tolerance():

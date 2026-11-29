@@ -61,39 +61,30 @@ class FramesTest {
         assertEquals(listOf(0L), frameTimes(null))
     }
 
-    private fun video(frames: Map<Long, Int>, transfer: Int? = null) = folder.newFile("clip.mp4").also { file ->
+    private fun video(frames: Map<Long, Int>, keyframesUs: List<Long> = frames.keys.sorted()) = folder.newFile("clip.mp4").also { file ->
         val source = DataSource.toDataSource(file.path)
-        transfer?.let {
-            ShadowMediaMetadataRetriever.addMetadata(source, MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER, "$it")
-            ShadowMediaExtractor.addTrack(source, MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, 4, 3), ByteArray(0))
-        }
+        ShadowMediaExtractor.addTrack(source, MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 4, 3), ByteArray(0))
+        KeyframeExtractor.keyframesUs = keyframesUs
         for ((timeUs, color) in frames) {
             ShadowMediaMetadataRetriever.addFrame(source, timeUs, Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888).apply { eraseColor(color) })
         }
     }
 
     @Test
-    fun `hands over the pixels of the exact frame at each time, in microseconds`() {
+    fun `hands over the pixels of the keyframe nearest each time, in microseconds`() {
         val file = video(mapOf(300_000L to Color.RED, 700_000L to Color.BLUE))
 
         val frames = readFrames(file, listOf(300, 700)) { Triple(it.width, it.height, it.pixels.distinct()) }
 
         assertEquals(mapOf(300L to Triple(4, 3, listOf(Color.RED)), 700L to Triple(4, 3, listOf(Color.BLUE))), frames)
-        assertEquals(listOf(MediaMetadataRetriever.OPTION_CLOSEST, MediaMetadataRetriever.OPTION_CLOSEST), OptionRecordingRetriever.options)
+        assertEquals(List(2) { MediaExtractor.SEEK_TO_CLOSEST_SYNC }, KeyframeExtractor.modes)
+        assertEquals(List(2) { MediaMetadataRetriever.OPTION_CLOSEST_SYNC }, OptionRecordingRetriever.options)
     }
 
     @Test
-    fun `an SDR video keeps a frame for each time, even one like the frame before`() {
-        val file = video(mapOf(300_000L to Color.RED, 400_000L to Color.RED))
-
-        assertEquals(listOf(300L, 400L), readFrames(file, listOf(300, 400)) { it }.keys.toList())
-    }
-
-    @Test
-    fun `an HDR video takes the keyframe the extractor finds for each time, once, under the first time`() {
+    fun `takes the keyframe the extractor finds for each time, once, under the first time`() {
         // A static clip: both keyframes look the same, and are still two frames, as in the lab.
-        KeyframeExtractor.keyframesUs = listOf(0, 1_000_000)
-        val file = video(mapOf(0L to Color.GRAY, 1_000_000L to Color.GRAY), transfer = MediaFormat.COLOR_TRANSFER_HLG)
+        val file = video(mapOf(0L to Color.GRAY, 1_000_000L to Color.GRAY), keyframesUs = listOf(0, 1_000_000))
 
         val frames = readFrames(file, listOf(300, 400, 700)) { it.pixels.distinct() }
 
@@ -104,7 +95,7 @@ class FramesTest {
 
     @Test
     fun `a time the retriever gives no frame for fails the video`() {
-        val file = video(mapOf(300_000L to Color.RED))
+        val file = video(mapOf(300_000L to Color.RED), keyframesUs = listOf(300_000L, 700_000L))
 
         assertThrows(UnreadableVideo::class.java) { readFrames(file, listOf(300, 700)) { it } }
     }
@@ -118,6 +109,7 @@ class FramesTest {
             assertThrows(UnreadableVideo::class.java) { readFrames(file, listOf(300)) { it } }
             file.delete()
             ShadowMediaMetadataRetriever.reset()
+            ShadowMediaExtractor.reset()
         }
     }
 
@@ -129,6 +121,7 @@ class FramesTest {
             assertEquals(listOf(300L), readFrames(file, listOf(300)) { it }.keys.toList())
             file.delete()
             ShadowMediaMetadataRetriever.reset()
+            ShadowMediaExtractor.reset()
         }
     }
 }

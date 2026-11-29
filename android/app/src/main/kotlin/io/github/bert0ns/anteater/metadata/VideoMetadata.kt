@@ -41,7 +41,7 @@ class UnreadableVideo(file: File, cause: Throwable? = null) : IOException(file.p
 private val RETRIEVER_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss.SSS'Z'")
 
 /** The transfers a video is HDR with: PQ and HLG. */
-internal val HDR_TRANSFERS = setOf(MediaFormat.COLOR_TRANSFER_ST2084, MediaFormat.COLOR_TRANSFER_HLG)
+private val HDR_TRANSFERS = setOf(MediaFormat.COLOR_TRANSFER_ST2084, MediaFormat.COLOR_TRANSFER_HLG)
 
 /** The capture time goes to [zone], the phone's own by default (docs/design.md §7). */
 fun readVideoMetadata(file: File, zone: ZoneId = ZoneId.systemDefault()): VideoMetadata {

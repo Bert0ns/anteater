@@ -34,7 +34,7 @@ import kotlin.system.measureNanoTime
  * one video of the phone's own costs (docs/design.md §5). Robolectric decodes no video, so only a phone can run this.
  * Everything goes to logcat under the tag "anteater-frames".
  *
- * Each video must keep the frames at the times the lab's do: all of them for SDR, one a keyframe for HDR. An SDR frame must
+ * Each video must keep the frames at the times the lab's do: one a keyframe. An SDR frame must
  * match the lab's embedding within the cosine floor and its mean colour within a few levels, which a wrong frame or a wrong
  * color matrix misses. An HDR frame is only reported, with its brightness and clipped share on both sides: the phone tone
  * maps these small fixtures another way than its camera's clips, which `-e video` compares (§5).
