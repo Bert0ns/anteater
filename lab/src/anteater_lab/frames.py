@@ -39,7 +39,8 @@ def frame_times(duration_ms: int | None) -> list[int]:
 def read_frames(path: Path, times_ms: Sequence[int]) -> Iterator[tuple[int, Image.Image]]:
     """The keyframe closest to each time, as OPTION_CLOSEST_SYNC gives it on the phone
     (docs/design.md, section 5): times that land on one keyframe give it once, under the first of
-    them. Each frame comes as displayed: upright, and an HDR frame tone mapped."""
+    them. Each frame comes as displayed: upright, downscaled to fit FRAME_MAX_SIDE when larger,
+    and an HDR frame tone mapped."""
     with av.open(str(path)) as container:
         stream = container.streams.video[0]
         targets = {t: Fraction(t, 1000) for t in times_ms}

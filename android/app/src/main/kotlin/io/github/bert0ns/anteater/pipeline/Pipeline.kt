@@ -65,6 +65,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -537,49 +539,64 @@ class Pipeline(
         var unreadable = 0
         var done = 0
         val workers = parallelism.coerceIn(1, VIDEO_DECODERS)
+        val again = mutableListOf<Pair<MediaRef, List<Long>>>()
+        suspend fun record(video: MediaRef, takenResult: Result<Map<Long, SampledFrame>>) {
+            val combined = takenResult.fold(
+                onSuccess = { taken -> attempt { taken to taken.keys.zip(embedder.embedPixels(taken.values.map { it.input })).toMap() } },
+                onFailure = { Result.failure(it) },
+            )
+            combined.fold(
+                onSuccess = { (taken, vectors) ->
+                    // A video gone from the index since the walk keeps nothing. A detector's result belongs to the frames it read: new ones mean analyzing again.
+                    index.batch(listOf(video.path)) { recorded ->
+                        if (video.path in recorded) {
+                            index.forgetAnalyses(listOf(video.path), detectors.filter { it.usesFrames }.map { it.id })
+                            index.setFrameEmbeddings(video.path, embedder.id, embedder.version, FRAMES_VERSION, vectors, taken.mapValues { it.value.measures })
+                        }
+                    }
+                    frames += vectors.size
+                    stats.detectorRuns += vectors.size
+                },
+                onFailure = { error ->
+                    // A file moved since the walk, such as one the user trashed, is not the video's fault.
+                    if (error is UnreadableVideo && File(video.path).isFile) {
+                        index.batch(listOf(video.path)) { recorded -> if (video.path in recorded) index.setFramesUnreadable(video.path, FRAMES_VERSION) }
+                        unreadable++
+                    } else {
+                        stats.failures += Failure(video.path, VIDEO_FRAMES_STEP, failureMessage(error))
+                    }
+                },
+            )
+            progress(VIDEO_FRAMES_STEP, ++done, todo.size)
+        }
         coroutineScope {
             val queue = Channel<Pair<MediaRef, List<Long>>>(Channel.UNLIMITED)
             todo.forEach(queue::trySend)
             queue.close()
-            val decoded = Channel<Pair<MediaRef, Result<Map<Long, SampledFrame>>>>(workers)
+            val decoded = Channel<Triple<MediaRef, List<Long>, Result<Map<Long, SampledFrame>>>>(workers)
             val jobs = List(workers) {
                 launch(Dispatchers.Default) {
-                    for ((video, times) in queue) decoded.send(video to attempt { frameReader(File(video.path), times) })
+                    for ((video, times) in queue) decoded.send(Triple(video, times, attempt { frameReader(File(video.path), times) }))
                 }
             }
             launch {
                 jobs.forEach { it.join() }
                 decoded.close()
             }
-            for ((video, takenResult) in decoded) {
-                val combined = takenResult.fold(
-                    onSuccess = { taken -> attempt { taken to taken.keys.zip(embedder.embedPixels(taken.values.map { it.input })).toMap() } },
-                    onFailure = { Result.failure(it) },
-                )
-                combined.fold(
-                    onSuccess = { (taken, vectors) ->
-                        // A video gone from the index since the walk keeps nothing. A detector's result belongs to the frames it read: new ones mean analyzing again.
-                        index.batch(listOf(video.path)) { recorded ->
-                            if (video.path in recorded) {
-                                index.forgetAnalyses(listOf(video.path), detectors.filter { it.usesFrames }.map { it.id })
-                                index.setFrameEmbeddings(video.path, embedder.id, embedder.version, FRAMES_VERSION, vectors, taken.mapValues { it.value.measures })
-                            }
-                        }
-                        frames += vectors.size
-                        stats.detectorRuns += vectors.size
-                    },
-                    onFailure = { error ->
-                        // A file moved since the walk, such as one the user trashed, is not the video's fault.
-                        if (error is UnreadableVideo && File(video.path).isFile) {
-                            index.batch(listOf(video.path)) { recorded -> if (video.path in recorded) index.setFramesUnreadable(video.path, FRAMES_VERSION) }
-                            unreadable++
-                        } else {
-                            stats.failures += Failure(video.path, VIDEO_FRAMES_STEP, failureMessage(error))
-                        }
-                    },
-                )
-                progress(VIDEO_FRAMES_STEP, ++done, todo.size)
+            for ((video, times, takenResult) in decoded) {
+                // The buffered channel can yield an item without suspending after a cancel.
+                currentCoroutineContext().ensureActive()
+                if (workers > 1 && takenResult.exceptionOrNull() is OutOfMemoryError) {
+                    again += video to times
+                } else {
+                    record(video, takenResult)
+                }
             }
+        }
+        // A video that ran out of memory beside other workers runs again alone once they finish.
+        for ((video, times) in again) {
+            currentCoroutineContext().ensureActive()
+            record(video, withContext(Dispatchers.Default) { attempt { frameReader(File(video.path), times) } })
         }
         stats.counts["$VIDEO_FRAMES_STEP frames"] = frames
         stats.counts["$VIDEO_FRAMES_STEP unreadable"] = unreadable

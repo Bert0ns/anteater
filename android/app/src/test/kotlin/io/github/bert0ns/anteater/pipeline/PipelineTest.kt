@@ -426,6 +426,42 @@ class PipelineTest {
         assertEquals(setOf(clip.path), frameTimesStored().keys)
     }
 
+    @Test
+    fun `decodes video frames in parallel and retries an out of memory video alone`() {
+        val videos = videos()
+        val extra = File(root, "DCIM/Camera/extra.mp4").apply { writeBytes(videos.getValue("clip").readBytes()) }
+        val active = java.util.concurrent.atomic.AtomicInteger(0)
+        val peak = java.util.concurrent.atomic.AtomicInteger(0)
+        val oomOnce = java.util.concurrent.atomic.AtomicBoolean(true)
+        val latch = java.util.concurrent.CountDownLatch(2)
+        val pipeline = Pipeline(
+            index,
+            detectors = emptyList(),
+            groupDetectors = emptyList(),
+            embedder = MeanColorEmbedder(),
+            parallelism = 4,
+            videoMetadataReader = { if (it.nameWithoutExtension == "broken") throw UnreadableVideo(it) else clipMeta },
+            frameReader = { file, times ->
+                val running = active.incrementAndGet()
+                peak.accumulateAndGet(running, ::maxOf)
+                try {
+                    latch.countDown()
+                    latch.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                    if (file == extra && oomOnce.compareAndSet(true, false)) throw OutOfMemoryError("busy")
+                    grayFrames(file, times)
+                } finally {
+                    active.decrementAndGet()
+                }
+            },
+        )
+
+        val stats = runBlocking { pipeline.run(source, images = false, videos = true) }
+
+        assertEquals(emptyList<Failure>(), stats.failures)
+        assertTrue("expected parallel video decoding, peak was ${peak.get()}", peak.get() >= 2)
+        assertEquals(setOf(videos.getValue("clip").path, videos.getValue("prores").path, extra.path), frameTimesStored().keys)
+    }
+
     private fun takesGroups(): List<Set<String>> = runBlocking {
         index.images().flatMap { image -> index.signals(image.path).filter { it.kind == Category.TAKES }.map { it.evidence.getValue(GROUP_KEY) to File(image.path).name } }
             .groupBy({ it.first }, { it.second }).values.map { it.toSet() }

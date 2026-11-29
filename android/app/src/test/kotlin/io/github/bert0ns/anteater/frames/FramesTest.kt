@@ -62,9 +62,14 @@ class FramesTest {
         assertEquals(listOf(0L), frameTimes(null))
     }
 
-    private fun video(frames: Map<Long, Int>, keyframesUs: List<Long> = frames.keys.sorted(), width: Int = 4, height: Int = 3) = folder.newFile("clip.mp4").also { file ->
+    private fun video(frames: Map<Long, Int>, keyframesUs: List<Long> = frames.keys.sorted(), width: Int? = 4, height: Int? = 3) = folder.newFile("clip.mp4").also { file ->
         val source = DataSource.toDataSource(file.path)
-        ShadowMediaExtractor.addTrack(source, MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height), ByteArray(0))
+        val format = if (width != null && height != null) {
+            MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
+        } else {
+            MediaFormat().apply { setString(MediaFormat.KEY_MIME, MediaFormat.MIMETYPE_VIDEO_AVC) }
+        }
+        ShadowMediaExtractor.addTrack(source, format, ByteArray(0))
         KeyframeExtractor.keyframesUs = keyframesUs
         for ((timeUs, color) in frames) {
             ShadowMediaMetadataRetriever.addFrame(source, timeUs, Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888).apply { eraseColor(color) })
@@ -85,12 +90,21 @@ class FramesTest {
 
     @Test
     fun `asks for a scaled frame only when the video is larger than FRAME_MAX_SIDE`() {
-        val file = video(mapOf(300_000L to Color.RED), width = 3840, height = 2160)
+        for ((size, scaled) in listOf(
+            (3840 to 2160) to true,
+            (576 to 1080) to true,
+            (FRAME_MAX_SIDE to 768) to false,
+            (null to null) to false,
+        )) {
+            val file = video(mapOf(300_000L to Color.RED), width = size.first, height = size.second)
 
-        readFrames(file, listOf(300)) { it }
+            readFrames(file, listOf(300)) { it }
 
-        assertEquals(listOf(MediaMetadataRetriever.OPTION_CLOSEST_SYNC), OptionRecordingRetriever.options)
-        assertEquals(listOf(FRAME_MAX_SIDE to FRAME_MAX_SIDE), OptionRecordingRetriever.scaledBoxes)
+            assertEquals(listOf(MediaMetadataRetriever.OPTION_CLOSEST_SYNC), OptionRecordingRetriever.options)
+            assertEquals(if (scaled) listOf(FRAME_MAX_SIDE to FRAME_MAX_SIDE) else emptyList(), OptionRecordingRetriever.scaledBoxes)
+            file.delete()
+            reset()
+        }
     }
 
     @Test
