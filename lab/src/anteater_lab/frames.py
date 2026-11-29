@@ -16,11 +16,14 @@ from PIL import Image
 from anteater_lab.metadata import HDR_TRANSFERS, UnreadableVideo
 
 FRAMES = 5
-FRAMES_VERSION = 4
+FRAMES_VERSION = 5
 """Bump it when the frames a video gives change, such as their times or their decoding, or what is
 kept of each frame (its measures): the frames stored at another version are sampled again."""
 MARGIN_MS = 500
 """Kept off each end, where a clip fades in, starts black or catches the hand on the button."""
+FRAME_MAX_SIDE = 1024
+"""Longest side a sampled frame is decoded at (#483). Larger videos downscale to fit within this
+box, matching getScaledFrameAtTime on the phone; smaller videos stay at their own size."""
 
 
 def frame_times(duration_ms: int | None) -> list[int]:
@@ -36,7 +39,8 @@ def frame_times(duration_ms: int | None) -> list[int]:
 def read_frames(path: Path, times_ms: Sequence[int]) -> Iterator[tuple[int, Image.Image]]:
     """The keyframe closest to each time, as OPTION_CLOSEST_SYNC gives it on the phone
     (docs/design.md, section 5): times that land on one keyframe give it once, under the first of
-    them. Each frame comes as displayed: upright, and an HDR frame tone mapped."""
+    them. Each frame comes as displayed: upright, downscaled to fit FRAME_MAX_SIDE when larger,
+    and an HDR frame tone mapped."""
     with av.open(str(path)) as container:
         stream = container.streams.video[0]
         targets = {t: Fraction(t, 1000) for t in times_ms}
@@ -105,12 +109,17 @@ def brightness(image: Image.Image) -> tuple[list[float], float]:
 def _displayed(frame: av.VideoFrame) -> Image.Image:
     # The rounding the equations give: swscale's default is 2 or 3 levels off them.
     options = {"interpolation": Interpolation.BILINEAR | Interpolation.ACCURATE_RND}
+    width, height = frame.width, frame.height
     if frame.colorspace == 2:  # AVCOL_SPC_UNSPECIFIED
         # What Android takes for a frame that does not say its matrix (ColorUtils'
         # setDefaultCodecColorAspectsIfNeeded): BT.601 up to PAL's size, BT.709 above.
-        width, height = frame.width, frame.height
         sd = (width <= 720 and height <= 576) or (height <= 720 and width <= 576)
         options["src_colorspace"] = Colorspace.ITU601 if sd else Colorspace.ITU709
+    longest = max(width, height)
+    if longest > FRAME_MAX_SIDE:
+        scale = FRAME_MAX_SIDE / longest
+        options["width"] = max(1, round(width * scale))
+        options["height"] = max(1, round(height * scale))
     if frame.color_trc in HDR_TRANSFERS:
         # The signal as R'G'B', with no transfer or gamut change, which the tone mapping does.
         rgb = _tone_mapped(frame.to_ndarray(format="rgb48le", **options), frame.color_trc)

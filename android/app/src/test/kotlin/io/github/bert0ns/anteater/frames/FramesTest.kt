@@ -36,6 +36,7 @@ class FramesTest {
         ShadowMediaMetadataRetriever.reset()
         ShadowMediaExtractor.reset()
         OptionRecordingRetriever.options.clear()
+        OptionRecordingRetriever.scaledBoxes.clear()
         KeyframeExtractor.keyframesUs = emptyList()
         KeyframeExtractor.modes.clear()
     }
@@ -61,9 +62,14 @@ class FramesTest {
         assertEquals(listOf(0L), frameTimes(null))
     }
 
-    private fun video(frames: Map<Long, Int>, keyframesUs: List<Long> = frames.keys.sorted()) = folder.newFile("clip.mp4").also { file ->
+    private fun video(frames: Map<Long, Int>, keyframesUs: List<Long> = frames.keys.sorted(), width: Int? = 4, height: Int? = 3) = folder.newFile("clip.mp4").also { file ->
         val source = DataSource.toDataSource(file.path)
-        ShadowMediaExtractor.addTrack(source, MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 4, 3), ByteArray(0))
+        val format = if (width != null && height != null) {
+            MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height)
+        } else {
+            MediaFormat().apply { setString(MediaFormat.KEY_MIME, MediaFormat.MIMETYPE_VIDEO_AVC) }
+        }
+        ShadowMediaExtractor.addTrack(source, format, ByteArray(0))
         KeyframeExtractor.keyframesUs = keyframesUs
         for ((timeUs, color) in frames) {
             ShadowMediaMetadataRetriever.addFrame(source, timeUs, Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888).apply { eraseColor(color) })
@@ -79,6 +85,26 @@ class FramesTest {
         assertEquals(mapOf(300L to Triple(4, 3, listOf(Color.RED)), 700L to Triple(4, 3, listOf(Color.BLUE))), frames)
         assertEquals(List(2) { MediaExtractor.SEEK_TO_CLOSEST_SYNC }, KeyframeExtractor.modes)
         assertEquals(List(2) { MediaMetadataRetriever.OPTION_CLOSEST_SYNC }, OptionRecordingRetriever.options)
+        assertEquals(emptyList<Pair<Int, Int>>(), OptionRecordingRetriever.scaledBoxes)
+    }
+
+    @Test
+    fun `asks for a scaled frame only when the video is larger than FRAME_MAX_SIDE`() {
+        for ((size, scaled) in listOf(
+            (3840 to 2160) to true,
+            (576 to 1080) to true,
+            (FRAME_MAX_SIDE to 768) to false,
+            (null to null) to false,
+        )) {
+            val file = video(mapOf(300_000L to Color.RED), width = size.first, height = size.second)
+
+            readFrames(file, listOf(300)) { it }
+
+            assertEquals(listOf(MediaMetadataRetriever.OPTION_CLOSEST_SYNC), OptionRecordingRetriever.options)
+            assertEquals(if (scaled) listOf(FRAME_MAX_SIDE to FRAME_MAX_SIDE) else emptyList(), OptionRecordingRetriever.scaledBoxes)
+            file.delete()
+            reset()
+        }
     }
 
     @Test
@@ -126,7 +152,7 @@ class FramesTest {
     }
 }
 
-/** The shadow retriever, which serves a frame by its time whatever the option, recording each option asked. */
+/** The shadow retriever, which serves a frame by its time whatever the option, recording each option and scale box asked. */
 @Implements(MediaMetadataRetriever::class)
 class OptionRecordingRetriever : ShadowMediaMetadataRetriever() {
     @Implementation
@@ -135,8 +161,16 @@ class OptionRecordingRetriever : ShadowMediaMetadataRetriever() {
         return super.getFrameAtTime(timeUs, option)
     }
 
+    @Implementation
+    override fun getScaledFrameAtTime(timeUs: Long, option: Int, dstWidth: Int, dstHeight: Int): Bitmap? {
+        options += option
+        scaledBoxes += dstWidth to dstHeight
+        return super.getFrameAtTime(timeUs, option)
+    }
+
     companion object {
         val options = mutableListOf<Int>()
+        val scaledBoxes = mutableListOf<Pair<Int, Int>>()
     }
 }
 

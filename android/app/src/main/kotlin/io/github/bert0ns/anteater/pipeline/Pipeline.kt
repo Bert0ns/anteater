@@ -65,6 +65,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -130,6 +132,9 @@ const val CLASSIFY_STEP = "embedded_detectors"
 
 /** Workers the detectors that read embeddings leave to the encoder's decodes while it runs. */
 private const val EMBEDDING_DECODERS = 2
+
+/** Videos whose frames decode and measure at once: hardware decoders saturate around four, and the channel bounds memory (#483). */
+private const val VIDEO_DECODERS = 4
 
 /** Images the walk records in one transaction. */
 private const val RECORD_BATCH = 300
@@ -512,11 +517,11 @@ class Pipeline(
     /**
      * Embeds the frames of each readable video with no frames at [FRAMES_VERSION], or with one at a time [frameTimes] does not
      * give now (docs/design.md §4). A video stores one frame a keyframe, so some of the times may be missing. A rule
-     * that adds times must bump [FRAMES_VERSION], or the videos sampled before it keep their frames. One video at a time: its frames
-     * decode one after the other, the model takes them as one batch and they are stored together, so a stop loses at most
-     * the video it was on. A video whose frames do not read is marked, as an unreadable image is, and not decoded again
-     * until the file or [FRAMES_VERSION] changes. Any other error is a failure, and the next scan tries it again, as an
-     * image whose embedding fails.
+     * that adds times must bump [FRAMES_VERSION], or the videos sampled before it keep their frames. Up to [VIDEO_DECODERS]
+     * workers decode and measure videos in parallel while the model embeds each video's frames as one batch and stores them
+     * together, so a stop loses at most the in-flight videos. A video whose frames do not read is marked, as an unreadable image
+     * is, and not decoded again until the file or [FRAMES_VERSION] changes. Any other error is a failure, and the next scan tries
+     * it again, as an image whose embedding fails.
      */
     private suspend fun embedFrames(embedder: Embedder, stats: Stats, progress: Progress) {
         val stored = index.sampledTimes(embedder.id, embedder.version, FRAMES_VERSION)
@@ -532,9 +537,15 @@ class Pipeline(
         }
         var frames = 0
         var unreadable = 0
-        for ((done, task) in todo.withIndex()) {
-            val (video, times) = task
-            attempt { frameReader(File(video.path), times).let { taken -> taken to taken.keys.zip(embedder.embedPixels(taken.values.map { it.input })).toMap() } }.fold(
+        var done = 0
+        val workers = parallelism.coerceIn(1, VIDEO_DECODERS)
+        val again = mutableListOf<Pair<MediaRef, List<Long>>>()
+        suspend fun record(video: MediaRef, takenResult: Result<Map<Long, SampledFrame>>) {
+            val combined = takenResult.fold(
+                onSuccess = { taken -> attempt { taken to taken.keys.zip(embedder.embedPixels(taken.values.map { it.input })).toMap() } },
+                onFailure = { Result.failure(it) },
+            )
+            combined.fold(
                 onSuccess = { (taken, vectors) ->
                     // A video gone from the index since the walk keeps nothing. A detector's result belongs to the frames it read: new ones mean analyzing again.
                     index.batch(listOf(video.path)) { recorded ->
@@ -556,7 +567,36 @@ class Pipeline(
                     }
                 },
             )
-            progress(VIDEO_FRAMES_STEP, done + 1, todo.size)
+            progress(VIDEO_FRAMES_STEP, ++done, todo.size)
+        }
+        coroutineScope {
+            val queue = Channel<Pair<MediaRef, List<Long>>>(Channel.UNLIMITED)
+            todo.forEach(queue::trySend)
+            queue.close()
+            val decoded = Channel<Triple<MediaRef, List<Long>, Result<Map<Long, SampledFrame>>>>(workers)
+            val jobs = List(workers) {
+                launch(Dispatchers.Default) {
+                    for ((video, times) in queue) decoded.send(Triple(video, times, attempt { frameReader(File(video.path), times) }))
+                }
+            }
+            launch {
+                jobs.forEach { it.join() }
+                decoded.close()
+            }
+            for ((video, times, takenResult) in decoded) {
+                // The buffered channel can yield an item without suspending after a cancel.
+                currentCoroutineContext().ensureActive()
+                if (workers > 1 && takenResult.exceptionOrNull() is OutOfMemoryError) {
+                    again += video to times
+                } else {
+                    record(video, takenResult)
+                }
+            }
+        }
+        // A video that ran out of memory beside other workers runs again alone once they finish.
+        for ((video, times) in again) {
+            currentCoroutineContext().ensureActive()
+            record(video, withContext(Dispatchers.Default) { attempt { frameReader(File(video.path), times) } })
         }
         stats.counts["$VIDEO_FRAMES_STEP frames"] = frames
         stats.counts["$VIDEO_FRAMES_STEP unreadable"] = unreadable
