@@ -608,6 +608,15 @@ private fun VideosPicker(state: CompressState, actions: VideoActions, grid: Lazy
     val selected = state.selectedVideos
     Box(modifier.fillMaxSize()) {
         LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.fillMaxSize(), grid, contentPadding = PaddingValues(bottom = CONTINUE_CLEARANCE)) {
+            if (state.stayedInTrash > 0) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "stayed") {
+                    Text(
+                        pluralStringResource(R.plurals.compress_undo_stayed, state.stayedInTrash, state.stayedInTrash),
+                        Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
             // Nothing to choose until a video scan has read the videos.
             if (state.loaded && !state.videosScanned) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "not-scanned") { Text(stringResource(R.string.compress_videos_not_scanned), Modifier.padding(16.dp)) }

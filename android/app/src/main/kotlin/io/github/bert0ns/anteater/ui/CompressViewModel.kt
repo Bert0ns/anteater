@@ -197,7 +197,7 @@ class CompressViewModel @JvmOverloads constructor(
                         videosScanned = allVideos != null,
                         allVideos = allVideos.orEmpty(),
                         hdrEncoder = hdr,
-                    ).let { next -> next.copy(videoSelected = state.videoSelected intersect next.videos.mapTo(HashSet()) { it.path }, videoSummary = state.videoSummary && state.videoSelected.isNotEmpty()) }
+                    ).let { next -> next.copy(videoSelected = state.videoSelected intersect next.videos.mapTo(HashSet()) { it.path }, videoSummary = state.videoSummary && next.videoSelected.isNotEmpty()) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -220,7 +220,7 @@ class CompressViewModel @JvmOverloads constructor(
 
     private fun CompressState.capped() = copy(videoSelected = videoSelected intersect videos.mapTo(HashSet()) { it.path })
 
-    fun openVideoSummary() = mutableState.update { if (it.videosToCompress.isEmpty() || batches.state.value.let { batch -> batch is BatchState.WaitingForScan || batch is BatchState.Running }) it else it.copy(videoSummary = true) }
+    fun openVideoSummary() = mutableState.update { if (it.selectedVideos.isEmpty() || batches.state.value.let { batch -> batch is BatchState.WaitingForScan || batch is BatchState.Running }) it else it.copy(videoSummary = true) }
 
     fun closeVideoSummary() = mutableState.update { it.copy(videoSummary = false) }
 

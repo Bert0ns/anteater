@@ -222,7 +222,7 @@ private fun Gallery.cameraRoll(): CompressSetup {
     return CompressSetup(photos, favorites = setOf(photos[1].path, photos[7].path))
 }
 
-/** Videos for the Compress page: 4K HLG ones at 60 and 30 fps, a slow motion clip, an HDR10 one and two that a 1080p copy already suits. */
+/** Videos for the Compress page: 4K HLG ones at 60 and 30 fps, a slow motion clip, an HDR10 one, a small one that is not listed and a 1080p one that only just is. */
 private fun Gallery.videoRoll(): CompressSetup {
     val videos = listOf(
         world.compressibleVideo("20261019_181144.mp4", 31, 912.0, 114_000),
