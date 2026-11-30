@@ -9,7 +9,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
@@ -23,6 +25,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.attribute.FileTime
 import java.util.concurrent.TimeUnit
@@ -160,7 +163,7 @@ class VideoCompressorTest {
             probe(durationMs = plan.expectedDurationMs, frames = plan.expectedFrames, transfer = source.transfer)
         }
         var exportFrames: ((VideoPlan) -> Int)? = null
-        var decodes = true
+        var decodes: () -> Boolean = { true }
         var encode: suspend (File) -> Unit = { it.writeBytes(copyBytes) }
         val plans = mutableListOf<VideoPlan>()
         private var lastPlan: VideoPlan? = null
@@ -176,7 +179,7 @@ class VideoCompressorTest {
             return exportFrames?.invoke(plan) ?: copy(plan).frames
         }
 
-        override fun decodesEnds(file: File) = decodes
+        override fun decodesEnds(file: File) = decodes()
     }
 
     private fun video(name: String = "clip.mp4", bytes: ByteArray = mp4()): MediaRef {
@@ -297,8 +300,76 @@ class VideoCompressorTest {
         assertRefused(VideoRefusal.CHECK_FAILED)
 
         codec.exportFrames = null
-        codec.decodes = false
+        codec.decodes = { false }
         assertRefused(VideoRefusal.CHECK_FAILED)
+    }
+
+    @Test
+    fun `a copy that cannot be read back is refused as failing the check`() {
+        codec.decodes = { error("the decoder stopped") }
+        assertRefused(VideoRefusal.CHECK_FAILED)
+
+        codec.decodes = { true }
+        codec.exportFrames = { it.expectedFrames }
+        codec.copy = { error("no duration") }
+        assertRefused(VideoRefusal.CHECK_FAILED)
+    }
+
+    @Test
+    fun `an HLG video by its colour box alone must come out HLG`() {
+        // The scan reads HLG in the colour box, and the codec reads no transfer from the stream.
+        val good = codec.copy
+        codec.copy = { good(it).copy(transfer = HdrTransfer.SDR) }
+        assertRefused(VideoRefusal.CHECK_FAILED, mp4(HLG))
+
+        codec.copy = { good(it).copy(transfer = HdrTransfer.HLG) }
+        assertTrue(compress(video("hlg.mp4", mp4(HLG))) is VideoCompression.Done)
+    }
+
+    @Test
+    fun `a slow motion segment that does not make sense is refused`() {
+        assertRefused(VideoRefusal.NOT_ELIGIBLE, mp4(BT709, sefd(sefEntry("SlowMotion_Data", "268:18900:0"))))
+        assertRefused(VideoRefusal.NOT_ELIGIBLE, mp4(BT709, sefd(sefEntry("SlowMotion_Data", "18900:268:3"))))
+        assertTrue(codec.plans.isEmpty())
+    }
+
+    @Test
+    fun `a video that changes during its encode is not swapped`() {
+        val clip = video()
+        codec.encode = { copy ->
+            copy.writeBytes(codec.copyBytes)
+            File(clip.path).appendBytes(ByteArray(1))
+        }
+
+        assertEquals(VideoCompression.Refused(VideoRefusal.FAILED), compress(clip))
+        assertEquals(emptyList<String>(), camera.list()!!.filter { it.startsWith(".pending-") })
+        assertTrue(runBlocking { trash.trashed() }.isEmpty())
+    }
+
+    @Test
+    fun `a swap that cannot put the original back says it is in the trash`() {
+        val clip = video()
+        trash.mover = { _, _ -> throw IOException("simulated") }
+
+        assertEquals(VideoCompression.Refused(VideoRefusal.LEFT_IN_TRASH), compress(clip))
+        assertEquals(clip, runBlocking { trash.trashed() }.single().original)
+        assertEquals(emptyList<String>(), camera.list()!!.filter { it.startsWith(".pending-") })
+    }
+
+    @Test
+    fun `a cancel after the encode, before the swap, leaves the original`() = runBlocking {
+        val clip = video()
+        val bytes = File(clip.path).readBytes()
+        codec.encode = { copy ->
+            copy.writeBytes(codec.copyBytes)
+            currentCoroutineContext().cancel()
+        }
+
+        val job = async(Dispatchers.Default) { compressor.compress(clip, ResolutionCap.P1080, FrameRateCap.FPS_30) }
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertUntouched(clip, bytes)
     }
 
     @Test
