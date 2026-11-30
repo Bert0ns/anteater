@@ -1,0 +1,157 @@
+// Runs the batch job on videos for real on the phone (#545): a whole batch, its Undo, and a cancel in the middle of an encode.
+package io.github.bert0ns.anteater.compress
+
+import android.content.Context
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Environment
+import android.util.Log
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.bert0ns.anteater.AnteaterApp
+import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.toMediaRef
+import io.github.bert0ns.anteater.review.Review
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.FileTime
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+
+private const val TAG = "anteater-batch"
+
+/**
+ * Run by hand on the maintainer's phone, never by CI (it skips without arguments). Each video of `videos` is duplicated
+ * into [out] with its mtime, scanned into MediaStore and recorded in the app's index, so the maintainer's own files are
+ * never touched. Then a video batch at `caps` (`short side:frame rate`, 0 for the original side) runs to its end and is
+ * undone, and a second batch is cancelled in the middle of its first encode. At the end the duplicates are deleted
+ * through MediaStore and every item of the app trash whose original was in [out] is purged, so nothing is left. It logs
+ * what it saw under the tag `anteater-batch`, with no path.
+ *
+ *     ./gradlew -PapplicationIdSuffix=.encodecheck assembleDebug assembleDebugAndroidTest
+ *     adb install -t app/build/outputs/apk/debug/app-debug.apk
+ *     adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+ *     adb shell am instrument -w -e class io.github.bert0ns.anteater.compress.CompressBatchDeviceTest \
+ *         -e videos /sdcard/DCIM/Camera/a.mp4,/sdcard/DCIM/Camera/b.mp4 -e caps 1080:30 \
+ *         io.github.bert0ns.anteater.encodecheck.test/androidx.test.runner.AndroidJUnitRunner
+ */
+class CompressBatchDeviceTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val app = context as AnteaterApp
+    private val args = InstrumentationRegistry.getArguments()
+    private val out = File(Environment.getExternalStorageDirectory(), "Movies/anteater-batch")
+
+    @Test
+    fun batch() {
+        val videos = args.getString("videos")
+        assumeTrue(videos != null)
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("appops set --uid ${context.packageName} MANAGE_EXTERNAL_STORAGE allow")
+            .close()
+        Thread.sleep(500)
+        out.mkdirs()
+        val (side, fps) = (args.getString("caps") ?: "1080:30").split(':').map { it.toInt() }
+        val kind = BatchKind.Videos(ResolutionCap.entries.first { (it.shortSide ?: 0) == side }, FrameRateCap.entries.first { it.fps == fps })
+        val codec = TransformerCodec(context)
+        val duplicates = videos!!.split(',').mapIndexed { i, path ->
+            val source = File(path)
+            val duplicate = File(out, "anteater-batch-test-$i.mp4")
+            source.copyTo(duplicate, overwrite = false)
+            Files.setLastModifiedTime(duplicate.toPath(), FileTime.fromMillis(source.lastModified()))
+            scan(duplicate)
+            duplicate.toMediaRef(MediaType.VIDEO)
+        }
+        try {
+            runBlocking { duplicates.forEach { app.index.record(it) } }
+            val plans = duplicates.map { planFor(codec.probe(File(it.path)), readVideo(File(it.path)).slowMotion, kind.resolution, kind.frameRate) }
+
+            val started = System.nanoTime()
+            val result = run(duplicates, kind)
+            Log.i(TAG, "batch at $side:$fps: ${result.compressed} of ${result.total} compressed, refused ${result.refused}, saved ${result.savedBytes} B in ${(System.nanoTime() - started) / 1_000_000} ms")
+            duplicates.forEachIndexed { i, video ->
+                val copy = File(video.path)
+                val probe = codec.probe(copy)
+                Log.i(TAG, "video $i: ${video.size} B to ${copy.length()} B, slow motion ${plans[i].flatten}, expected ${plans[i].expectedDurationMs} ms and ${plans[i].expectedFrames} frames, copy $probe")
+            }
+            assertEquals(duplicates.size, result.compressed)
+            assertEquals(duplicates.toSet(), result.originals.toSet())
+            val copies = runBlocking { app.index.images() }.filter { it.path.startsWith(out.path) }
+            assertTrue("$copies", copies.size == duplicates.size && copies.all { it.mediaType == MediaType.VIDEO && it !in duplicates })
+
+            assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(context, result) })
+            duplicates.forEach { assertEquals(it, File(it.path).toMediaRef(MediaType.VIDEO)) }
+            assertEquals(duplicates.toSet(), runBlocking { app.index.images() }.filter { it.path.startsWith(out.path) }.toSet())
+            Log.i(TAG, "undo put the ${duplicates.size} originals back, as videos")
+
+            assertTrue(CompressBatch.start(context, duplicates.map { it.path }, kind))
+            // The first encode has written part of its copy.
+            val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(2)
+            while (pendingCopies().none { it.length() > 0 }) {
+                check(System.nanoTime() < deadline) { "no encode started" }
+                Thread.sleep(100)
+            }
+            Thread.sleep(1_000)
+            val cancelled = System.nanoTime()
+            CompressBatch.cancel(context)
+            val stopped = finished()
+            Log.i(TAG, "cancel mid-encode: ${stopped.compressed} compressed, ${stopped.notReached} not reached, finished ${(System.nanoTime() - cancelled) / 1_000_000} ms after the cancel")
+            assertEquals(0, stopped.compressed)
+            assertEquals(duplicates.size, stopped.notReached)
+            waitFor { pendingCopies().isEmpty() }
+            duplicates.forEach { assertEquals(it, File(it.path).toMediaRef(MediaType.VIDEO)) }
+        } finally {
+            cleanUp(duplicates)
+        }
+    }
+
+    private fun run(videos: List<MediaRef>, kind: BatchKind): BatchResult {
+        assertTrue(CompressBatch.start(context, videos.map { it.path }, kind))
+        return finished()
+    }
+
+    private fun finished(): BatchResult = runBlocking {
+        withTimeout(TimeUnit.MINUTES.toMillis(30)) { (CompressBatch.state.first { it is BatchState.Finished } as BatchState.Finished).result }
+    }
+
+    private fun pendingCopies() = out.listFiles { file -> file.name.startsWith(".pending-anteater-") }.orEmpty().toList()
+
+    private fun waitFor(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "timed out" }
+            Thread.sleep(100)
+        }
+    }
+
+    /** The duplicates go through MediaStore, and the trash items whose original was in [out] are purged. */
+    private fun cleanUp(duplicates: List<MediaRef>) {
+        for (video in duplicates) {
+            val file = File(video.path)
+            if (!file.exists()) continue
+            val uri = scan(file)
+            if (uri != null) context.contentResolver.delete(uri, null, null)
+        }
+        runBlocking {
+            val review = Review(app.index, app.trash)
+            review.purgeItems(app.trash.trashed().filter { it.original.path.startsWith(out.path + "/") })
+        }
+        val left = out.listFiles().orEmpty().map { it.name } + runBlocking { app.trash.trashed() }.filter { it.original.path.startsWith(out.path + "/") }.map { "trash item" }
+        Log.i(TAG, "clean up left ${left.size} files")
+        out.delete()
+        assertEquals(emptyList<String>(), left)
+    }
+
+    private fun scan(file: File): Uri? {
+        val done = CompletableFuture<Uri?>()
+        MediaScannerConnection.scanFile(context, arrayOf(file.path), null) { _, uri -> done.complete(uri) }
+        return done.get(30, TimeUnit.SECONDS)
+    }
+}
