@@ -56,6 +56,20 @@ class VideoTest {
     }
 
     @Test
+    fun `a movie box that does not walk to its end excludes the video, since it may hide a track`() {
+        val broken = box("moov", box("mvhd", ByteArray(100)), videoTrack(), ByteArray(3) { 0x7F })
+
+        assertEquals(VideoStatus.TRACKS, read(concat(listOf(ftyp(), mdat(), broken))).status)
+    }
+
+    @Test
+    fun `a last box with a size of 0 runs to the end of the file`() {
+        val toEnd = box("mdat", ByteArray(16)).also { it[3] = 0 }
+
+        assertEquals(VideoStatus.ELIGIBLE, read(concat(listOf(ftyp(), moov(videoTrack(), audioTrack()), toEnd))).status)
+    }
+
+    @Test
     fun `an unknown box excludes the video, such as the one WhatsApp writes`() {
         val whatsApp = concat(listOf(ftyp(), box("beam", ByteArray(12)), moov(videoTrack(), audioTrack()), mdat()))
 
@@ -102,6 +116,14 @@ class VideoTest {
     }
 
     @Test
+    fun `two slow motion entries, or a long one, exclude the video`() {
+        val slow = sefEntry("SlowMotion_Data", "268:18900:3")
+
+        assertEquals(VideoStatus.SEF_ENTRY, read(cameraVideo(sefd(slow, slow))).status)
+        assertEquals(VideoStatus.SEF_ENTRY, read(cameraVideo(sefd(sefEntry("SlowMotion_Data", "268:18900:3" + " ".repeat(80))))).status)
+    }
+
+    @Test
     fun `a sefd box that does not parse, or has a slow motion that does not, excludes the video`() {
         assertEquals(VideoStatus.SEF_ENTRY, read(cameraVideo(box("sefd", ByteArray(40)))).status)
         assertEquals(VideoStatus.SEF_ENTRY, read(cameraVideo(sefd(sefEntry("SlowMotion_Data", "fast")))).status)
@@ -136,6 +158,16 @@ class VideoTest {
         assertEquals(HdrTransfer.PQ, read(cameraVideo(transfer = PQ)).transfer)
         assertEquals(HdrTransfer.SDR, read(cameraVideo(transfer = BT709)).transfer)
         assertEquals(HdrTransfer.SDR, read(cameraVideo(transfer = null)).transfer)
+    }
+
+    @Test
+    fun `an ICC colour box before the nclx one does not hide the transfer`() {
+        val icc = box("colr", ascii("prof"), ByteArray(4))
+        val nclx = box("colr", ascii("nclx"), ByteArray(7).also { it[3] = HLG.toByte() })
+        val entry = box("hvc1", ByteArray(78), icc, nclx)
+        val track = otherTrackWith("vide", box("stsd", ByteArray(4), ByteArray(3) + byteArrayOf(1), entry))
+
+        assertEquals(HdrTransfer.HLG, read(concat(listOf(ftyp(), mdat(), moov(track, audioTrack())))).transfer)
     }
 
     @Test

@@ -64,26 +64,28 @@ fun readVideo(file: File): VideoInfo = withBytes(file) { readVideo(it, file.name
 fun readVideo(bytes: Bytes, name: String): VideoInfo {
     val walk = walk(bytes, 0, bytes.size)
     val top = walk.boxes
-    val brand = top.firstOrNull()?.takeIf { it.type == "ftyp" }?.let { String(bytes.read(it.payload, 4), Charsets.ISO_8859_1) }
-    val moov = top.filter { it.type == "moov" }.flatMap { walk(bytes, it.payload, it.end).boxes }
-    val handlers = moov.filter { it.type == "trak" }.map { handler(bytes, it) }
-    val tracks = Tracks(handlers.count { it == "vide" }, handlers.count { it == "soun" }, handlers.count { it != "vide" && it != "soun" })
-    val transfer = moov.filter { it.type == "trak" && handler(bytes, it) == "vide" }.firstNotNullOfOrNull { transfer(bytes, it) } ?: HdrTransfer.SDR
+    val brand = top.firstOrNull()?.takeIf { it.type == "ftyp" }?.let { text(bytes, it, 0) }
+    val moovs = top.filter { it.type == "moov" }.map { walk(bytes, it.payload, it.end) }
+    val traks = moovs.flatMap { it.boxes }.filter { it.type == "trak" }.map { it to handler(bytes, it) }
+    val tracks = Tracks(traks.count { it.second == "vide" }, traks.count { it.second == "soun" }, traks.count { it.second != "vide" && it.second != "soun" })
+    val transfer = traks.filter { it.second == "vide" }.firstNotNullOfOrNull { transfer(bytes, it.first) } ?: HdrTransfer.SDR
     // The entries of each `sefd` box with the box's bytes, which they point into, or null for a box that does not parse.
     val sefd = top.filter { it.type == "sefd" }.map { box ->
         val data = bytes.slice(box.payload, box.end - box.payload)
         sef(data)?.entries?.map { it to data }
     }
-    val slow = sefd.firstNotNullOfOrNull { entries -> entries?.firstNotNullOfOrNull { (entry, data) -> slowMotion(entry, data) } }
+    val slowMotions = sefd.flatMap { entries -> entries.orEmpty().filter { (entry, _) -> entry.name == SLOW_MOTION }.map { (entry, data) -> slowMotion(entry, data) } }
     val status = when {
         !name.endsWith(".mp4", ignoreCase = true) || brand !in MP4_BRANDS -> VideoStatus.NOT_MP4
-        tracks.video != 1 || tracks.audio > 1 || tracks.other > 0 -> VideoStatus.TRACKS
+        // A moov that does not walk to its end may hide a track.
+        tracks.video != 1 || tracks.audio > 1 || tracks.other > 0 || moovs.any { !it.clean } -> VideoStatus.TRACKS
         top.any { it.type !in KNOWN_BOXES } -> VideoStatus.UNKNOWN_BOX
         !walk.clean -> VideoStatus.TRAILING_DATA
-        sefd.any { entries -> entries == null || entries.any { (entry, data) -> entry.name != SLOW_MOTION || slowMotion(entry, data) == null } } -> VideoStatus.SEF_ENTRY
+        // Only SlowMotion_Data entries, at most one, and it parses.
+        sefd.any { entries -> entries == null || entries.any { it.first.name != SLOW_MOTION } } || slowMotions.size > 1 || slowMotions.any { it == null } -> VideoStatus.SEF_ENTRY
         else -> VideoStatus.ELIGIBLE
     }
-    return VideoInfo(status, transfer, tracks, slow)
+    return VideoInfo(status, transfer, tracks, slowMotions.firstOrNull())
 }
 
 /** The major brands of an MP4 file: the ISO base media ones and the two MP4 versions. A QuickTime `qt  ` is out. */
@@ -97,7 +99,7 @@ private const val SLOW_MOTION = "SlowMotion_Data"
 private val SLOW_MOTION_TEXT = Regex("""(\d+):(\d+):(\d+)""")
 
 private fun slowMotion(entry: SefEntry, data: Bytes): SlowMotion? {
-    if (entry.name != SLOW_MOTION) return null
+    if (entry.name != SLOW_MOTION || entry.payloadLength > MAX_SLOW_MOTION_TEXT) return null
     val text = String(data.read(entry.payloadAt, minOf(entry.payloadLength, MAX_SLOW_MOTION_TEXT).toInt()), Charsets.US_ASCII)
     val (start, end, mode) = SLOW_MOTION_TEXT.matchEntire(text.trimEnd('\u0000', ' '))?.destructured ?: return null
     return SlowMotion(start.toLongOrNull() ?: return null, end.toLongOrNull() ?: return null, mode.toIntOrNull() ?: return null)
@@ -149,20 +151,25 @@ private fun Box.child(bytes: Bytes, type: String): Box? = walk(bytes, payload, e
 private fun handler(bytes: Bytes, trak: Box): String {
     val hdlr = trak.child(bytes, "mdia")?.child(bytes, "hdlr") ?: return ""
     // After the version and flags (4 bytes) and a reserved word (4 bytes).
-    return String(bytes.read(hdlr.payload + 8, 4), Charsets.ISO_8859_1)
+    return text(bytes, hdlr, 8)
 }
+
+/** Four characters of [box]'s payload at [offset], or empty when the payload is shorter. */
+private fun text(bytes: Bytes, box: Box, offset: Long): String = if (box.end - box.payload < offset + 4) "" else String(bytes.read(box.payload + offset, 4), Charsets.ISO_8859_1)
 
 /** `colr nclx` in the track's first sample entry: HLG is 18 and PQ is 16, after the colour type and the primaries (6 bytes). */
 private fun transfer(bytes: Bytes, trak: Box): HdrTransfer? {
     val stsd = trak.child(bytes, "mdia")?.child(bytes, "minf")?.child(bytes, "stbl")?.child(bytes, "stsd") ?: return null
     // After the version and flags (4 bytes) and the entry count (4 bytes) comes the sample entry, a box whose own boxes follow 78 bytes of video fields.
     val entry = walk(bytes, stsd.payload + 8, stsd.end).boxes.firstOrNull() ?: return null
-    val colr = walk(bytes, entry.payload + 78, entry.end).boxes.firstOrNull { it.type == "colr" } ?: return null
-    val data = bytes.read(colr.payload, 8)
-    if (data.size < 8 || String(data, 0, 4, Charsets.ISO_8859_1) != "nclx") return null
-    return when (ByteBuffer.wrap(data).getShort(6).toInt()) {
-        16 -> HdrTransfer.PQ
-        18 -> HdrTransfer.HLG
-        else -> HdrTransfer.SDR
+    // A sample entry may hold an ICC `colr` (`prof`) beside the `nclx` one.
+    return walk(bytes, entry.payload + 78, entry.end).boxes.filter { it.type == "colr" && it.end - it.payload >= 8 }.firstNotNullOfOrNull { colr ->
+        val data = bytes.read(colr.payload, 8)
+        if (data.size < 8 || String(data, 0, 4, Charsets.ISO_8859_1) != "nclx") return@firstNotNullOfOrNull null
+        when (ByteBuffer.wrap(data).getShort(6).toInt()) {
+            16 -> HdrTransfer.PQ
+            18 -> HdrTransfer.HLG
+            else -> HdrTransfer.SDR
+        }
     }
 }
