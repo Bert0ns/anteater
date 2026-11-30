@@ -118,12 +118,16 @@ class VideoEncodeExperiment {
         val results = File(out, "results.jsonl")
         for (path in samples!!.split(',')) {
             val source = File(path)
-            val original = describe(source)
+            val original = runCatching { describe(source) }.getOrElse {
+                results.appendText(JSONObject().put("file", source.name).put("error", it.toString()).toString() + "\n")
+                continue
+            }
             for (config in configs) {
                 val line = runCatching { measure(source, original, config) }
                     .getOrElse { JSONObject().put("file", source.name).put("config", config.toString()).put("error", it.toString()) }
                 results.appendText(line.toString() + "\n")
-                Log.i(TAG, line.toString())
+                // The line holds paths and the location, so logcat only gets whether it worked.
+                Log.i(TAG, "${source.name} $config: ${if (line.has("error")) "failed" else "done"}")
             }
         }
     }
@@ -140,11 +144,17 @@ class VideoEncodeExperiment {
         val before = mediaStoreRow(duplicate)
 
         val config = parseConfigs(args.getString("configs") ?: "1080:30:8").first()
+        val trash = AppTrash.forDevice(context)
         val copy = copyFileFor(duplicate)
         val original = describe(duplicate)
-        val encoded = runBlocking { encodeTo(duplicate, copy, config, original) }
+        val encoded = try {
+            runBlocking { encodeTo(duplicate, copy, config, original) }
+        } catch (e: Exception) {
+            trash.discardCopy(copy) // the duplicate stays, for the next run to refuse until it is removed
+            throw e
+        }
         Files.setLastModifiedTime(copy.toPath(), FileTime.fromMillis(duplicate.lastModified()))
-        val swap = runBlocking { AppTrash.forDevice(context).replaceWithCopy(duplicate.toMediaRef(), copy) }
+        val swap = runBlocking { trash.replaceWithCopy(duplicate.toMediaRef(), copy) }
         Thread.sleep(3_000) // AppTrash asks MediaStore to rescan the path, which it does in the background
         scan(duplicate)
         val line = JSONObject()
@@ -158,12 +168,13 @@ class VideoEncodeExperiment {
             .put("exportBitrate", encoded.averageVideoBitrate)
             .put("copy", describe(duplicate))
         File(out, "swap.jsonl").appendText(line.toString() + "\n")
-        Log.i(TAG, line.toString())
+        Log.i(TAG, "${duplicate.name}: $swap")
     }
 
     private fun measure(source: File, original: JSONObject, config: Config): JSONObject {
         val copy = File(out, "${source.nameWithoutExtension}-${config.label}.mp4")
-        copy.delete()
+        // Nothing is deleted outside the app trash (AGENTS.md): an earlier copy has to be moved away by hand.
+        check(!copy.exists()) { "${copy.name} already exists" }
         val thermal = ThermalSampler(context).apply { start() }
         val started = System.nanoTime()
         val result = try {
@@ -176,7 +187,7 @@ class VideoEncodeExperiment {
         val video = read.getJSONObject("video")
         val sourceVideo = original.getJSONObject("video")
         val sourceFps = sourceVideo.optDouble("frameRate")
-        val capFps = if (config.fps == 0 || config.fps >= sourceFps) sourceFps else config.fps.toDouble()
+        val capFps = if (dropsFrames(config, sourceFps)) config.fps.toDouble() else sourceFps
         val durationS = original.optLong("durationMs") / 1000.0
         val expectedMs = original.optLong("expectedFlatDurationMs", original.optLong("durationMs"))
         val expectedFrames = when {
@@ -256,8 +267,7 @@ class VideoEncodeExperiment {
     private fun composition(source: File, config: Config, original: JSONObject): Composition {
         val video = original.getJSONObject("video")
         val effects = buildList {
-            val fps = video.optDouble("frameRate")
-            if (config.fps > 0 && config.fps < fps - 0.5) add(FrameDropEffect.createDefaultFrameDropEffect(config.fps.toFloat()))
+            if (dropsFrames(config, video.optDouble("frameRate"))) add(FrameDropEffect.createDefaultFrameDropEffect(config.fps.toFloat()))
             val shortSide = minOf(video.optInt("width"), video.optInt("height"))
             if (config.shortSide > 0 && config.shortSide < shortSide) add(Presentation.createForShortSide(config.shortSide))
         }
@@ -267,6 +277,9 @@ class VideoEncodeExperiment {
             .build()
         return Composition.Builder(EditedMediaItemSequence.Builder(item).build()).setHdrMode(Composition.HDR_MODE_KEEP_HDR).build()
     }
+
+    /** Whether [config]'s frame rate cap drops frames of a source at [sourceFps]: a variable rate a little over the cap is not cut. */
+    private fun dropsFrames(config: Config, sourceFps: Double) = config.fps > 0 && config.fps < sourceFps - 0.5
 
     private fun exportJson(result: ExportResult) = JSONObject()
         .put("durationMs", result.durationMs)
@@ -383,7 +396,7 @@ class VideoEncodeExperiment {
         val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!!.startsWith("video/") }
         val format = extractor.getTrackFormat(track)
         extractor.selectTrack(track)
-        var lastUs = 0L
+        var lastUs = Long.MIN_VALUE
         while (extractor.sampleTrackIndex >= 0) {
             lastUs = maxOf(lastUs, extractor.sampleTime)
             extractor.advance()
@@ -600,14 +613,15 @@ private fun readSef(raf: RandomAccessFile): SefTrailer? {
         raf.readFully(it)
     }
     if (String(header, 0, 4, Charsets.ISO_8859_1) != "SEFH") return null
-    val count = le32(header, 8).toInt()
-    if (count > 1024) return null
-    val table = ByteArray(count * 12).also { raf.readFully(it) }
+    val count = le32(header, 8)
+    if (count > 1024 || directory + 12 + count * 12 > size - 8) return null
+    val table = ByteArray((count * 12).toInt()).also { raf.readFully(it) }
     var start = directory
-    val entries = (0 until count).map { i ->
+    val entries = (0 until count.toInt()).map { i ->
         val type = (le32(table, i * 12) ushr 16).toInt()
         val data = directory - le32(table, i * 12 + 4)
         val length = le32(table, i * 12 + 8)
+        if (data < 0 || data + 8 > directory) return null
         start = minOf(start, data)
         val head = ByteArray(8).also {
             raf.seek(data)
@@ -632,7 +646,7 @@ private fun le32(bytes: ByteArray, at: Int): Long = ByteBuffer.wrap(bytes, at, 4
 private fun slowSegments(text: String): List<Triple<Long, Long, Long>> = text.split('*').mapNotNull { segment ->
     val parts = segment.split(':')
     if (parts.size != 3) return@mapNotNull null
-    val mode = parts[2].trim().toIntOrNull() ?: return@mapNotNull null
+    val mode = parts[2].trim().toIntOrNull()?.takeIf { it in 1..10 } ?: return@mapNotNull null
     Triple(parts[0].trim().toLongOrNull() ?: return@mapNotNull null, parts[1].trim().toLongOrNull() ?: return@mapNotNull null, 1L shl (mode - 1))
 }
 

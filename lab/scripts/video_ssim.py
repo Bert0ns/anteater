@@ -6,7 +6,7 @@ Keep the original and the copies under lab/data/, which git ignores. The phone's
 VideoEncodeExperiment writes the copies; pull them with adb. Each copy is compared with the
 original scaled to the copy's size, frame by frame at the copy's times, both turned upright by
 ffmpeg, so the score is the encoder's loss at the copy's size: it leaves out what the downscale
-and the dropped frames lose. Prints the part of each copy's name after the first '-' (its
+and the dropped frames lose. Prints the last two '-' parts of each copy's name (its
 resolution, frame rate and bitrate), never a path. Needs ffmpeg.
 """
 
@@ -40,7 +40,8 @@ def main() -> None:
         sys.exit(__doc__)
     original = Path(sys.argv[1])
     for copy in map(Path, sys.argv[2:]):
-        label = copy.stem.split("-", 1)[-1]
+        # The harness names a copy <source>-<size and rate>-<bitrate>; a source name can hold '-'.
+        label = "-".join(copy.stem.rsplit("-", 2)[-2:])
         print(f"{label}\t{ssim(original, copy):.4f}", flush=True)
 
 
