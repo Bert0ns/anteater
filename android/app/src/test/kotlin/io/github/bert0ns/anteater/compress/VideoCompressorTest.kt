@@ -361,7 +361,7 @@ class VideoCompressorTest {
         job.join()
 
         assertTrue(job.isCancelled)
-        assertEquals(clip, runBlocking { trash.trashed() }.single().original)
+        assertEquals(clip, trash.trashed().single().original)
         assertEquals((swapped as VideoCompression.Done).copy, File(clip.path).toMediaRef(MediaType.VIDEO))
     }
 

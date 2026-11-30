@@ -685,6 +685,23 @@ class CompressBatchTest {
     }
 
     @Test
+    fun `undo also restores a video's original a swap left in the trash`() {
+        val clip = video("a.mp4")
+        val bytes = File(clip.path).readBytes()
+        trash.mover = { _, _ -> throw IOException("simulated") }
+        startVideos(clip)
+        val result = finished()
+        assertEquals(mapOf(VideoRefusal.LEFT_IN_TRASH to 1), result.refused)
+        assertEquals(listOf(clip), result.originals)
+        trash.mover = { from, to -> Files.move(from.toPath(), to.toPath()) }
+
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), result) })
+
+        assertArrayEquals(bytes, File(clip.path).readBytes())
+        assertEquals(clip, File(clip.path).toMediaRef(MediaType.VIDEO))
+    }
+
+    @Test
     fun `a batch discards the mp4 copies a killed compression left in a folder of videos`() {
         val movies = File(volume, "Movies").apply { mkdirs() }
         val clip = video("a.mp4", movies)
