@@ -2,7 +2,16 @@
 package io.github.bert0ns.anteater.pipeline
 
 import android.graphics.Bitmap
+import io.github.bert0ns.anteater.compress.HLG
+import io.github.bert0ns.anteater.compress.HdrTransfer
+import io.github.bert0ns.anteater.compress.SlowMotion
+import io.github.bert0ns.anteater.compress.Tracks
+import io.github.bert0ns.anteater.compress.VideoInfo
+import io.github.bert0ns.anteater.compress.VideoStatus
+import io.github.bert0ns.anteater.compress.cameraVideo
 import io.github.bert0ns.anteater.compress.readJpeg
+import io.github.bert0ns.anteater.compress.sefEntry
+import io.github.bert0ns.anteater.compress.sefd
 import io.github.bert0ns.anteater.detectors.AnalysisContext
 import io.github.bert0ns.anteater.detectors.BlurDetector
 import io.github.bert0ns.anteater.detectors.BurstDetector
@@ -87,6 +96,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import io.github.bert0ns.anteater.compress.readVideo as readMp4
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -726,7 +736,49 @@ class PipelineTest {
         assertEquals(clipMeta, runBlocking { index.videoMetadata(clip.path) })
         assertEquals(3 to 3, stats.images to stats.videos)
         assertEquals("the images wait for a normal scan", 3, runBlocking { index.withoutMetadata() }.size)
-        assertEquals(listOf("walk", "videoMetadata", "videoGroups"), stats.phaseMs.keys.toList())
+        assertEquals(listOf("walk", "videoMetadata", "videoBoxes", "videoGroups"), stats.phaseMs.keys.toList())
+    }
+
+    private fun videoRun(pipeline: Pipeline) = runBlocking { pipeline.run(source, images = false, videos = true) }
+
+    @Test
+    fun `a video scan reads the boxes of each readable video once, and again when the file changes`() {
+        val clip = videos().getValue("clip")
+        clip.writeBytes(cameraVideo(sefd(sefEntry("SlowMotion_Data", "268:18900:3")), transfer = HLG))
+        val reads = mutableListOf<String>()
+        fun pipeline() = Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), videoMetadataReader = ::readVideo, videoReader = {
+            reads += it.name
+            readMp4(it)
+        })
+
+        videoRun(pipeline())
+        assertEquals(listOf("clip.mp4"), reads) // the two the metadata step found unreadable are left out
+        assertEquals(VideoInfo(VideoStatus.ELIGIBLE, HdrTransfer.HLG, Tracks(1, 1, 0), SlowMotion(268, 18_900, 3)), runBlocking { index.video(clip.path) })
+        videoRun(pipeline())
+        assertEquals(listOf("clip.mp4"), reads)
+        clip.setLastModified(clip.lastModified() + 5_000)
+        videoRun(pipeline())
+        assertEquals(listOf("clip.mp4", "clip.mp4"), reads)
+    }
+
+    @Test
+    fun `a photo scan does not read the boxes of a video`() {
+        videos()
+
+        run(Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), videoReader = { throw AssertionError("read ${it.name}") }))
+    }
+
+    @Test
+    fun `a video whose boxes fail to read is a metadata failure, and is read again on the next video scan`() {
+        val clip = videos().getValue("clip")
+        var fail = true
+        fun pipeline() = Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), videoMetadataReader = ::readVideo, videoReader = { if (fail) throw java.io.IOException("busy") else readMp4(it) })
+
+        assertEquals(listOf("metadata"), videoRun(pipeline()).failures.map { it.step })
+        assertEquals(null, runBlocking { index.video(clip.path) })
+        fail = false
+        assertEquals(emptyList<Failure>(), videoRun(pipeline()).failures)
+        assertEquals(VideoStatus.TRACKS, runBlocking { index.video(clip.path) }?.status) // the stub's bytes hold no movie box
     }
 
     /** Two videos with the same bytes, and a third of their size with other bytes. */
@@ -754,7 +806,7 @@ class PipelineTest {
         assertEquals(emptyList<Failure>(), stats.failures)
         assertEquals(listOf(setOf(clip.path, copy.path)), exactGroups())
         assertTrue(steps.indexOf(VIDEO_GROUPS_STEP) > steps.indexOf(VIDEO_METADATA_STEP))
-        assertEquals(listOf("walk", "videoMetadata", "videoGroups"), stats.phaseMs.keys.toList())
+        assertEquals(listOf("walk", "videoMetadata", "videoBoxes", "videoGroups"), stats.phaseMs.keys.toList())
     }
 
     @Test

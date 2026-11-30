@@ -195,4 +195,16 @@ class IndexMigrationTest {
             assertEquals(listOf("/videos/clip.mp4"), runBlocking { it.readVideos(3) }.map { video -> video.ref.path })
         }
     }
+
+    @Test
+    fun `version 10 opens with no video read yet, so the next video scan reads every video`() {
+        createDatabase(context, 10).use {
+            it.execSQL("INSERT INTO images (path, size, mtime_ns, media_type, width, height, duration_ms) VALUES ('/videos/clip.mp4', 900, 2, 'video', 64, 48, 1000)")
+        }
+
+        ImageIndex.open(context, NAME).use {
+            assertEquals(listOf("/videos/clip.mp4"), runBlocking { it.videosToRead() }.map { video -> video.path })
+            assertNull(runBlocking { it.video("/videos/clip.mp4") })
+        }
+    }
 }

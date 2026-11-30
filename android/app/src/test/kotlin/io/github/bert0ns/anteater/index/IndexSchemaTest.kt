@@ -68,6 +68,7 @@ class IndexSchemaTest {
             actual["signals"] = actual.getValue("signals").sortedBy { it[1] != "id" }
             // Android only: compression has no lab counterpart (docs/design.md §9).
             actual.remove("jpegs")
+            actual.remove("videos")
 
             assertEquals(expected, actual)
         }

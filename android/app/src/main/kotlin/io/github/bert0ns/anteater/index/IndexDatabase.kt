@@ -216,6 +216,31 @@ data class StoredJpeg(
 
 data class StoredJpegCount(val status: String, @ColumnInfo(name = "gain_map") val gainMap: Boolean, val count: Int)
 
+/**
+ * What the scan read from a video's boxes for the compress page (docs/design.md §9), at the rules' [version]: the video
+ * twin of [JpegRow]. Android only: compression has no lab counterpart, so the lab's schema has no such table.
+ */
+@Entity(
+    tableName = "videos",
+    foreignKeys = [ForeignKey(ImageRow::class, ["path"], ["path"], onDelete = ForeignKey.CASCADE)],
+)
+data class VideoRow(
+    @PrimaryKey val path: String,
+    val version: Int,
+    val status: String,
+    /** `sdr`, `hlg` or `pq`, since the `images.hdr` column is a boolean that holds HLG and PQ alike. */
+    @ColumnInfo(name = "hdr_transfer") val hdrTransfer: String,
+    @ColumnInfo(name = "video_tracks") val videoTracks: Int,
+    @ColumnInfo(name = "audio_tracks") val audioTracks: Int,
+    @ColumnInfo(name = "other_tracks") val otherTracks: Int,
+    /** Samsung's slow motion segment in milliseconds of the clip's own timeline, and its mode; all three are null for a video without one. */
+    @ColumnInfo(name = "slow_start_ms") val slowStartMs: Long?,
+    @ColumnInfo(name = "slow_end_ms") val slowEndMs: Long?,
+    @ColumnInfo(name = "slow_mode") val slowMode: Int?,
+)
+
+data class StoredVideoCount(val status: String, @ColumnInfo(name = "hdr_transfer") val hdrTransfer: String, val count: Int)
+
 data class StoredSignalId(val path: String, val id: Long)
 
 data class StoredRef(val path: String, val size: Long, @ColumnInfo(name = "mtime_ns") val mtimeNs: Long, @ColumnInfo(name = "media_type") val mediaType: String)
@@ -646,6 +671,25 @@ interface IndexDao {
     @Query("SELECT status, gain_map, count(*) AS count FROM jpegs GROUP BY status, gain_map ORDER BY status, gain_map")
     suspend fun jpegCounts(): List<StoredJpegCount>
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putVideo(row: VideoRow)
+
+    @Query("DELETE FROM videos WHERE path = :path")
+    suspend fun deleteVideo(path: String)
+
+    @Query(
+        """SELECT i.path, i.size, i.mtime_ns, i.media_type FROM images i LEFT JOIN videos v ON v.path = i.path
+           WHERE i.media_type = 'video' AND NOT i.unreadable AND i.review_state != 'trashed'
+           AND (v.path IS NULL OR v.version != :version) ORDER BY i.path""",
+    )
+    suspend fun videosToRead(version: Int): List<StoredRef>
+
+    @Query("SELECT * FROM videos WHERE path = :path")
+    suspend fun video(path: String): VideoRow?
+
+    @Query("SELECT status, hdr_transfer, count(*) AS count FROM videos GROUP BY status, hdr_transfer ORDER BY status, hdr_transfer")
+    suspend fun videoCounts(): List<StoredVideoCount>
+
     @Query("SELECT * FROM not_images")
     suspend fun notImages(): List<NotImageRow>
 
@@ -663,9 +707,9 @@ interface IndexDao {
 @Database(
     entities = [
         ImageRow::class, AnalysisRow::class, SignalRow::class, KeptSignalRow::class, KeptDetectorRow::class, EmbeddingRow::class,
-        FrameEmbeddingRow::class, FrameMeasuresRow::class, GroupRunRow::class, ExcludedFolderRow::class, NotImageRow::class, JpegRow::class,
+        FrameEmbeddingRow::class, FrameMeasuresRow::class, GroupRunRow::class, ExcludedFolderRow::class, NotImageRow::class, JpegRow::class, VideoRow::class,
     ],
-    version = 10,
+    version = 11,
 )
 abstract class IndexDatabase : RoomDatabase() {
     abstract fun dao(): IndexDao
@@ -774,6 +818,18 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
             "CREATE TABLE IF NOT EXISTS `frame_measures` (`path` TEXT NOT NULL, `frames_version` INTEGER NOT NULL, `time_ms` INTEGER NOT NULL, " +
                 "`peak_variance` REAL NOT NULL, `p1` REAL NOT NULL, `p5` REAL NOT NULL, `p95` REAL NOT NULL, `p99` REAL NOT NULL, " +
                 "`faces` INTEGER NOT NULL, `face_confidence` REAL NOT NULL, `face_area` REAL NOT NULL, PRIMARY KEY(`path`, `time_ms`), " +
+                "FOREIGN KEY(`path`) REFERENCES `images`(`path`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+    }
+}
+
+/** Version 10 had not read the boxes of the videos for the compress page: the next video scan reads every video (docs/design.md §9). */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `videos` (`path` TEXT NOT NULL, `version` INTEGER NOT NULL, `status` TEXT NOT NULL, " +
+                "`hdr_transfer` TEXT NOT NULL, `video_tracks` INTEGER NOT NULL, `audio_tracks` INTEGER NOT NULL, `other_tracks` INTEGER NOT NULL, " +
+                "`slow_start_ms` INTEGER, `slow_end_ms` INTEGER, `slow_mode` INTEGER, PRIMARY KEY(`path`), " +
                 "FOREIGN KEY(`path`) REFERENCES `images`(`path`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         )
     }
