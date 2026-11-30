@@ -168,7 +168,8 @@ fun planFor(source: VideoProbe, slowMotion: SlowMotion?, resolution: ResolutionC
 
 /** Samsung stores slow motion already slowed: flattening plays the rest `2^(mode - 1)` times faster and keeps the segment. */
 private fun flattenedDurationMs(durationMs: Long, slowMotion: SlowMotion): Long {
-    val slow = minOf(slowMotion.endMs - slowMotion.startMs, durationMs)
+    // A segment that runs past the end of the file is slow up to the end only.
+    val slow = minOf(slowMotion.endMs, durationMs) - minOf(slowMotion.startMs, durationMs)
     return slow + (durationMs - slow) / (1L shl (slowMotion.mode - 1))
 }
 
