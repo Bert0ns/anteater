@@ -166,6 +166,8 @@ class CompressBatchDeviceTest {
         val left = out.listFiles().orEmpty().map { it.name } + runBlocking { app.trash.trashed() }.filter { it.original.path.startsWith(out.path + "/") }.map { "trash item" }
         Log.i(TAG, "clean up left ${left.size} files")
         out.delete()
+        // MediaStore keeps a row for the folder until it sees the folder is gone.
+        scan(out)
         assertEquals(emptyList<String>(), left)
     }
 
