@@ -1228,4 +1228,35 @@ class CompressScreenTest {
         awaitText("Compressing 2 of 4")
         compose.onNodeWithText("Videos").assertDoesNotExist()
     }
+
+    @Test
+    fun `a finished batch of videos shows its result and undo on the Videos tab, with the originals that stayed in the trash`() {
+        val result = BatchResult(3, 2, mapOf(VideoRefusal.NOT_SMALLER to 1), 5_000, emptyList(), mediaType = MediaType.VIDEO)
+        batches.mutableState.value = BatchState.Finished(result)
+        batches.stayed = listOf(MediaRef("/sdcard/DCIM/a.mp4", 1, 1))
+        videoList = listOf(clip("a", 100.0))
+        val model = model(big)
+        model.chooseTab(CompressTab.VIDEOS)
+        show(model)
+        awaitText("2 videos compressed")
+        compose.onNodeWithText("1 video did not get smaller, so it was left as it was", substring = true).assertExists()
+
+        compose.onNodeWithText("Restore originals").performClick()
+
+        awaitText("1 original stayed in the trash", substring = true)
+        tile("a.mp4").assertExists()
+    }
+
+    @Test
+    fun `a selection of videos that are all left as they are still opens the summary, with the confirm button off`() {
+        videoList = listOf(clip("pq", 100.0, HdrTransfer.PQ))
+        openVideos(model(big))
+        awaitText("1 video worth compressing")
+        tile("pq.mp4").performClick()
+
+        compose.onNodeWithText("Continue with 1 video").performClick()
+
+        awaitText("1 video is left as it is")
+        compose.onNodeWithText("Compress 0 videos").assertIsNotEnabled()
+    }
 }
