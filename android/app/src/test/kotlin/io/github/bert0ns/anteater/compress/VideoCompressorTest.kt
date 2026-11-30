@@ -113,6 +113,13 @@ class VideoPlanTest {
     }
 
     @Test
+    fun `a slow motion segment that runs past the end counts up to the end only`() {
+        val plan = planFor(probe(1920, 1080, 30.0, 10_000, 300), SlowMotion(5_000, 15_000, 3), ResolutionCap.ORIGINAL, FrameRateCap.FPS_60)
+
+        assertEquals(6_250, plan.expectedDurationMs)
+    }
+
+    @Test
     fun `a copy's duration is within 100 ms`() {
         val plan = planFor(probe(), null, ResolutionCap.ORIGINAL, FrameRateCap.FPS_60)
 
