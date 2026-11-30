@@ -17,15 +17,21 @@ import androidx.work.WorkManager
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
+import io.github.bert0ns.anteater.compress.FrameRateCap
+import io.github.bert0ns.anteater.compress.HdrTransfer
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
+import io.github.bert0ns.anteater.compress.ResolutionCap
+import io.github.bert0ns.anteater.compress.SlowMotion
+import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.Role
@@ -214,6 +220,27 @@ private fun Gallery.cameraRoll(): CompressSetup {
         world.compressible("IMG_20261021_194302.jpg", 26, 1.4, 3000, 2250, marked("smallest")),
     )
     return CompressSetup(photos, favorites = setOf(photos[1].path, photos[7].path))
+}
+
+/** Videos for the Compress page: 4K HLG ones at 60 and 30 fps, a slow motion clip, an HDR10 one and two that a 1080p copy already suits. */
+private fun Gallery.videoRoll(): CompressSetup {
+    val videos = listOf(
+        world.compressibleVideo("20261019_181144.mp4", 31, 912.0, 114_000),
+        world.compressibleVideo("20261011_120533.mp4", 32, 502.0, 33_000),
+        world.compressibleVideo("20261024_201457.mp4", 33, 301.0, 80_000, frameRate = 30.0),
+        world.compressibleVideo("20261003_150911.mp4", 34, 244.0, 42_700, frameRate = 30.0, transfer = HdrTransfer.SDR, slowMotion = SlowMotion(268, 18_900, 3)),
+        world.compressibleVideo("20261008_112340.mp4", 35, 180.0, 21_000, transfer = HdrTransfer.PQ),
+        world.compressibleVideo("20260921_174502.mp4", 36, 64.0, 60_000, 1920, 1080, 30.0, HdrTransfer.SDR),
+        world.compressibleVideo("20261014_183422.mp4", 37, 44.0, 25_000, 1920, 1080, 30.0, HdrTransfer.SDR),
+    )
+    return CompressSetup(cameraRoll().photos, videos, favorites = setOf(videos[1].path))
+}
+
+private fun Gallery.openVideoTab(model: ReviewViewModel, setup: CompressSetup) {
+    goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+    click(str(R.string.tab_videos))
+    val shown = setup.videos.orEmpty().count { it.listed(ResolutionCap.P1080, FrameRateCap.FPS_60) }
+    if (setup.videos != null) awaitText(plural(R.plurals.compress_videos_heading, shown, shown))
 }
 
 private fun Gallery.openCompress(model: ReviewViewModel, setup: CompressSetup) {
@@ -662,6 +689,48 @@ val scenes: List<Scene> = listOf(
         select(setup, 0, 1, 3)
         awaitText(plural(R.plurals.compress_continue, 3, 3))
     },
+    Scene("compress-videos", "Compress, the Videos tab with nothing selected", "Pick the videos to compress, change the resolution and the frame rate, or go back to the photos. The videos worth compressing come largest first, and the hearted one is a favourite in the gallery.", Variant.full) {
+        val setup = videoRoll()
+        openVideoTab(app(compress = setup), setup)
+    },
+    Scene("compress-videos-selected", "Compress, three videos selected with the saving", "Change the resolution or the frame rate and see the saving of the selection and the list change, select more or fewer videos, or continue to the summary.", Variant.wide) {
+        val setup = videoRoll()
+        openVideoTab(app(compress = setup), setup)
+        for (position in 0..2) described(File(setup.videos!![position].path).name)[0].performClick()
+        awaitText(plural(R.plurals.compress_videos_continue, 3, 3))
+    },
+    Scene("compress-videos-before-scan", "Compress, the Videos tab before a video scan", "Read that the videos show up after Scan videos has run on Clean, or go back to the photos.", Variant.base) {
+        val setup = CompressSetup(cameraRoll().photos, videos = null)
+        openVideoTab(app(compress = setup), setup)
+        awaitText(str(R.string.compress_videos_not_scanned))
+    },
+    Scene("compress-videos-none", "Compress, the Videos tab with no video worth compressing", "Read why the list is empty, and lower the resolution or the frame rate to list more.", Variant.base) {
+        val setup = CompressSetup(cameraRoll().photos, videos = listOf(world.compressibleVideo("20261014_183422.mp4", 37, 12.0, 25_000, 1920, 1080, 30.0, HdrTransfer.SDR)))
+        goTo(app(compress = setup), R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+        click(str(R.string.tab_videos))
+        awaitText(str(R.string.compress_videos_none))
+    },
+    Scene("compress-videos-summary", "Compress, the summary of videos with the slow motion warning", "Read what the copies lose, that HDR stays HLG and which videos are left as they are, change the settings, then compress or cancel.", Variant.full) {
+        val setup = videoRoll()
+        openVideoTab(app(compress = setup), setup)
+        for (position in 0..4) described(File(setup.videos!![position].path).name)[0].performClick()
+        click(plural(R.plurals.compress_videos_continue, 5, 5))
+        awaitText(plural(R.plurals.compress_video_summary_title, 4, 4))
+    },
+    Scene("compress-videos-summary-end", "Compress, the summary of videos scrolled to what the copies lose", "Read the warning about slow motion and how long the originals stay in the trash, then compress or cancel.", Variant.base) {
+        val setup = videoRoll()
+        openVideoTab(app(compress = setup), setup)
+        for (position in 0..4) described(File(setup.videos!![position].path).name)[0].performClick()
+        click(plural(R.plurals.compress_videos_continue, 5, 5))
+        awaitText(plural(R.plurals.compress_video_summary_title, 4, 4))
+        scrollToEnd(inDialog = true)
+    },
+    Scene("compress-videos-result", "Compress, the result of a batch of videos with Undo", "Read how many videos were compressed and how much space they saved, why the others were left as they are, close the result with Done, or undo the batch.", Variant.base) {
+        val result = BatchResult(5, 3, mapOf(VideoRefusal.NOT_SMALLER to 1, VideoRefusal.LOW_SPACE to 1), 1_480_000_000, emptyList(), mediaType = MediaType.VIDEO)
+        val model = app(compress = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Finished(result))))
+        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+        awaitText(str(R.string.compress_result_done))
+    },
     Scene("compress-formats", "Compress, the sheet about supported formats", "Read the two short lists of what is compressed and what is not. Close the sheet to go on.", Variant.base) {
         val setup = cameraRoll()
         val model = app(compress = setup)
@@ -695,13 +764,13 @@ val scenes: List<Scene> = listOf(
         awaitTag("fullSize")
     },
     Scene("compress-running", "Compress, a batch running", "Watch how many photos are done and how much space they saved so far, or stop after the photo in progress.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, GalleryBatches(BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000)))
+        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000)))
         val model = app(compress = setup)
         goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
         awaitText(str(R.string.compress_screen_cancel))
     },
     Scene("compress-waiting-scan", "Compress, a batch waiting for the scan to end", "Read that the batch starts when the scan ends and which phase the scan is in, or cancel it.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, GalleryBatches(BatchState.WaitingForScan(total = 12)))
+        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.WaitingForScan(total = 12)))
         val model = app(compress = setup)
         goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
         RunningScanWorker.progress = ScanProgress("embedded_detectors", 840, 1_900, 4 * 60_000L)
@@ -712,14 +781,14 @@ val scenes: List<Scene> = listOf(
     Scene("compress-result", "Compress, the result of a batch with Undo", "Read how many photos were compressed and how much space they saved, close the result with Done, or undo the batch to bring the originals back.", Variant.wide) {
         val roll = cameraRoll()
         val result = BatchResult(12, 10, mapOf(Refusal.NOT_SMALLER to 2), 96_400_000, emptyList())
-        val model = app(compress = CompressSetup(roll.photos, GalleryBatches(BatchState.Finished(result))))
+        val model = app(compress = CompressSetup(roll.photos, batches = GalleryBatches(BatchState.Finished(result))))
         goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
         awaitText(str(R.string.compress_result_done))
     },
     Scene("compress-result-partial", "Compress, a batch that stopped early with refusals", "Read why some photos were left as they are, how many were not reached, and how many favourites lost their mark, then undo or close.", Variant.base) {
         val roll = cameraRoll()
         val result = BatchResult(12, 6, mapOf(Refusal.NOT_SMALLER to 2, Refusal.LOW_MEMORY to 1, Refusal.GAIN_MAP_LOST to 1), 52_100_000, emptyList())
-        val model = app(compress = CompressSetup(roll.photos, GalleryBatches(BatchState.Finished(result, favoritesLost = 2))))
+        val model = app(compress = CompressSetup(roll.photos, batches = GalleryBatches(BatchState.Finished(result, favoritesLost = 2))))
         goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
         awaitText(str(R.string.compress_result_done))
     },

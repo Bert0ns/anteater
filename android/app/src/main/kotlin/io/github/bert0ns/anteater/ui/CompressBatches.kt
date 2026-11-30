@@ -7,6 +7,8 @@ import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressBatch
 import io.github.bert0ns.anteater.compress.CompressionLevel
+import io.github.bert0ns.anteater.compress.FrameRateCap
+import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.model.MediaRef
 import kotlinx.coroutines.flow.StateFlow
 
@@ -15,6 +17,9 @@ interface CompressBatches {
 
     /** Compresses the photos at [paths], one at a time, at [level]. False, and nothing starts, while a batch waits or runs. */
     fun start(paths: List<String>, level: CompressionLevel): Boolean
+
+    /** Compresses the videos at [paths], one at a time, under the two caps. False, and nothing starts, while a batch waits or runs. */
+    fun startVideos(paths: List<String>, resolution: ResolutionCap, frameRate: FrameRateCap): Boolean
 
     /** Stops after the photo in progress. What is done stays compressed. */
     fun cancel()
@@ -29,6 +34,8 @@ class DeviceBatches(context: Context) : CompressBatches {
     override val state: StateFlow<BatchState> get() = CompressBatch.state
 
     override fun start(paths: List<String>, level: CompressionLevel) = CompressBatch.start(context, paths, BatchKind.Photos(level))
+
+    override fun startVideos(paths: List<String>, resolution: ResolutionCap, frameRate: FrameRateCap) = CompressBatch.start(context, paths, BatchKind.Videos(resolution, frameRate))
 
     override fun cancel() = CompressBatch.cancel(context)
 

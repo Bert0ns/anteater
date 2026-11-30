@@ -10,12 +10,17 @@ import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressibleImage
+import io.github.bert0ns.anteater.compress.CompressibleVideo
 import io.github.bert0ns.anteater.compress.CompressionLevel
+import io.github.bert0ns.anteater.compress.FrameRateCap
+import io.github.bert0ns.anteater.compress.HdrTransfer
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
+import io.github.bert0ns.anteater.compress.ResolutionCap
+import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.model.MediaRef
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -44,6 +49,8 @@ class CompressViewModelTest {
     private val done = CompressibleImage("/p/done.jpg", 3_000, 4000, 3000, JpegInfo(JpegStatus.ELIGIBLE, quality = 85, marker = Marker(1, "smallest", null)))
     private val batches = RecordingBatches()
     private var listed = listOf(a, b, done)
+    private var videoList: List<CompressibleVideo>? = emptyList()
+    private var hdrEncoder = true
     private val previewed = mutableListOf<Pair<File, CompressionLevel>>()
     private val discarded = mutableListOf<File>()
 
@@ -52,6 +59,8 @@ class CompressViewModelTest {
         batches,
         photos = { listed },
         favorites = { emptySet() },
+        videos = { videoList },
+        encodesHlg = { hdrEncoder },
         retentionDays = { 7 },
         preview = { original, level, out ->
             previewed += original to level
@@ -606,5 +615,188 @@ class CompressViewModelTest {
         repeat(20) { shadowOf(Looper.getMainLooper()).idle() }
 
         assertEquals(listOf(a, b), model.state.value.photos)
+    }
+
+    /** A 1080 × 1920 video at 60 fps whose video track runs at [mbps]: listed from 18 Mbit/s up at 1080p60. */
+    private fun clip(name: String, mbps: Double, transfer: HdrTransfer = HdrTransfer.SDR, slowMotion: SlowMotion? = null, width: Int = 1080, height: Int = 1920, fps: Double = 60.0) = CompressibleVideo("/v/$name.mp4", ((mbps * 1_000_000 + 256_000) * 10_000 / 8000).toLong(), width, height, 10_000, fps, transfer, true, slowMotion)
+
+    private fun loadedVideos(vararg videos: CompressibleVideo) = run {
+        videoList = videos.toList()
+        model().also {
+            it.refresh()
+            settle(it) { state -> state.loaded }
+        }
+    }
+
+    @Test
+    fun `until a video scan has filled the table the videos tab says so, and with no video listed it says that`() {
+        videoList = null
+        val unscanned = model().also {
+            it.refresh()
+            settle(it) { state -> state.loaded }
+        }
+        assertEquals(false, unscanned.state.value.videosScanned)
+
+        val scanned = loadedVideos()
+        assertEquals(true, scanned.state.value.videosScanned)
+        assertEquals(emptyList<CompressibleVideo>(), scanned.state.value.videos)
+    }
+
+    @Test
+    fun `a video is listed from 1_5 times the table's bitrate for the chosen caps, largest first`() {
+        val big = clip("big", 100.0)
+        val margin = clip("margin", 18.0)
+        val below = clip("below", 17.0)
+        val model = loadedVideos(big, margin, below)
+
+        // 1080p and 60 fps by default: 12 Mbit/s, so 18 is the margin.
+        assertEquals(listOf(big, margin), model.state.value.videos)
+        assertEquals(ResolutionCap.P1080, model.state.value.resolution)
+        assertEquals(FrameRateCap.FPS_60, model.state.value.frameRate)
+    }
+
+    @Test
+    fun `the caps change the list`() {
+        val fourK = clip("4k", 50.0, width = 2160, height = 3840)
+        val model = loadedVideos(fourK, clip("hd", 20.0))
+
+        model.chooseResolution(ResolutionCap.ORIGINAL)
+        // 2160p60 takes 40, margin 60: the 4K video is out. The 1080p one keeps its own row, margin 18.
+        assertEquals(listOf("/v/hd.mp4"), model.state.value.videos.map { it.path })
+        model.chooseResolution(ResolutionCap.P720)
+        assertEquals(listOf("/v/4k.mp4", "/v/hd.mp4"), model.state.value.videos.map { it.path })
+        // 4K at 30 fps and original: 20 Mbit/s, margin 30.
+        model.chooseResolution(ResolutionCap.ORIGINAL)
+        model.chooseFrameRate(FrameRateCap.FPS_30)
+        assertEquals(listOf("/v/4k.mp4", "/v/hd.mp4"), model.state.value.videos.map { it.path })
+    }
+
+    @Test
+    fun `a cap that unlists a selected video drops it from the selection`() {
+        val fourK = clip("4k", 50.0, width = 2160, height = 3840)
+        val model = loadedVideos(fourK, clip("hd", 20.0))
+        model.selectAllVideos(true)
+        assertEquals(setOf("/v/4k.mp4", "/v/hd.mp4"), model.state.value.videoSelected)
+
+        model.chooseResolution(ResolutionCap.ORIGINAL)
+
+        assertEquals(setOf("/v/hd.mp4"), model.state.value.videoSelected)
+    }
+
+    @Test
+    fun `the selection of each tab is its own`() {
+        val model = loadedVideos(clip("a", 50.0), clip("b", 40.0))
+        model.toggle(a.path)
+        model.toggleVideo("/v/a.mp4")
+
+        assertEquals(setOf(a.path), model.state.value.selected)
+        assertEquals(setOf("/v/a.mp4"), model.state.value.videoSelected)
+        model.selectAllVideos(false)
+        assertEquals(setOf(a.path), model.state.value.selected)
+        model.chooseTab(CompressTab.VIDEOS)
+        assertEquals(CompressTab.VIDEOS, model.state.value.tab)
+    }
+
+    @Test
+    fun `a video that left the list is no longer selected`() {
+        val model = loadedVideos(clip("a", 50.0), clip("b", 40.0))
+        model.selectAllVideos(true)
+
+        videoList = listOf(clip("a", 50.0))
+        model.refresh()
+        settle(model) { it.allVideos.size == 1 }
+
+        assertEquals(setOf("/v/a.mp4"), model.state.value.videoSelected)
+    }
+
+    @Test
+    fun `the estimate is the table's bitrate against each video's size, and adds up over the selection`() {
+        val one = clip("a", 100.0)
+        val two = clip("b", 50.0)
+        val model = loadedVideos(one, two)
+        model.toggleVideo(one.path)
+        model.toggleVideo(two.path)
+
+        // 1080p60: 12 Mbit/s × 1.25 and the audio, for 10 s.
+        val copy = ((12_000_000 * 1.25 + 256_000) * 10 / 8).toLong()
+        assertEquals(one.size - copy + two.size - copy, model.state.value.estimatedVideoSaving())
+        model.chooseFrameRate(FrameRateCap.FPS_30)
+        val lower = ((8_000_000 * 1.25 + 256_000) * 10 / 8).toLong()
+        assertEquals(one.size - lower + two.size - lower, model.state.value.estimatedVideoSaving())
+    }
+
+    @Test
+    fun `HDR10 videos and HLG ones on a phone with no HDR encoder are skipped and not started`() {
+        hdrEncoder = false
+        val sdr = clip("sdr", 100.0)
+        val hlg = clip("hlg", 90.0, HdrTransfer.HLG)
+        val pq = clip("pq", 80.0, HdrTransfer.PQ)
+        val model = loadedVideos(sdr, hlg, pq)
+        model.selectAllVideos(true)
+
+        assertEquals(VideoSkips(pq = 1, noHdrEncoder = 1), model.state.value.videoSkips)
+        model.openVideoSummary()
+        model.confirmVideos()
+
+        assertEquals(listOf(Triple(listOf(sdr.path), ResolutionCap.P1080, FrameRateCap.FPS_60)), batches.startedVideos)
+    }
+
+    @Test
+    fun `an HLG video is compressed when the phone encodes HDR`() {
+        val hlg = clip("hlg", 90.0, HdrTransfer.HLG)
+        val model = loadedVideos(hlg, clip("pq", 80.0, HdrTransfer.PQ))
+        model.selectAllVideos(true)
+
+        assertEquals(VideoSkips(pq = 1), model.state.value.videoSkips)
+        assertEquals(listOf(hlg), model.state.value.videosToCompress)
+    }
+
+    @Test
+    fun `confirming starts a batch of the selected videos largest first with the caps, and spends the selection`() {
+        val small = clip("small", 30.0)
+        val big = clip("big", 100.0)
+        val model = loadedVideos(big, small)
+        model.chooseResolution(ResolutionCap.P720)
+        model.chooseFrameRate(FrameRateCap.FPS_30)
+        model.toggleVideo(small.path)
+        model.toggleVideo(big.path)
+        model.dismissResult(BatchResult(1, 1, emptyMap(), 100, emptyList()))
+
+        model.openVideoSummary()
+        assertEquals(true, model.state.value.videoSummary)
+        model.confirmVideos()
+
+        assertEquals(listOf(Triple(listOf(big.path, small.path), ResolutionCap.P720, FrameRateCap.FPS_30)), batches.startedVideos)
+        assertEquals(emptySet<String>(), model.state.value.videoSelected)
+        assertEquals(false, model.state.value.videoSummary)
+        assertEquals(null, model.state.value.dismissed)
+        assertEquals(ResolutionCap.P720, model.state.value.resolution)
+    }
+
+    @Test
+    fun `the video summary needs a selection, and does not open while a batch waits or runs`() {
+        val model = loadedVideos(clip("a", 100.0))
+        model.openVideoSummary()
+        assertEquals(false, model.state.value.videoSummary)
+
+        model.selectAllVideos(true)
+        batches.mutableState.value = BatchState.Running(0, 1, 0)
+        model.openVideoSummary()
+        assertEquals(false, model.state.value.videoSummary)
+
+        batches.mutableState.value = BatchState.Idle
+        model.openVideoSummary()
+        assertEquals(true, model.state.value.videoSummary)
+        model.closeVideoSummary()
+        assertEquals(false, model.state.value.videoSummary)
+    }
+
+    @Test
+    fun `the summary counts the slow motion videos it compresses`() {
+        val slow = clip("slow", 100.0, slowMotion = SlowMotion(0, 5_000, 3))
+        val model = loadedVideos(slow, clip("plain", 90.0))
+        model.selectAllVideos(true)
+
+        assertEquals(1, model.state.value.videosToCompress.count { it.slowMotion != null })
     }
 }

@@ -239,6 +239,21 @@ data class VideoRow(
     @ColumnInfo(name = "slow_mode") val slowMode: Int?,
 )
 
+/** A video the scan read as eligible, with the metadata the video steps read from it. */
+data class StoredCompressibleVideo(
+    val path: String,
+    val size: Long,
+    val width: Int,
+    val height: Int,
+    @ColumnInfo(name = "duration_ms") val durationMs: Long,
+    @ColumnInfo(name = "frame_rate") val frameRate: Double,
+    @ColumnInfo(name = "hdr_transfer") val hdrTransfer: String,
+    @ColumnInfo(name = "audio_tracks") val audioTracks: Int,
+    @ColumnInfo(name = "slow_start_ms") val slowStartMs: Long?,
+    @ColumnInfo(name = "slow_end_ms") val slowEndMs: Long?,
+    @ColumnInfo(name = "slow_mode") val slowMode: Int?,
+)
+
 data class StoredVideoCount(val status: String, @ColumnInfo(name = "hdr_transfer") val hdrTransfer: String, val count: Int)
 
 data class StoredSignalId(val path: String, val id: Long)
@@ -686,6 +701,19 @@ interface IndexDao {
 
     @Query("SELECT * FROM videos WHERE path = :path")
     suspend fun video(path: String): VideoRow?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM videos)")
+    suspend fun hasVideoRows(): Boolean
+
+    /** Largest first. A video whose metadata the video steps have not read yet has no width, and is not listed. */
+    @Query(
+        """SELECT i.path, i.size, i.width, i.height, i.duration_ms, i.frame_rate, v.hdr_transfer, v.audio_tracks, v.slow_start_ms, v.slow_end_ms, v.slow_mode
+           FROM images i JOIN videos v ON v.path = i.path
+           WHERE i.media_type = 'video' AND NOT i.unreadable AND i.review_state != 'trashed' AND v.version = :version AND v.status = 'eligible'
+           AND i.width IS NOT NULL AND i.duration_ms > 0 AND i.frame_rate IS NOT NULL
+           ORDER BY i.size DESC, i.path""",
+    )
+    suspend fun eligibleVideos(version: Int): List<StoredCompressibleVideo>
 
     @Query("SELECT status, hdr_transfer, count(*) AS count FROM videos GROUP BY status, hdr_transfer ORDER BY status, hdr_transfer")
     suspend fun videoCounts(): List<StoredVideoCount>

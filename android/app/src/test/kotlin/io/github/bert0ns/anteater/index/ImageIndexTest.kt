@@ -52,7 +52,7 @@ private val NOT_IMAGES_METHODS = setOf("notImages", "addNotImages", "forgetNotIm
 private val JPEG_METHODS = setOf("jpegsToRead", "setJpeg", "setJpegBeforeScan", "compressible", "jpegCounts")
 
 /** What the scan read from the boxes of videos for the compress page: it never reaches the review either. */
-private val VIDEO_BOXES_METHODS = setOf("videosToRead", "setVideo", "video", "videoCounts")
+private val VIDEO_BOXES_METHODS = setOf("videosToRead", "setVideo", "video", "videoCounts", "compressibleVideos")
 private val META = ImageMetadata(4000, 3000, "image/jpeg", "Google", "Pixel 8", LocalDateTime.of(2024, 5, 1, 10, 20))
 private val VIDEO = MediaRef("/videos/v.mp4", 900, 1, MediaType.VIDEO)
 private val VIDEO_META = VideoMetadata(1080, 1920, 12_345, 29.97, 8_000_000, true, "video/hevc", true, LocalDateTime.of(2024, 5, 1, 12, 20), 1_714_558_800_000)
@@ -1075,6 +1075,7 @@ class ImageIndexTest {
         setVideo(VIDEO.path, VideoInfo(VideoStatus.ELIGIBLE))
         video(VIDEO.path)
         videoCounts()
+        compressibleVideos()
         batch(listOf(VIDEO.path)) { setVideo(VIDEO.path, VideoInfo(VideoStatus.ELIGIBLE)) }
 
         assertEquals(before, version)

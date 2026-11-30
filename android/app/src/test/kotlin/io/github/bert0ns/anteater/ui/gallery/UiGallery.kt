@@ -44,6 +44,7 @@ import io.github.bert0ns.anteater.App
 import io.github.bert0ns.anteater.MainActivity
 import io.github.bert0ns.anteater.Permissions
 import io.github.bert0ns.anteater.compress.CompressibleImage
+import io.github.bert0ns.anteater.compress.CompressibleVideo
 import io.github.bert0ns.anteater.ui.AnteaterTheme
 import io.github.bert0ns.anteater.ui.CompressBatches
 import io.github.bert0ns.anteater.ui.CompressViewModel
@@ -305,6 +306,8 @@ private const val SWIPES = 12
 /** What the Compress page reads: the photos it lists, the batch it follows, and the pictures its summary compares. */
 class CompressSetup(
     val photos: List<CompressibleImage> = emptyList(),
+    /** The videos the page lists, or null before a video scan. */
+    val videos: List<CompressibleVideo>? = emptyList(),
     val batches: CompressBatches = GalleryBatches(),
     val favorites: Set<String> = emptySet(),
     val retentionDays: Int = 30,
@@ -319,6 +322,8 @@ class CompressSetup(
                     batches,
                     photos = { photos },
                     favorites = { this@CompressSetup.favorites },
+                    videos = { videos },
+                    encodesHlg = { true },
                     retentionDays = { retentionDays },
                     preview = { original, _, out ->
                         out.parentFile?.mkdirs()

@@ -174,7 +174,7 @@ private fun flattenedDurationMs(durationMs: Long, slowMotion: SlowMotion): Long 
 }
 
 /** Mode 10 is 512 times slower than real time, far past any camera's slow motion. */
-private const val MAX_SLOW_MOTION_MODE = 10
+const val MAX_SLOW_MOTION_MODE = 10
 
 /** The encoder overshoots its target by up to 1.27 times (#542). */
 private const val OVERSHOOT = 1.3

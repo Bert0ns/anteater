@@ -506,7 +506,7 @@
     <string name="compress_tile_not_selected">Not selected</string>
     <string name="compress_heat_pause">Paused while the phone cools down.</string>
     <string name="compress_waiting_scan">Waiting for the scan to finish. The compression starts by itself afterwards.</string>
-    <string name="compress_screen_cancel_hint">Stopping waits for the photo in progress. The photos already compressed stay compressed.</string>
+    <string name="compress_screen_cancel_hint">Stopping waits for the photo in progress, or ends the video in progress. What is already compressed stays compressed.</string>
     <string name="compress_screen_cancel">Stop compressing</string>
     <plurals name="compress_result_compressed">
         <item quantity="one">%d photo compressed</item>
@@ -643,4 +643,53 @@
     <string name="compress_scan_blocked">A compression is running. Scan now comes back when it ends.</string>
     <string name="compress_scan_videos_blocked">A compression is running. Scan videos comes back when it ends.</string>
     <string name="compress_undoing">Putting the originals back. This waits for a scan or a compression that is running, which can take minutes.</string>
+    <string name="compress_videos_not_scanned">No videos read yet. Run Scan videos on Clean and they show up here.</string>
+    <string name="compress_videos_none">No videos to compress with these settings. A video shows up when its bitrate is well above what the settings give it, so lower settings list more.</string>
+    <plurals name="compress_videos_heading">
+        <item quantity="one">%d video worth compressing</item>
+        <item quantity="other">%d videos worth compressing</item>
+    </plurals>
+    <plurals name="compress_videos_continue">
+        <item quantity="one">Continue with %d video</item>
+        <item quantity="other">Continue with %d videos</item>
+    </plurals>
+    <string name="compress_videos_select_all">Select all</string>
+    <string name="compress_videos_deselect_all">Deselect all</string>
+    <string name="compress_videos_caps_heading">Settings</string>
+    <string name="compress_resolution_heading">Resolution, at most</string>
+    <string name="compress_resolution_original">Original</string>
+    <string name="compress_resolution_p">%1$dp</string>
+    <string name="compress_frame_rate_heading">Frame rate, at most</string>
+    <string name="compress_frame_rate_fps">%1$d fps</string>
+    <plurals name="compress_video_summary_title">
+        <item quantity="one">Compress %d video?</item>
+        <item quantity="other">Compress %d videos?</item>
+    </plurals>
+    <plurals name="compress_video_summary_confirm">
+        <item quantity="one">Compress %d video</item>
+        <item quantity="other">Compress %d videos</item>
+    </plurals>
+    <string name="compress_video_summary_caps">A video already below a limit keeps its own resolution and frame rate. The saving is an estimate from each video\'s bitrate now.</string>
+    <string name="compress_video_summary_time">Compressing takes about as long as the videos play, or longer, and the phone may get warm. You can stop it at any time.</string>
+    <plurals name="compress_video_hdr_kept">
+        <item quantity="one">%d HDR video stays HDR (HLG), never turned into SDR.</item>
+        <item quantity="other">%d HDR videos stay HDR (HLG), never turned into SDR.</item>
+    </plurals>
+    <plurals name="compress_video_skipped_title">
+        <item quantity="one">%d video is left as it is</item>
+        <item quantity="other">%d videos are left as they are</item>
+    </plurals>
+    <plurals name="compress_video_skip_pq">
+        <item quantity="one">%d HDR10 or HDR10+ video, which would lose its HDR</item>
+        <item quantity="other">%d HDR10 or HDR10+ videos, which would lose their HDR</item>
+    </plurals>
+    <plurals name="compress_video_skip_no_hdr_encoder">
+        <item quantity="one">%d HDR video, since this phone cannot keep HDR when it compresses</item>
+        <item quantity="other">%d HDR videos, since this phone cannot keep HDR when it compresses</item>
+    </plurals>
+    <string name="compress_video_loss_kept">The date, the place and the rotation are kept. Samsung\'s own data about how the video was recorded is not.</string>
+    <plurals name="compress_video_loss_slow_motion">
+        <item quantity="one">%d slow motion video loses Samsung\'s slow motion editing. Its slow part stays slow and the rest plays at normal speed, but you can no longer change them.</item>
+        <item quantity="other">%d slow motion videos lose Samsung\'s slow motion editing. Their slow part stays slow and the rest plays at normal speed, but you can no longer change them.</item>
+    </plurals>
 </resources>
