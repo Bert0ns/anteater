@@ -112,14 +112,14 @@ class CompressVideoIndexTest {
     }
 
     @Test
-    fun `the list is largest first and keeps what the scan read`() = test {
+    fun `the list is largest first and keeps what the scan read, with the file's mtime`() = test {
         video("/v/small.mp4", 1_000, VideoInfo(VideoStatus.ELIGIBLE, HdrTransfer.SDR, Tracks(1, 0, 0)))
         video("/v/large.mp4", 9_000, VideoInfo(VideoStatus.ELIGIBLE, HdrTransfer.HLG, slowMotion = SlowMotion(268, 18_900, 3)))
 
         assertEquals(
             listOf(
-                CompressibleVideo("/v/large.mp4", 9_000, 3840, 2160, 30_000, 59.94, HdrTransfer.HLG, true, SlowMotion(268, 18_900, 3)),
-                CompressibleVideo("/v/small.mp4", 1_000, 3840, 2160, 30_000, 59.94, HdrTransfer.SDR, false, null),
+                CompressibleVideo("/v/large.mp4", 9_000, 3840, 2160, 30_000, 59.94, HdrTransfer.HLG, true, SlowMotion(268, 18_900, 3), mtimeNs = 1),
+                CompressibleVideo("/v/small.mp4", 1_000, 3840, 2160, 30_000, 59.94, HdrTransfer.SDR, false, null, mtimeNs = 1),
             ),
             index.compressibleVideos(),
         )

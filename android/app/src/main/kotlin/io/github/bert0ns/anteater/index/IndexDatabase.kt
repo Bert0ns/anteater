@@ -243,6 +243,7 @@ data class VideoRow(
 data class StoredCompressibleVideo(
     val path: String,
     val size: Long,
+    @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
     val width: Int,
     val height: Int,
     @ColumnInfo(name = "duration_ms") val durationMs: Long,
@@ -707,7 +708,7 @@ interface IndexDao {
 
     /** Largest first. A video whose metadata the video steps have not read yet has no width, and is not listed. */
     @Query(
-        """SELECT i.path, i.size, i.width, i.height, i.duration_ms, i.frame_rate, v.hdr_transfer, v.audio_tracks, v.slow_start_ms, v.slow_end_ms, v.slow_mode
+        """SELECT i.path, i.size, i.mtime_ns, i.width, i.height, i.duration_ms, i.frame_rate, v.hdr_transfer, v.audio_tracks, v.slow_start_ms, v.slow_end_ms, v.slow_mode
            FROM images i JOIN videos v ON v.path = i.path
            WHERE i.media_type = 'video' AND NOT i.unreadable AND i.review_state != 'trashed' AND v.version = :version AND v.status = 'eligible'
            AND i.width IS NOT NULL AND i.duration_ms > 0 AND i.frame_rate IS NOT NULL

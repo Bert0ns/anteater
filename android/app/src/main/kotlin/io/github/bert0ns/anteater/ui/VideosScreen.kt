@@ -271,7 +271,7 @@ fun VideosScreen(
         if (fullSize != null && shown.none { it.video.path == fullSize?.video?.path }) fullSize = null
     }
     fullSize?.let { start ->
-        FullSize(shown, start, selected, onToggle, onFavorite, loops) { fullSize = null }
+        VideosFullSize(shown, start, selected, onToggle, onFavorite, loops) { fullSize = null }
     }
 }
 
@@ -281,10 +281,11 @@ private fun VideoItem.lengthText(): String? = durationMs?.let(::formatLength) ?:
 
 /**
  * A frame with its length and size, and the clip or the slideshow over it while it moves, by [motion]. A tap selects it and
- * a long press opens it full size. A video that cannot be read draws a placeholder and says so.
+ * a long press opens it full size. A video that cannot be read draws a placeholder and says so. "Largest videos" and the
+ * Videos tab of the Compress page share it.
  */
 @Composable
-private fun VideoTile(item: VideoItem, selected: Boolean, motion: TileMotion, onHold: () -> Unit, onToggle: () -> Unit) {
+internal fun VideoTile(item: VideoItem, selected: Boolean, motion: TileMotion, onHold: () -> Unit, onToggle: () -> Unit) {
     val path = item.video.path
     val size = Formatter.formatShortFileSize(LocalContext.current, item.video.size)
     val length = item.lengthText()
@@ -338,10 +339,11 @@ private fun VideoTile(item: VideoItem, selected: Boolean, motion: TileMotion, on
 
 /**
  * The videos of the list at full size, over the viewer the review and Compress share: a tap on a video plays it, with the controls
- * and the strip of frames in the bar, a swipe to another video stops it, and a heart makes the video a gallery favourite or takes that off (§8).
+ * and the strip of frames in the bar, a swipe to another video stops it, and a heart makes the video a gallery favourite or takes
+ * that off (§8). Without [onFavorite], as on the Compress page, the heart only shows a favourite.
  */
 @Composable
-private fun FullSize(videos: List<VideoItem>, start: VideoItem, selected: Set<String>, onToggle: (String) -> Unit, onFavorite: (MediaRef, Boolean) -> Unit, loops: LoopPlayers, onClose: () -> Unit) {
+internal fun VideosFullSize(videos: List<VideoItem>, start: VideoItem, selected: Set<String>, onToggle: (String) -> Unit, onFavorite: ((MediaRef, Boolean) -> Unit)?, loops: LoopPlayers, onClose: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val playback = rememberVideoPlayback(loops = loops)
     // A video that leaves the list while it plays leaves the pager's page where it was, so no swipe stops it.
@@ -354,11 +356,14 @@ private fun FullSize(videos: List<VideoItem>, start: VideoItem, selected: Set<St
         val item = videos.getOrNull(page) ?: return@FullSizeViewer // the list emptied under the dialog; the screen closes it next
         FullSizeToggle(item.video.path in selected, stringResource(R.string.video_tile_selected), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { onToggle(item.video.path) }
         // A selected video is one the user means to trash, and a favourite and a trash contradict each other, as in the review.
-        val inGallery = rememberInGallery(item.video.path)
-        val heart: @Composable () -> Unit = {
-            FavoriteToggle(item.isFavorite, enabled = item.video.path !in selected, offReason = R.string.favorite_off_selected_video, inGallery = inGallery) {
-                haptics.performHapticFeedback(Haptic.TICK.type)
-                onFavorite(item.video, it)
+        val heart: @Composable () -> Unit = if (onFavorite == null) {
+            { if (item.isFavorite) FavoriteHeart() }
+        } else {
+            {
+                FavoriteToggle(item.isFavorite, enabled = item.video.path !in selected, offReason = R.string.favorite_off_selected_video, inGallery = rememberInGallery(item.video.path)) {
+                    haptics.performHapticFeedback(Haptic.TICK.type)
+                    onFavorite(item.video, it)
+                }
             }
         }
         FullSizeBar(item.video.path, item.isFavorite, heart = heart, playback = playback) {
