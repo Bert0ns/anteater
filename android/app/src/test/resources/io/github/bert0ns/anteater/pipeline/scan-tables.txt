@@ -114,6 +114,7 @@ path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=exact_duplicate | dete
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=first_value | detector_version=1 | category=document | score=0.0764949 | evidence={}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=forwarded | detector_version=2 | category=forwarded | score=0.496862 | evidence={"prompt":"an emoji sticker","probability":"0.076","messaging_folder":"yes","camera_exif":"no"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=size | detector_version=2 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
+[videos]
 [scan failures]
 <tmp>/device/WhatsApp/Media/a-copy.png: perceptual hash: IOException: busy
 second scan
@@ -243,6 +244,7 @@ path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=first_value | detector
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=forwarded | detector_version=2 | category=forwarded | score=0.496862 | evidence={"prompt":"an emoji sticker","probability":"0.076","messaging_folder":"yes","camera_exif":"no"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=3 | category=near_duplicate | score=0.969494 | evidence={"group":"#4","role":"inferior","distance":"30","cosine":"0.994"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=size | detector_version=2 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
+[videos]
 [scan failures]
 fourth scan
 [analyses]
@@ -371,4 +373,5 @@ path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=first_value | detector
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=forwarded | detector_version=2 | category=forwarded | score=0.496862 | evidence={"prompt":"an emoji sticker","probability":"0.076","messaging_folder":"yes","camera_exif":"no"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=3 | category=near_duplicate | score=0.969494 | evidence={"group":"#4","role":"inferior","distance":"30","cosine":"0.994"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=size | detector_version=3 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
+[videos]
 [scan failures]

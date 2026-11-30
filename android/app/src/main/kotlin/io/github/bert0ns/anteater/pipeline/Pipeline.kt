@@ -8,7 +8,9 @@ import android.util.Log
 import androidx.tracing.trace
 import com.appmattus.crypto.Algorithm
 import io.github.bert0ns.anteater.compress.JpegInfo
+import io.github.bert0ns.anteater.compress.VideoInfo
 import io.github.bert0ns.anteater.compress.readJpeg
+import io.github.bert0ns.anteater.compress.readVideo
 import io.github.bert0ns.anteater.detectors.AnalysisContext
 import io.github.bert0ns.anteater.detectors.BlurDetector
 import io.github.bert0ns.anteater.detectors.BurstDetector
@@ -115,8 +117,14 @@ const val EMBEDDING_BATCH = 16
 /** The progress step of the JPEG header read, part of the metadata phase. */
 const val JPEG_STEP = "jpeg_headers"
 
+/** The progress step of the video box read, part of the video metadata phase. */
+const val VIDEO_BOXES_STEP = "video_boxes"
+
 /** The log tag of the JPEG status counts each scan writes, for the maintainer's check of the rules on a real library. */
 const val JPEG_TAG = "jpeg-status"
+
+/** The log tag of the video status counts each video scan writes, for the same check. */
+const val VIDEO_TAG = "video-status"
 
 /** The progress step of the video metadata, which runs only when the scan is asked to analyse videos. */
 const val VIDEO_METADATA_STEP = "video_metadata"
@@ -212,6 +220,7 @@ class Pipeline(
     private val trash: Trash? = null,
     private val metadataReader: (File) -> ImageMetadata = ::readMetadata,
     private val jpegReader: (File) -> JpegInfo = ::readJpeg,
+    private val videoReader: (File) -> VideoInfo = ::readVideo,
     private val videoMetadataReader: (File) -> VideoMetadata = { readVideoMetadata(it) },
     /** A video's frames at these times in milliseconds, by time, each preprocessed as [preprocessing] does an image, with its measures. */
     private val frameReader: (File, List<Long>) -> Map<Long, SampledFrame> = { file, times -> readFrames(file, times) { SampledFrame(modelInput(it), measureFrame(it)) } },
@@ -469,6 +478,12 @@ class Pipeline(
         phase("videoMetadata", stats) {
             readAndStore(pending, VIDEO_METADATA_STEP, progress, read = { attempt { videoMetadataReader(it) } }) { batch -> storeVideoMetadata(batch, stats) }
         }
+        // Android only: what the compress page needs, from the boxes of the MP4 (docs/design.md §9).
+        val boxes = index.videosToRead().filter { it.path in found }
+        phase("videoBoxes", stats) {
+            readAndStore(boxes, VIDEO_BOXES_STEP, progress, read = { attempt { videoReader(it) } }) { batch -> storeVideos(batch, stats) }
+        }
+        index.videoCounts().forEach { Log.i(VIDEO_TAG, "${it.status} ${it.hdrTransfer} ${it.count}") }
         analyzeVideos(found, stats, usesFrames = false)
         var frames = emptyMap<String, List<FloatArray>>()
         var model = ""
@@ -1030,6 +1045,14 @@ class Pipeline(
         for ((path, result) in batch) result.exceptionOrNull()?.let { stats.failures += Failure(path, "metadata", failureMessage(it)) }
         index.batch(batch.map { it.first }) { recorded ->
             for ((path, result) in batch) if (path in recorded) result.onSuccess { index.setJpeg(path, it) }
+        }
+    }
+
+    /** As [storeJpegs]: a video whose boxes fail to read is a failure of the metadata step, so the next video scan reads it again. */
+    private suspend fun storeVideos(batch: List<Pair<String, Result<VideoInfo>>>, stats: Stats) = traceSuspend("Pipeline.storeVideos") {
+        for ((path, result) in batch) result.exceptionOrNull()?.let { stats.failures += Failure(path, "metadata", failureMessage(it)) }
+        index.batch(batch.map { it.first }) { recorded ->
+            for ((path, result) in batch) if (path in recorded) result.onSuccess { index.setVideo(path, it) }
         }
     }
 

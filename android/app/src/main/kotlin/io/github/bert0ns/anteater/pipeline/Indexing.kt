@@ -181,6 +181,7 @@ object Indexing {
      */
     private val VIDEO_STEP_PHASES = mapOf(
         VIDEO_METADATA_STEP to (2 to R.string.scan_phase_video_metadata),
+        VIDEO_BOXES_STEP to (2 to R.string.scan_phase_video_metadata),
         VIDEO_FRAMES_STEP to (3 to R.string.scan_phase_video_frames),
         VIDEO_GROUPS_STEP to (4 to R.string.scan_phase_video_groups),
     )

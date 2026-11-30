@@ -6,11 +6,17 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
 import io.github.bert0ns.anteater.compress.CompressibleImage
+import io.github.bert0ns.anteater.compress.HdrTransfer
 import io.github.bert0ns.anteater.compress.JPEG_RULES_VERSION
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.Marker
+import io.github.bert0ns.anteater.compress.SlowMotion
+import io.github.bert0ns.anteater.compress.Tracks
+import io.github.bert0ns.anteater.compress.VIDEO_RULES_VERSION
+import io.github.bert0ns.anteater.compress.VideoInfo
+import io.github.bert0ns.anteater.compress.VideoStatus
 import io.github.bert0ns.anteater.folders.isExcluded
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
@@ -94,6 +100,7 @@ class ImageIndex(private val db: IndexDatabase) :
                 dao.deleteFramesOf(image.path)
                 dao.deleteFrameMeasures(image.path)
                 dao.deleteJpeg(image.path)
+                dao.deleteVideo(image.path)
             }
         }
         stored[image.path] = StoredRef(image.path, image.size, image.mtimeNs, image.mediaType.value)
@@ -513,6 +520,30 @@ class ImageIndex(private val db: IndexDatabase) :
     /** How many JPEGs each status has, with and without a gain map, for the log a scan writes. */
     suspend fun jpegCounts(): List<StoredJpegCount> = dao.jpegCounts()
 
+    /** Videos whose boxes were not read with the current rules (docs/design.md §9), so a video scanned before them is read too. */
+    suspend fun videosToRead(): List<MediaRef> = dao.videosToRead(VIDEO_RULES_VERSION).map(::ref)
+
+    /** Stores what the scan read from a video's boxes. Leaves [version] alone, as [setJpeg] does: it changes no ranking. */
+    suspend fun setVideo(path: String, info: VideoInfo) = db.withTransaction {
+        requireRecorded(path)
+        val slow = info.slowMotion
+        dao.putVideo(
+            VideoRow(
+                path, VIDEO_RULES_VERSION, info.status.id, info.transfer.id, info.tracks.video, info.tracks.audio, info.tracks.other,
+                slow?.startMs, slow?.endMs, slow?.mode,
+            ),
+        )
+    }
+
+    /** What the scan read from [path]'s boxes, or null before it has, or after the file changed. */
+    suspend fun video(path: String): VideoInfo? = dao.video(path)?.let { row ->
+        val slow = if (row.slowStartMs != null && row.slowEndMs != null && row.slowMode != null) SlowMotion(row.slowStartMs, row.slowEndMs, row.slowMode) else null
+        VideoInfo(VideoStatus.of(row.status), HdrTransfer.of(row.hdrTransfer), Tracks(row.videoTracks, row.audioTracks, row.otherTracks), slow)
+    }
+
+    /** How many videos each status has, by HDR transfer, for the log a video scan writes. */
+    suspend fun videoCounts(): List<StoredVideoCount> = dao.videoCounts()
+
     // The walk's memory of non-images: no image changes with it, so it leaves [version] alone, and a scan
     // that sniffed new files does not drop the review's ranking.
     override suspend fun notImages(): List<MediaRef> = dao.notImages().map { MediaRef(it.path, it.size, it.mtimeNs) }
@@ -588,7 +619,7 @@ class ImageIndex(private val db: IndexDatabase) :
     }
 
     companion object {
-        fun open(context: Context, name: String = "index.sqlite"): ImageIndex = ImageIndex(Room.databaseBuilder(context, IndexDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build())
+        fun open(context: Context, name: String = "index.sqlite"): ImageIndex = ImageIndex(Room.databaseBuilder(context, IndexDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build())
     }
 }
 

@@ -4,8 +4,13 @@ package io.github.bert0ns.anteater.index
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import io.github.bert0ns.anteater.compress.HdrTransfer
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
+import io.github.bert0ns.anteater.compress.SlowMotion
+import io.github.bert0ns.anteater.compress.Tracks
+import io.github.bert0ns.anteater.compress.VideoInfo
+import io.github.bert0ns.anteater.compress.VideoStatus
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -45,6 +50,9 @@ private val NOT_IMAGES_METHODS = setOf("notImages", "addNotImages", "forgetNotIm
 
 /** What the scan read from JPEG headers for the compress page: it never reaches the review either. */
 private val JPEG_METHODS = setOf("jpegsToRead", "setJpeg", "setJpegBeforeScan", "compressible", "jpegCounts")
+
+/** What the scan read from the boxes of videos for the compress page: it never reaches the review either. */
+private val VIDEO_BOXES_METHODS = setOf("videosToRead", "setVideo", "video", "videoCounts")
 private val META = ImageMetadata(4000, 3000, "image/jpeg", "Google", "Pixel 8", LocalDateTime.of(2024, 5, 1, 10, 20))
 private val VIDEO = MediaRef("/videos/v.mp4", 900, 1, MediaType.VIDEO)
 private val VIDEO_META = VideoMetadata(1080, 1920, 12_345, 29.97, 8_000_000, true, "video/hevc", true, LocalDateTime.of(2024, 5, 1, 12, 20), 1_714_558_800_000)
@@ -1058,6 +1066,70 @@ class ImageIndexTest {
         assertEquals(listOf(PHOTO), jpegsToRead())
     }
 
+    @Test
+    fun `the video rows do not touch the version, since the review shows none of them`() = test {
+        record(VIDEO)
+        val before = version
+
+        videosToRead()
+        setVideo(VIDEO.path, VideoInfo(VideoStatus.ELIGIBLE))
+        video(VIDEO.path)
+        videoCounts()
+        batch(listOf(VIDEO.path)) { setVideo(VIDEO.path, VideoInfo(VideoStatus.ELIGIBLE)) }
+
+        assertEquals(before, version)
+    }
+
+    @Test
+    fun `a video is read until it has a row at the current rules, and again when its file changes`() = test {
+        record(VIDEO)
+        record(PHOTO)
+        assertEquals(listOf(VIDEO), videosToRead())
+
+        val info = VideoInfo(VideoStatus.ELIGIBLE, HdrTransfer.HLG, Tracks(1, 1, 0), SlowMotion(268, 18_900, 3))
+        setVideo(VIDEO.path, info)
+        assertEquals(emptyList<MediaRef>(), videosToRead())
+        assertEquals(info, video(VIDEO.path))
+        assertEquals(listOf("eligible hlg 1"), videoCounts().map { "${it.status} ${it.hdrTransfer} ${it.count}" })
+
+        record(VIDEO.copy(mtimeNs = 2))
+        assertNull(video(VIDEO.path))
+        assertEquals(listOf(VIDEO.copy(mtimeNs = 2)), videosToRead())
+    }
+
+    @Test
+    fun `a video with no slow motion keeps none, and the row holds the tracks and the status it failed on`() = test {
+        record(VIDEO)
+        val info = VideoInfo(VideoStatus.TRACKS, HdrTransfer.PQ, Tracks(2, 0, 1))
+
+        setVideo(VIDEO.path, info)
+
+        assertEquals(info, video(VIDEO.path))
+    }
+
+    @Test
+    fun `a video that is trashed, unreadable or forgotten is not read`() = test {
+        record(VIDEO)
+        setUnreadable(VIDEO.path)
+        assertEquals(emptyList<MediaRef>(), videosToRead())
+
+        forget(listOf(VIDEO.path))
+        record(VIDEO)
+        setReviewState(VIDEO.path, ReviewState.TRASHED)
+        assertEquals(emptyList<MediaRef>(), videosToRead())
+    }
+
+    @Test
+    fun `forgetting a video forgets its row`() = test {
+        record(VIDEO)
+        setVideo(VIDEO.path, VideoInfo(VideoStatus.ELIGIBLE))
+
+        forget(listOf(VIDEO.path))
+        record(VIDEO)
+
+        assertNull(video(VIDEO.path))
+    }
+
     /** Every public write of the index, each run once on an index holding [PHOTO] with [BLUR]. */
     private val writes: Map<String, suspend ImageIndex.() -> Unit> = mapOf(
         "record" to { record(OTHER) },
@@ -1148,7 +1220,7 @@ class ImageIndexTest {
             .toSet()
         // A new write must bump the version, or the review shows a stale ranking: add it to [writes].
         // [ImageIndex.batch] writes only through the methods its block calls, and its tests are below.
-        assertEquals(writes.keys + reads.keys + "close" + "batch" + NOT_IMAGES_METHODS + JPEG_METHODS, methods)
+        assertEquals(writes.keys + reads.keys + "close" + "batch" + NOT_IMAGES_METHODS + JPEG_METHODS + VIDEO_BOXES_METHODS, methods)
     }
 
     @Test

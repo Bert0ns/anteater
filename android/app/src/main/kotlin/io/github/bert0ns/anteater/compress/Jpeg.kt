@@ -72,8 +72,9 @@ fun ByteArray.asBytes(): Bytes = object : Bytes {
     override fun read(offset: Long, length: Int) = copyOfRange(offset.toInt().coerceIn(0, size.toInt()), (offset + length).coerceIn(0, size).toInt())
 }
 
-fun readJpeg(file: File): JpegInfo = RandomAccessFile(file, "r").use { raf ->
-    readJpeg(
+/** Runs [block] on the bytes of [file], which stay open until it returns. */
+internal fun <T> withBytes(file: File, block: (Bytes) -> T): T = RandomAccessFile(file, "r").use { raf ->
+    block(
         object : Bytes {
             override val size = raf.length()
             override fun read(offset: Long, length: Int): ByteArray {
@@ -85,6 +86,8 @@ fun readJpeg(file: File): JpegInfo = RandomAccessFile(file, "r").use { raf ->
         },
     )
 }
+
+fun readJpeg(file: File): JpegInfo = withBytes(file) { readJpeg(it) }
 
 fun readJpeg(bytes: ByteArray): JpegInfo = readJpeg(bytes.asBytes())
 
@@ -266,15 +269,21 @@ private fun foreignContainerItem(xmp: String): Boolean = DIRECTORY.findAll(xmp).
     semantics.any { it.trim() !in setOf("Primary", "GainMap") }
 }
 
-/** A Samsung SEF trailer: where its first data entry starts, and the names of its entries. */
-private class Sef(val start: Long, val names: List<String>)
+/** An SEF entry's name, and where its payload (what follows the name) starts and how long it is. */
+internal class SefEntry(val name: String, val payloadAt: Long, val payloadLength: Long)
+
+/** Samsung's SEF data: where its first data entry starts, and its entries. */
+internal class Sef(val start: Long, val entries: List<SefEntry>) {
+    val names get() = entries.map { it.name }
+}
 
 /**
  * The trailer ends in a 4-byte little-endian directory length and `SEFT`. The directory starts with `SEFH`, a version
  * and an entry count, then 12 bytes per entry, whose offset counts back from the directory to the entry's data. The
- * data starts with 4 bytes, a 4-byte name length and the name. Null when there is none or it does not parse.
+ * data starts with 4 bytes, a 4-byte name length and the name, then the entry's own data up to its size. Null when there
+ * is none or it does not parse. A video's `sefd` box holds the same data, and the bytes are those of the box.
  */
-private fun sef(bytes: Bytes): Sef? {
+internal fun sef(bytes: Bytes): Sef? {
     if (bytes.size < 8) return null
     val tail = bytes.read(bytes.size - 8, 8)
     if (String(tail, 4, 4, Charsets.ISO_8859_1) != "SEFT") return null
@@ -286,15 +295,17 @@ private fun sef(bytes: Bytes): Sef? {
     if (count > MAX_SEF_ENTRIES || directory + 12 + count * 12 > bytes.size - 8) return null
     val entries = bytes.read(directory + 12, (count * 12).toInt())
     var start = directory
-    val names = (0 until count.toInt()).map { i ->
+    val parsed = (0 until count.toInt()).map { i ->
         val data = directory - entries.le32(i * 12 + 4)
         if (data < 0) return null
         start = minOf(start, data)
         val head = bytes.read(data, 8)
         if (head.size < 8) return null
-        String(bytes.read(data + 8, head.le32(4).coerceAtMost(MAX_SEF_NAME).toInt()), Charsets.ISO_8859_1)
+        val nameLength = head.le32(4).coerceAtMost(MAX_SEF_NAME)
+        val name = String(bytes.read(data + 8, nameLength.toInt()), Charsets.ISO_8859_1)
+        SefEntry(name, data + 8 + nameLength, (entries.le32(i * 12 + 8) - 8 - nameLength).coerceAtLeast(0))
     }
-    return Sef(start, names)
+    return Sef(start, parsed)
 }
 
 private const val MAX_SEF_NAME = 256L
