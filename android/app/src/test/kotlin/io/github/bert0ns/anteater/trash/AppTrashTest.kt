@@ -692,6 +692,34 @@ class AppTrashTest {
     }
 
     @Test
+    fun `a video's copy is an mp4, which discarding and sweeping take`() = test {
+        val clip = video("DCIM/Camera/clip.mp4")
+        val copy = copyFileFor(File(clip.path), MediaType.VIDEO).apply { writeText("small") }
+        val orphan = copyFileFor(File(clip.path), MediaType.VIDEO).apply { writeText("left by a killed compression") }
+
+        assertTrue(copy.name, copy.name.endsWith(".mp4"))
+        discardCopy(copy)
+        discardCopiesIn(listOf(File(clip.path).parentFile!!))
+
+        assertEquals(listOf("clip.mp4"), filesIn(clip))
+    }
+
+    @Test
+    fun `a video swapped for its copy stays a video, as the copy and in the trash item`() = test {
+        val clip = video("DCIM/Camera/clip.mp4")
+        val copy = copyFileFor(File(clip.path), MediaType.VIDEO).apply {
+            writeText("small")
+            setLastModified(1_700_000_000_000)
+        }
+
+        val swapped = (replaceWithCopy(clip, copy) as Swap.Swapped).copy
+
+        assertEquals(MediaRef(clip.path, 5, clip.mtimeNs, MediaType.VIDEO), swapped)
+        assertEquals(swapped, trashed().single().compressedCopy)
+        assertEquals(clip, trashed().single().original)
+    }
+
+    @Test
     fun `an image the gallery marked as a favourite is trashed with that written down, and the others without`() = test {
         val heart = photo("DCIM/Camera/heart.jpg")
         val plain = photo("DCIM/Camera/plain.jpg")
