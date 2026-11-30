@@ -40,6 +40,9 @@ fun audioTrack(): ByteArray = track("soun", box("stsd", ByteArray(4), be(4) { pu
 /** A track of any other kind, such as `meta` (timed metadata) or `tmcd` (timecode). */
 fun otherTrack(handler: String): ByteArray = track(handler, box("stsd", ByteArray(4), be(4) { putInt(0) }))
 
+/** A track of [handler] with this sample description. */
+fun otherTrackWith(handler: String, stsd: ByteArray): ByteArray = track(handler, stsd)
+
 private fun track(handler: String, stsd: ByteArray): ByteArray {
     val hdlr = box("hdlr", ByteArray(8), ascii(handler), ByteArray(13))
     return box("trak", box("tkhd", ByteArray(84)), box("mdia", box("mdhd", ByteArray(24)), hdlr, box("minf", box("stbl", stsd, box("stts", ByteArray(8))))))
