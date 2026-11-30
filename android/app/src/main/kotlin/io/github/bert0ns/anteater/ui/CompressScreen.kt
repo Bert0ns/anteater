@@ -23,19 +23,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -83,6 +87,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -94,13 +99,17 @@ import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressRefusal
 import io.github.bert0ns.anteater.compress.CompressibleImage
+import io.github.bert0ns.anteater.compress.CompressibleVideo
 import io.github.bert0ns.anteater.compress.CompressionLevel
+import io.github.bert0ns.anteater.compress.FrameRateCap
 import io.github.bert0ns.anteater.compress.GAIN_MAP_SDK
+import io.github.bert0ns.anteater.compress.HdrTransfer
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
+import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.compress.target
 import io.github.bert0ns.anteater.model.MediaType
@@ -154,9 +163,22 @@ fun CompressScreen(model: CompressViewModel, progress: ScanProgress?, modifier: 
         onUndo = model::undo,
         onDismissResult = model::dismissResult,
         progress = progress,
+        videoActions = VideoActions(model::chooseTab, model::toggleVideo, model::selectAllVideos, model::chooseResolution, model::chooseFrameRate, model::openVideoSummary, model::closeVideoSummary, model::confirmVideos),
         modifier = modifier,
     )
 }
+
+/** What the Videos tab asks of the model. The photos' own come one by one in [CompressContent], from before the tab. */
+class VideoActions(
+    val onTab: (CompressTab) -> Unit = {},
+    val onToggle: (String) -> Unit = {},
+    val onSelectAll: (Boolean) -> Unit = {},
+    val onResolution: (ResolutionCap) -> Unit = {},
+    val onFrameRate: (FrameRateCap) -> Unit = {},
+    val onOpenSummary: () -> Unit = {},
+    val onCloseSummary: () -> Unit = {},
+    val onConfirm: () -> Unit = {},
+)
 
 @Composable
 fun CompressContent(
@@ -180,18 +202,39 @@ fun CompressContent(
     progress: ScanProgress? = null,
     /** The finger left the level slider, or a screen reader stepped it: the summary makes its previews again then. */
     onLevelSettled: () -> Unit = {},
+    videoActions: VideoActions = VideoActions(),
 ) {
     val busy = batch is BatchState.WaitingForScan || batch is BatchState.Running
+    // Each tab keeps its scroll position while the other is on, and while a batch or its result takes the page.
+    val photoGrid = rememberLazyGridState()
+    val videoGrid = rememberLazyGridState()
     Column(modifier) {
         val body = Modifier.weight(1f)
         when {
             busy -> BatchProgress(batch, progress, onCancelBatch, body)
             batch is BatchState.Finished && batch.result != state.dismissed -> BatchResultPanel(batch.result, batch.favoritesLost, state.retentionDays, state.undoing, { onUndo(batch.result) }, { onDismissResult(batch.result) }, body)
-            else -> Picker(state, hdrSupported, onToggle, onSelectAll, onPage, onCompressedPage, onLevel, onToggleCompressed, onOpenSummary, body)
+            else -> {
+                val haptics = LocalHapticFeedback.current
+                PrimaryTabRow(state.tab.ordinal) {
+                    for (tab in CompressTab.entries) {
+                        Tab(tab == state.tab, {
+                            if (tab != state.tab) {
+                                haptics.performHapticFeedback(Haptic.TICK.type)
+                                videoActions.onTab(tab)
+                            }
+                        }, text = { Text(stringResource(if (tab == CompressTab.PHOTOS) R.string.tab_photos else R.string.tab_videos), maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    }
+                }
+                when (state.tab) {
+                    CompressTab.PHOTOS -> Picker(state, hdrSupported, onToggle, onSelectAll, onPage, onCompressedPage, onLevel, onToggleCompressed, onOpenSummary, photoGrid, body)
+                    CompressTab.VIDEOS -> VideosPicker(state, videoActions, videoGrid, body)
+                }
+            }
         }
     }
     // A summary is never over a batch: its preview is a second full decode next to the batch's.
     if (!busy) state.summary?.let { SummaryDialog(it, state, onLevel, onLevelSettled, onCloseSummary, onConfirm) }
+    if (!busy && state.videoSummary) VideoSummaryDialog(state, videoActions.onResolution, videoActions.onFrameRate, videoActions.onCloseSummary, videoActions.onConfirm)
 }
 
 /** The room under the grid for the floating Continue button: its 16 dp margins around a 40 dp button, and some slack for a large font. */
@@ -209,12 +252,12 @@ private fun Picker(
     onLevel: (CompressionLevel) -> Unit,
     onToggleCompressed: () -> Unit,
     onOpenSummary: () -> Unit,
+    grid: LazyGridState,
     modifier: Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     val tick = { haptics.performHapticFeedback(Haptic.TICK.type) }
     val selection = state.selectedPhotos
-    val grid = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     var fullSize by remember { mutableStateOf<CompressibleImage?>(null) }
     val shown = state.pagePhotos
@@ -464,51 +507,81 @@ private fun LazyGridScope.section(
 /** A thumbnail with its size. A tap selects it and a long press opens it full screen. A marker adds the level it was compressed at. */
 @Composable
 private fun PhotoTile(photo: CompressibleImage, selected: Boolean, favorite: Boolean, onHold: () -> Unit, onToggle: () -> Unit) {
-    val name = File(photo.path).name
     val size = fileSize(photo.size)
-    val resolution = "${photo.width} × ${photo.height}"
     val before = photo.info.marker?.let { marker -> CompressionLevel.entries.firstOrNull { it.id == marker.level }?.title() }
-    val parts = buildList {
-        add(stringResource(R.string.compress_tile_description, name, resolution, size))
+    val details = buildList {
+        add(stringResource(R.string.compress_tile_description, File(photo.path).name, "${photo.width} × ${photo.height}", size))
         if (before != null) add(stringResource(R.string.compress_tile_before, before))
-        add(stringResource(if (selected) R.string.tile_selected else R.string.compress_tile_not_selected))
-        if (favorite) add(stringResource(R.string.favorite))
     }
+    CompressTile(details, size, selected, favorite, onHold, onToggle, topStart = before?.let { { TileLabel(it) } }) {
+        TracedAsyncImage(File(photo.path), "Compress.tile", null, Modifier.fillMaxSize(), tile = true)
+    }
+}
+
+/** A video's frame with its length and size. A tap selects it. There is no full size view: the review's plays videos, and this page only picks them. */
+@Composable
+private fun VideoTile(video: CompressibleVideo, selected: Boolean, favorite: Boolean, onToggle: () -> Unit) {
+    val size = fileSize(video.size)
+    val length = formatLength(video.durationMs)
+    val details = listOf(stringResource(R.string.tile_description, File(video.path).name, videoDetails(video.size, length)))
+    CompressTile(details, size, selected, favorite, null, onToggle, topStart = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp), tint = Color.White)
+            Text(length, color = Color.White, style = MaterialTheme.typography.labelSmall)
+        }
+    }) {
+        VideoFrame(File(video.path), "Compress.videoTile", Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun TileLabel(text: String) = Text(text, color = Color.White, style = MaterialTheme.typography.labelSmall)
+
+/**
+ * What the photo and the video tiles share: the border and the check of a selected tile, the size, the heart at the bottom
+ * right and, once selected, at the top right beside the check, as in the review. [onHold] is the long press, if the tile has one.
+ */
+@Composable
+private fun CompressTile(
+    details: List<String>,
+    size: String,
+    selected: Boolean,
+    favorite: Boolean,
+    onHold: (() -> Unit)?,
+    onToggle: () -> Unit,
+    topStart: (@Composable () -> Unit)?,
+    image: @Composable () -> Unit,
+) {
+    val parts = details + stringResource(if (selected) R.string.tile_selected else R.string.compress_tile_not_selected) + listOfNotNull(stringResource(R.string.favorite).takeIf { favorite })
     val toggle = stringResource(if (selected) R.string.action_deselect else R.string.action_select)
     val open = stringResource(R.string.action_open_full_size)
     Box(
         Modifier.aspectRatio(1f).padding(2.dp)
             .border(if (selected) 3.dp else 0.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-            .combinedClickable(onClick = onToggle, onClickLabel = toggle, onLongClick = onHold, onLongClickLabel = open)
+            .combinedClickable(onClick = onToggle, onClickLabel = toggle, onLongClick = onHold, onLongClickLabel = open.takeIf { onHold != null })
             .semantics {
                 role = Role.Checkbox
                 this.selected = selected
                 contentDescription = parts.joinToString(". ")
-                customActions = listOf(
+                customActions = listOfNotNull(
                     CustomAccessibilityAction(toggle) {
                         onToggle()
                         true
                     },
-                    CustomAccessibilityAction(open) {
-                        onHold()
-                        true
+                    onHold?.let {
+                        CustomAccessibilityAction(open) {
+                            it()
+                            true
+                        }
                     },
                 )
             },
     ) {
-        TracedAsyncImage(File(photo.path), "Compress.tile", null, Modifier.fillMaxSize(), tile = true)
+        image()
         // The description says all of this, so the visible texts stay out of the screen reader's way.
         // The size only: the resolution is in the full size view and the summary.
         Text(size, Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp).clearAndSetSemantics {}, color = Color.White, style = MaterialTheme.typography.labelSmall)
-        if (before != null) {
-            Text(
-                before,
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp).clearAndSetSemantics {},
-            )
-        }
-        // As in the review: the heart sits at the bottom right, and at the top right once selected, beside the check.
+        if (topStart != null) Box(Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp).clearAndSetSemantics {}) { topStart() }
         Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (selected) {
                 SelectedCheck()
@@ -516,6 +589,150 @@ private fun PhotoTile(photo: CompressibleImage, selected: Boolean, favorite: Boo
             }
         }
         if (favorite && !selected) FavoriteHeart(Modifier.align(Alignment.BottomEnd).padding(4.dp).clearAndSetSemantics {})
+    }
+}
+
+/** The resolution cap's name: "1080p", or "Original" for no cap. */
+@Composable
+private fun ResolutionCap.title() = shortSide?.let { stringResource(R.string.compress_resolution_p, it) } ?: stringResource(R.string.compress_resolution_original)
+
+@Composable
+private fun FrameRateCap.title() = stringResource(R.string.compress_frame_rate_fps, fps)
+
+/** The Videos tab: the two caps, and the videos worth compressing under them, largest first. */
+@Composable
+private fun VideosPicker(state: CompressState, actions: VideoActions, grid: LazyGridState, modifier: Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val tick = { haptics.performHapticFeedback(Haptic.TICK.type) }
+    val shown = state.videos
+    val selected = state.selectedVideos
+    Box(modifier.fillMaxSize()) {
+        LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.fillMaxSize(), grid, contentPadding = PaddingValues(bottom = CONTINUE_CLEARANCE)) {
+            // Nothing to choose until a video scan has read the videos.
+            if (state.loaded && !state.videosScanned) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "not-scanned") { Text(stringResource(R.string.compress_videos_not_scanned), Modifier.padding(16.dp)) }
+                return@LazyVerticalGrid
+            }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "caps") {
+                VideoCaps(state.resolution, state.frameRate, selected.takeIf { it.isNotEmpty() }?.let { state.estimatedVideoSaving() }, Modifier.padding(horizontal = 16.dp), {
+                    tick()
+                    actions.onResolution(it)
+                }) {
+                    tick()
+                    actions.onFrameRate(it)
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "videos") {
+                val all = shown.isNotEmpty() && shown.all { it.path in state.videoSelected }
+                FlowRow(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(pluralStringResource(R.plurals.compress_videos_heading, shown.size, shown.size), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                    if (shown.isNotEmpty()) {
+                        TextButton({
+                            tick()
+                            actions.onSelectAll(!all)
+                        }) { Text(stringResource(if (all) R.string.compress_videos_deselect_all else R.string.compress_videos_select_all)) }
+                    }
+                }
+            }
+            if (state.loaded && shown.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "none") { Text(stringResource(R.string.compress_videos_none), Modifier.padding(16.dp)) }
+            }
+            items(shown, key = { it.path }) { video ->
+                VideoTile(video, video.path in state.videoSelected, video.path in state.favorites) {
+                    tick()
+                    actions.onToggle(video.path)
+                }
+            }
+        }
+        if (selected.isNotEmpty()) {
+            Button(actions.onOpenSummary, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp)) {
+                Text(pluralStringResource(R.plurals.compress_videos_continue, selected.size, selected.size))
+            }
+        }
+    }
+}
+
+/** The resolution cap and the frame rate cap, each a row of chips, and the estimated saving of the selection once there is one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VideoCaps(resolution: ResolutionCap, frameRate: FrameRateCap, saving: Long?, modifier: Modifier = Modifier, onResolution: (ResolutionCap) -> Unit, onFrameRate: (FrameRateCap) -> Unit) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.compress_videos_caps_heading), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+            if (saving != null) Text(stringResource(R.string.compress_level_saving, fileSize(saving)), style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(stringResource(R.string.compress_resolution_heading), style = MaterialTheme.typography.labelMedium)
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (cap in ResolutionCap.entries) FilterChip(cap == resolution, { onResolution(cap) }, { Text(cap.title()) })
+        }
+        Text(stringResource(R.string.compress_frame_rate_heading), style = MaterialTheme.typography.labelMedium)
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (cap in FrameRateCap.entries) FilterChip(cap == frameRate, { onFrameRate(cap) }, { Text(cap.title()) })
+        }
+    }
+}
+
+/**
+ * The summary of a batch of videos (§8): the caps, which can change here, the saving, what the copies lose, what stays HDR,
+ * and the videos the batch leaves as they are. It has no before and after, since a preview would be a whole encode.
+ */
+@Composable
+private fun VideoSummaryDialog(state: CompressState, onResolution: (ResolutionCap) -> Unit, onFrameRate: (FrameRateCap) -> Unit, onClose: () -> Unit, onConfirm: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val videos = state.videosToCompress
+    val count = videos.size
+    val skips = state.videoSkips
+    val slowMotion = videos.count { it.slowMotion != null }
+    val hdr = videos.count { it.transfer == HdrTransfer.HLG }
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(pluralStringResource(R.plurals.compress_video_summary_title, count, count), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                    VideoCaps(state.resolution, state.frameRate, state.estimatedVideoSaving(), onResolution = {
+                        haptics.performHapticFeedback(Haptic.TICK.type)
+                        onResolution(it)
+                    }, onFrameRate = {
+                        haptics.performHapticFeedback(Haptic.TICK.type)
+                        onFrameRate(it)
+                    })
+                    Text(stringResource(R.string.compress_video_summary_caps), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.compress_video_summary_time), style = MaterialTheme.typography.bodyMedium)
+                    if (hdr > 0) Text(pluralStringResource(R.plurals.compress_video_hdr_kept, hdr, hdr), style = MaterialTheme.typography.bodyMedium)
+                    if (skips.total > 0) {
+                        Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(pluralStringResource(R.plurals.compress_video_skipped_title, skips.total, skips.total), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                            if (skips.pq > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_pq, skips.pq, skips.pq), style = MaterialTheme.typography.bodyMedium)
+                            if (skips.noHdrEncoder > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_no_hdr_encoder, skips.noHdrEncoder, skips.noHdrEncoder), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    VideoLossWarning(slowMotion, state.retentionDays)
+                }
+                Buttons(Modifier.readableWidth().padding(16.dp)) {
+                    Button({
+                        // The originals go to the trash, so it is as strong as trashing in the review.
+                        haptics.performHapticFeedback(Haptic.TRASH.type)
+                        onConfirm()
+                    }, enabled = count > 0) { Text(pluralStringResource(R.plurals.compress_video_summary_confirm, count, count)) }
+                    OutlinedButton(onClose) { Text(stringResource(R.string.cancel)) }
+                }
+            }
+        }
+    }
+}
+
+/** What a video's copy loses (§9): red with a warning only when a slow motion video is among them, as the photos' box is for their real losses. */
+@Composable
+private fun VideoLossWarning(slowMotion: Int, retentionDays: Int) {
+    val color = if (slowMotion == 0) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error
+    Column(Modifier.fillMaxWidth().border(1.dp, color, MaterialTheme.shapes.medium).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (slowMotion > 0) Icon(Icons.Filled.Warning, contentDescription = null, tint = color)
+            Text(stringResource(R.string.compress_loss_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+        }
+        Text(stringResource(R.string.compress_video_loss_kept), style = MaterialTheme.typography.bodyMedium)
+        if (slowMotion > 0) Text("• " + pluralStringResource(R.plurals.compress_video_loss_slow_motion, slowMotion, slowMotion), style = MaterialTheme.typography.bodyMedium)
+        Text(pluralStringResource(R.plurals.compress_loss_restore, retentionDays, retentionDays), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
     }
 }
 

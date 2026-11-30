@@ -569,7 +569,7 @@
     <string name="compress_tile_not_selected">Non selezionata</string>
     <string name="compress_heat_pause">In pausa finché il telefono non si raffredda.</string>
     <string name="compress_waiting_scan">In attesa che la scansione finisca. La compressione parte da sola dopo.</string>
-    <string name="compress_screen_cancel_hint">L\'interruzione aspetta la foto in corso. Le foto già compresse restano compresse.</string>
+    <string name="compress_screen_cancel_hint">L\'interruzione aspetta la foto in corso, o ferma il video in corso. Quello che è già compresso resta compresso.</string>
     <string name="compress_screen_cancel">Interrompi la compressione</string>
     <plurals name="compress_result_compressed">
         <item quantity="one">%d foto compressa</item>
@@ -733,4 +733,62 @@
     <string name="compress_scan_blocked">Una compressione è in corso. Scansiona ora torna quando finisce.</string>
     <string name="compress_scan_videos_blocked">Una compressione è in corso. Scansiona i video torna quando finisce.</string>
     <string name="compress_undoing">Rimetto a posto gli originali. Aspetta la fine di una scansione o di una compressione in corso, e può volerci qualche minuto.</string>
+    <string name="compress_videos_not_scanned">Nessun video letto finora. Avvia Scansiona i video da Pulisci e compariranno qui.</string>
+    <string name="compress_videos_none">Nessun video da comprimere con queste impostazioni. Un video compare quando il suo bitrate è molto sopra quello che gli danno le impostazioni, quindi impostazioni più basse ne elencano di più.</string>
+    <plurals name="compress_videos_heading">
+        <item quantity="one">%d video da comprimere</item>
+        <item quantity="other">%d video da comprimere</item>
+        <item quantity="many">%d di video da comprimere</item>
+    </plurals>
+    <plurals name="compress_videos_continue">
+        <item quantity="one">Continua con %d video</item>
+        <item quantity="other">Continua con %d video</item>
+        <item quantity="many">Continua con %d di video</item>
+    </plurals>
+    <string name="compress_videos_select_all">Seleziona tutti</string>
+    <string name="compress_videos_deselect_all">Deseleziona tutti</string>
+    <string name="compress_videos_caps_heading">Impostazioni</string>
+    <string name="compress_resolution_heading">Risoluzione, al massimo</string>
+    <string name="compress_resolution_original">Originale</string>
+    <string name="compress_resolution_p">%1$dp</string>
+    <string name="compress_frame_rate_heading">Frequenza dei fotogrammi, al massimo</string>
+    <string name="compress_frame_rate_fps">%1$d fps</string>
+    <plurals name="compress_video_summary_title">
+        <item quantity="one">Comprimere %d video?</item>
+        <item quantity="other">Comprimere %d video?</item>
+        <item quantity="many">Comprimere %d di video?</item>
+    </plurals>
+    <plurals name="compress_video_summary_confirm">
+        <item quantity="one">Comprimi %d video</item>
+        <item quantity="other">Comprimi %d video</item>
+        <item quantity="many">Comprimi %d di video</item>
+    </plurals>
+    <string name="compress_video_summary_caps">Un video già sotto un limite tiene la sua risoluzione e la sua frequenza dei fotogrammi. Il risparmio è una stima, dal bitrate che ogni video ha ora.</string>
+    <string name="compress_video_summary_time">Comprimere richiede circa quanto durano i video, o di più, e il telefono può scaldarsi. Puoi fermarti in qualsiasi momento.</string>
+    <plurals name="compress_video_hdr_kept">
+        <item quantity="one">%d video HDR resta HDR (HLG), senza essere trasformato in SDR.</item>
+        <item quantity="other">%d video HDR restano HDR (HLG), senza essere trasformati in SDR.</item>
+        <item quantity="many">%d di video HDR restano HDR (HLG), senza essere trasformati in SDR.</item>
+    </plurals>
+    <plurals name="compress_video_skipped_title">
+        <item quantity="one">%d video resta com\'è</item>
+        <item quantity="other">%d video restano come sono</item>
+        <item quantity="many">%d di video restano come sono</item>
+    </plurals>
+    <plurals name="compress_video_skip_pq">
+        <item quantity="one">%d video HDR10 o HDR10+, che perderebbe l\'HDR</item>
+        <item quantity="other">%d video HDR10 o HDR10+, che perderebbero l\'HDR</item>
+        <item quantity="many">%d di video HDR10 o HDR10+, che perderebbero l\'HDR</item>
+    </plurals>
+    <plurals name="compress_video_skip_no_hdr_encoder">
+        <item quantity="one">%d video HDR, perché questo telefono non può mantenere l\'HDR quando comprime</item>
+        <item quantity="other">%d video HDR, perché questo telefono non può mantenere l\'HDR quando comprime</item>
+        <item quantity="many">%d di video HDR, perché questo telefono non può mantenere l\'HDR quando comprime</item>
+    </plurals>
+    <string name="compress_video_loss_kept">La data, il luogo e la rotazione restano. I dati di Samsung su come è stato registrato il video no.</string>
+    <plurals name="compress_video_loss_slow_motion">
+        <item quantity="one">%d video in slow motion perde la modifica dello slow motion di Samsung. La parte lenta resta lenta e il resto va a velocità normale, ma non potrai più cambiarle.</item>
+        <item quantity="other">%d video in slow motion perdono la modifica dello slow motion di Samsung. La parte lenta resta lenta e il resto va a velocità normale, ma non potrai più cambiarle.</item>
+        <item quantity="many">%d di video in slow motion perdono la modifica dello slow motion di Samsung. La parte lenta resta lenta e il resto va a velocità normale, ma non potrai più cambiarle.</item>
+    </plurals>
 </resources>

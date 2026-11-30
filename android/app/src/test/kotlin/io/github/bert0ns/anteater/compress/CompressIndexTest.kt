@@ -2,12 +2,14 @@ package io.github.bert0ns.anteater.compress
 
 import io.github.bert0ns.anteater.index.memoryIndex
 import io.github.bert0ns.anteater.metadata.ImageMetadata
+import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.ReviewState
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -84,5 +86,59 @@ class CompressIndexTest {
         index.setJpeg("/p/clip.mp4", ELIGIBLE)
 
         assertEquals(listOf("/p/a.jpg"), listed())
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class CompressVideoIndexTest {
+    private val index = memoryIndex()
+
+    @After
+    fun close() = index.close()
+
+    private fun test(block: suspend () -> Unit) = runBlocking { block() }
+
+    private suspend fun video(path: String, size: Long, info: VideoInfo? = VideoInfo(VideoStatus.ELIGIBLE), metadata: Boolean = true) {
+        index.record(MediaRef(path, size, 1, MediaType.VIDEO))
+        if (metadata) index.setVideoMetadata(path, VideoMetadata(3840, 2160, 30_000, 59.94, size * 8000 / 30_000, true, "video/hevc", true))
+        if (info != null) index.setVideo(path, info)
+    }
+
+    @Test
+    fun `the videos are not listed, and not even known, before a video scan has filled the table`() = test {
+        video("/v/a.mp4", 100, info = null)
+
+        assertNull(index.compressibleVideos())
+    }
+
+    @Test
+    fun `the list is largest first and keeps what the scan read`() = test {
+        video("/v/small.mp4", 1_000, VideoInfo(VideoStatus.ELIGIBLE, HdrTransfer.SDR, Tracks(1, 0, 0)))
+        video("/v/large.mp4", 9_000, VideoInfo(VideoStatus.ELIGIBLE, HdrTransfer.HLG, slowMotion = SlowMotion(268, 18_900, 3)))
+
+        assertEquals(
+            listOf(
+                CompressibleVideo("/v/large.mp4", 9_000, 3840, 2160, 30_000, 59.94, HdrTransfer.HLG, true, SlowMotion(268, 18_900, 3)),
+                CompressibleVideo("/v/small.mp4", 1_000, 3840, 2160, 30_000, 59.94, HdrTransfer.SDR, false, null),
+            ),
+            index.compressibleVideos(),
+        )
+    }
+
+    @Test
+    fun `the list leaves out ineligible, trashed, unreadable and excluded videos, those with no metadata yet, and a slow motion segment the compressor refuses`() = test {
+        video("/v/ok.mp4", 10)
+        video("/v/unknown.mp4", 20, VideoInfo(VideoStatus.UNKNOWN_BOX))
+        video("/v/trashed.mp4", 30)
+        index.setReviewState("/v/trashed.mp4", ReviewState.TRASHED)
+        video("/v/hidden/b.mp4", 40)
+        index.excludeFolder("/v/hidden")
+        video("/v/unreadable.mp4", 50)
+        index.setUnreadable("/v/unreadable.mp4")
+        video("/v/nometa.mp4", 60, metadata = false)
+        video("/v/backwards.mp4", 70, VideoInfo(VideoStatus.ELIGIBLE, slowMotion = SlowMotion(900, 100, 3)))
+        video("/v/mode.mp4", 80, VideoInfo(VideoStatus.ELIGIBLE, slowMotion = SlowMotion(0, 100, 11)))
+
+        assertEquals(listOf("/v/ok.mp4"), index.compressibleVideos()?.map { it.path })
     }
 }

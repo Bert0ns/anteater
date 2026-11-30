@@ -3,6 +3,8 @@ package io.github.bert0ns.anteater.ui.gallery
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressionLevel
+import io.github.bert0ns.anteater.compress.FrameRateCap
+import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.ui.CompressBatches
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +70,8 @@ class GalleryBatches(initial: BatchState = BatchState.Idle) : CompressBatches {
     override val state: StateFlow<BatchState> = MutableStateFlow(initial)
 
     override fun start(paths: List<String>, level: CompressionLevel) = false
+
+    override fun startVideos(paths: List<String>, resolution: ResolutionCap, frameRate: FrameRateCap) = false
 
     override fun cancel() = Unit
 

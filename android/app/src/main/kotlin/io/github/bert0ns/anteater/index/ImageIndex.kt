@@ -6,11 +6,13 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
 import io.github.bert0ns.anteater.compress.CompressibleImage
+import io.github.bert0ns.anteater.compress.CompressibleVideo
 import io.github.bert0ns.anteater.compress.HdrTransfer
 import io.github.bert0ns.anteater.compress.JPEG_RULES_VERSION
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Losses
+import io.github.bert0ns.anteater.compress.MAX_SLOW_MOTION_MODE
 import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.compress.Tracks
@@ -539,6 +541,22 @@ class ImageIndex(private val db: IndexDatabase) :
     suspend fun video(path: String): VideoInfo? = dao.video(path)?.let { row ->
         val slow = if (row.slowStartMs != null && row.slowEndMs != null && row.slowMode != null) SlowMotion(row.slowStartMs, row.slowEndMs, row.slowMode) else null
         VideoInfo(VideoStatus.of(row.status), HdrTransfer.of(row.hdrTransfer), Tracks(row.videoTracks, row.audioTracks, row.otherTracks), slow)
+    }
+
+    /**
+     * The videos the compress page lists (docs/design.md §8, §9): eligible, with their metadata read, not trashed and in no
+     * excluded folder, largest first. Null until a video scan has filled the `videos` table, so the page can say so.
+     */
+    suspend fun compressibleVideos(): List<CompressibleVideo>? {
+        if (!dao.hasVideoRows()) return null
+        val excluded = dao.excludedFolders()
+        return dao.eligibleVideos(VIDEO_RULES_VERSION).mapNotNull { row ->
+            val slow = if (row.slowStartMs != null && row.slowEndMs != null && row.slowMode != null) SlowMotion(row.slowStartMs, row.slowEndMs, row.slowMode) else null
+            // The compressor refuses these, so the page does not offer them.
+            if (slow != null && (slow.mode !in 1..MAX_SLOW_MOTION_MODE || slow.startMs > slow.endMs)) return@mapNotNull null
+            if (isExcluded(row.path, excluded)) return@mapNotNull null
+            CompressibleVideo(row.path, row.size, row.width, row.height, row.durationMs, row.frameRate, HdrTransfer.of(row.hdrTransfer), row.audioTracks > 0, slow)
+        }
     }
 
     /** How many videos each status has, by HDR transfer, for the log a video scan writes. */

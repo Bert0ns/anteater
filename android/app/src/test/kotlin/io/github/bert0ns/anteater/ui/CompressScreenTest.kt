@@ -28,9 +28,11 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -53,12 +55,17 @@ import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressibleImage
+import io.github.bert0ns.anteater.compress.CompressibleVideo
 import io.github.bert0ns.anteater.compress.CompressionLevel
+import io.github.bert0ns.anteater.compress.FrameRateCap
+import io.github.bert0ns.anteater.compress.HdrTransfer
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
+import io.github.bert0ns.anteater.compress.ResolutionCap
+import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.compress.estimatedSaving
 import io.github.bert0ns.anteater.model.MediaRef
@@ -83,6 +90,7 @@ class RecordingBatches(initial: BatchState = BatchState.Idle) : CompressBatches 
     val mutableState = MutableStateFlow(initial)
     override val state: StateFlow<BatchState> = mutableState
     val started = mutableListOf<Pair<List<String>, CompressionLevel>>()
+    val startedVideos = mutableListOf<Triple<List<String>, ResolutionCap, FrameRateCap>>()
     var cancels = 0
     val undone = mutableListOf<BatchResult>()
     var stayed: List<MediaRef> = emptyList()
@@ -92,6 +100,11 @@ class RecordingBatches(initial: BatchState = BatchState.Idle) : CompressBatches 
 
     override fun start(paths: List<String>, level: CompressionLevel): Boolean {
         started += paths to level
+        return true
+    }
+
+    override fun startVideos(paths: List<String>, resolution: ResolutionCap, frameRate: FrameRateCap): Boolean {
+        startedVideos += Triple(paths, resolution, frameRate)
         return true
     }
 
@@ -131,11 +144,15 @@ class CompressScreenTest {
     private val previewFile by lazy { File(folder.root, "preview.jpg").apply { writeBytes(ByteArray(1500)) } }
     private val refusals = mutableMapOf<String, Refusal>()
 
+    private var videoList: List<CompressibleVideo>? = emptyList()
+
     private fun model(vararg photos: CompressibleImage, favorites: Set<String> = emptySet()) = CompressViewModel(
         app,
         batches,
         photos = { photos.toList() },
         favorites = { favorites },
+        videos = { videoList },
+        encodesHlg = { true },
         retentionDays = { 30 },
         preview = { original, _, out ->
             previewFile.copyTo(out, overwrite = true)
@@ -1015,5 +1032,200 @@ class CompressScreenTest {
 
         awaitText("0 photos compressed")
         compose.onAllNodesWithText("Restore originals").assertCountEquals(0)
+    }
+
+    /** A video of 1080 × 1920 at 60 fps and 10 s whose video track runs at [mbps]: listed from 18 Mbit/s up, with the default caps. */
+    private fun clip(name: String, mbps: Double, transfer: HdrTransfer = HdrTransfer.SDR, slowMotion: SlowMotion? = null) = CompressibleVideo("/sdcard/DCIM/$name.mp4", ((mbps * 1_000_000 + 256_000) * 10_000 / 8000).toLong(), 1080, 1920, 10_000, 60.0, transfer, true, slowMotion)
+
+    private fun openVideos(model: CompressViewModel) {
+        show(model)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Videos").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Videos").performClick()
+    }
+
+    @Test
+    fun `the page has a Photos and a Videos tab, on Photos at first`() {
+        show(model(big))
+        awaitText("1 photo, largest first")
+
+        compose.onNodeWithText("Photos").assertIsSelected()
+        compose.onNodeWithText("Videos").assertIsNotSelected()
+        compose.onNodeWithText("Videos").performClick()
+
+        compose.onNodeWithText("Videos").assertIsSelected()
+        compose.onNodeWithText("1 photo, largest first").assertDoesNotExist()
+        assertEquals(listOf(Haptic.TICK.type), haptics.types.takeLast(1))
+    }
+
+    @Test
+    fun `before a video scan the Videos tab says to run Scan videos, and offers no choice`() {
+        videoList = null
+        openVideos(model(big))
+
+        awaitText("No videos read yet. Run Scan videos on Clean and they show up here.")
+        compose.onAllNodesWithText("1080p").assertCountEquals(0)
+    }
+
+    @Test
+    fun `with no video worth compressing the Videos tab says so, and the settings stay`() {
+        videoList = listOf(clip("small", 10.0))
+        openVideos(model(big))
+
+        awaitText("No videos to compress with these settings", substring = true)
+        compose.onNodeWithText("720p").performClick()
+        awaitText("1 video worth compressing")
+    }
+
+    @Test
+    fun `the videos come largest first with their size and a check once selected`() {
+        videoList = listOf(clip("big", 100.0), clip("small", 30.0))
+        openVideos(model(big, favorites = setOf("/sdcard/DCIM/small.mp4")))
+
+        awaitText("2 videos worth compressing")
+        val bigSize = size(clip("big", 100.0).size)
+        tile("big.mp4").assertIsNotSelected()
+        compose.onNodeWithContentDescription("big.mp4. Video, 00:10, $bigSize. Not selected").assertExists()
+        assertTrue(tile("big.mp4").fetchSemanticsNode().boundsInRoot.left < tile("small.mp4").fetchSemanticsNode().boundsInRoot.left)
+        assertTrue(tile("small.mp4").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.single().endsWith("Not selected. Favourite"))
+        compose.onAllNodesWithText("Continue with", substring = true).assertCountEquals(0)
+
+        tile("big.mp4").performClick()
+
+        tile("big.mp4").assertIsSelected()
+        awaitText("Continue with 1 video")
+        // The saving of the selection, at 1080p60: 12 Mbit/s × 1.25 and the audio for 10 s.
+        val saving = clip("big", 100.0).size - ((12_000_000 * 1.25 + 256_000) * 10 / 8).toLong()
+        awaitText("Saves about ${size(saving)}")
+    }
+
+    @Test
+    fun `the choosers change the list and the estimate`() {
+        videoList = listOf(clip("big", 100.0), clip("mid", 25.0))
+        openVideos(model(big))
+        awaitText("2 videos worth compressing")
+        compose.onNodeWithText("1080p").assertIsSelected()
+        compose.onNodeWithText("60 fps").assertIsSelected()
+
+        // 1080p60 needs 18 Mbit/s: the 25 Mbit/s video is listed. At 30 fps the table says 8, margin 12, still listed.
+        // At the original size and 60 fps the table says 12 for a 1080p video: 18 again.
+        compose.onNodeWithText("Original").performClick()
+        compose.onNodeWithText("30 fps").performClick()
+
+        compose.onNodeWithText("Original").assertIsSelected()
+        compose.onNodeWithText("30 fps").assertIsSelected()
+        compose.onNodeWithText("60 fps").assertIsNotSelected()
+        tile("mid.mp4").performClick()
+        val saving = clip("mid", 25.0).size - ((8_000_000 * 1.25 + 256_000) * 10 / 8).toLong()
+        awaitText("Saves about ${size(saving)}")
+    }
+
+    @Test
+    fun `each tab keeps its own selection`() {
+        videoList = listOf(clip("big", 100.0))
+        show(model(big))
+        awaitText("1 photo, largest first")
+        tile("IMG_1.jpg").performClick()
+        compose.onNodeWithText("Videos").performClick()
+        awaitText("1 video worth compressing")
+        compose.onAllNodesWithText("Continue with", substring = true).assertCountEquals(0)
+        tile("big.mp4").performClick()
+        awaitText("Continue with 1 video")
+
+        compose.onNodeWithText("Photos").performClick()
+
+        awaitText("Continue with 1 photo")
+        tile("IMG_1.jpg").assertIsSelected()
+        compose.onNodeWithText("Videos").performClick()
+        tile("big.mp4").assertIsSelected()
+    }
+
+    @Test
+    fun `each tab keeps its own scroll position`() {
+        val photos = Array(40) { jpeg("/sdcard/DCIM/IMG_%02d.jpg".format(it), 9_000_000L - it) }
+        videoList = List(40) { clip("clip_%02d".format(it), 100.0 - it) }
+        show(model(*photos))
+        awaitText("40 photos, largest first")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("IMG_39.jpg", substring = true))
+        compose.onNodeWithText("Videos").performClick()
+        awaitText("40 videos worth compressing")
+        compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("clip_39.mp4", substring = true))
+
+        compose.onNodeWithText("Photos").performClick()
+        tile("IMG_39.jpg").assertExists()
+        compose.onNodeWithText("Videos").performClick()
+
+        tile("clip_39.mp4").assertExists()
+    }
+
+    private fun summaryOf(vararg videos: CompressibleVideo): CompressViewModel {
+        videoList = videos.toList()
+        val model = model(big)
+        openVideos(model)
+        awaitText("${videos.size} video", substring = true)
+        for (video in videos) tile(File(video.path).name).performClick()
+        compose.onNodeWithText("Continue with ${videos.size} video", substring = true).performClick()
+        return model
+    }
+
+    @Test
+    fun `the summary warns about slow motion, says HDR stays HLG and lists what is skipped`() {
+        summaryOf(
+            clip("slow", 100.0, slowMotion = SlowMotion(0, 5_000, 3)),
+            clip("hlg", 90.0, HdrTransfer.HLG),
+            clip("pq", 80.0, HdrTransfer.PQ),
+            clip("sdr", 70.0),
+        )
+
+        awaitText("Compress 3 videos?")
+        compose.onNodeWithText("1 slow motion video loses Samsung\'s slow motion editing", substring = true).assertExists()
+        compose.onNodeWithText("1 HDR video stays HDR (HLG), never turned into SDR.").assertExists()
+        compose.onNodeWithText("1 video is left as it is").assertExists()
+        compose.onNodeWithText("• 1 HDR10 or HDR10+ video, which would lose its HDR").assertExists()
+        compose.onNodeWithText("Compress 3 videos").assertExists()
+    }
+
+    @Test
+    fun `the summary of videos with nothing to warn about has no slow motion line and no skip box`() {
+        summaryOf(clip("sdr", 70.0))
+
+        awaitText("Compress 1 video?")
+        compose.onNodeWithText("slow motion", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("is left as it is", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("The date, the place and the rotation are kept.", substring = true).assertExists()
+    }
+
+    @Test
+    fun `confirming the summary starts the batch of videos with the caps, and cancelling does not`() {
+        val model = summaryOf(clip("a", 100.0), clip("b", 90.0))
+        awaitText("Compress 2 videos?")
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(emptyList<Any>(), batches.startedVideos)
+        compose.onNodeWithText("Continue with 2 videos").performClick()
+
+        compose.onNodeWithText("Compress 2 videos").performClick()
+
+        assertEquals(listOf(Triple(listOf("/sdcard/DCIM/a.mp4", "/sdcard/DCIM/b.mp4"), ResolutionCap.P1080, FrameRateCap.FPS_60)), batches.startedVideos)
+        assertEquals(emptySet<String>(), model.state.value.videoSelected)
+    }
+
+    @Test
+    fun `the caps change on the summary, and its saving follows`() {
+        summaryOf(clip("a", 100.0))
+        awaitText("Compress 1 video?")
+
+        compose.onNode(hasText("720p") and hasAnyAncestor(isDialog())).performClick()
+
+        val saving = clip("a", 100.0).size - ((6_000_000 * 1.25 + 256_000) * 10 / 8).toLong()
+        awaitText("Saves about ${size(saving)}")
+    }
+
+    @Test
+    fun `a running batch of videos shows the same progress, and its result the videos' own lines`() {
+        batches.mutableState.value = BatchState.Running(1, 4, 1_000)
+        videoList = listOf(clip("a", 100.0))
+        show(model(big))
+
+        awaitText("Compressing 2 of 4")
+        compose.onNodeWithText("Videos").assertDoesNotExist()
     }
 }
