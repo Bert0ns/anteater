@@ -431,7 +431,7 @@
     <string name="nav_compress">Compress</string>
     <!-- The label in the bar, apart from the title: Italian needs a shorter word there, which stays on one line at a large font size. -->
     <string name="nav_settings">Settings</string>
-    <string name="compress_channel">Compressing photos</string>
+    <string name="compress_channel">Compressing photos and videos</string>
     <string name="compress_progress">Compressing %1$d of %2$d</string>
     <string name="compress_saved">%1$s saved so far</string>
     <string name="compress_paused">Paused while the phone cools down · %1$s</string>
@@ -539,6 +539,50 @@
     <plurals name="compress_refused_in_trash">
         <item quantity="one">%d original is in the Anteater trash and not at its place: restore it from the trash</item>
         <item quantity="other">%d originals are in the Anteater trash and not at their place: restore them from the trash</item>
+    </plurals>
+    <plurals name="compress_result_compressed_videos">
+        <item quantity="one">%d video compressed</item>
+        <item quantity="other">%d videos compressed</item>
+    </plurals>
+    <plurals name="compress_video_refused_changed">
+        <item quantity="one">%d video changed or was gone since the scan, so it was left as it was</item>
+        <item quantity="other">%d videos changed or were gone since the scan, so they were left as they were</item>
+    </plurals>
+    <plurals name="compress_video_refused_not_eligible">
+        <item quantity="one">%d video no longer meets the rules for compression, so it was left as it was</item>
+        <item quantity="other">%d videos no longer meet the rules for compression, so they were left as they were</item>
+    </plurals>
+    <plurals name="compress_video_refused_pq">
+        <item quantity="one">%d HDR10 or HDR10+ video would have lost its HDR, so it was left as it was</item>
+        <item quantity="other">%d HDR10 or HDR10+ videos would have lost their HDR, so they were left as they were</item>
+    </plurals>
+    <plurals name="compress_video_refused_no_hdr_encoder">
+        <item quantity="one">%d HDR video could not stay HDR on this phone, so it was left as it was</item>
+        <item quantity="other">%d HDR videos could not stay HDR on this phone, so they were left as they were</item>
+    </plurals>
+    <plurals name="compress_video_refused_low_space">
+        <item quantity="one">%d video needed more free storage than the phone had, so it was left as it was</item>
+        <item quantity="other">%d videos needed more free storage than the phone had, so they were left as they were</item>
+    </plurals>
+    <plurals name="compress_video_refused_not_smaller">
+        <item quantity="one">%d video did not get smaller, so it was left as it was</item>
+        <item quantity="other">%d videos did not get smaller, so they were left as they were</item>
+    </plurals>
+    <plurals name="compress_video_refused_check_failed">
+        <item quantity="one">%d video failed the check of its copy, so it was left as it was</item>
+        <item quantity="other">%d videos failed the check of their copy, so they were left as they were</item>
+    </plurals>
+    <plurals name="compress_video_refused_failed">
+        <item quantity="one">%d video could not be read, encoded or swapped, so it was left as it was</item>
+        <item quantity="other">%d videos could not be read, encoded or swapped, so they were left as they were</item>
+    </plurals>
+    <plurals name="compress_video_not_reached">
+        <item quantity="one">%d video was not reached and stays as it was</item>
+        <item quantity="other">%d videos were not reached and stay as they were</item>
+    </plurals>
+    <plurals name="compress_video_favorites_lost">
+        <item quantity="one">%d video lost its favourite flag, because the request to mark it again was declined</item>
+        <item quantity="other">%d videos lost their favourite flag, because the request to mark them again was declined</item>
     </plurals>
     <plurals name="compress_summary_title">
         <item quantity="one">Compress %d photo?</item>

@@ -6,12 +6,15 @@ import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.trash.AppTrash
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
@@ -31,11 +34,6 @@ import java.nio.file.attribute.FileTime
 import java.util.concurrent.TimeUnit
 
 private const val MTIME_NS = 1_714_558_830_123_456_789L
-
-/** A camera video with movie data large enough that the fake copy is smaller. */
-private fun mp4(transfer: Int = BT709, vararg after: ByteArray) = concat(listOf(ftyp(), mdat(2000), moov(videoTrack(transfer), audioTrack())) + after)
-
-private fun probe(width: Int = 3840, height: Int = 2160, fps: Double = 60.0, durationMs: Long = 33_000, frames: Int = 1980, transfer: HdrTransfer = HdrTransfer.SDR, mime: String = "video/hevc") = VideoProbe(mime, width, height, durationMs, frames, fps, transfer)
 
 class VideoPlanTest {
     @Test
@@ -156,38 +154,8 @@ class VideoCompressorTest {
     private val trash by lazy { AppTrash({ listOf(volume) }) }
     private val index = memoryIndex()
     private var space = Long.MAX_VALUE
-    private val codec = FakeCodec()
+    private val codec = FakeVideoCodec()
     private val compressor by lazy { VideoCompressor(trash, index, codec) { space } }
-
-    /** A video codec that writes [copyBytes] and reads back what the test sets. */
-    private class FakeCodec : VideoCodec {
-        var source = probe()
-        var hlg = true
-        var copyBytes = ByteArray(100) { 1 }
-
-        /** What the copy reads back as, from the plan by default: what a good encode gives. */
-        var copy: (VideoPlan) -> VideoProbe = { plan ->
-            probe(durationMs = plan.expectedDurationMs, frames = plan.expectedFrames, transfer = source.transfer)
-        }
-        var exportFrames: ((VideoPlan) -> Int)? = null
-        var decodes: () -> Boolean = { true }
-        var encode: suspend (File) -> Unit = { it.writeBytes(copyBytes) }
-        val plans = mutableListOf<VideoPlan>()
-        private var lastPlan: VideoPlan? = null
-
-        override fun encodesHlg() = hlg
-
-        override fun probe(file: File): VideoProbe = if (file.name.startsWith(".pending-anteater-")) copy(lastPlan!!) else source
-
-        override suspend fun encode(source: File, copy: File, plan: VideoPlan): Int {
-            plans += plan
-            lastPlan = plan
-            encode(copy)
-            return exportFrames?.invoke(plan) ?: copy(plan).frames
-        }
-
-        override fun decodesEnds(file: File) = decodes()
-    }
 
     private fun video(name: String = "clip.mp4", bytes: ByteArray = mp4()): MediaRef {
         val file = File(camera, name)
@@ -377,6 +345,24 @@ class VideoCompressorTest {
 
         assertTrue(job.isCancelled)
         assertUntouched(clip, bytes)
+    }
+
+    @Test
+    fun `a cancel during the swap lets it finish, and its outcome still reaches the caller`() = runBlocking {
+        val clip = video()
+        var swapped: VideoCompression? = null
+        lateinit var job: Job
+        trash.mover = { from, to ->
+            job.cancel()
+            Files.move(from.toPath(), to.toPath())
+        }
+
+        job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) { compressor.compress(clip, ResolutionCap.P1080, FrameRateCap.FPS_30) { swapped = it } }
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertEquals(clip, runBlocking { trash.trashed() }.single().original)
+        assertEquals((swapped as VideoCompression.Done).copy, File(clip.path).toMediaRef(MediaType.VIDEO))
     }
 
     @Test

@@ -2,6 +2,7 @@
 package io.github.bert0ns.anteater.ui
 
 import android.content.Context
+import io.github.bert0ns.anteater.compress.BatchKind
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressBatch
@@ -27,7 +28,7 @@ class DeviceBatches(context: Context) : CompressBatches {
     private val context = context.applicationContext
     override val state: StateFlow<BatchState> get() = CompressBatch.state
 
-    override fun start(paths: List<String>, level: CompressionLevel) = CompressBatch.start(context, paths, level)
+    override fun start(paths: List<String>, level: CompressionLevel) = CompressBatch.start(context, paths, BatchKind.Photos(level))
 
     override fun cancel() = CompressBatch.cancel(context)
 

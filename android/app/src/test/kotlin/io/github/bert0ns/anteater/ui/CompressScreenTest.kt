@@ -59,8 +59,10 @@ import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
+import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.compress.estimatedSaving
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.ScanProgress
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -983,6 +985,18 @@ class CompressScreenTest {
         compose.onNodeWithText("Restore originals").performClick()
 
         awaitText("1 original stayed in the trash, because another file took its place. Restore it from the trash.")
+    }
+
+    @Test
+    fun `a finished batch of videos counts videos and words their refusals`() {
+        val result = BatchResult(6, 2, mapOf(VideoRefusal.PQ to 1, VideoRefusal.LOW_SPACE to 2), 100, emptyList(), mediaType = MediaType.VIDEO)
+        batches.mutableState.value = BatchState.Finished(result)
+        show(model(big))
+
+        awaitText("2 videos compressed")
+        compose.onNodeWithText("1 HDR10 or HDR10+ video would have lost its HDR, so it was left as it was").assertExists()
+        compose.onNodeWithText("2 videos needed more free storage than the phone had, so they were left as they were").assertExists()
+        compose.onNodeWithText("1 video was not reached and stays as it was").assertExists()
     }
 
     @Test

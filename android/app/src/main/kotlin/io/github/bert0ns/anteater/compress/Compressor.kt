@@ -31,7 +31,7 @@ import java.time.Clock
 import java.util.concurrent.TimeUnit
 
 /** Why a photo was not compressed at a level, for the UI to say. The original is untouched, except with [LEFT_IN_TRASH]. */
-enum class Refusal {
+enum class Refusal : CompressRefusal {
     /** The new file is not smaller than the original. */
     NOT_SMALLER,
 

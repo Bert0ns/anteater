@@ -71,7 +71,7 @@ enum class FrameRateCap(val fps: Int) {
 }
 
 /** Why a video was not compressed. The original is untouched, except with [LEFT_IN_TRASH]. */
-enum class VideoRefusal {
+enum class VideoRefusal : CompressRefusal {
     /** The file is not the one the scan read, or it is gone. */
     CHANGED,
 
@@ -210,9 +210,9 @@ class VideoCompressor(
     /**
      * Writes an HEVC copy of [video] next to it under the caps, checks it, then moves the original to the trash and the
      * copy to its path. The encode can be cancelled, and a cancel leaves the original and no copy. The swap and the index
-     * record after it cannot.
+     * record after it cannot: [onSwap] gets their outcome, since a cancel that came during them throws it away.
      */
-    suspend fun compress(video: MediaRef, resolution: ResolutionCap, frameRate: FrameRateCap): VideoCompression = withContext(Dispatchers.IO) {
+    suspend fun compress(video: MediaRef, resolution: ResolutionCap, frameRate: FrameRateCap, onSwap: (VideoCompression) -> Unit = {}): VideoCompression = withContext(Dispatchers.IO) {
         val original = File(video.path)
         val copy = copyFileFor(original, MediaType.VIDEO)
         try {
@@ -226,7 +226,7 @@ class VideoCompressor(
             if (refusal != null) return@withContext VideoCompression.Refused(refusal)
             // The checks after the encode do not suspend: a cancel that came during them must stop short of the swap.
             ensureActive()
-            withContext(NonCancellable) { swap(video, copy) }
+            withContext(NonCancellable) { swap(video, copy).also(onSwap) }
         } finally {
             // Gone already once it took the path or the swap discarded it.
             trash.discardCopy(copy)
