@@ -1,4 +1,4 @@
-// A batch of compressions in the background: one photo at a time, never during a scan (docs/design.md §9).
+// A batch of compressions in the background: one photo or video at a time, never during a scan (docs/design.md §9).
 package io.github.bert0ns.anteater.compress
 
 import android.app.NotificationChannel
@@ -20,12 +20,14 @@ import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.IndexWorker
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.sources.FavoriteRequests
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.ui.HeatLevel
 import io.github.bert0ns.anteater.ui.heatOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -39,20 +41,38 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
+/** A photo's [Refusal] or a video's [VideoRefusal]. */
+sealed interface CompressRefusal
+
+/** What a batch compresses: photos at a level, or videos under a resolution cap and a frame rate cap. One kind per batch. */
+sealed interface BatchKind {
+    val mediaType: MediaType
+
+    data class Photos(val level: CompressionLevel) : BatchKind {
+        override val mediaType get() = MediaType.IMAGE
+    }
+
+    data class Videos(val resolution: ResolutionCap, val frameRate: FrameRateCap) : BatchKind {
+        override val mediaType get() = MediaType.VIDEO
+    }
+}
+
 /** What a finished batch did. */
 data class BatchResult(
     val total: Int,
     val compressed: Int,
-    /** How many photos each refusal stopped. */
-    val refused: Map<Refusal, Int>,
-    /** The bytes the compressed photos take less than their originals did. */
+    /** How many files each refusal stopped: [Refusal]s in a batch of photos, [VideoRefusal]s in one of videos. */
+    val refused: Map<CompressRefusal, Int>,
+    /** The bytes the compressed files take less than their originals did. */
     val savedBytes: Long,
     /** Every original the batch moved to the trash, those a swap that failed halfway left there included: what Undo restores. */
     val originals: List<MediaRef>,
-    /** The paths of the compressed photos that were favourites: their copies are new MediaStore rows without the mark. */
+    /** The paths of the compressed files that were favourites: their copies are new MediaStore rows without the mark. */
     val favorites: List<String> = emptyList(),
+    /** Whether the batch compressed photos or videos. */
+    val mediaType: MediaType = MediaType.IMAGE,
 ) {
-    /** The photos a cancel, or a failure of the job itself, kept the batch from reaching. They are untouched. */
+    /** The files a cancel, or a failure of the job itself, kept the batch from reaching, the video a cancel stopped mid-encode included. They are untouched. */
     val notReached: Int get() = total - compressed - refused.values.sum()
 }
 
@@ -62,7 +82,7 @@ sealed interface BatchState {
     /** Asked for while a scan runs: it starts when the scan ends. */
     data class WaitingForScan(val total: Int) : BatchState
 
-    /** [done] of [total] photos are finished. [paused] while the phone is severely hot, between two photos. */
+    /** [done] of [total] photos or videos are finished. [paused] while the phone is severely hot, between two photos: a video batch does not pause. */
     data class Running(val done: Int, val total: Int, val savedBytes: Long, val paused: Boolean = false) : BatchState
 
     /**
@@ -79,7 +99,7 @@ object CompressBatch {
     private val mutableState = MutableStateFlow<BatchState>(BatchState.Idle)
     val state: StateFlow<BatchState> = mutableState.asStateFlow()
 
-    internal class Request(val paths: List<String>, val level: CompressionLevel)
+    internal class Request(val paths: List<String>, val kind: BatchKind)
 
     // shortcut: the request lives in memory, with the id of the worker it is for, so a process killed mid-batch drops
     // the rest of it, and WorkManager's rerun finds nothing to do. The originals compressed so far stay in the trash. Persist it if that bites.
@@ -89,15 +109,15 @@ object CompressBatch {
     internal val busy: Boolean get() = state.value.let { it is BatchState.WaitingForScan || it is BatchState.Running }
 
     /**
-     * Compresses [paths], indexed photos, at [level], one at a time, each once. Returns false, and starts nothing,
-     * while another batch waits or runs.
+     * Compresses [paths], indexed photos or videos as [kind] says, one at a time, each once. Returns false, and starts
+     * nothing, while another batch waits or runs.
      */
-    fun start(context: Context, paths: List<String>, level: CompressionLevel): Boolean {
+    fun start(context: Context, paths: List<String>, kind: BatchKind): Boolean {
         val work = OneTimeWorkRequestBuilder<CompressWorker>().build()
         val distinct = paths.distinct()
         synchronized(this) {
             if (busy) return false
-            pending = work.id to Request(distinct, level)
+            pending = work.id to Request(distinct, kind)
             mutableState.value = if (IndexWorker.running.isLocked) BatchState.WaitingForScan(distinct.size) else BatchState.Running(0, distinct.size, 0)
         }
         // APPEND, since the previous batch's worker may still be ending after it published its result.
@@ -105,11 +125,11 @@ object CompressBatch {
         return true
     }
 
-    /** Stops the batch after the photo it is compressing. The photos done so far stay compressed. */
+    /** Stops the batch after the photo it is compressing, or in the middle of the video's encode. The files done so far stay compressed. */
     fun cancel(context: Context) {
         synchronized(this) {
             // Not taken by the worker yet: nothing was done.
-            pending?.let { (_, request) -> finish(BatchResult(request.paths.size, 0, emptyMap(), 0, emptyList())) }
+            pending?.let { (_, request) -> finish(BatchResult(request.paths.size, 0, emptyMap(), 0, emptyList(), mediaType = request.kind.mediaType)) }
             pending = null
         }
         WorkManager.getInstance(context).cancelUniqueWork(WORK)
@@ -166,6 +186,7 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
     protected open val index: ImageIndex get() = app.index
     protected open val trash: AppTrash get() = app.trash
     private val compressor by lazy { Compressor.forDevice(applicationContext, trash, index) }
+    private val videoCompressor by lazy { VideoCompressor.forDevice(applicationContext, trash, index) }
 
     /** How long a pause for the heat waits before it reads the heat again, at least the 10 s the headroom needs. */
     protected open val coolDownMs = 10_000L
@@ -177,10 +198,27 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
         val request = CompressBatch.take(id) ?: return Result.success()
         val total = request.paths.size
         var compressed = 0
-        val refused = mutableMapOf<Refusal, Int>()
+        val refused = mutableMapOf<CompressRefusal, Int>()
         var saved = 0L
         val originals = mutableListOf<MediaRef>()
         val favorites = mutableListOf<String>()
+
+        fun done(image: MediaRef, copy: MediaRef, favorite: Boolean) {
+            compressed++
+            saved += image.size - copy.size
+            originals += image
+            if (favorite) favorites += image.path
+        }
+
+        fun refuse(image: MediaRef, reason: CompressRefusal) {
+            refused.merge(reason, 1, Int::plus)
+            if (reason == Refusal.LEFT_IN_TRASH || reason == VideoRefusal.LEFT_IN_TRASH) originals += image
+        }
+
+        fun count(video: MediaRef, outcome: VideoCompression) = when (outcome) {
+            is VideoCompression.Done -> done(video, outcome.copy, outcome.favorite)
+            is VideoCompression.Refused -> refuse(video, outcome.reason)
+        }
         try {
             try {
                 setForegroundInfo(foregroundInfo(if (IndexWorker.running.isLocked) BatchState.WaitingForScan(total) else BatchState.Running(0, total, 0)))
@@ -200,7 +238,8 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
                 }
                 val byPath = images.associateBy { it.path }
                 for ((done, path) in request.paths.withIndex()) {
-                    while (heat() == HeatLevel.SEVERE) {
+                    // Not for videos: Android throttles the encoder on its own (§9).
+                    while (request.kind is BatchKind.Photos && heat() == HeatLevel.SEVERE) {
                         publish(BatchState.Running(done, total, saved, paused = true))
                         delay(coolDownMs)
                     }
@@ -209,19 +248,24 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
                     val image = byPath[path]
                     if (image == null) {
                         // The index does not hold it, so there is no size and mtime to check the file against.
-                        refused.merge(Refusal.FAILED, 1, Int::plus)
+                        refused.merge(if (request.kind is BatchKind.Videos) VideoRefusal.CHANGED else Refusal.FAILED, 1, Int::plus)
                         continue
                     }
-                    when (val outcome = compress(image, request.level)) {
-                        is Compression.Done -> {
-                            compressed++
-                            saved += image.size - outcome.copy.size
-                            originals += image
-                            if (outcome.favorite) favorites += path
+                    when (val kind = request.kind) {
+                        is BatchKind.Photos -> when (val outcome = compress(image, kind.level)) {
+                            is Compression.Done -> done(image, outcome.copy, outcome.favorite)
+                            is Compression.Refused -> refuse(image, outcome.reason)
                         }
-                        is Compression.Refused -> {
-                            refused.merge(outcome.reason, 1, Int::plus)
-                            if (outcome.reason == Refusal.LEFT_IN_TRASH) originals += image
+                        is BatchKind.Videos -> {
+                            var swapped: VideoCompression? = null
+                            val outcome = try {
+                                compressVideo(image, kind.resolution, kind.frameRate) { swapped = it }
+                            } catch (e: CancellationException) {
+                                // A cancel during the swap lets it finish and throws its outcome away: its original is in the trash, for Undo.
+                                swapped?.let { count(image, it) }
+                                throw e
+                            }
+                            count(image, outcome)
                         }
                     }
                 }
@@ -231,7 +275,7 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
         } finally {
             // Before the result: once it is out, the next batch can start and post its own notification under this id.
             applicationContext.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
-            val result = BatchResult(total, compressed, refused, saved, originals, favorites)
+            val result = BatchResult(total, compressed, refused, saved, originals, favorites, request.kind.mediaType)
             CompressBatch.finish(result)
             // After the result, so the page that shows it can say a declined request. Returns at once: the scan wait is not the worker's.
             if (favorites.isNotEmpty()) askFavorites(result)
@@ -249,6 +293,9 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
 
     /** Not cancellable, so a cancel lets the photo it is on finish. */
     protected open suspend fun compress(image: MediaRef, level: CompressionLevel): Compression = compressor.compress(image, level)
+
+    /** Cancellable in the encode, so a cancel or the `mediaProcessing` timeout stops the video it is on. Not in the swap, whose outcome [onSwap] gets. */
+    protected open suspend fun compressVideo(video: MediaRef, resolution: ResolutionCap, frameRate: FrameRateCap, onSwap: (VideoCompression) -> Unit): VideoCompression = videoCompressor.compress(video, resolution, frameRate, onSwap)
 
     /** The worse of the thermal status and the headroom, as the scan's heat line reads them (docs/design.md §4). */
     protected open fun heat(): HeatLevel? {

@@ -489,7 +489,7 @@
     <string name="nav_clean">Pulisci</string>
     <string name="nav_compress">Comprimi</string>
     <string name="nav_settings">Opzioni</string>
-    <string name="compress_channel">Compressione delle foto</string>
+    <string name="compress_channel">Compressione di foto e video</string>
     <string name="compress_progress">Compressione %1$d di %2$d</string>
     <string name="compress_saved">%1$s risparmiati finora</string>
     <string name="compress_paused">In pausa mentre il telefono si raffredda · %1$s</string>
@@ -608,6 +608,61 @@
         <item quantity="one">%d originale è nel cestino di Anteater e non al suo posto: ripristinalo dal cestino</item>
         <item quantity="other">%d originali sono nel cestino di Anteater e non al loro posto: ripristinali dal cestino</item>
         <item quantity="many">%d di originali sono nel cestino di Anteater e non al loro posto: ripristinali dal cestino</item>
+    </plurals>
+    <plurals name="compress_result_compressed_videos">
+        <item quantity="one">%d video compresso</item>
+        <item quantity="other">%d video compressi</item>
+        <item quantity="many">%d di video compressi</item>
+    </plurals>
+    <plurals name="compress_video_refused_changed">
+        <item quantity="one">%d video è cambiato o è sparito dopo la scansione, quindi è rimasto com\'era</item>
+        <item quantity="other">%d video sono cambiati o spariti dopo la scansione, quindi sono rimasti com\'erano</item>
+        <item quantity="many">%d di video sono cambiati o spariti dopo la scansione, quindi sono rimasti com\'erano</item>
+    </plurals>
+    <plurals name="compress_video_refused_not_eligible">
+        <item quantity="one">%d video non rispetta più le regole per la compressione, quindi è rimasto com\'era</item>
+        <item quantity="other">%d video non rispettano più le regole per la compressione, quindi sono rimasti com\'erano</item>
+        <item quantity="many">%d di video non rispettano più le regole per la compressione, quindi sono rimasti com\'erano</item>
+    </plurals>
+    <plurals name="compress_video_refused_pq">
+        <item quantity="one">%d video HDR10 o HDR10+ avrebbe perso l\'HDR, quindi è rimasto com\'era</item>
+        <item quantity="other">%d video HDR10 o HDR10+ avrebbero perso l\'HDR, quindi sono rimasti com\'erano</item>
+        <item quantity="many">%d di video HDR10 o HDR10+ avrebbero perso l\'HDR, quindi sono rimasti com\'erano</item>
+    </plurals>
+    <plurals name="compress_video_refused_no_hdr_encoder">
+        <item quantity="one">%d video HDR non poteva restare HDR su questo telefono, quindi è rimasto com\'era</item>
+        <item quantity="other">%d video HDR non potevano restare HDR su questo telefono, quindi sono rimasti com\'erano</item>
+        <item quantity="many">%d di video HDR non potevano restare HDR su questo telefono, quindi sono rimasti com\'erano</item>
+    </plurals>
+    <plurals name="compress_video_refused_low_space">
+        <item quantity="one">%d video richiedeva più spazio libero di quello del telefono, quindi è rimasto com\'era</item>
+        <item quantity="other">%d video richiedevano più spazio libero di quello del telefono, quindi sono rimasti com\'erano</item>
+        <item quantity="many">%d di video richiedevano più spazio libero di quello del telefono, quindi sono rimasti com\'erano</item>
+    </plurals>
+    <plurals name="compress_video_refused_not_smaller">
+        <item quantity="one">%d video non è diventato più piccolo, quindi è rimasto com\'era</item>
+        <item quantity="other">%d video non sono diventati più piccoli, quindi sono rimasti com\'erano</item>
+        <item quantity="many">%d di video non sono diventati più piccoli, quindi sono rimasti com\'erano</item>
+    </plurals>
+    <plurals name="compress_video_refused_check_failed">
+        <item quantity="one">%d video non ha superato il controllo della copia, quindi è rimasto com\'era</item>
+        <item quantity="other">%d video non hanno superato il controllo della copia, quindi sono rimasti com\'erano</item>
+        <item quantity="many">%d di video non hanno superato il controllo della copia, quindi sono rimasti com\'erano</item>
+    </plurals>
+    <plurals name="compress_video_refused_failed">
+        <item quantity="one">%d video non si è potuto leggere, codificare o sostituire, quindi è rimasto com\'era</item>
+        <item quantity="other">%d video non si sono potuti leggere, codificare o sostituire, quindi sono rimasti com\'erano</item>
+        <item quantity="many">%d di video non si sono potuti leggere, codificare o sostituire, quindi sono rimasti com\'erano</item>
+    </plurals>
+    <plurals name="compress_video_not_reached">
+        <item quantity="one">%d video non è stato raggiunto e resta com\'era</item>
+        <item quantity="other">%d video non sono stati raggiunti e restano com\'erano</item>
+        <item quantity="many">%d di video non sono stati raggiunti e restano com\'erano</item>
+    </plurals>
+    <plurals name="compress_video_favorites_lost">
+        <item quantity="one">%d video ha perso il segno dei preferiti, perché la richiesta di rimetterlo è stata rifiutata</item>
+        <item quantity="other">%d video hanno perso il segno dei preferiti, perché la richiesta di rimetterlo è stata rifiutata</item>
+        <item quantity="many">%d di video hanno perso il segno dei preferiti, perché la richiesta di rimetterlo è stata rifiutata</item>
     </plurals>
     <plurals name="compress_summary_title">
         <item quantity="one">Comprimere %d foto?</item>

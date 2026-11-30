@@ -92,6 +92,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
+import io.github.bert0ns.anteater.compress.CompressRefusal
 import io.github.bert0ns.anteater.compress.CompressibleImage
 import io.github.bert0ns.anteater.compress.CompressionLevel
 import io.github.bert0ns.anteater.compress.GAIN_MAP_SDK
@@ -100,7 +101,9 @@ import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
+import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.compress.target
+import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanProgress
 import kotlinx.coroutines.launch
@@ -550,16 +553,17 @@ private fun BatchResultPanel(result: BatchResult, favoritesLost: Int, retentionD
     val haptics = LocalHapticFeedback.current
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(pluralStringResource(R.plurals.compress_result_compressed, result.compressed, result.compressed), style = MaterialTheme.typography.titleMedium)
+            val videos = result.mediaType == MediaType.VIDEO
+            Text(pluralStringResource(if (videos) R.plurals.compress_result_compressed_videos else R.plurals.compress_result_compressed, result.compressed, result.compressed), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.compress_result_saved, fileSize(result.savedBytes)))
             for ((reason, count) in result.refused.filterValues { it > 0 }) {
                 Text(pluralStringResource(reason.plural(), count, count), style = MaterialTheme.typography.bodyMedium)
             }
             if (result.notReached > 0) {
-                Text(pluralStringResource(R.plurals.compress_not_reached, result.notReached, result.notReached), style = MaterialTheme.typography.bodyMedium)
+                Text(pluralStringResource(if (videos) R.plurals.compress_video_not_reached else R.plurals.compress_not_reached, result.notReached, result.notReached), style = MaterialTheme.typography.bodyMedium)
             }
             if (favoritesLost > 0) {
-                Text(pluralStringResource(R.plurals.compress_favorites_lost, favoritesLost, favoritesLost), style = MaterialTheme.typography.bodyMedium)
+                Text(pluralStringResource(if (videos) R.plurals.compress_video_favorites_lost else R.plurals.compress_favorites_lost, favoritesLost, favoritesLost), style = MaterialTheme.typography.bodyMedium)
             }
         }
         if (result.compressed > 0) {
@@ -585,12 +589,20 @@ private fun BatchResultPanel(result: BatchResult, favoritesLost: Int, retentionD
     }
 }
 
-private fun Refusal.plural() = when (this) {
+private fun CompressRefusal.plural() = when (this) {
     Refusal.NOT_SMALLER -> R.plurals.compress_refused_not_smaller
     Refusal.LOW_MEMORY -> R.plurals.compress_refused_low_memory
     Refusal.GAIN_MAP_LOST -> R.plurals.compress_refused_gain_map
     Refusal.FAILED -> R.plurals.compress_refused_failed
-    Refusal.LEFT_IN_TRASH -> R.plurals.compress_refused_in_trash
+    Refusal.LEFT_IN_TRASH, VideoRefusal.LEFT_IN_TRASH -> R.plurals.compress_refused_in_trash
+    VideoRefusal.CHANGED -> R.plurals.compress_video_refused_changed
+    VideoRefusal.NOT_ELIGIBLE -> R.plurals.compress_video_refused_not_eligible
+    VideoRefusal.PQ -> R.plurals.compress_video_refused_pq
+    VideoRefusal.NO_HDR_ENCODER -> R.plurals.compress_video_refused_no_hdr_encoder
+    VideoRefusal.LOW_SPACE -> R.plurals.compress_video_refused_low_space
+    VideoRefusal.NOT_SMALLER -> R.plurals.compress_video_refused_not_smaller
+    VideoRefusal.CHECK_FAILED -> R.plurals.compress_video_refused_check_failed
+    VideoRefusal.FAILED -> R.plurals.compress_video_refused_failed
 }
 
 /** The summary before confirming (§8): the saving, a real before and after, and what the copy loses. */

@@ -17,6 +17,7 @@ import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.index.memoryIndex
 import io.github.bert0ns.anteater.metadata.readMetadata
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.pipeline.FakeScan
 import io.github.bert0ns.anteater.pipeline.IndexWorker
@@ -28,8 +29,11 @@ import io.github.bert0ns.anteater.ui.HeatLevel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -96,6 +100,12 @@ class CompressBatchTest {
     /** Runs as a worker starts, before it takes its request. */
     private var onWork: suspend (UUID) -> Unit = {}
 
+    private val codec = FakeVideoCodec()
+
+    /** The job of the worker compressing a video, for a test that waits for its cancel. */
+    @Volatile
+    private var videoJob: Job? = null
+
     private inner class TestCompress(context: Context, parameters: WorkerParameters) : CompressWorker(context, parameters) {
         override val index get() = this@CompressBatchTest.index
         override val trash get() = this@CompressBatchTest.trash
@@ -124,6 +134,12 @@ class CompressBatchTest {
             onPhoto(image)
             // Robolectric's ActivityManager reports no free memory.
             Compressor(trash, index, { Long.MAX_VALUE }).compress(image, level)
+        }
+
+        override suspend fun compressVideo(video: MediaRef, resolution: ResolutionCap, frameRate: FrameRateCap, onSwap: (VideoCompression) -> Unit): VideoCompression {
+            started += video.path
+            videoJob = currentCoroutineContext()[Job]
+            return VideoCompressor(trash, index, codec) { Long.MAX_VALUE }.compress(video, resolution, frameRate, onSwap)
         }
     }
 
@@ -163,7 +179,17 @@ class CompressBatchTest {
         return image
     }
 
-    private fun start(vararg images: MediaRef) = assertTrue(CompressBatch.start(app, images.map { it.path }, CompressionLevel.HIGH))
+    private fun video(name: String, folder: File = camera, bytes: ByteArray = mp4()): MediaRef {
+        val video = File(folder, name).apply { writeBytes(bytes) }.toMediaRef(MediaType.VIDEO)
+        runBlocking { index.record(video) }
+        return video
+    }
+
+    private fun start(vararg images: MediaRef) = assertTrue(CompressBatch.start(app, images.map { it.path }, BatchKind.Photos(CompressionLevel.HIGH)))
+
+    private fun startVideos(vararg videos: MediaRef) = assertTrue(CompressBatch.start(app, videos.map { it.path }, BatchKind.Videos(ResolutionCap.P1080, FrameRateCap.FPS_30)))
+
+    private fun assertNoCopies(folder: File = camera) = assertEquals(emptyList<String>(), folder.list()!!.filter { it.startsWith(".pending-") })
 
     private fun state(predicate: (BatchState) -> Boolean): BatchState = runBlocking { withTimeout(10_000) { CompressBatch.state.first(predicate) } }
 
@@ -273,7 +299,7 @@ class CompressBatchTest {
         start(image)
         waitFor { started.isNotEmpty() }
 
-        assertFalse(CompressBatch.start(app, listOf(image.path), CompressionLevel.SMALLEST))
+        assertFalse(CompressBatch.start(app, listOf(image.path), BatchKind.Photos(CompressionLevel.SMALLEST)))
 
         gate.complete(Unit)
         assertEquals(1, finished().compressed)
@@ -436,7 +462,7 @@ class CompressBatchTest {
         val image = photo("a.jpg")
         val orphan = copyFileFor(File(image.path)).apply { writeText("left by a killed compression") }
 
-        assertTrue(CompressBatch.start(app, emptyList(), CompressionLevel.HIGH))
+        assertTrue(CompressBatch.start(app, emptyList(), BatchKind.Photos(CompressionLevel.HIGH)))
         finished()
 
         assertFalse(orphan.exists())
@@ -502,7 +528,7 @@ class CompressBatchTest {
     fun `a path asked for twice is compressed once`() {
         val image = photo("a.jpg")
 
-        assertTrue(CompressBatch.start(app, listOf(image.path, image.path), CompressionLevel.HIGH))
+        assertTrue(CompressBatch.start(app, listOf(image.path, image.path), BatchKind.Photos(CompressionLevel.HIGH)))
         val result = finished()
 
         assertEquals(listOf(image.path), started)
@@ -545,5 +571,129 @@ class CompressBatchTest {
         assertEquals(second, File(second.path).toMediaRef())
         waitFor { !running() }
         assertFalse(IndexWorker.running.isLocked)
+    }
+
+    @Test
+    fun `a video batch encodes each video at its caps, and counts its refusals by their own reasons and the real saving`() {
+        val good = video("a.mp4")
+        val pq = video("b.mp4", bytes = mp4(PQ))
+        val notIndexed = File(camera, "c.mp4").apply { writeBytes(mp4()) }.toMediaRef(MediaType.VIDEO)
+
+        startVideos(good, pq, notIndexed)
+        val result = finished()
+
+        assertEquals(MediaType.VIDEO, result.mediaType)
+        assertEquals(listOf(good.path, pq.path), started)
+        assertEquals(planFor(codec.source, null, ResolutionCap.P1080, FrameRateCap.FPS_30), codec.plans.single())
+        assertEquals(1, result.compressed)
+        assertEquals(mapOf(VideoRefusal.PQ to 1, VideoRefusal.CHANGED to 1), result.refused)
+        assertEquals(good.size - File(good.path).length(), result.savedBytes)
+        assertEquals(listOf(good), result.originals)
+        assertEquals(0, result.notReached)
+    }
+
+    @Test
+    fun `a video batch counts its videos and the saving in the notification`() {
+        val first = video("a.mp4")
+        val second = video("b.mp4")
+        val gate = CompletableDeferred<Unit>()
+        codec.encode = { copy ->
+            if (started.size == 2) gate.await()
+            copy.writeBytes(codec.copyBytes)
+        }
+        startVideos(first, second)
+
+        assertEquals(BatchState.Running(1, 2, first.size - 100), state { it is BatchState.Running && it.done == 1 })
+        assertTrue(notification("Compressing 2 of 2")!!.endsWith(" saved so far"))
+        gate.complete(Unit)
+        assertEquals(2, finished().compressed)
+    }
+
+    @Test
+    fun `a video batch does not pause for the heat`() {
+        heat = HeatLevel.SEVERE
+        startVideos(video("a.mp4"), video("b.mp4"))
+
+        assertEquals(2, finished().compressed)
+    }
+
+    @Test
+    fun `cancelling stops a video in the middle of its encode, and leaves it and the rest untouched`() {
+        val inEncode = CompletableDeferred<Unit>()
+        codec.encode = { copy ->
+            copy.writeBytes(ByteArray(10))
+            inEncode.complete(Unit)
+            awaitCancellation()
+        }
+        val first = video("a.mp4")
+        val second = video("b.mp4")
+        startVideos(first, second)
+        runBlocking { withTimeout(10_000) { inEncode.await() } }
+
+        CompressBatch.cancel(app)
+        val result = finished()
+
+        assertEquals(0, result.compressed)
+        assertEquals(2, result.notReached)
+        assertEquals(emptyList<MediaRef>(), result.originals)
+        assertEquals(listOf(first.path), started)
+        listOf(first, second).forEach { assertEquals(it, File(it.path).toMediaRef(MediaType.VIDEO)) }
+        assertNoCopies()
+        assertTrue(runBlocking { trash.trashed() }.isEmpty())
+        waitFor { !running() }
+        assertFalse(IndexWorker.running.isLocked)
+    }
+
+    @Test
+    fun `a video whose swap a cancel came during counts as compressed, and undo restores it`() {
+        val clip = video("a.mp4")
+        val bytes = File(clip.path).readBytes()
+        val other = video("b.mp4")
+        trash.mover = { from, to ->
+            if (from.name.startsWith(".pending-")) {
+                CompressBatch.cancel(app)
+                waitFor { videoJob!!.isCancelled }
+            }
+            Files.move(from.toPath(), to.toPath())
+        }
+        startVideos(clip, other)
+        val result = finished()
+
+        assertEquals(1, result.compressed)
+        assertEquals(1, result.notReached)
+        assertEquals(listOf(clip), result.originals)
+        assertEquals(clip.size - 100, result.savedBytes)
+        assertEquals(listOf(clip.path), started)
+
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), result) })
+        assertArrayEquals(bytes, File(clip.path).readBytes())
+    }
+
+    @Test
+    fun `undo puts a video's original back, and its row stays a video`() {
+        val clip = video("a.mp4")
+        val bytes = File(clip.path).readBytes()
+        startVideos(clip)
+        val result = finished()
+        assertEquals(1, result.compressed)
+
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), result) })
+
+        assertArrayEquals(bytes, File(clip.path).readBytes())
+        assertEquals(listOf(clip), runBlocking { index.images() })
+        assertEquals(MediaType.VIDEO, runBlocking { trash.trashed() }.single().original.mediaType)
+    }
+
+    @Test
+    fun `a batch discards the mp4 copies a killed compression left in a folder of videos`() {
+        val movies = File(volume, "Movies").apply { mkdirs() }
+        val clip = video("a.mp4", movies)
+        val orphan = copyFileFor(File(clip.path), MediaType.VIDEO).apply { writeText("left by a killed compression") }
+
+        startVideos()
+        finished()
+
+        assertFalse(orphan.exists())
+        assertEquals(listOf("a.mp4"), movies.list()!!.toList())
     }
 }
