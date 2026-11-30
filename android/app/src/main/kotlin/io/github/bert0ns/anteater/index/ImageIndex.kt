@@ -555,7 +555,7 @@ class ImageIndex(private val db: IndexDatabase) :
             // The compressor refuses these, so the page does not offer them.
             if (slow != null && (slow.mode !in 1..MAX_SLOW_MOTION_MODE || slow.startMs > slow.endMs)) return@mapNotNull null
             if (isExcluded(row.path, excluded)) return@mapNotNull null
-            CompressibleVideo(row.path, row.size, row.width, row.height, row.durationMs, row.frameRate, HdrTransfer.of(row.hdrTransfer), row.audioTracks > 0, slow)
+            CompressibleVideo(row.path, row.size, row.width, row.height, row.durationMs, row.frameRate, HdrTransfer.of(row.hdrTransfer), row.audioTracks > 0, slow, row.mtimeNs)
         }
     }
 

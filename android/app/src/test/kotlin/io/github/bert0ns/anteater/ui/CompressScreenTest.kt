@@ -1,5 +1,6 @@
 package io.github.bert0ns.anteater.ui
 
+import android.os.Handler
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -33,9 +34,11 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -84,6 +87,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Keeps what the screen asks of the batch job. */
 class RecordingBatches(initial: BatchState = BatchState.Idle) : CompressBatches {
@@ -144,6 +149,10 @@ class CompressScreenTest {
     private val previewFile by lazy { File(folder.root, "preview.jpg").apply { writeBytes(ByteArray(1500)) } }
     private val refusals = mutableMapOf<String, Refusal>()
 
+    // The video tiles loop and play: fakes, since Robolectric decodes no video and a real ExoPlayer hangs its release (#467).
+    private val players = Players()
+    private val clips = FakeClips()
+
     private var videoList: List<CompressibleVideo>? = emptyList()
 
     private fun model(vararg photos: CompressibleImage, favorites: Set<String> = emptySet()) = CompressViewModel(
@@ -164,7 +173,7 @@ class CompressScreenTest {
     private var progress by mutableStateOf<ScanProgress?>(null)
 
     private fun show(model: CompressViewModel) {
-        compose.setContent { CompositionLocalProvider(LocalHapticFeedback provides haptics) { CompressScreen(model, progress) } }
+        compose.setContent { CompositionLocalProvider(LocalHapticFeedback provides haptics, LocalPlayerFactory provides players.factory, LocalClips provides { clips }) { CompressScreen(model, progress) } }
     }
 
     private fun awaitText(text: String, substring: Boolean = false) = compose.waitUntil(5_000) {
@@ -271,7 +280,7 @@ class CompressScreenTest {
         val model = model(big)
         var generation by mutableIntStateOf(0)
         compose.setContent {
-            CompositionLocalProvider(LocalHapticFeedback provides haptics) { key(generation) { CompressScreen(model, progress) } }
+            CompositionLocalProvider(LocalHapticFeedback provides haptics, LocalPlayerFactory provides players.factory, LocalClips provides { clips }) { key(generation) { CompressScreen(model, progress) } }
         }
         awaitText("1 photo, largest first")
         stop(2)
@@ -1258,5 +1267,76 @@ class CompressScreenTest {
 
         awaitText("1 video is left as it is")
         compose.onNodeWithText("Compress 0 videos").assertIsNotEnabled()
+    }
+
+    private fun videoColumns(): Int {
+        val tops = compose.onAllNodesWithContentDescription(".mp4", substring = true).fetchSemanticsNodes().map { it.boundsInRoot.top }
+        return tops.count { it == tops.min() }
+    }
+
+    @Test
+    fun `the videos have 2 columns on a compact width`() {
+        videoList = List(6) { clip("clip_$it", 100.0 - it) }
+        openVideos(model(big))
+        awaitText("6 videos worth compressing")
+
+        assertEquals(2, videoColumns())
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp")
+    fun `the videos have 4 columns on a medium width`() {
+        videoList = List(6) { clip("clip_$it", 100.0 - it) }
+        openVideos(model(big))
+        awaitText("6 videos worth compressing")
+
+        assertEquals(4, videoColumns())
+    }
+
+    @Test
+    fun `a long press opens the video full size with its length and size, and its checkbox selects it`() {
+        videoList = listOf(clip("big", 100.0), clip("small", 30.0))
+        openVideos(model(big))
+        awaitText("2 videos worth compressing")
+        val actions = tile("small.mp4").fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
+        assertTrue("Open full size" in actions)
+
+        tile("small.mp4").performTouchInput { longClick() }
+
+        compose.onNodeWithTag("fullSize").assertExists()
+        compose.onNodeWithText("Video, 00:10, ${size(clip("small", 30.0).size)}").assertExists()
+        haptics.types.clear()
+        compose.onNode(hasText("Selected") and isToggleable()).assertIsOff().performClick()
+        compose.onNode(hasText("Selected") and isToggleable()).assertIsOn()
+        assertEquals(listOf(HapticFeedbackType.SegmentTick), haptics.types)
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithTag("fullSize").assertDoesNotExist()
+        tile("small.mp4").assertIsSelected()
+        awaitText("Continue with 1 video")
+    }
+
+    /** Lets the screen and the loops' thread answer each other until both are quiet. */
+    private fun settle() {
+        repeat(3) {
+            compose.waitForIdle()
+            val done = CountDownLatch(1)
+            Handler(clipLoops).post { done.countDown() }
+            assertTrue(done.await(5, TimeUnit.SECONDS))
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `the first two videos on screen loop their first 10 seconds, muted, and the others show the slideshow`() {
+        videoList = List(6) { clip("clip_$it", 100.0 - it) }
+        openVideos(model(big))
+        awaitText("6 videos worth compressing")
+        settle()
+
+        val loops = players.made.filter { it.builtOn == clipLoops.thread && !it.released }
+        assertEquals(listOf("/sdcard/DCIM/clip_0.mp4", "/sdcard/DCIM/clip_1.mp4"), loops.flatMap { it.paths })
+        assertTrue(loops.all { it.endMs == LONG_LOOP_MS && it.muted && it.repeating })
+        val slideshows = compose.onAllNodesWithTag("slideshow", useUnmergedTree = true).fetchSemanticsNodes().size
+        assertEquals(compose.onAllNodesWithContentDescription(".mp4", substring = true).fetchSemanticsNodes().size - LOOPING_CLIPS, slideshows)
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -99,7 +97,6 @@ import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressRefusal
 import io.github.bert0ns.anteater.compress.CompressibleImage
-import io.github.bert0ns.anteater.compress.CompressibleVideo
 import io.github.bert0ns.anteater.compress.CompressionLevel
 import io.github.bert0ns.anteater.compress.FrameRateCap
 import io.github.bert0ns.anteater.compress.GAIN_MAP_SDK
@@ -112,9 +109,11 @@ import io.github.bert0ns.anteater.compress.Refusal
 import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.compress.target
+import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanProgress
+import io.github.bert0ns.anteater.review.VideoItem
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
@@ -518,28 +517,12 @@ private fun PhotoTile(photo: CompressibleImage, selected: Boolean, favorite: Boo
     }
 }
 
-/** A video's frame with its length and size. A tap selects it. There is no full size view: the review's plays videos, and this page only picks them. */
-@Composable
-private fun VideoTile(video: CompressibleVideo, selected: Boolean, favorite: Boolean, onToggle: () -> Unit) {
-    val size = fileSize(video.size)
-    val length = formatLength(video.durationMs)
-    val details = listOf(stringResource(R.string.tile_description, File(video.path).name, videoDetails(video.size, length)))
-    CompressTile(details, size, selected, favorite, null, onToggle, topStart = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp), tint = Color.White)
-            Text(length, color = Color.White, style = MaterialTheme.typography.labelSmall)
-        }
-    }) {
-        VideoFrame(File(video.path), "Compress.videoTile", Modifier.fillMaxSize())
-    }
-}
-
 @Composable
 private fun TileLabel(text: String) = Text(text, color = Color.White, style = MaterialTheme.typography.labelSmall)
 
 /**
- * What the photo and the video tiles share: the border and the check of a selected tile, the size, the heart at the bottom
- * right and, once selected, at the top right beside the check, as in the review. [onHold] is the long press, if the tile has one.
+ * A photo tile: the border and the check of a selected tile, the size, the heart at the bottom right and, once selected,
+ * at the top right beside the check, as in the review. [onHold] is the long press.
  */
 @Composable
 private fun CompressTile(
@@ -547,7 +530,7 @@ private fun CompressTile(
     size: String,
     selected: Boolean,
     favorite: Boolean,
-    onHold: (() -> Unit)?,
+    onHold: () -> Unit,
     onToggle: () -> Unit,
     topStart: (@Composable () -> Unit)?,
     image: @Composable () -> Unit,
@@ -558,21 +541,19 @@ private fun CompressTile(
     Box(
         Modifier.aspectRatio(1f).padding(2.dp)
             .border(if (selected) 3.dp else 0.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-            .combinedClickable(onClick = onToggle, onClickLabel = toggle, onLongClick = onHold, onLongClickLabel = open.takeIf { onHold != null })
+            .combinedClickable(onClick = onToggle, onClickLabel = toggle, onLongClick = onHold, onLongClickLabel = open)
             .semantics {
                 role = Role.Checkbox
                 this.selected = selected
                 contentDescription = parts.joinToString(". ")
-                customActions = listOfNotNull(
+                customActions = listOf(
                     CustomAccessibilityAction(toggle) {
                         onToggle()
                         true
                     },
-                    onHold?.let {
-                        CustomAccessibilityAction(open) {
-                            it()
-                            true
-                        }
+                    CustomAccessibilityAction(open) {
+                        onHold()
+                        true
                     },
                 )
             },
@@ -599,15 +580,30 @@ private fun ResolutionCap.title() = shortSide?.let { stringResource(R.string.com
 @Composable
 private fun FrameRateCap.title() = stringResource(R.string.compress_frame_rate_fps, fps)
 
-/** The Videos tab: the two caps, and the videos worth compressing under them, largest first. */
+/**
+ * The Videos tab: the two caps, and the videos worth compressing under them, largest first, in the tiles and the full size
+ * view of "Largest videos" (§8): every tile moves, and a long press opens the video full size, where it plays.
+ */
 @Composable
 private fun VideosPicker(state: CompressState, actions: VideoActions, grid: LazyGridState, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
     val tick = { haptics.performHapticFeedback(Haptic.TICK.type) }
     val shown = state.videos
     val selected = state.selectedVideos
+    val items = remember(shown, state.favorites) {
+        shown.map { VideoItem(MediaRef(it.path, it.size, it.mtimeNs, MediaType.VIDEO), it.durationMs, unreadable = false, isFavorite = it.path in state.favorites, pixels = it.width.toLong() * it.height) }
+    }
+    var fullSize by remember { mutableStateOf<VideoItem?>(null) }
+    // Every video moves, looping its first seconds, as in "Largest videos": these are large videos too.
+    val movers = remember(items) { items.map { Mover(it.video, it.pixels, it.durationMs, LONG_LOOP_MS) } }
+    val loops = remember { LoopPlayers() }
+    val motion = rememberTileMotion(grid, movers, fullSize != null, rememberCanPlay(true), loops)
+    val toggle: (String) -> Unit = {
+        tick()
+        actions.onToggle(it)
+    }
     Box(modifier.fillMaxSize()) {
-        LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.fillMaxSize(), grid, contentPadding = PaddingValues(bottom = CONTINUE_CLEARANCE)) {
+        LazyVerticalGrid(videoColumns(), Modifier.fillMaxSize(), grid, contentPadding = PaddingValues(bottom = CONTINUE_CLEARANCE)) {
             if (state.stayedInTrash > 0) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "stayed") {
                     Text(
@@ -646,11 +642,8 @@ private fun VideosPicker(state: CompressState, actions: VideoActions, grid: Lazy
             if (state.loaded && shown.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "none") { Text(stringResource(R.string.compress_videos_none), Modifier.padding(16.dp)) }
             }
-            items(shown, key = { it.path }) { video ->
-                VideoTile(video, video.path in state.videoSelected, video.path in state.favorites) {
-                    tick()
-                    actions.onToggle(video.path)
-                }
+            items(items, key = { it.video.path }) { item ->
+                VideoTile(item, item.video.path in state.videoSelected, motion, onHold = { fullSize = item }) { toggle(item.video.path) }
             }
         }
         if (selected.isNotEmpty()) {
@@ -659,6 +652,12 @@ private fun VideosPicker(state: CompressState, actions: VideoActions, grid: Lazy
             }
         }
     }
+    // A scan or a change of the caps can take the video off the list while it is open.
+    LaunchedEffect(items, fullSize) {
+        if (fullSize != null && items.none { it.video.path == fullSize?.video?.path }) fullSize = null
+    }
+    // No heart to tap: as on Photos, this page picks what to compress and marks nothing.
+    fullSize?.let { start -> VideosFullSize(items, start, state.videoSelected, toggle, onFavorite = null, loops) { fullSize = null } }
 }
 
 /** The resolution cap and the frame rate cap, each a row of chips, and the estimated saving of the selection once there is one. */
