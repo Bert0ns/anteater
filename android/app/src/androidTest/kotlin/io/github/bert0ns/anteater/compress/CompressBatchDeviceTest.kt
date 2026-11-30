@@ -61,15 +61,19 @@ class CompressBatchDeviceTest {
         val (side, fps) = (args.getString("caps") ?: "1080:30").split(':').map { it.toInt() }
         val kind = BatchKind.Videos(ResolutionCap.entries.first { (it.shortSide ?: 0) == side }, FrameRateCap.entries.first { it.fps == fps })
         val codec = TransformerCodec(context)
-        val duplicates = videos!!.split(',').mapIndexed { i, path ->
-            val source = File(path)
-            val duplicate = File(out, "anteater-batch-test-$i.mp4")
-            source.copyTo(duplicate, overwrite = false)
-            Files.setLastModifiedTime(duplicate.toPath(), FileTime.fromMillis(source.lastModified()))
-            scan(duplicate)
-            duplicate.toMediaRef(MediaType.VIDEO)
-        }
+        // Each duplicate is listed before it is written, so a failure anywhere still cleans it up.
+        val paths = mutableListOf<String>()
+        var failure: Throwable? = null
         try {
+            val duplicates = videos!!.split(',').mapIndexed { i, path ->
+                val source = File(path)
+                val duplicate = File(out, "anteater-batch-test-$i.mp4")
+                paths += duplicate.path
+                source.copyTo(duplicate, overwrite = false)
+                Files.setLastModifiedTime(duplicate.toPath(), FileTime.fromMillis(source.lastModified()))
+                scan(duplicate)
+                duplicate.toMediaRef(MediaType.VIDEO)
+            }
             runBlocking { duplicates.forEach { app.index.record(it) } }
             val plans = duplicates.map { planFor(codec.probe(File(it.path)), readVideo(File(it.path)).slowMotion, kind.resolution, kind.frameRate) }
 
@@ -83,16 +87,16 @@ class CompressBatchDeviceTest {
             }
             assertEquals(duplicates.size, result.compressed)
             assertEquals(duplicates.toSet(), result.originals.toSet())
-            val copies = runBlocking { app.index.images() }.filter { it.path.startsWith(out.path) }
+            val copies = runBlocking { app.index.images() }.filter { it.path in paths }
             assertTrue("$copies", copies.size == duplicates.size && copies.all { it.mediaType == MediaType.VIDEO && it !in duplicates })
 
             assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(context, result) })
             duplicates.forEach { assertEquals(it, File(it.path).toMediaRef(MediaType.VIDEO)) }
-            assertEquals(duplicates.toSet(), runBlocking { app.index.images() }.filter { it.path.startsWith(out.path) }.toSet())
+            assertEquals(duplicates.toSet(), runBlocking { app.index.images() }.filter { it.path in paths }.toSet())
             Log.i(TAG, "undo put the ${duplicates.size} originals back, as videos")
 
             assertTrue(CompressBatch.start(context, duplicates.map { it.path }, kind))
-            // The first encode has written part of its copy.
+            // The first encode has written part of its copy. The first video must take more than a second to encode.
             val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(2)
             while (pendingCopies().none { it.length() > 0 }) {
                 check(System.nanoTime() < deadline) { "no encode started" }
@@ -107,8 +111,16 @@ class CompressBatchDeviceTest {
             assertEquals(duplicates.size, stopped.notReached)
             waitFor { pendingCopies().isEmpty() }
             duplicates.forEach { assertEquals(it, File(it.path).toMediaRef(MediaType.VIDEO)) }
+        } catch (e: Throwable) {
+            failure = e
+            throw e
         } finally {
-            cleanUp(duplicates)
+            try {
+                cleanUp(paths)
+            } catch (e: Throwable) {
+                // A failed clean up must not hide why the test failed.
+                failure?.addSuppressed(e) ?: throw e
+            }
         }
     }
 
@@ -131,17 +143,25 @@ class CompressBatchDeviceTest {
         }
     }
 
-    /** The duplicates go through MediaStore, and the trash items whose original was in [out] are purged. */
-    private fun cleanUp(duplicates: List<MediaRef>) {
-        for (video in duplicates) {
-            val file = File(video.path)
+    /**
+     * Stops a batch the test left running, discards its copies, deletes the duplicates through MediaStore and forgets
+     * their rows, then purges the trash items whose original was in [out].
+     */
+    private fun cleanUp(paths: List<String>) {
+        if (CompressBatch.busy) {
+            CompressBatch.cancel(context)
+            runBlocking { withTimeout(TimeUnit.MINUTES.toMillis(2)) { CompressBatch.state.first { it !is BatchState.WaitingForScan && it !is BatchState.Running } } }
+        }
+        app.trash.discardCopiesIn(listOf(out))
+        for (path in paths) {
+            val file = File(path)
             if (!file.exists()) continue
             val uri = scan(file)
             if (uri != null) context.contentResolver.delete(uri, null, null)
         }
         runBlocking {
-            val review = Review(app.index, app.trash)
-            review.purgeItems(app.trash.trashed().filter { it.original.path.startsWith(out.path + "/") })
+            app.index.forget(paths)
+            Review(app.index, app.trash).purgeItems(app.trash.trashed().filter { it.original.path.startsWith(out.path + "/") })
         }
         val left = out.listFiles().orEmpty().map { it.name } + runBlocking { app.trash.trashed() }.filter { it.original.path.startsWith(out.path + "/") }.map { "trash item" }
         Log.i(TAG, "clean up left ${left.size} files")

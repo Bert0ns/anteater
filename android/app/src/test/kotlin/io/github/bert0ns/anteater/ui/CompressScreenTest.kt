@@ -990,13 +990,14 @@ class CompressScreenTest {
     @Test
     fun `a finished batch of videos counts videos and words their refusals`() {
         val result = BatchResult(6, 2, mapOf(VideoRefusal.PQ to 1, VideoRefusal.LOW_SPACE to 2), 100, emptyList(), mediaType = MediaType.VIDEO)
-        batches.mutableState.value = BatchState.Finished(result)
+        batches.mutableState.value = BatchState.Finished(result, favoritesLost = 1)
         show(model(big))
 
         awaitText("2 videos compressed")
         compose.onNodeWithText("1 HDR10 or HDR10+ video would have lost its HDR, so it was left as it was").assertExists()
         compose.onNodeWithText("2 videos needed more free storage than the phone had, so they were left as they were").assertExists()
         compose.onNodeWithText("1 video was not reached and stays as it was").assertExists()
+        compose.onNodeWithText("1 video lost its favourite flag, because the request to mark it again was declined").assertExists()
     }
 
     @Test
