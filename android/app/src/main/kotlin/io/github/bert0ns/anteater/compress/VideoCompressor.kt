@@ -43,6 +43,7 @@ import io.github.bert0ns.anteater.trash.copyFileFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -167,9 +168,12 @@ fun planFor(source: VideoProbe, slowMotion: SlowMotion?, resolution: ResolutionC
 
 /** Samsung stores slow motion already slowed: flattening plays the rest `2^(mode - 1)` times faster and keeps the segment. */
 private fun flattenedDurationMs(durationMs: Long, slowMotion: SlowMotion): Long {
-    val slow = slowMotion.endMs - slowMotion.startMs
+    val slow = minOf(slowMotion.endMs - slowMotion.startMs, durationMs)
     return slow + (durationMs - slow) / (1L shl (slowMotion.mode - 1))
 }
+
+/** Mode 10 is 512 times slower than real time, far past any camera's slow motion. */
+private const val MAX_SLOW_MOTION_MODE = 10
 
 /** The encoder overshoots its target by up to 1.27 times (#542). */
 private const val OVERSHOOT = 1.3
@@ -218,7 +222,10 @@ class VideoCompressor(
             } catch (_: Exception) {
                 VideoRefusal.FAILED
             }
-            if (refusal != null) VideoCompression.Refused(refusal) else withContext(NonCancellable) { swap(video, copy) }
+            if (refusal != null) return@withContext VideoCompression.Refused(refusal)
+            // The checks after the encode do not suspend: a cancel that came during them must stop short of the swap.
+            ensureActive()
+            withContext(NonCancellable) { swap(video, copy) }
         } finally {
             // Gone already once it took the path or the swap discarded it.
             trash.discardCopy(copy)
@@ -229,22 +236,28 @@ class VideoCompressor(
         if (runCatching { original.toMediaRef(MediaType.VIDEO) }.getOrNull() != video) return VideoRefusal.CHANGED
         val info = readVideo(original)
         if (info.status != VideoStatus.ELIGIBLE) return VideoRefusal.NOT_ELIGIBLE
+        // A segment that runs backwards, or a mode outside Samsung's slow-down factors, would make the expected length nonsense.
+        if (info.slowMotion?.let { it.mode !in 1..MAX_SLOW_MOTION_MODE || it.startMs > it.endMs } == true) return VideoRefusal.NOT_ELIGIBLE
         val source = codec.probe(original)
         // The scan reads the colour box and the codec the stream, so either saying HDR counts.
         if (info.transfer == HdrTransfer.PQ || source.transfer == HdrTransfer.PQ) return VideoRefusal.PQ
-        if ((info.transfer == HdrTransfer.HLG || source.transfer == HdrTransfer.HLG) && !codec.encodesHlg()) return VideoRefusal.NO_HDR_ENCODER
+        val transfer = if (info.transfer == HdrTransfer.HLG || source.transfer == HdrTransfer.HLG) HdrTransfer.HLG else HdrTransfer.SDR
+        if (transfer == HdrTransfer.HLG && !codec.encodesHlg()) return VideoRefusal.NO_HDR_ENCODER
         val plan = planFor(source, info.slowMotion, resolution, frameRate)
         if (usableSpace(original.parentFile!!) < plan.estimatedCopyBytes() + SPACE_HEADROOM) return VideoRefusal.LOW_SPACE
 
         val exportFrames = codec.encode(original, copy, plan)
         if (copy.length() >= video.size) return VideoRefusal.NOT_SMALLER
-        val read = codec.probe(copy)
-        val good = read.mime == MimeTypes.VIDEO_H265 &&
-            read.transfer == source.transfer &&
-            plan.acceptsDuration(read.durationMs) &&
-            plan.acceptsFrames(read.frames) &&
-            read.frames == exportFrames &&
-            codec.decodesEnds(copy)
+        // A copy that does not even read back fails the check like one that reads back wrong.
+        val good = runCatching {
+            val read = codec.probe(copy)
+            read.mime == MimeTypes.VIDEO_H265 &&
+                read.transfer == transfer &&
+                plan.acceptsDuration(read.durationMs) &&
+                plan.acceptsFrames(read.frames) &&
+                read.frames == exportFrames &&
+                codec.decodesEnds(copy)
+        }.getOrDefault(false)
         if (!good) return VideoRefusal.CHECK_FAILED
         Files.setLastModifiedTime(copy.toPath(), FileTime.from(video.mtimeNs, TimeUnit.NANOSECONDS))
         return null
@@ -390,10 +403,10 @@ class TransformerCodec(private val context: Context) : VideoCodec {
                 extractor.advance()
             }
             extractor.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-            codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).apply {
-                configure(format, surface, null, 0)
-                start()
-            }
+            // Assigned before configure, so a decoder that fails to configure or start is still released.
+            codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+            codec.configure(format, surface, null, 0)
+            codec.start()
             val info = MediaCodec.BufferInfo()
             val deadline = System.nanoTime() + DECODE_TIMEOUT_NS
             var inputDone = false
@@ -422,7 +435,7 @@ class TransformerCodec(private val context: Context) : VideoCodec {
                 }
                 codec.releaseOutputBuffer(out, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return frames >= 2 && lastOut == lastUs
-                if (!atEnd) {
+                if (!atEnd && frames > 0) {
                     // The first frame is out: jump to the sync frame before the last one.
                     atEnd = true
                     codec.flush()
@@ -432,10 +445,11 @@ class TransformerCodec(private val context: Context) : VideoCodec {
             }
             return false
         } finally {
-            codec?.release()
-            surface.release()
-            texture.release()
-            extractor.release()
+            // Each on its own, so a release that throws does not hold the others, a hardware decoder above all.
+            runCatching { codec?.release() }
+            runCatching { surface.release() }
+            runCatching { texture.release() }
+            runCatching { extractor.release() }
         }
     }
 

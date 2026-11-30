@@ -701,6 +701,7 @@ class AppTrashTest {
         discardCopy(copy)
         discardCopiesIn(listOf(File(clip.path).parentFile!!))
 
+        assertFalse(orphan.exists())
         assertEquals(listOf("clip.mp4"), filesIn(clip))
     }
 
@@ -717,6 +718,10 @@ class AppTrashTest {
         assertEquals(MediaRef(clip.path, 5, clip.mtimeNs, MediaType.VIDEO), swapped)
         assertEquals(swapped, trashed().single().compressedCopy)
         assertEquals(clip, trashed().single().original)
+
+        assertEquals(listOf(clip), restore(listOf(clip)))
+        assertEquals(clip, File(clip.path).toMediaRef(MediaType.VIDEO))
+        assertEquals(swapped, trashed().single().original)
     }
 
     @Test
