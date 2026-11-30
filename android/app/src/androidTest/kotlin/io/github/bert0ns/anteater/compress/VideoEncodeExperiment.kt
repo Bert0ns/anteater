@@ -593,9 +593,10 @@ private fun handler(raf: RandomAccessFile, trak: Mp4Box): String {
     return "$hdlr:$entry"
 }
 
-private class SefEntry(val name: String, val type: Int, val length: Long, val text: String?)
+// Not SefEntry: a class of that name here would shadow the app's own in the test APK.
+private class ExperimentSefEntry(val name: String, val type: Int, val length: Long, val text: String?)
 
-private class SefTrailer(val start: Long, val entries: List<SefEntry>)
+private class SefTrailer(val start: Long, val entries: List<ExperimentSefEntry>)
 
 /** The Samsung SEF trailer, as `Jpeg.kt` reads it, with each entry's type and, when it is short text, its payload. */
 private fun readSef(raf: RandomAccessFile): SefTrailer? {
@@ -635,7 +636,7 @@ private fun readSef(raf: RandomAccessFile): SefTrailer? {
         } else {
             null
         }
-        SefEntry(name, type, length, text)
+        ExperimentSefEntry(name, type, length, text)
     }
     return SefTrailer(start, entries)
 }
