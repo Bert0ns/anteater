@@ -27,11 +27,14 @@ import java.util.UUID
 /** Folder at the root of each storage volume. Hidden, and with a `.nomedia` so galleries skip it. */
 const val TRASH_FOLDER = ".anteater-trash"
 
-/** Where to write a compressed copy of [original]: next to it, so moving it into place is a rename on the same volume. The scan skips `.pending-` files (§4). */
-fun copyFileFor(original: File): File = File(original.parentFile, ".pending-anteater-${UUID.randomUUID()}.jpg")
+/**
+ * Where to write a compressed copy of [original], a JPEG or, for a video, an MP4: next to it, so moving it into place is a
+ * rename on the same volume. The scan skips `.pending-` files (§4).
+ */
+fun copyFileFor(original: File, mediaType: MediaType = MediaType.IMAGE): File = File(original.parentFile, ".pending-anteater-${UUID.randomUUID()}.${if (mediaType == MediaType.VIDEO) "mp4" else "jpg"}")
 
 /** The names [copyFileFor] gives. */
-private val COPY_NAME = Regex("""^\.pending-anteater-[0-9a-f-]{36}\.jpg$""")
+private val COPY_NAME = Regex("""^\.pending-anteater-[0-9a-f-]{36}\.(jpg|mp4)$""")
 
 /** What [AppTrash.replaceWithCopy] did. The copy is discarded unless it is [Swapped]. */
 sealed interface Swap {
@@ -188,11 +191,12 @@ class AppTrash(
 
     /**
      * Moves [original] to the trash and renames [copy], its compressed copy written by [copyFileFor], to its path.
-     * The item records the copy, so restoring the original puts the copy in the trash in its place.
+     * The item records the copy, so restoring the original puts the copy in the trash in its place. The copy has the
+     * original's media type, so a compressed video stays a video.
      */
     suspend fun replaceWithCopy(original: MediaRef, copy: File): Swap = io {
         val target = File(original.path)
-        val copyRef = runCatching { copy.toMediaRef() }.getOrNull()?.let { MediaRef(original.path, it.size, it.mtimeNs) }
+        val copyRef = runCatching { copy.toMediaRef(original.mediaType) }.getOrNull()?.let { MediaRef(original.path, it.size, it.mtimeNs, original.mediaType) }
         val favorite = flagged(listOf(original.path)).isNotEmpty()
         val folder = copyRef?.let { runCatching { move(original, it, favorite) }.getOrNull() }
         if (folder == null || runCatching { mover(copy, target) }.isFailure) {
@@ -203,7 +207,7 @@ class AppTrash(
             return@io Swap.Untouched
         }
         changed(listOf(original.path))
-        Swap.Swapped(runCatching { target.toMediaRef() }.getOrDefault(copyRef), favorite)
+        Swap.Swapped(runCatching { target.toMediaRef(original.mediaType) }.getOrDefault(copyRef), favorite)
     }
 
     /**
@@ -350,7 +354,7 @@ class AppTrash(
             file,
             purgeAt,
             seenAt,
-            if (compressedSize != null && compressedMtimeNs != null) MediaRef(path, compressedSize, compressedMtimeNs) else null,
+            if (compressedSize != null && compressedMtimeNs != null) MediaRef(path, compressedSize, compressedMtimeNs, mediaType) else null,
             origin.getProperty("favorite") == "true",
         )
     }.getOrNull()
