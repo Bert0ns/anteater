@@ -143,7 +143,7 @@ object CompressBatch {
     internal fun busy(context: Context): Boolean {
         show(context)
         // A worker's thread can wait for WorkManager, so a paused batch does not hold off a scan here.
-        if (restored != null) settle(WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK).get())
+        if (restored != null) settle(runCatching { WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK).get() }.getOrNull())
         return busy
     }
 
@@ -155,7 +155,7 @@ object CompressBatch {
     fun restore(context: Context, answers: Executor = Executor(Runnable::run)) {
         if (!show(context)) return
         val jobs = WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK)
-        jobs.addListener({ settle(jobs.get()) }, answers)
+        jobs.addListener({ settle(runCatching { jobs.get() }.getOrNull()) }, answers)
     }
 
     /** Shows the saved request as [shown] by its job, and returns whether it did. */
@@ -168,10 +168,14 @@ object CompressBatch {
         true
     }
 
-    private fun settle(jobs: List<WorkInfo>) = synchronized(this) {
+    /**
+     * [jobs] is null when WorkManager could not answer. The batch then shows as paused rather than blocking scans for the
+     * rest of the process: a job that is still enqueued takes the lock and shows it running again once it starts.
+     */
+    private fun settle(jobs: List<WorkInfo>?) = synchronized(this) {
         val (shown, request) = restored ?: return
         restored = null
-        if (jobs.none { !it.state.isFinished } && state.value == shown) publish(request.paused())
+        if (jobs.orEmpty().none { !it.state.isFinished } && state.value == shown) publish(request.paused())
     }
 
     /**
