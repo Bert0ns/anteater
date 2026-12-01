@@ -165,6 +165,12 @@ class ClipLoopsTest {
 
     private val running get() = players.made.filterNot { it.released }
 
+    /**
+     * Checks that [players] play the files [expected], in any order: the tiles that start in the same frame are lazy items that
+     * Compose recomposes in an order of its own, not the grid's, so they post their plays to the loops' thread in that order.
+     */
+    private fun assertPlays(expected: List<String>, players: List<FakePlayer>) = assertEquals(expected.sorted(), players.flatMap { it.paths }.sorted())
+
     // The tile's click merges what is inside it, the slideshow too.
     private val slideshows get() = compose.onAllNodesWithTag("slideshow", useUnmergedTree = true).fetchSemanticsNodes().size
     private fun framesOf(path: String) = frames.filter { it.first == path }.map { it.second }
@@ -180,7 +186,7 @@ class ClipLoopsTest {
         show(page(clips(8)))
 
         assertEquals(LOOPING_CLIPS, players.made.size)
-        assertEquals((1..LOOPING_CLIPS).map { "/sdcard/DCIM/Camera/clip$it.mp4" }, players.made.flatMap { it.paths })
+        assertPlays((1..LOOPING_CLIPS).map { "/sdcard/DCIM/Camera/clip$it.mp4" }, players.made)
         for (player in players.made) {
             assertEquals(clipLoops.thread, player.builtOn)
             assertNotEquals(Looper.getMainLooper().thread, player.builtOn)
@@ -259,14 +265,14 @@ class ClipLoopsTest {
     fun `an unreadable clip keeps its placeholder, with no slideshow, and gives its place to the next one`() {
         show(page(clips(8), unreadable = setOf(0)))
 
-        assertEquals((2..LOOPING_CLIPS + 1).map { "/sdcard/DCIM/Camera/clip$it.mp4" }, players.made.flatMap { it.paths })
+        assertPlays((2..LOOPING_CLIPS + 1).map { "/sdcard/DCIM/Camera/clip$it.mp4" }, players.made)
         assertTrue(framesOf("/sdcard/DCIM/Camera/clip1.mp4").isEmpty())
     }
 
     @Test
     fun `a clip that fails to play shows the slideshow, releases its player and gives its place to the next one`() {
         show(page(clips(8)))
-        val failed = players.made.first()
+        val failed = players.made.single { it.paths == listOf(clip(1)) } // not the first made, see assertPlays
 
         onLoops { failed.fail() }
         settle()
@@ -325,7 +331,7 @@ class ClipLoopsTest {
         grid.performScrollToIndex(4) // the third row, clips 5 and 6, at the top
         settle()
         val lower = running.toList()
-        assertEquals(listOf("/sdcard/DCIM/Camera/clip5.mp4", "/sdcard/DCIM/Camera/clip6.mp4"), lower.flatMap { it.paths })
+        assertPlays(listOf("/sdcard/DCIM/Camera/clip5.mp4", "/sdcard/DCIM/Camera/clip6.mp4"), lower)
 
         grid.performScrollToIndex(2) // up by a row: clips 3 and 4 come on screen above them
         settle()
@@ -336,7 +342,7 @@ class ClipLoopsTest {
     @Test
     fun `a clip that plays again goes on from where it was`() {
         show(page(clips(16)))
-        val clip1 = players.made.first()
+        val clip1 = players.made.single { it.paths == listOf(clip(1)) }
         onLoops { clip1.seekTo(1_200) }
 
         compose.onNode(hasScrollAction()).performScrollToIndex(15)
@@ -352,7 +358,7 @@ class ClipLoopsTest {
     @Test
     fun `a clip that leaves and comes back before its release has run still goes on from where it was`() {
         show(page(clips(16)))
-        val clip1 = players.made.first()
+        val clip1 = players.made.single { it.paths == listOf(clip(1)) }
         onLoops { clip1.seekTo(1_200) }
         val busy = CountDownLatch(1)
         Handler(clipLoops).post { busy.await(5, TimeUnit.SECONDS) } // a release that takes its time
@@ -400,7 +406,7 @@ class ClipLoopsTest {
 
         compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
         settle()
-        assertEquals(first.flatMap { it.paths }, running.flatMap { it.paths })
+        assertPlays(first.flatMap { it.paths }, running)
         assertTrue(running.all { it.playing })
         assertTrue(slideshows > 0)
     }
@@ -428,7 +434,7 @@ class ClipLoopsTest {
     private fun singleVideosMove(category: Category) {
         show(page(clips(8)), category = category)
 
-        assertEquals((1..LOOPING_CLIPS).map { "/sdcard/DCIM/Camera/clip$it.mp4" }, players.made.flatMap { it.paths })
+        assertPlays((1..LOOPING_CLIPS).map { "/sdcard/DCIM/Camera/clip$it.mp4" }, players.made)
         assertTrue(players.made.all { it.endMs == LONG_LOOP_MS && it.repeating && it.muted })
         assertEquals(compose.onAllNodesWithContentDescription("clip", substring = true).fetchSemanticsNodes().size - LOOPING_CLIPS, slideshows)
     }
@@ -479,7 +485,7 @@ class ClipLoopsTest {
     private fun bestCopiesMove(category: Category) {
         show(copies(6), category = category)
 
-        assertEquals(listOf("/sdcard/DCIM/Camera/best1.mp4", "/sdcard/DCIM/Camera/best2.mp4"), players.made.flatMap { it.paths })
+        assertPlays(listOf("/sdcard/DCIM/Camera/best1.mp4", "/sdcard/DCIM/Camera/best2.mp4"), players.made)
         assertTrue(players.made.all { it.endMs == LONG_LOOP_MS && it.repeating })
         firstSlide()
         assertEquals(listOf(3_812L), framesOf("/sdcard/DCIM/Camera/best3.mp4"))
@@ -499,7 +505,7 @@ class ClipLoopsTest {
 
         show(takes, category = Category.TAKES)
 
-        assertEquals(listOf("/sdcard/DCIM/Camera/take1-2.mp4", "/sdcard/DCIM/Camera/take2-2.mp4"), players.made.flatMap { it.paths })
+        assertPlays(listOf("/sdcard/DCIM/Camera/take1-2.mp4", "/sdcard/DCIM/Camera/take2-2.mp4"), players.made)
         assertTrue(players.made.all { it.endMs == C.TIME_END_OF_SOURCE })
         firstSlide()
         assertEquals(listOf(562L), framesOf("/sdcard/DCIM/Camera/take3-2.mp4"))
@@ -523,7 +529,7 @@ class ClipLoopsTest {
         previews.gate = CompletableDeferred() // its preview is still being made
         show(page(clips(8), large = setOf(0)))
 
-        assertEquals(listOf(clip(2), clip(3)), running.flatMap { it.paths })
+        assertPlays(listOf(clip(2), clip(3)), running)
         assertTrue(players.made.none { clip(1) in it.paths })
         firstSlide()
         assertEquals(listOf(187L), framesOf(clip(1)))
@@ -534,8 +540,7 @@ class ClipLoopsTest {
         previews.previews[clip(1)] = previews.preview(clip(1))
         show(page(clips(8), large = setOf(0)), category = Category.BLURRY)
 
-        assertEquals(listOf(previews.preview(clip(1)).path, clip(2)), running.flatMap { it.paths })
-        assertEquals(listOf(C.TIME_END_OF_SOURCE, LONG_LOOP_MS), running.map { it.endMs })
+        assertEquals(mapOf(previews.preview(clip(1)).path to C.TIME_END_OF_SOURCE, clip(2) to LONG_LOOP_MS), running.associate { it.paths.single() to it.endMs })
         assertTrue(running.all { it.muted && it.repeating && it.soundless })
         assertTrue(previews.made.isEmpty())
     }
@@ -552,7 +557,7 @@ class ClipLoopsTest {
         settle()
 
         assertEquals(listOf(clip(1), clip(2)), previews.made.toList())
-        assertEquals(listOf(clip(1), clip(2)).map { previews.preview(it).path }, running.flatMap { it.paths })
+        assertPlays(listOf(clip(1), clip(2)).map { previews.preview(it).path }, running)
     }
 
     @Test
@@ -615,7 +620,7 @@ class ClipLoopsTest {
         show(page(clips(8), unsized = (0 until 8).toSet()))
 
         assertEquals(listOf(clip(1)), previews.made.toList()) // only the 4K one is transcoded
-        assertEquals(listOf(previews.preview(clip(1)).path, clip(2)), running.flatMap { it.paths })
+        assertPlays(listOf(previews.preview(clip(1)).path, clip(2)), running)
     }
 
     @Test
