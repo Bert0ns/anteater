@@ -1334,7 +1334,8 @@ class CompressScreenTest {
         settle()
 
         val loops = players.made.filter { it.builtOn == clipLoops.thread && !it.released }
-        assertEquals(listOf("/sdcard/DCIM/clip_0.mp4", "/sdcard/DCIM/clip_1.mp4"), loops.flatMap { it.paths })
+        // In any order: the tiles post their plays in the order Compose recomposes them (#562).
+        assertEquals(listOf("/sdcard/DCIM/clip_0.mp4", "/sdcard/DCIM/clip_1.mp4"), loops.flatMap { it.paths }.sorted())
         assertTrue(loops.all { it.endMs == LONG_LOOP_MS && it.muted && it.repeating })
         val slideshows = compose.onAllNodesWithTag("slideshow", useUnmergedTree = true).fetchSemanticsNodes().size
         assertEquals(compose.onAllNodesWithContentDescription(".mp4", substring = true).fetchSemanticsNodes().size - LOOPING_CLIPS, slideshows)
