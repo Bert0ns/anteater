@@ -647,6 +647,22 @@ class CompressBatchTest {
     }
 
     @Test
+    fun `a run after a kill during a file that another app made larger meanwhile refuses it, and does not count it compressed`() {
+        val image = photo("a.jpg")
+        // What a stop during the file leaves, with the file grown since by another app: no swap happened.
+        File(image.path).appendBytes(ByteArray(1024))
+        val kind = BatchKind.Photos(CompressionLevel.HIGH)
+        CompressBatch.save(app, CompressBatch.Request(kind, listOf(image.path), BatchResult(1, 0, emptyMap(), 0, emptyList()), current = image))
+
+        CompressBatch.restore(app)
+        val result = finished()
+
+        assertEquals(0, result.compressed)
+        assertEquals(mapOf<CompressRefusal, Int>(Refusal.FAILED to 1), result.refused)
+        assertEquals(emptyList<MediaRef>(), result.originals)
+    }
+
+    @Test
     fun `cancelling the job from its notification while it waits for a scan ends the batch`() {
         val image = photo("a.jpg")
         Indexing.scanNow(app)

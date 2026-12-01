@@ -412,15 +412,16 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
     }
 
     /**
-     * What a swap an earlier run did on [original] before it was killed made of [result], or null if it did not do it: the
-     * copy is at the path (it is smaller, so its size tells it apart), or the swap stopped halfway with the original in
-     * the trash and nothing at the path. The favourite mark of the original is not known any more.
+     * What a swap an earlier run did on [original] before it was killed made of [result], or null if it did not do it, so
+     * the file goes through the job as usual. A smaller file at the path is the copy: a swap keeps the mtime, and a copy
+     * is always smaller. Nothing at the path is a swap that stopped halfway, or a file deleted since: the original is not
+     * added for Undo, since the trash may not hold it, and a halfway swap's original stays on the trash screen.
      */
     private fun swappedBefore(original: MediaRef, result: BatchResult, kind: BatchKind): BatchResult? {
         val file = File(original.path)
         return when {
-            !file.exists() -> result.refused(if (kind is BatchKind.Videos) VideoRefusal.LEFT_IN_TRASH else Refusal.LEFT_IN_TRASH, original)
-            file.length() != original.size -> result.compressed(original, original.copy(size = file.length()), favorite = false)
+            !file.exists() -> result.refused(if (kind is BatchKind.Videos) VideoRefusal.CHANGED else Refusal.FAILED)
+            file.length() < original.size -> result.compressed(original, original.copy(size = file.length()), favorite = false)
             else -> null
         }
     }
