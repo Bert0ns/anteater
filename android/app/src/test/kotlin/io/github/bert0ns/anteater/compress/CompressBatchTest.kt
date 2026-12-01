@@ -562,6 +562,32 @@ class CompressBatchTest {
     }
 
     @Test
+    fun `a stop by the system during the last photo ends the batch, since nothing is left for a run again`() {
+        val inLast = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val image = photo("a.jpg")
+        onPhoto = {
+            inLast.complete(Unit)
+            gate.await()
+        }
+        start(image)
+        runBlocking { withTimeout(10_000) { inLast.await() } }
+
+        val job = stopBySystem()
+        gate.complete(Unit)
+        val result = finished()
+
+        assertEquals(1, result.compressed)
+        assertEquals(listOf(image), result.originals)
+        assertEquals(null, CompressBatch.saved(app))
+        // WorkManager still runs the job again, which finds no batch and does nothing.
+        WorkManagerTestInitHelper.getTestDriver(app)!!.setInitialDelayMet(job)
+        waitFor { WorkManager.getInstance(app).getWorkInfoById(job).get()!!.state.isFinished }
+        assertEquals(listOf(image.path), started)
+        assertEquals(BatchState.Finished(result), CompressBatch.state.value)
+    }
+
+    @Test
     fun `a batch a killed process left shows as running at app start, holds off a scan, and goes on with the photos left`() {
         val first = photo("a.jpg")
         val second = photo("b.jpg")

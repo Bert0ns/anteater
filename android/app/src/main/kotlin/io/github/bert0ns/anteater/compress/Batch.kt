@@ -206,13 +206,14 @@ object CompressBatch {
     }
 
     /**
-     * The job that took the batch stopped. After a stop by the system the request stays, the batch shows the files done
-     * until WorkManager runs the job again. Otherwise the batch ends, and this returns its result.
+     * The job that took the batch stopped. After a stop by the system with files left the request stays, the batch shows
+     * the files done until WorkManager runs the job again. Otherwise the batch ends, and this returns its result.
      */
     internal fun stopped(context: Context, bySystem: Boolean): BatchResult? = synchronized(this) {
         val request = taken ?: return null
         taken = null
-        if (bySystem) {
+        // A stop during the last file leaves nothing for a run again, so the batch ends.
+        if (bySystem && request.left.isNotEmpty()) {
             publish(BatchState.Running(request.done, request.result.total, request.result.savedBytes))
             return null
         }
