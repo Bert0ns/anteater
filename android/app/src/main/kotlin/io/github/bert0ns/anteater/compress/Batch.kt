@@ -108,9 +108,10 @@ object CompressBatch {
     /**
      * A batch as the settings preferences keep it until it ends, so the job WorkManager runs again after a killed
      * process, a reboot or a stop by the system goes on with the paths [left] (docs/design.md §9). [result] is what the
-     * files done so far did, in every run of the job.
+     * files done so far did, in every run of the job. [current] is the original of the first path left while the job
+     * compresses it, so a run after a process killed right after its swap sees the swap was done (docs/design.md §9).
      */
-    internal data class Request(val kind: BatchKind, val left: List<String>, val result: BatchResult) {
+    internal data class Request(val kind: BatchKind, val left: List<String>, val result: BatchResult, val current: MediaRef? = null) {
         val done get() = result.total - left.size
     }
 
@@ -197,6 +198,14 @@ object CompressBatch {
     /** The request of the batch, for the job that holds the scan's lock. Null once the batch ended. */
     internal fun take(context: Context): Request? = synchronized(this) { saved(context)?.also { taken = it } }
 
+    /** The job starts on [original], the first path left: saved before the file can change. */
+    internal fun begin(context: Context, request: Request, original: MediaRef): Request = synchronized(this) {
+        request.copy(current = original).also {
+            save(context, it)
+            taken = it
+        }
+    }
+
     /** The job is done with the first path left, which made the result [result]. */
     internal fun next(context: Context, request: Request, result: BatchResult): Request = synchronized(this) {
         Request(request.kind, request.left.drop(1), result).also {
@@ -260,8 +269,9 @@ object CompressBatch {
             put("compressed", result.compressed)
             put("refused", JSONObject(result.refused.mapKeys { (it.key as Enum<*>).name }))
             put("saved_bytes", result.savedBytes)
-            put("originals", JSONArray(result.originals.map { JSONArray(listOf(it.path, it.size, it.mtimeNs, it.mediaType.name)) }))
+            put("originals", JSONArray(result.originals.map(::ref)))
             put("favorites", JSONArray(result.favorites))
+            request.current?.let { put("current", ref(it)) }
         }
     }
 
@@ -279,12 +289,16 @@ object CompressBatch {
             json.getInt("compressed"),
             refused.keys().asSequence().associate { (if (kind is BatchKind.Photos) Refusal.valueOf(it) else VideoRefusal.valueOf(it)) to refused.getInt(it) },
             json.getLong("saved_bytes"),
-            List(originals.length()) { originals.getJSONArray(it).let { o -> MediaRef(o.getString(0), o.getLong(1), o.getLong(2), MediaType.valueOf(o.getString(3))) } },
+            List(originals.length()) { ref(originals.getJSONArray(it)) },
             strings("favorites"),
             kind.mediaType,
         )
-        return Request(kind, strings("left"), result)
+        return Request(kind, strings("left"), result, json.optJSONArray("current")?.let(::ref))
     }
+
+    private fun ref(it: MediaRef) = JSONArray(listOf(it.path, it.size, it.mtimeNs, it.mediaType.name))
+
+    private fun ref(o: JSONArray) = MediaRef(o.getString(0), o.getLong(1), o.getLong(2), MediaType.valueOf(o.getString(3)))
 }
 
 /**
@@ -342,12 +356,20 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
                 currentCoroutineContext().ensureActive()
                 publish(BatchState.Running(request.done, total, request.result.savedBytes))
                 val result = request.result
-                val image = byPath[request.left.first()]
                 val kind = request.kind
+                // An earlier run was killed during this file. If its swap went through, the file at the path is the
+                // copy, which the index may hold already: compressing it again would trash the first copy instead.
+                val swapped = request.current?.takeIf { it.path == request.left.first() }?.let { original -> swappedBefore(original, result, kind) }
+                if (swapped != null) {
+                    request = CompressBatch.next(applicationContext, request, swapped)
+                    continue
+                }
+                val image = byPath[request.left.first()]
                 val counted = if (image == null) {
                     // The index does not hold it, so there is no size and mtime to check the file against.
                     result.refused(if (kind is BatchKind.Videos) VideoRefusal.CHANGED else Refusal.FAILED)
                 } else {
+                    request = CompressBatch.begin(applicationContext, request, image)
                     when (kind) {
                         is BatchKind.Photos -> {
                             // A cancel lets the photo finish, and coming back from the compressor would then throw its
@@ -387,6 +409,20 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
             IndexWorker.running.unlock()
         }
         return Result.success()
+    }
+
+    /**
+     * What a swap an earlier run did on [original] before it was killed made of [result], or null if it did not do it: the
+     * copy is at the path (it is smaller, so its size tells it apart), or the swap stopped halfway with the original in
+     * the trash and nothing at the path. The favourite mark of the original is not known any more.
+     */
+    private fun swappedBefore(original: MediaRef, result: BatchResult, kind: BatchKind): BatchResult? {
+        val file = File(original.path)
+        return when {
+            !file.exists() -> result.refused(if (kind is BatchKind.Videos) VideoRefusal.LEFT_IN_TRASH else Refusal.LEFT_IN_TRASH, original)
+            file.length() != original.size -> result.compressed(original, original.copy(size = file.length()), favorite = false)
+            else -> null
+        }
     }
 
     // WorkManager keeps the stop reason on every API level and gives its own cancel CANCELLED_BY_APP. Only the system's

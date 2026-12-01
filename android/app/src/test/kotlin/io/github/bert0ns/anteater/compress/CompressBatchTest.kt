@@ -621,6 +621,32 @@ class CompressBatchTest {
     }
 
     @Test
+    fun `a run after a process killed right after a swap counts that photo as compressed and does not compress the copy again`() {
+        val image = photo("a.jpg")
+        val bytes = File(image.path).readBytes()
+        start(image)
+        finished()
+        waitFor { !running() }
+        // What a process killed between the swap and the save of the request leaves: the copy at the path, its row in
+        // the index, the original in the trash, and a request that still has the photo, begun.
+        CompressBatch.reset()
+        val copySize = File(image.path).length()
+        started.clear()
+        val kind = BatchKind.Photos(CompressionLevel.HIGH)
+        CompressBatch.save(app, CompressBatch.Request(kind, listOf(image.path), BatchResult(1, 0, emptyMap(), 0, emptyList()), current = image))
+
+        CompressBatch.restore(app)
+        val result = finished()
+
+        assertEquals(emptyList<String>(), started)
+        assertEquals(1, result.compressed)
+        assertEquals(listOf(image), result.originals)
+        assertEquals(image.size - copySize, result.savedBytes)
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), result) })
+        assertArrayEquals(bytes, File(image.path).readBytes())
+    }
+
+    @Test
     fun `cancelling the job from its notification while it waits for a scan ends the batch`() {
         val image = photo("a.jpg")
         Indexing.scanNow(app)
@@ -642,7 +668,7 @@ class CompressBatchTest {
     fun `a request reads back as it was saved`() {
         val clip = MediaRef("/v/a.mp4", 10, 20, MediaType.VIDEO)
         val result = BatchResult(4, 1, mapOf(VideoRefusal.PQ to 1, VideoRefusal.LEFT_IN_TRASH to 1), 5, listOf(clip, clip.copy(path = "/v/b.mp4")), listOf(clip.path), MediaType.VIDEO)
-        val request = CompressBatch.Request(BatchKind.Videos(ResolutionCap.P720, FrameRateCap.FPS_60), listOf("/v/c.mp4"), result)
+        val request = CompressBatch.Request(BatchKind.Videos(ResolutionCap.P720, FrameRateCap.FPS_60), listOf("/v/c.mp4"), result, clip.copy(path = "/v/c.mp4"))
 
         CompressBatch.save(app, request)
 
