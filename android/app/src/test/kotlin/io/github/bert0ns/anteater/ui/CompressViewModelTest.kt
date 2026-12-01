@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.compress.BatchResult
+import io.github.bert0ns.anteater.compress.BatchSchedule
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressibleImage
 import io.github.bert0ns.anteater.compress.CompressibleVideo
@@ -395,7 +396,7 @@ class CompressViewModelTest {
     @Test
     fun `a refused start keeps the selection`() {
         val refusing = object : CompressBatches by batches {
-            override fun start(paths: List<String>, level: CompressionLevel) = false
+            override fun start(paths: List<String>, level: CompressionLevel, schedule: BatchSchedule?) = false
         }
         val model = CompressViewModel(app, refusing, photos = { listed }, favorites = { emptySet() }, retentionDays = { 7 }, preview = { _, _, _ -> null }, previewFiles = previewFiles, discard = {})
         model.refresh()

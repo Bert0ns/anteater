@@ -94,6 +94,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.compress.BatchResult
+import io.github.bert0ns.anteater.compress.BatchSchedule
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressRefusal
 import io.github.bert0ns.anteater.compress.CompressibleImage
@@ -116,6 +117,7 @@ import io.github.bert0ns.anteater.pipeline.ScanProgress
 import io.github.bert0ns.anteater.review.VideoItem
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.LocalTime
 import kotlin.math.roundToInt
 
 @Composable
@@ -162,10 +164,14 @@ fun CompressScreen(model: CompressViewModel, progress: ScanProgress?, modifier: 
         onUndo = model::undo,
         onDismissResult = model::dismissResult,
         progress = progress,
-        videoActions = VideoActions(model::chooseTab, model::toggleVideo, model::selectAllVideos, model::chooseResolution, model::chooseFrameRate, model::openVideoSummary, model::closeVideoSummary, model::confirmVideos),
+        videoActions = VideoActions(model::chooseTab, model::toggleVideo, model::selectAllVideos, model::chooseResolution, model::chooseFrameRate, model::openVideoSummary, model::closeVideoSummary, model::confirmVideos, model::confirmVideos),
         modifier = modifier,
         onResumeBatch = model.batches::resume,
         onEndBatch = model.batches::end,
+        onSchedule = model::confirm,
+        onScheduleResume = model.batches::schedule,
+        onStartNow = model.batches::startNow,
+        onCancelSchedule = model.batches::cancelSchedule,
     )
 }
 
@@ -179,6 +185,8 @@ class VideoActions(
     val onOpenSummary: () -> Unit = {},
     val onCloseSummary: () -> Unit = {},
     val onConfirm: () -> Unit = {},
+    /** Confirms the summary for later instead of now. */
+    val onSchedule: (BatchSchedule) -> Unit = {},
 )
 
 @Composable
@@ -206,6 +214,11 @@ fun CompressContent(
     videoActions: VideoActions = VideoActions(),
     onResumeBatch: () -> Unit = {},
     onEndBatch: () -> Unit = {},
+    /** Confirms the photos' summary for later instead of now. */
+    onSchedule: (BatchSchedule) -> Unit = {},
+    onScheduleResume: (BatchSchedule) -> Unit = {},
+    onStartNow: () -> Unit = {},
+    onCancelSchedule: () -> Unit = {},
 ) {
     val busy = batch is BatchState.WaitingForScan || batch is BatchState.Running
     // Each tab keeps its scroll position while the other is on, and while a batch or its result takes the page.
@@ -215,7 +228,8 @@ fun CompressContent(
         val body = Modifier.weight(1f)
         when {
             busy -> BatchProgress(batch, progress, onPauseBatch, body)
-            batch is BatchState.Paused -> PausedPanel(batch, onResumeBatch, onEndBatch, body)
+            batch is BatchState.Paused -> PausedPanel(batch, onResumeBatch, onScheduleResume, onEndBatch, body)
+            batch is BatchState.Scheduled -> ScheduledPanel(batch, onStartNow, onCancelSchedule, body)
             batch is BatchState.Finished && batch.result != state.dismissed -> BatchResultPanel(batch.result, batch.favoritesLost, state.retentionDays, state.undoing, { onUndo(batch.result) }, { onDismissResult(batch.result) }, body)
             else -> {
                 val haptics = LocalHapticFeedback.current
@@ -237,8 +251,8 @@ fun CompressContent(
         }
     }
     // A summary is never over a batch: its preview is a second full decode next to the batch's.
-    if (!busy) state.summary?.let { SummaryDialog(it, state, onLevel, onLevelSettled, onCloseSummary, onConfirm) }
-    if (!busy && state.videoSummary) VideoSummaryDialog(state, videoActions.onResolution, videoActions.onFrameRate, videoActions.onCloseSummary, videoActions.onConfirm)
+    if (!busy) state.summary?.let { SummaryDialog(it, state, onLevel, onLevelSettled, onCloseSummary, onConfirm, onSchedule) }
+    if (!busy && state.videoSummary) VideoSummaryDialog(state, videoActions.onResolution, videoActions.onFrameRate, videoActions.onCloseSummary, videoActions.onConfirm, videoActions.onSchedule)
 }
 
 /** The room under the grid for the floating Continue button: its 16 dp margins around a 40 dp button, and some slack for a large font. */
@@ -691,7 +705,7 @@ private fun VideoCaps(resolution: ResolutionCap, frameRate: FrameRateCap, saving
  * and the videos the batch leaves as they are. It has no before and after, since a preview would be a whole encode.
  */
 @Composable
-private fun VideoSummaryDialog(state: CompressState, onResolution: (ResolutionCap) -> Unit, onFrameRate: (FrameRateCap) -> Unit, onClose: () -> Unit, onConfirm: () -> Unit) {
+private fun VideoSummaryDialog(state: CompressState, onResolution: (ResolutionCap) -> Unit, onFrameRate: (FrameRateCap) -> Unit, onClose: () -> Unit, onConfirm: () -> Unit, onSchedule: (BatchSchedule) -> Unit) {
     val haptics = LocalHapticFeedback.current
     val videos = state.videosToCompress
     val count = videos.size
@@ -728,6 +742,7 @@ private fun VideoSummaryDialog(state: CompressState, onResolution: (ResolutionCa
                         haptics.performHapticFeedback(Haptic.TRASH.type)
                         onConfirm()
                     }, enabled = count > 0) { Text(pluralStringResource(R.plurals.compress_video_summary_confirm, count, count)) }
+                    if (count > 0) CompressScheduleButton(onSchedule)
                     OutlinedButton(onClose) { Text(stringResource(R.string.cancel)) }
                 }
             }
@@ -779,9 +794,45 @@ private fun BatchProgress(batch: BatchState, progress: ScanProgress?, onPause: (
     }
 }
 
-/** A batch the user paused: its files left, the saving so far, and Resume or End batch, which shows the result. */
+/** "Schedule" with the scan's sheet, titled for a compression: the batch, or its resume, starts after the time picked (docs/design.md §9). */
 @Composable
-private fun PausedPanel(batch: BatchState.Paused, onResume: () -> Unit, onEnd: () -> Unit, modifier: Modifier) {
+private fun CompressScheduleButton(onSchedule: (BatchSchedule) -> Unit) = ScheduleButton(
+    stringResource(R.string.compress_schedule_title),
+    stringResource(R.string.compress_schedule_hint),
+    stringResource(R.string.compress_schedule_confirm),
+) { at, charging -> onSchedule(BatchSchedule(at, charging)) }
+
+/** A batch waiting for its time: when it starts, the files left, the saving so far once a run did some, Start now and Cancel. */
+@Composable
+private fun ScheduledPanel(batch: BatchState.Scheduled, onStartNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
+    val haptics = LocalHapticFeedback.current
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(if (batch.charging) R.string.compress_scheduled_charging else R.string.compress_scheduled, scheduledTime(batch.at)), style = MaterialTheme.typography.titleMedium)
+            val left = batch.total - batch.done
+            Text(pluralStringResource(R.plurals.compress_scheduled_left, left, left, batch.total))
+            if (batch.done > 0) {
+                LinearProgressIndicator(progress = { batch.done.toFloat() / batch.total }, Modifier.fillMaxWidth())
+                Text(stringResource(R.string.compress_saved, fileSize(batch.savedBytes)))
+            }
+        }
+        val cancel = stringResource(R.string.compress_schedule_cancel)
+        Buttons(Modifier.fillMaxWidth()) {
+            Button({
+                haptics.performHapticFeedback(Haptic.KEEP.type)
+                onStartNow()
+            }) { Text(stringResource(R.string.compress_start_now)) }
+            OutlinedButton({
+                haptics.performHapticFeedback(Haptic.TICK.type)
+                onCancel()
+            }, Modifier.semantics { contentDescription = cancel }) { Text(stringResource(R.string.cancel), Modifier.clearAndSetSemantics {}) }
+        }
+    }
+}
+
+/** A batch the user paused: its files left, the saving so far, and Resume, Schedule, or End batch, which shows the result. */
+@Composable
+private fun PausedPanel(batch: BatchState.Paused, onResume: () -> Unit, onSchedule: (BatchSchedule) -> Unit, onEnd: () -> Unit, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -795,6 +846,7 @@ private fun PausedPanel(batch: BatchState.Paused, onResume: () -> Unit, onEnd: (
                 haptics.performHapticFeedback(Haptic.KEEP.type)
                 onResume()
             }) { Text(stringResource(R.string.compress_resume)) }
+            CompressScheduleButton(onSchedule)
             OutlinedButton({
                 haptics.performHapticFeedback(Haptic.TICK.type)
                 onEnd()
@@ -862,7 +914,7 @@ private fun CompressRefusal.plural() = when (this) {
 
 /** The summary before confirming (§8): the saving, a real before and after, and what the copy loses. */
 @Composable
-private fun SummaryDialog(summary: Summary, state: CompressState, onLevel: (CompressionLevel) -> Unit, onLevelSettled: () -> Unit, onClose: () -> Unit, onConfirm: () -> Unit) {
+private fun SummaryDialog(summary: Summary, state: CompressState, onLevel: (CompressionLevel) -> Unit, onLevelSettled: () -> Unit, onClose: () -> Unit, onConfirm: () -> Unit, onSchedule: (BatchSchedule) -> Unit) {
     val haptics = LocalHapticFeedback.current
     val count = state.selectedPhotos.size
     ClearFullSizeImagesOnExit()
@@ -886,6 +938,7 @@ private fun SummaryDialog(summary: Summary, state: CompressState, onLevel: (Comp
                         haptics.performHapticFeedback(Haptic.TRASH.type)
                         onConfirm()
                     }) { Text(pluralStringResource(R.plurals.compress_summary_confirm, count, count)) }
+                    CompressScheduleButton(onSchedule)
                     OutlinedButton(onClose) { Text(stringResource(R.string.cancel)) }
                 }
             }
@@ -1033,7 +1086,8 @@ private fun SummaryPreview() {
 private fun BatchPreview() {
     Column {
         BatchProgress(BatchState.Running(3, 12, 412_000_000, paused = true), null, {}, Modifier.heightIn(max = 300.dp))
-        PausedPanel(BatchState.Paused(5, 12, 412_000_000), {}, {}, Modifier.heightIn(max = 200.dp))
+        PausedPanel(BatchState.Paused(5, 12, 412_000_000), {}, {}, {}, Modifier.heightIn(max = 200.dp))
+        ScheduledPanel(BatchState.Scheduled(LocalTime.of(23, 0), true, 5, 12, 412_000_000), {}, {}, Modifier.heightIn(max = 200.dp))
         BatchResultPanel(BatchResult(12, 10, mapOf(Refusal.NOT_SMALLER to 2), 1_300_000_000, emptyList()), 0, 30, false, {}, {}, Modifier.heightIn(max = 300.dp))
     }
 }

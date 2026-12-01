@@ -51,6 +51,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -608,6 +609,159 @@ class CompressBatchTest {
         assertEquals(emptyList<String>(), started)
     }
 
+    private val elevenPm = BatchSchedule(LocalTime.of(23, 0), charging = true)
+
+    private fun job() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(CompressBatch.WORK).get().single { !it.state.isFinished }
+
+    /** What the test scheduler needs to run a delayed job that waits for the charger: its time and its constraints. */
+    private fun comeRound(job: UUID) = WorkManagerTestInitHelper.getTestDriver(app)!!.run {
+        setAllConstraintsMet(job)
+        setInitialDelayMet(job)
+    }
+
+    @Test
+    fun `a scheduled batch waits for its time and the charger, lets a scan run, and refuses a new batch until it runs`() {
+        val image = photo("a.jpg")
+
+        assertTrue(CompressBatch.start(app, listOf(image.path), BatchKind.Photos(CompressionLevel.HIGH), elevenPm))
+
+        assertEquals(BatchState.Scheduled(LocalTime.of(23, 0), charging = true, done = 0, total = 1, savedBytes = 0), CompressBatch.state.value)
+        val job = job()
+        assertEquals(WorkInfo.State.ENQUEUED, job.state)
+        assertTrue(job.initialDelayMillis > 0)
+        assertTrue(job.constraints.requiresCharging())
+        assertTrue(job.constraints.requiresBatteryNotLow())
+        assertEquals(elevenPm, CompressBatch.saved(app)!!.schedule)
+        assertFalse(CompressBatch.busy(app))
+        assertFalse(CompressBatch.start(app, listOf(image.path), BatchKind.Photos(CompressionLevel.SMALLEST)))
+        Indexing.scanNow(app)
+        waitFor { scans.get() == 1 }
+        scanGate.complete(Unit)
+        scanEnded()
+        assertEquals(emptyList<String>(), started)
+        assertNull(shadowOf(app.getSystemService(NotificationManager::class.java)).getNotification(CompressWorker.NOTIFICATION_ID))
+
+        comeRound(job.id)
+
+        assertEquals(1, finished().compressed)
+        assertEquals(listOf(image.path), started)
+    }
+
+    @Test
+    fun `a scheduled job that starts counts as busy, clears its schedule, and leaves stale jobs behind`() {
+        val image = photo("a.jpg")
+        assertTrue(CompressBatch.start(app, listOf(image.path), BatchKind.Photos(CompressionLevel.HIGH), elevenPm))
+        val before = CompressBatch.run
+        val gate = CompletableDeferred<Unit>()
+        onForeground = { gate.await() }
+        try {
+            comeRound(job().id)
+            waitFor { CompressBatch.run == before + 1 }
+
+            assertEquals(BatchState.Running(0, 1, 0), CompressBatch.state.value)
+            assertTrue(CompressBatch.busy(app))
+            assertNull(CompressBatch.saved(app)!!.schedule)
+            // A job of the run before cannot show its state over the started one.
+            assertFalse(CompressBatch.publish(BatchState.Paused(0, 1, 0), before))
+        } finally {
+            gate.complete(Unit)
+        }
+        assertEquals(1, finished().compressed)
+    }
+
+    @Test
+    fun `start now runs a scheduled batch at once`() {
+        val image = photo("a.jpg")
+        assertTrue(CompressBatch.start(app, listOf(image.path), BatchKind.Photos(CompressionLevel.HIGH), elevenPm))
+
+        CompressBatch.startNow(app)
+
+        assertEquals(1, finished().compressed)
+        assertEquals(listOf(image.path), started)
+    }
+
+    @Test
+    fun `cancelling a scheduled batch that never started deletes its request and its job, and goes back to idle`() {
+        val image = photo("a.jpg")
+        assertTrue(CompressBatch.start(app, listOf(image.path), BatchKind.Photos(CompressionLevel.HIGH), elevenPm))
+        val job = job().id
+
+        CompressBatch.cancelSchedule(app)
+
+        assertEquals(BatchState.Idle, CompressBatch.state.value)
+        assertNull(CompressBatch.saved(app))
+        assertEquals(WorkInfo.State.CANCELLED, WorkManager.getInstance(app).getWorkInfoById(job).get()!!.state)
+        assertTrue(CompressBatch.start(app, listOf(image.path), BatchKind.Photos(CompressionLevel.HIGH)))
+        assertEquals(1, finished().compressed)
+    }
+
+    @Test
+    fun `a paused batch scheduled to resume goes on with the files left when its time comes`() {
+        val images = listOf(photo("a.jpg"), photo("b.jpg"))
+        onPhoto = { if (started.size == 1) CompressBatch.pause(app) }
+        start(*images.toTypedArray())
+        val paused = paused()
+        waitFor { !running() }
+
+        CompressBatch.schedule(app, elevenPm)
+
+        assertEquals(BatchState.Scheduled(LocalTime.of(23, 0), true, 1, 2, paused.savedBytes), CompressBatch.state.value)
+        assertFalse(CompressBatch.busy(app))
+        comeRound(job().id)
+        val result = finished()
+        assertEquals(2, result.compressed)
+        assertEquals(images, result.originals)
+    }
+
+    @Test
+    fun `cancelling a scheduled resume ends the batch with the files done, which undo restores`() {
+        val images = listOf(photo("a.jpg"), photo("b.jpg"))
+        val bytes = images.map { File(it.path).readBytes() }
+        onPhoto = { if (started.size == 1) CompressBatch.pause(app) }
+        start(*images.toTypedArray())
+        paused()
+        waitFor { !running() }
+        CompressBatch.schedule(app, elevenPm)
+
+        CompressBatch.cancelSchedule(app)
+
+        val result = finished()
+        assertEquals(1, result.compressed)
+        assertEquals(1, result.notReached)
+        assertNull(CompressBatch.saved(app))
+        assertFalse(running())
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), result) })
+        images.zip(bytes).forEach { (image, original) -> assertArrayEquals(original, File(image.path).readBytes()) }
+    }
+
+    @Test
+    fun `at app start a scheduled batch shows as scheduled, with its time and charger, and does not hold off a scan`() {
+        val image = photo("a.jpg")
+        assertTrue(CompressBatch.start(app, listOf(image.path), BatchKind.Photos(CompressionLevel.HIGH), elevenPm))
+        // A killed process keeps the request and the delayed job, and forgets the state.
+        CompressBatch.reset()
+
+        CompressBatch.restore(app)
+
+        assertEquals(BatchState.Scheduled(LocalTime.of(23, 0), true, 0, 1, 0), CompressBatch.state.value)
+        assertFalse(CompressBatch.busy(app))
+        assertEquals(BatchState.Scheduled(LocalTime.of(23, 0), true, 0, 1, 0), CompressBatch.state.value)
+        comeRound(job().id)
+        assertEquals(1, finished().compressed)
+    }
+
+    @Test
+    fun `at app start a scheduled batch whose job is gone is paused, and resume runs it at once`() {
+        val image = photo("a.jpg")
+        CompressBatch.save(app, CompressBatch.Request(BatchKind.Photos(CompressionLevel.HIGH), listOf(image.path), BatchResult(1, 0, emptyMap(), 0, emptyList()), schedule = elevenPm))
+
+        CompressBatch.restore(app)
+
+        assertEquals(BatchState.Paused(0, 1, 0), paused())
+        CompressBatch.resume(app)
+        assertEquals(1, finished().compressed)
+    }
+
     @Test
     fun `undo puts every original back and its copy in the trash`() {
         val images = listOf(photo("a.jpg"), photo("b.jpg"))
@@ -901,6 +1055,19 @@ class CompressBatchTest {
         CompressBatch.save(app, request)
 
         assertEquals(request, CompressBatch.saved(app))
+        val scheduled = request.copy(schedule = BatchSchedule(LocalTime.of(7, 30), charging = false))
+        CompressBatch.save(app, scheduled)
+        assertEquals(scheduled, CompressBatch.saved(app))
+    }
+
+    @Test
+    fun `a request saved before the schedule existed reads back with none`() {
+        app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString(
+            "compress_batch",
+            """{"level":"HIGH","left":["/a.jpg"],"total":1,"compressed":0,"refused":{},"saved_bytes":0,"originals":[],"favorites":[]}""",
+        ).commit()
+
+        assertEquals(CompressBatch.Request(BatchKind.Photos(CompressionLevel.HIGH), listOf("/a.jpg"), BatchResult(1, 0, emptyMap(), 0, emptyList())), CompressBatch.saved(app))
     }
 
     @Test

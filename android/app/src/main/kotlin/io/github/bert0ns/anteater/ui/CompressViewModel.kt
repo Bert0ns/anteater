@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.compress.BatchResult
+import io.github.bert0ns.anteater.compress.BatchSchedule
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressibleImage
 import io.github.bert0ns.anteater.compress.CompressibleVideo
@@ -225,11 +226,12 @@ class CompressViewModel @JvmOverloads constructor(
     fun closeVideoSummary() = mutableState.update { it.copy(videoSummary = false) }
 
     /** Starts the batch of videos with the selection that can be compressed, largest first. */
-    fun confirmVideos() {
+    /** Starts the batch of videos now, or as [schedule] says. */
+    fun confirmVideos(schedule: BatchSchedule? = null) {
         val state = mutableState.value
         val paths = state.videosToCompress.map { it.path }
         if (paths.isEmpty()) return
-        val started = batches.startVideos(paths, state.resolution, state.frameRate)
+        val started = batches.startVideos(paths, state.resolution, state.frameRate, schedule)
         mutableState.update { if (started) it.copy(videoSelected = emptySet(), videoSummary = false, dismissed = null, stayedInTrash = 0) else it.copy(videoSummary = false) }
     }
 
@@ -293,14 +295,15 @@ class CompressViewModel @JvmOverloads constructor(
     override fun onCleared() = dropPreview()
 
     /** Starts the batch with the selection, largest first. */
-    fun confirm() {
+    /** Starts the batch of photos now, or as [schedule] says. */
+    fun confirm(schedule: BatchSchedule? = null) {
         val state = mutableState.value
         val level = state.level
         val paths = state.selectedPhotos.map { it.path }
         if (paths.isEmpty()) return
         dropPreview()
         // False when a batch is already on: the page shows it, and the selection stays.
-        val started = batches.start(paths, level)
+        val started = batches.start(paths, level, schedule)
         mutableState.update { if (started) it.copy(selected = emptySet(), summary = null, dismissed = null, stayedInTrash = 0) else it.copy(summary = null) }
     }
 

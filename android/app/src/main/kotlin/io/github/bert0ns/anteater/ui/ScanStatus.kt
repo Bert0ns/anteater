@@ -91,13 +91,13 @@ fun ScanStatus(
                 Text(stringResource(R.string.scan_empty))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = onScan) { Text(start) }
-                    if (scheduled == null) ScheduleButton(kind, onSchedule)
+                    if (scheduled == null) ScanScheduleButton(kind, onSchedule)
                 }
             }
             progress == null -> {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = onScan) { Text(start) }
-                    if (scheduled == null) ScheduleButton(kind, onSchedule)
+                    if (scheduled == null) ScanScheduleButton(kind, onSchedule)
                     if (lastScanAt != null) {
                         val context = LocalContext.current
                         Text(
@@ -139,9 +139,18 @@ fun ScanStatus(
  * "Schedule" beside the scan button: a sheet with the time and the charger switch, which schedules the tab's scan for the
  * next time that comes round (docs/design.md §4).
  */
+@Composable
+private fun ScanScheduleButton(kind: ScanKind, onSchedule: (LocalTime, Boolean) -> Unit) = ScheduleButton(
+    stringResource(if (kind == ScanKind.VIDEOS) R.string.scan_schedule_videos else R.string.scan_schedule_images),
+    stringResource(R.string.scan_schedule_hint),
+    stringResource(R.string.scan_schedule_confirm),
+    onSchedule,
+)
+
+/** "Schedule" and its sheet: a time picker, 23:00 at first, and a "Wait for the charger" switch, off at first. A scan and a compression batch share it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ScheduleButton(kind: ScanKind, onSchedule: (LocalTime, Boolean) -> Unit) {
+internal fun ScheduleButton(title: String, hint: String, confirm: String, onSchedule: (LocalTime, Boolean) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     TextButton({ open = true }) { Text(stringResource(R.string.scan_schedule)) }
     if (!open) return
@@ -149,12 +158,8 @@ private fun ScheduleButton(kind: ScanKind, onSchedule: (LocalTime, Boolean) -> U
     var charging by rememberSaveable { mutableStateOf(false) }
     ModalBottomSheet({ open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                stringResource(if (kind == ScanKind.VIDEOS) R.string.scan_schedule_videos else R.string.scan_schedule_images),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(stringResource(R.string.scan_schedule_hint), style = MaterialTheme.typography.bodyMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Text(hint, style = MaterialTheme.typography.bodyMedium)
             TimePicker(time, Modifier.align(Alignment.CenterHorizontally))
             Row(
                 Modifier.fillMaxWidth().toggleable(charging, role = Role.Switch) { charging = it }.padding(vertical = 8.dp),
@@ -167,7 +172,7 @@ private fun ScheduleButton(kind: ScanKind, onSchedule: (LocalTime, Boolean) -> U
             Button({
                 open = false
                 onSchedule(LocalTime.of(time.hour, time.minute), charging)
-            }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.scan_schedule_confirm)) }
+            }, Modifier.align(Alignment.End)) { Text(confirm) }
         }
     }
 }
@@ -176,15 +181,19 @@ private fun ScheduleButton(kind: ScanKind, onSchedule: (LocalTime, Boolean) -> U
 @Composable
 private fun ScheduledLine(scheduled: ScheduledScan?, onCancel: () -> Unit) {
     if (scheduled == null) return
-    val context = LocalContext.current
-    val locale = LocalConfiguration.current.locales[0]
-    val time = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, if (DateFormat.is24HourFormat(context)) "Hm" else "hm"), locale).format(scheduled.at)
-    val text = stringResource(if (scheduled.charging) R.string.scan_scheduled_charging else R.string.scan_scheduled, time)
+    val text = stringResource(if (scheduled.charging) R.string.scan_scheduled_charging else R.string.scan_scheduled, scheduledTime(scheduled.at))
     val cancel = stringResource(R.string.scan_schedule_cancel)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.scan_joined, stringResource(Indexing.scanName(scheduled.kind)), text), style = MaterialTheme.typography.bodyMedium)
         TextButton(onCancel, Modifier.semantics { contentDescription = cancel }) { Text(stringResource(R.string.cancel), Modifier.clearAndSetSemantics {}) }
     }
+}
+
+/** [at] in the phone's 12 or 24 hour format. */
+@Composable
+internal fun scheduledTime(at: LocalTime): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, if (DateFormat.is24HourFormat(LocalContext.current)) "Hm" else "hm"), locale).format(at)
 }
 
 /** Which scan runs and its phase out of that scan's own: "Video scan · Phase 1 of 2". */
