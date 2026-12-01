@@ -143,9 +143,9 @@ object Indexing {
 
     /** The scan scheduled for later, until it runs, or null. A run put back by a batch shows as scheduled again. */
     fun scheduled(context: Context): Flow<ScheduledScan?> = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(SCHEDULED_WORK).map { infos ->
-        infos.firstOrNull { !it.state.isFinished && it.state != WorkInfo.State.RUNNING }?.let { info ->
-            val at = info.tags.first { it.startsWith(SCHEDULED_AT) }.removePrefix(SCHEDULED_AT)
-            ScheduledScan(LocalTime.parse(at), if (VIDEO_TAG in info.tags) ScanKind.VIDEOS else ScanKind.IMAGES, info.constraints.requiresCharging())
+        infos.filter { !it.state.isFinished && it.state != WorkInfo.State.RUNNING }.firstNotNullOfOrNull { info ->
+            val at = info.tags.firstOrNull { it.startsWith(SCHEDULED_AT) } ?: return@firstNotNullOfOrNull null
+            ScheduledScan(LocalTime.parse(at.removePrefix(SCHEDULED_AT)), if (VIDEO_TAG in info.tags) ScanKind.VIDEOS else ScanKind.IMAGES, info.constraints.requiresCharging())
         }
     }
 
@@ -194,12 +194,17 @@ object Indexing {
     }
 
     /** The next [NIGHT_START] after [now]. */
-    private fun nextNight(now: ZonedDateTime) = nextAt(now, NIGHT_START)
+    // The first 02:00 only: in the night a clock change repeats it, the later one would scan the same night twice.
+    private fun nextNight(now: ZonedDateTime) = nextAt(now, NIGHT_START, repeatedHour = false)
 
-    /** The next [time] after [now]: today if it is still ahead, else tomorrow. */
-    private fun nextAt(now: ZonedDateTime, time: LocalTime): ZonedDateTime {
+    /**
+     * The next [time] after [now]: today if it is still ahead, else tomorrow. In the hour a clock change repeats, today's
+     * time has two offsets, and with [repeatedHour] the later one counts when the earlier one is already past.
+     */
+    internal fun nextAt(now: ZonedDateTime, time: LocalTime, repeatedHour: Boolean = true): ZonedDateTime {
         val today = now.toLocalDate().atTime(time).atZone(now.zone)
-        return if (today.isAfter(now)) today else now.toLocalDate().plusDays(1).atTime(time).atZone(now.zone)
+        val candidates = if (repeatedHour) listOf(today, today.withLaterOffsetAtOverlap()) else listOf(today)
+        return candidates.firstOrNull { it.isAfter(now) } ?: now.toLocalDate().plusDays(1).atTime(time).atZone(now.zone)
     }
 
     /** WorkManager's clock, so a test can move it. */
@@ -281,7 +286,9 @@ object Indexing {
      */
     fun progress(context: Context): Flow<ScanProgress?> = WorkManager.getInstance(context).getWorkInfosByTagFlow(TAG).map { infos ->
         fun kindOf(info: WorkInfo) = if (VIDEO_TAG in info.tags) ScanKind.VIDEOS else ScanKind.IMAGES
-        infos.firstOrNull { it.state == WorkInfo.State.RUNNING }?.let { info ->
+        val running = infos.filter { it.state == WorkInfo.State.RUNNING }
+        // A scan that has reported a step is the one scanning: a request that waits for its lock, like a scheduled one, is RUNNING with no progress.
+        (running.firstOrNull { !it.progress.getString(STEP).isNullOrEmpty() } ?: running.firstOrNull())?.let { info ->
             val data = info.progress
             // Until the worker reports, its request says which scan it is.
             val kind = data.getString(KIND)?.let(ScanKind::valueOf) ?: kindOf(info)

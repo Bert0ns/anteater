@@ -62,8 +62,8 @@
     <string name="scan_schedule_hint">La scansione parte dopo quest\'ora, oggi o domani, quando la batteria non è scarica.</string>
     <string name="scan_schedule_charger">Aspetta la ricarica</string>
     <string name="scan_schedule_confirm">Programma la scansione</string>
-    <string name="scan_scheduled">Programmata dopo le %1$s</string>
-    <string name="scan_scheduled_charging">Programmata dopo le %1$s, durante la ricarica</string>
+    <string name="scan_scheduled">Programmata dopo le ore %1$s</string>
+    <string name="scan_scheduled_charging">Programmata dopo le ore %1$s, durante la ricarica</string>
     <string name="scan_schedule_cancel">Annulla la scansione programmata</string>
     <string name="scan_empty">Nessuna immagine trovata finora. Tocca Scansiona ora per cercarle. La prima volta ci vogliono circa 15–20 minuti per 10.000 immagini, e puoi uscire dall\'app. Poi Anteater ripete la scansione di notte, mentre il telefono si ricarica, se non la disattivi nelle Impostazioni.</string>
     <string name="scan_last">Ultima scansione: %1$s</string>

@@ -14,6 +14,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.index.memoryIndex
 import io.github.bert0ns.anteater.metadata.readMetadata
@@ -24,6 +25,7 @@ import io.github.bert0ns.anteater.pipeline.FakeScan
 import io.github.bert0ns.anteater.pipeline.IndexWorker
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanKind
+import io.github.bert0ns.anteater.pipeline.ScheduledScan
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.copyFileFor
@@ -363,6 +365,8 @@ class CompressBatchTest {
         assertEquals(0, scans.get())
         assertEquals(WorkInfo.State.ENQUEUED, info.state)
         assertEquals(1, info.runAttemptCount)
+        assertEquals(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false), runBlocking { withTimeout(10_000) { Indexing.scheduled(app).first() } })
+        assertFalse((app as AnteaterApp).lastScan.failed)
         gate.complete(Unit)
         assertEquals(1, finished().compressed)
         WorkManager.getInstance(app).cancelWorkById(request)
