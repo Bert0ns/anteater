@@ -278,7 +278,7 @@ class ClipLoopsTest {
         settle()
 
         assertTrue(failed.released)
-        assertEquals((2..LOOPING_CLIPS + 1).map { "/sdcard/DCIM/Camera/clip$it.mp4" }, running.flatMap { it.paths })
+        assertPlays((2..LOOPING_CLIPS + 1).map { "/sdcard/DCIM/Camera/clip$it.mp4" }, running)
         compose.onAllNodesWithTag("clipLoop").assertCountEquals(LOOPING_CLIPS)
         firstSlide()
         assertEquals(listOf(187L), framesOf("/sdcard/DCIM/Camera/clip1.mp4"))
@@ -540,7 +540,7 @@ class ClipLoopsTest {
         previews.previews[clip(1)] = previews.preview(clip(1))
         show(page(clips(8), large = setOf(0)), category = Category.BLURRY)
 
-        assertEquals(mapOf(previews.preview(clip(1)).path to C.TIME_END_OF_SOURCE, clip(2) to LONG_LOOP_MS), running.associate { it.paths.single() to it.endMs })
+        assertEquals(listOf(previews.preview(clip(1)).path to C.TIME_END_OF_SOURCE, clip(2) to LONG_LOOP_MS).sortedBy { it.first }, running.map { it.paths.single() to it.endMs }.sortedBy { it.first })
         assertTrue(running.all { it.muted && it.repeating && it.soundless })
         assertTrue(previews.made.isEmpty())
     }
