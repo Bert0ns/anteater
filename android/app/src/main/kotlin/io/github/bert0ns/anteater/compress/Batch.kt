@@ -1,6 +1,7 @@
 // A batch of compressions in the background: one photo or video at a time, never during a scan (docs/design.md §9).
 package io.github.bert0ns.anteater.compress
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -10,10 +11,12 @@ import android.os.PowerManager
 import android.text.format.Formatter
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.bert0ns.anteater.AnteaterApp
@@ -38,8 +41,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
-import java.util.UUID
 
 /** A photo's [Refusal] or a video's [VideoRefusal]. */
 sealed interface CompressRefusal
@@ -95,43 +99,65 @@ sealed interface BatchState {
 /** The one batch the app runs at a time, and its state for the compress page. */
 object CompressBatch {
     internal const val WORK = "compress"
+    private const val KEY = "compress_batch"
 
     private val mutableState = MutableStateFlow<BatchState>(BatchState.Idle)
     val state: StateFlow<BatchState> = mutableState.asStateFlow()
 
-    internal class Request(val paths: List<String>, val kind: BatchKind)
+    /**
+     * A batch as the settings preferences keep it until it ends, so the job WorkManager runs again after a killed
+     * process, a reboot or a stop by the system goes on with the paths [left] (docs/design.md §9). [result] is what the
+     * files done so far did, in every run of the job.
+     */
+    internal data class Request(val kind: BatchKind, val left: List<String>, val result: BatchResult) {
+        val done get() = result.total - left.size
+    }
 
-    // shortcut: the request lives in memory, with the id of the worker it is for, so a process killed mid-batch drops
-    // the rest of it, and WorkManager's rerun finds nothing to do. The originals compressed so far stay in the trash. Persist it if that bites.
-    private var pending: Pair<UUID, Request>? = null
+    /** The request the job holding the scan's lock goes through, null while no job does: a cancel then ends the batch here. */
+    private var taken: Request? = null
 
-    /** While a batch waits or runs, a scan does not start (docs/design.md §9). */
-    internal val busy: Boolean get() = state.value.let { it is BatchState.WaitingForScan || it is BatchState.Running }
+    private val busy: Boolean get() = state.value.let { it is BatchState.WaitingForScan || it is BatchState.Running }
+
+    /** While a batch waits or runs, a scan does not start (docs/design.md §9). A batch a killed process left counts. */
+    internal fun busy(context: Context): Boolean {
+        restore(context)
+        return busy
+    }
+
+    /**
+     * Shows the batch a killed process left as running, so a scan does not start before the job takes the lock again,
+     * and enqueues the job if none is. The app calls it as it starts, and [busy] before a worker reads the state.
+     */
+    fun restore(context: Context) {
+        synchronized(this) {
+            if (state.value != BatchState.Idle) return
+            mutableState.value = shown(saved(context) ?: return)
+        }
+        // KEEP: the job the killed process left is still enqueued, and WorkManager runs it again.
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<CompressWorker>().build())
+    }
 
     /**
      * Compresses [paths], indexed photos or videos as [kind] says, one at a time, each once. Returns false, and starts
      * nothing, while another batch waits or runs.
      */
     fun start(context: Context, paths: List<String>, kind: BatchKind): Boolean {
-        val work = OneTimeWorkRequestBuilder<CompressWorker>().build()
+        restore(context)
         val distinct = paths.distinct()
+        val request = Request(kind, distinct, BatchResult(distinct.size, 0, emptyMap(), 0, emptyList(), mediaType = kind.mediaType))
         synchronized(this) {
             if (busy) return false
-            pending = work.id to Request(distinct, kind)
-            mutableState.value = if (IndexWorker.running.isLocked) BatchState.WaitingForScan(distinct.size) else BatchState.Running(0, distinct.size, 0)
+            save(context, request)
+            mutableState.value = shown(request)
         }
         // APPEND, since the previous batch's worker may still be ending after it published its result.
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, OneTimeWorkRequestBuilder<CompressWorker>().build())
         return true
     }
 
     /** Stops the batch after the photo it is compressing, or in the middle of the video's encode. The files done so far stay compressed. */
     fun cancel(context: Context) {
-        synchronized(this) {
-            // Not taken by the worker yet: nothing was done.
-            pending?.let { (_, request) -> finish(BatchResult(request.paths.size, 0, emptyMap(), 0, emptyList(), mediaType = request.kind.mediaType)) }
-            pending = null
-        }
+        endUntaken(context)
         WorkManager.getInstance(context).cancelUniqueWork(WORK)
     }
 
@@ -151,16 +177,60 @@ object CompressBatch {
         result.originals.filterNot { it in restored }
     }
 
-    /** The request [start] made for the worker [id], once. A rerun of an older worker gets nothing. */
-    internal fun take(id: UUID): Request? = synchronized(this) {
-        pending?.takeIf { it.first == id }?.second?.also { pending = null }
+    /** How [request] shows before its job goes on with it. */
+    internal fun shown(request: Request) = if (IndexWorker.running.isLocked) {
+        BatchState.WaitingForScan(request.result.total)
+    } else {
+        BatchState.Running(request.done, request.result.total, request.result.savedBytes)
+    }
+
+    private fun preferences(context: Context) = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    internal fun saved(context: Context): Request? = preferences(context).getString(KEY, null)?.let {
+        runCatching { parse(JSONObject(it)) }.onFailure { e -> Log.w(CompressWorker.TAG, "Could not read the batch's request", e) }.getOrNull()
+    }
+
+    /** Committed, not applied: a process killed after a file must not lose the original it moved to the trash. */
+    internal fun save(context: Context, request: Request) = preferences(context).edit(commit = true) { putString(KEY, json(request).toString()) }
+
+    /** The request of the batch, for the job that holds the scan's lock. Null once the batch ended. */
+    internal fun take(context: Context): Request? = synchronized(this) { saved(context)?.also { taken = it } }
+
+    /** The job is done with the first path left, which made the result [result]. */
+    internal fun next(context: Context, request: Request, result: BatchResult): Request = synchronized(this) {
+        Request(request.kind, request.left.drop(1), result).also {
+            save(context, it)
+            taken = it
+        }
+    }
+
+    /**
+     * The job that took the batch stopped. After a stop by the system the request stays, the batch shows the files done
+     * until WorkManager runs the job again. Otherwise the batch ends, and this returns its result.
+     */
+    internal fun stopped(context: Context, bySystem: Boolean): BatchResult? = synchronized(this) {
+        val request = taken ?: return null
+        taken = null
+        if (bySystem) {
+            publish(BatchState.Running(request.done, request.result.total, request.result.savedBytes))
+            return null
+        }
+        request.result.also { end(context, it) }
+    }
+
+    /** Ends the batch with the files done so far, unless a job took it: that job ends it once it stops. */
+    internal fun endUntaken(context: Context) = synchronized(this) {
+        if (taken == null) saved(context)?.let { end(context, it.result) }
+    }
+
+    private fun end(context: Context, result: BatchResult) {
+        preferences(context).edit(commit = true) { remove(KEY) }
+        publish(BatchState.Finished(result))
     }
 
     internal fun publish(state: BatchState) {
         mutableState.value = state
     }
-
-    internal fun finish(result: BatchResult) = publish(BatchState.Finished(result))
 
     /** The result is still the one on show, so its favourites are still worth a request. */
     internal fun isFinished(result: BatchResult) = state.value.let { it is BatchState.Finished && it.result == result }
@@ -172,8 +242,46 @@ object CompressBatch {
 
     /** For tests: the state is process-wide. */
     internal fun reset() = synchronized(this) {
-        pending = null
+        taken = null
         mutableState.value = BatchState.Idle
+    }
+
+    private fun json(request: Request): JSONObject {
+        val result = request.result
+        return JSONObject().apply {
+            when (val kind = request.kind) {
+                is BatchKind.Photos -> put("level", kind.level.name)
+                is BatchKind.Videos -> put("resolution", kind.resolution.name).put("frame_rate", kind.frameRate.name)
+            }
+            put("left", JSONArray(request.left))
+            put("total", result.total)
+            put("compressed", result.compressed)
+            put("refused", JSONObject(result.refused.mapKeys { (it.key as Enum<*>).name }))
+            put("saved_bytes", result.savedBytes)
+            put("originals", JSONArray(result.originals.map { JSONArray(listOf(it.path, it.size, it.mtimeNs, it.mediaType.name)) }))
+            put("favorites", JSONArray(result.favorites))
+        }
+    }
+
+    private fun parse(json: JSONObject): Request {
+        val kind = if (json.has("level")) {
+            BatchKind.Photos(CompressionLevel.valueOf(json.getString("level")))
+        } else {
+            BatchKind.Videos(ResolutionCap.valueOf(json.getString("resolution")), FrameRateCap.valueOf(json.getString("frame_rate")))
+        }
+        fun strings(key: String) = json.getJSONArray(key).let { a -> List(a.length()) { a.getString(it) } }
+        val refused = json.getJSONObject("refused")
+        val originals = json.getJSONArray("originals")
+        val result = BatchResult(
+            json.getInt("total"),
+            json.getInt("compressed"),
+            refused.keys().asSequence().associate { (if (kind is BatchKind.Photos) Refusal.valueOf(it) else VideoRefusal.valueOf(it)) to refused.getInt(it) },
+            json.getLong("saved_bytes"),
+            List(originals.length()) { originals.getJSONArray(it).let { o -> MediaRef(o.getString(0), o.getLong(1), o.getLong(2), MediaType.valueOf(o.getString(3))) } },
+            strings("favorites"),
+            kind.mediaType,
+        )
+        return Request(kind, strings("left"), result)
     }
 }
 
@@ -195,66 +303,53 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
     private var headroom: Float? = null
 
     override suspend fun doWork(): Result {
-        val request = CompressBatch.take(id) ?: return Result.success()
-        val total = request.paths.size
-        var compressed = 0
-        val refused = mutableMapOf<CompressRefusal, Int>()
-        var saved = 0L
-        val originals = mutableListOf<MediaRef>()
-        val favorites = mutableListOf<String>()
-
-        fun done(image: MediaRef, copy: MediaRef, favorite: Boolean) {
-            compressed++
-            saved += image.size - copy.size
-            originals += image
-            if (favorite) favorites += image.path
-        }
-
-        fun refuse(image: MediaRef, reason: CompressRefusal) {
-            refused.merge(reason, 1, Int::plus)
-            if (reason == Refusal.LEFT_IN_TRASH || reason == VideoRefusal.LEFT_IN_TRASH) originals += image
-        }
-
-        fun count(video: MediaRef, outcome: VideoCompression) = when (outcome) {
-            is VideoCompression.Done -> done(video, outcome.copy, outcome.favorite)
-            is VideoCompression.Refused -> refuse(video, outcome.reason)
-        }
+        val asked = CompressBatch.saved(applicationContext) ?: return Result.success()
         try {
             try {
-                setForegroundInfo(foregroundInfo(if (IndexWorker.running.isLocked) BatchState.WaitingForScan(total) else BatchState.Running(0, total, 0)))
+                setForegroundInfo(foregroundInfo(CompressBatch.shown(asked)))
                 isForeground = true
             } catch (e: IllegalStateException) {
                 Log.w(TAG, "Foreground service start refused, continuing in background", e)
             }
             if (!IndexWorker.running.tryLock()) {
-                publish(BatchState.WaitingForScan(total))
+                publish(BatchState.WaitingForScan(asked.result.total))
                 IndexWorker.running.lock()
             }
-            try {
-                val images = index.images()
-                withContext(Dispatchers.IO) {
-                    runCatching { trash.discardCopiesIn(images.mapNotNullTo(HashSet()) { File(it.path).parentFile }) }
-                        .onFailure { Log.w(TAG, "Could not sweep the copies of killed compressions", it) }
+        } catch (e: CancellationException) {
+            // Cancelled from the notification while it waited for a scan: no job took the batch, so it ends here.
+            cancelNotification()
+            if (!stoppedBySystem) CompressBatch.endUntaken(applicationContext)
+            throw e
+        }
+        try {
+            // Read again under the lock: a cancel may have ended the batch meanwhile, or an earlier run of the job.
+            var request = CompressBatch.take(applicationContext) ?: return Result.success()
+            val images = index.images()
+            withContext(Dispatchers.IO) {
+                runCatching { trash.discardCopiesIn(images.mapNotNullTo(HashSet()) { File(it.path).parentFile }) }
+                    .onFailure { Log.w(TAG, "Could not sweep the copies of killed compressions", it) }
+            }
+            val byPath = images.associateBy { it.path }
+            val total = request.result.total
+            while (request.left.isNotEmpty()) {
+                // Not for videos: Android throttles the encoder on its own (§9).
+                while (request.kind is BatchKind.Photos && heat() == HeatLevel.SEVERE) {
+                    publish(BatchState.Running(request.done, total, request.result.savedBytes, paused = true))
+                    delay(coolDownMs)
                 }
-                val byPath = images.associateBy { it.path }
-                for ((done, path) in request.paths.withIndex()) {
-                    // Not for videos: Android throttles the encoder on its own (§9).
-                    while (request.kind is BatchKind.Photos && heat() == HeatLevel.SEVERE) {
-                        publish(BatchState.Running(done, total, saved, paused = true))
-                        delay(coolDownMs)
-                    }
-                    currentCoroutineContext().ensureActive()
-                    publish(BatchState.Running(done, total, saved))
-                    val image = byPath[path]
-                    if (image == null) {
-                        // The index does not hold it, so there is no size and mtime to check the file against.
-                        refused.merge(if (request.kind is BatchKind.Videos) VideoRefusal.CHANGED else Refusal.FAILED, 1, Int::plus)
-                        continue
-                    }
-                    when (val kind = request.kind) {
+                currentCoroutineContext().ensureActive()
+                publish(BatchState.Running(request.done, total, request.result.savedBytes))
+                val result = request.result
+                val image = byPath[request.left.first()]
+                val kind = request.kind
+                val counted = if (image == null) {
+                    // The index does not hold it, so there is no size and mtime to check the file against.
+                    result.refused(if (kind is BatchKind.Videos) VideoRefusal.CHANGED else Refusal.FAILED)
+                } else {
+                    when (kind) {
                         is BatchKind.Photos -> when (val outcome = compress(image, kind.level)) {
-                            is Compression.Done -> done(image, outcome.copy, outcome.favorite)
-                            is Compression.Refused -> refuse(image, outcome.reason)
+                            is Compression.Done -> result.compressed(image, outcome.copy, outcome.favorite)
+                            is Compression.Refused -> result.refused(outcome.reason, image)
                         }
                         is BatchKind.Videos -> {
                             var swapped: VideoCompression? = null
@@ -262,26 +357,34 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
                                 compressVideo(image, kind.resolution, kind.frameRate) { swapped = it }
                             } catch (e: CancellationException) {
                                 // A cancel during the swap lets it finish and throws its outcome away: its original is in the trash, for Undo.
-                                swapped?.let { count(image, it) }
+                                swapped?.let { CompressBatch.next(applicationContext, request, result.counted(image, it)) }
                                 throw e
                             }
-                            count(image, outcome)
+                            result.counted(image, outcome)
                         }
                     }
                 }
-            } finally {
-                IndexWorker.running.unlock()
+                request = CompressBatch.next(applicationContext, request, counted)
             }
         } finally {
             // Before the result: once it is out, the next batch can start and post its own notification under this id.
-            applicationContext.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
-            val result = BatchResult(total, compressed, refused, saved, originals, favorites, request.kind.mediaType)
-            CompressBatch.finish(result)
-            // After the result, so the page that shows it can say a declined request. Returns at once: the scan wait is not the worker's.
-            if (favorites.isNotEmpty()) askFavorites(result)
+            cancelNotification()
+            // After a stop by the system the batch is kept, and WorkManager runs the job again.
+            CompressBatch.stopped(applicationContext, stoppedBySystem)?.let {
+                // After the result, so the page that shows it can say a declined request. Returns at once: the scan wait is not the worker's.
+                if (it.favorites.isNotEmpty()) askFavorites(it)
+            }
+            IndexWorker.running.unlock()
         }
         return Result.success()
     }
+
+    // WorkManager keeps the stop reason on every API level and gives its own cancel CANCELLED_BY_APP. Only the system's
+    // reasons need API 31: below it a stop by the system reads as unknown, which counts as one here.
+    @get:SuppressLint("NewApi")
+    private val stoppedBySystem get() = isStopped && stopReason != WorkInfo.STOP_REASON_CANCELLED_BY_APP
+
+    private fun cancelNotification() = applicationContext.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
 
     /**
      * Queues the request to mark the favourites of [result] again, which the activity launches when it is in front
@@ -344,4 +447,22 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
         const val CHANNEL = "compress"
         const val NOTIFICATION_ID = 2
     }
+}
+
+private fun BatchResult.compressed(original: MediaRef, smaller: MediaRef, favorite: Boolean) = copy(
+    compressed = compressed + 1,
+    savedBytes = savedBytes + original.size - smaller.size,
+    originals = originals + original,
+    favorites = if (favorite) favorites + original.path else favorites,
+)
+
+/** [original] goes in the originals when the refusal left it in the trash. Null for a path the index does not hold. */
+private fun BatchResult.refused(reason: CompressRefusal, original: MediaRef? = null) = copy(
+    refused = refused + (reason to (refused[reason] ?: 0) + 1),
+    originals = if (original != null && (reason == Refusal.LEFT_IN_TRASH || reason == VideoRefusal.LEFT_IN_TRASH)) originals + original else originals,
+)
+
+private fun BatchResult.counted(video: MediaRef, outcome: VideoCompression) = when (outcome) {
+    is VideoCompression.Done -> compressed(video, outcome.copy, outcome.favorite)
+    is VideoCompression.Refused -> refused(outcome.reason, video)
 }

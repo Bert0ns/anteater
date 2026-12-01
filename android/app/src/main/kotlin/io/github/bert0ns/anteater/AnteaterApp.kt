@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater
 import android.app.Application
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import io.github.bert0ns.anteater.compress.CompressBatch
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.pipeline.ImageScanSetting
 import io.github.bert0ns.anteater.pipeline.LastScan
@@ -40,4 +41,10 @@ class AnteaterApp : Application() {
         NotificationPreferences(getSharedPreferences("settings", MODE_PRIVATE))
     }
     val trash: AppTrash by lazy { AppTrash.forDevice(this, retention = { trashRetention.duration }) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // A batch a killed process left shows as running, and its job goes on with it (docs/design.md §9).
+        CompressBatch.restore(this)
+    }
 }
