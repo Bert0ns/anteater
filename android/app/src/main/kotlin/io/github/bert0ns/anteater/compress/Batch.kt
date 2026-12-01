@@ -32,6 +32,7 @@ import io.github.bert0ns.anteater.ui.HeatLevel
 import io.github.bert0ns.anteater.ui.heatOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -347,9 +348,17 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
                     result.refused(if (kind is BatchKind.Videos) VideoRefusal.CHANGED else Refusal.FAILED)
                 } else {
                     when (kind) {
-                        is BatchKind.Photos -> when (val outcome = compress(image, kind.level)) {
-                            is Compression.Done -> result.compressed(image, outcome.copy, outcome.favorite)
-                            is Compression.Refused -> result.refused(outcome.reason, image)
+                        is BatchKind.Photos -> {
+                            // A cancel lets the photo finish, and coming back from the compressor would then throw its
+                            // outcome away, original and all: it is counted and saved before the cancel can surface.
+                            request = withContext(NonCancellable) {
+                                val photo = when (val outcome = compress(image, kind.level)) {
+                                    is Compression.Done -> result.compressed(image, outcome.copy, outcome.favorite)
+                                    is Compression.Refused -> result.refused(outcome.reason, image)
+                                }
+                                CompressBatch.next(applicationContext, request, photo)
+                            }
+                            continue
                         }
                         is BatchKind.Videos -> {
                             var swapped: VideoCompression? = null

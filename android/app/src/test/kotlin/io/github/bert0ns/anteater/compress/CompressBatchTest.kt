@@ -135,7 +135,8 @@ class CompressBatchTest {
             foregrounds += info
         }
 
-        override suspend fun compress(image: MediaRef, level: CompressionLevel): Compression = withContext(NonCancellable) {
+        // Another dispatcher, as the real compressor's: coming back from it is where a cancel can throw the outcome away.
+        override suspend fun compress(image: MediaRef, level: CompressionLevel): Compression = withContext(Dispatchers.IO + NonCancellable) {
             started += image.path
             onPhoto(image)
             // Robolectric's ActivityManager reports no free memory.
