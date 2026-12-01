@@ -108,6 +108,12 @@ class CompressBatchTest {
     /** Runs as a worker starts, before it takes its request. */
     private var onWork: suspend (UUID) -> Unit = {}
 
+    /** Runs as a worker asks for the foreground, before it waits for the scan's lock. */
+    private var onForeground: suspend () -> Unit = {}
+
+    /** The workers whose doWork returned or threw. */
+    private val ended: MutableList<UUID> = Collections.synchronizedList(mutableListOf())
+
     private val codec = FakeVideoCodec()
 
     /** The job of the worker compressing a video, for a test that waits for its cancel. */
@@ -130,10 +136,15 @@ class CompressBatchTest {
 
         override suspend fun doWork(): Result {
             onWork(id)
-            return super.doWork()
+            try {
+                return super.doWork()
+            } finally {
+                ended += id
+            }
         }
 
         override suspend fun setForegroundInfo(info: ForegroundInfo) {
+            onForeground()
             foregrounds += info
         }
 
@@ -452,6 +463,32 @@ class CompressBatchTest {
     }
 
     @Test
+    fun `a resume before the paused job that waited for a scan stops keeps the batch running, and the resumed job runs it`() {
+        val image = photo("a.jpg")
+        Indexing.scanNow(app)
+        waitFor { scans.get() == 1 }
+        // The first worker handles its pause only once the gate opens, after the resume.
+        val gate = CompletableDeferred<Unit>()
+        val first = AtomicInteger()
+        onForeground = { if (first.getAndIncrement() == 0) withContext(NonCancellable) { gate.await() } }
+        start(image)
+        waitFor { first.get() == 1 }
+        val pausedJob = WorkManager.getInstance(app).getWorkInfosForUniqueWork(CompressBatch.WORK).get().single().id
+        CompressBatch.pause(app)
+        paused()
+
+        CompressBatch.resume(app)
+        gate.complete(Unit)
+        waitFor { pausedJob in ended }
+
+        assertEquals(BatchState.WaitingForScan(1), CompressBatch.state.value)
+        assertTrue(CompressBatch.busy(app))
+        scanGate.complete(Unit)
+        assertEquals(1, finished().compressed)
+        assertEquals(listOf(image.path), started)
+    }
+
+    @Test
     fun `a paused batch lets a scan run, and refuses a new batch until it ends`() {
         val first = photo("a.jpg")
         val second = photo("b.jpg")
@@ -508,7 +545,7 @@ class CompressBatchTest {
 
         CompressBatch.restore(app)
 
-        assertEquals(BatchState.Paused(1, 2, 500), CompressBatch.state.value)
+        assertEquals(BatchState.Paused(1, 2, 500), paused())
         assertFalse(running())
         Indexing.scanNow(app)
         waitFor { scans.get() == 1 }

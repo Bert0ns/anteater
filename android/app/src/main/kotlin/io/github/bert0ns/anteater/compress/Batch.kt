@@ -122,24 +122,52 @@ object CompressBatch {
     /** The request the job holding the scan's lock goes through, null while no job does: a pause then shows here. */
     private var taken: Request? = null
 
+    /**
+     * Bumped by [start] and [resume]. A job keeps the run it started in, so a job paused before a Resume, that stops
+     * only after it, does not show the resumed batch as paused.
+     */
+    @Volatile
+    internal var run = 0
+        private set
+
+    /** What [restore] showed and the request it showed, until it knows whether a job will run the request. */
+    private var restored: Pair<BatchState, Request>? = null
+
     private val busy: Boolean get() = state.value.let { it is BatchState.WaitingForScan || it is BatchState.Running }
 
     /** While a batch waits or runs, a scan does not start (docs/design.md §9). A batch a killed process left counts, a paused one does not. */
     internal fun busy(context: Context): Boolean {
-        restore(context)
+        show(context)
+        // A worker's thread can wait for WorkManager, so a paused batch does not hold off a scan here.
+        if (restored != null) settle(WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK).get())
         return busy
     }
 
     /**
-     * Shows the batch a killed process left: as running while its job is still enqueued, so a scan does not start
-     * before the job takes the lock again, and as paused when no job will run it. The app calls it as it starts, and
-     * [busy] before a worker reads the state.
+     * Shows the batch a killed process left: as running at once, so a scan does not start before its job takes the
+     * lock again, then as paused if WorkManager holds no job that will run it. The app calls it as it starts, without
+     * waiting for WorkManager, and [busy] before a worker reads the state.
      */
-    fun restore(context: Context) = synchronized(this) {
-        if (state.value != BatchState.Idle) return
-        val request = saved(context) ?: return
-        val jobs = WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK).get()
-        mutableState.value = if (jobs.any { !it.state.isFinished }) shown(request) else request.paused()
+    fun restore(context: Context) {
+        if (!show(context)) return
+        val jobs = WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK)
+        jobs.addListener({ settle(jobs.get()) }, Runnable::run)
+    }
+
+    /** Shows the saved request as [shown] by its job, and returns whether it did. */
+    private fun show(context: Context): Boolean = synchronized(this) {
+        if (state.value != BatchState.Idle) return false
+        val request = saved(context) ?: return false
+        val shown = shown(request)
+        restored = shown to request
+        mutableState.value = shown
+        true
+    }
+
+    private fun settle(jobs: List<WorkInfo>) = synchronized(this) {
+        val (shown, request) = restored ?: return
+        restored = null
+        if (jobs.none { !it.state.isFinished } && state.value == shown) publish(request.paused())
     }
 
     /**
@@ -152,6 +180,7 @@ object CompressBatch {
         val request = Request(kind, distinct, BatchResult(distinct.size, 0, emptyMap(), 0, emptyList(), mediaType = kind.mediaType))
         synchronized(this) {
             if (busy || state.value is BatchState.Paused) return false
+            run++
             save(context, request)
             mutableState.value = shown(request)
         }
@@ -173,6 +202,7 @@ object CompressBatch {
         synchronized(this) {
             if (state.value !is BatchState.Paused) return
             mutableState.value = shown(saved(context) ?: return)
+            run++
         }
         enqueue(context)
     }
@@ -253,21 +283,23 @@ object CompressBatch {
      * the files done until WorkManager runs the job again. After a pause with paths left it stays too, and shows as
      * paused. Otherwise the batch ends, and this returns its result.
      */
-    internal fun stopped(context: Context, bySystem: Boolean, byUser: Boolean): BatchResult? = synchronized(this) {
+    internal fun stopped(context: Context, run: Int, bySystem: Boolean, byUser: Boolean): BatchResult? = synchronized(this) {
         val request = taken ?: return null
         taken = null
+        // A job of an earlier run leaves the state to the resumed one.
+        val current = run == this.run
         when {
             // A stop during the last file leaves nothing for a run again, so the batch ends.
-            bySystem && request.left.isNotEmpty() -> publish(BatchState.Running(request.done, request.result.total, request.result.savedBytes))
-            byUser && request.left.isNotEmpty() -> publish(request.paused())
+            bySystem && request.left.isNotEmpty() -> if (current) publish(BatchState.Running(request.done, request.result.total, request.result.savedBytes))
+            byUser && request.left.isNotEmpty() -> if (current) publish(request.paused())
             else -> return request.result.also { finish(context, it) }
         }
         null
     }
 
-    /** Shows the batch as paused, unless a job took it: that job shows it once it stops. */
-    internal fun pauseUntaken(context: Context) = synchronized(this) {
-        if (taken == null) saved(context)?.let { publish(it.paused()) }
+    /** Shows the batch as paused, unless a job took it, which shows it once it stops, or it was resumed or started again since [run]. */
+    internal fun pauseUntaken(context: Context, run: Int = this.run) = synchronized(this) {
+        if (taken == null && run == this.run) saved(context)?.let { publish(it.paused()) }
     }
 
     private fun Request.paused() = BatchState.Paused(done, result.total, result.savedBytes)
@@ -292,6 +324,7 @@ object CompressBatch {
     /** For tests: the state is process-wide. */
     internal fun reset() = synchronized(this) {
         taken = null
+        restored = null
         mutableState.value = BatchState.Idle
     }
 
@@ -357,6 +390,7 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
     private var headroom: Float? = null
 
     override suspend fun doWork(): Result {
+        val run = CompressBatch.run
         val asked = CompressBatch.saved(applicationContext) ?: return Result.success()
         try {
             try {
@@ -372,7 +406,7 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
         } catch (e: CancellationException) {
             // Paused from the notification while it waited for a scan: no job took the batch, so it shows as paused here.
             cancelNotification()
-            if (!stoppedBySystem) CompressBatch.pauseUntaken(applicationContext)
+            if (!stoppedBySystem) CompressBatch.pauseUntaken(applicationContext, run)
             throw e
         }
         try {
@@ -440,7 +474,7 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
             // Before the result: once it is out, the next batch can start and post its own notification under this id.
             cancelNotification()
             // After a stop by the system the batch is kept, and WorkManager runs the job again. After a pause it is kept for Resume.
-            CompressBatch.stopped(applicationContext, stoppedBySystem, pausedByUser)?.let {
+            CompressBatch.stopped(applicationContext, run, stoppedBySystem, pausedByUser)?.let {
                 // After the result, so the page that shows it can say a declined request. Returns at once: the scan wait is not the worker's.
                 if (it.favorites.isNotEmpty()) askFavorites(it)
             }
