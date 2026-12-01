@@ -96,7 +96,9 @@ class RecordingBatches(initial: BatchState = BatchState.Idle) : CompressBatches 
     override val state: StateFlow<BatchState> = mutableState
     val started = mutableListOf<Pair<List<String>, CompressionLevel>>()
     val startedVideos = mutableListOf<Triple<List<String>, ResolutionCap, FrameRateCap>>()
-    var cancels = 0
+    var pauses = 0
+    var resumes = 0
+    var ends = 0
     val undone = mutableListOf<BatchResult>()
     var stayed: List<MediaRef> = emptyList()
 
@@ -113,8 +115,16 @@ class RecordingBatches(initial: BatchState = BatchState.Idle) : CompressBatches 
         return true
     }
 
-    override fun cancel() {
-        cancels++
+    override fun pause() {
+        pauses++
+    }
+
+    override fun resume() {
+        resumes++
+    }
+
+    override fun end() {
+        ends++
     }
 
     override suspend fun undo(result: BatchResult): List<MediaRef> {
@@ -860,7 +870,7 @@ class CompressScreenTest {
     }
 
     @Test
-    fun `a running batch shows its progress, the saving so far and a heat pause, and stops on request`() {
+    fun `a running batch shows its progress, the saving so far and a heat pause, and pauses on request`() {
         batches.mutableState.value = BatchState.Running(3, 12, 412_000_000, paused = true)
         show(model(big))
 
@@ -868,10 +878,26 @@ class CompressScreenTest {
         compose.onAllNodesWithText("Continue", substring = true).assertCountEquals(0)
         compose.onNodeWithText("${size(412_000_000)} saved so far").assertExists()
         compose.onNodeWithText("Paused while the phone cools down.").assertExists()
-        compose.onNodeWithText("Stop compressing").performClick()
+        compose.onNodeWithText("Pause").performClick()
 
-        assertEquals(1, batches.cancels)
+        assertEquals(1, batches.pauses)
         assertEquals(listOf(HapticFeedbackType.Confirm), haptics.types)
+    }
+
+    @Test
+    fun `a paused batch takes the page with the files left and the saving so far, and resumes or ends on request`() {
+        batches.mutableState.value = BatchState.Paused(5, 12, 412_000_000)
+        show(model(big))
+
+        awaitText("Paused, 7 of 12 left")
+        compose.onAllNodesWithText("Continue", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("${size(412_000_000)} saved so far").assertExists()
+        compose.onNodeWithText("Resume").performClick()
+        compose.onNodeWithText("End batch").performClick()
+
+        assertEquals(1, batches.resumes)
+        assertEquals(1, batches.ends)
+        assertEquals(listOf(HapticFeedbackType.Confirm, HapticFeedbackType.SegmentTick), haptics.types)
     }
 
     @Test

@@ -1,4 +1,4 @@
-// Runs the batch job on videos for real on the phone (#545): a whole batch, its Undo, and a cancel in the middle of an encode.
+// Runs the batch job on videos for real on the phone (#545): a whole batch, its Undo, and a pause in the middle of an encode, then End batch.
 package io.github.bert0ns.anteater.compress
 
 import android.content.Context
@@ -32,7 +32,7 @@ private const val TAG = "anteater-batch"
  * Run by hand on the maintainer's phone, never by CI (it skips without arguments). Each video of `videos` is duplicated
  * into [out] with its mtime, scanned into MediaStore and recorded in the app's index, so the maintainer's own files are
  * never touched. Then a video batch at `caps` (`short side:frame rate`, 0 for the original side) runs to its end and is
- * undone, and a second batch is cancelled in the middle of its first encode. At the end the duplicates are deleted
+ * undone, and a second batch is paused in the middle of its first encode and ended. At the end the duplicates are deleted
  * through MediaStore and every item of the app trash whose original was in [out] is purged, so nothing is left. It logs
  * what it saw under the tag `anteater-batch`, with no path.
  *
@@ -103,10 +103,12 @@ class CompressBatchDeviceTest {
                 Thread.sleep(100)
             }
             Thread.sleep(1_000)
-            val cancelled = System.nanoTime()
-            CompressBatch.cancel(context)
+            val paused = System.nanoTime()
+            CompressBatch.pause(context)
+            runBlocking { withTimeout(TimeUnit.MINUTES.toMillis(2)) { CompressBatch.state.first { it is BatchState.Paused } } }
+            Log.i(TAG, "pause mid-encode: paused ${(System.nanoTime() - paused) / 1_000_000} ms after the pause")
+            CompressBatch.end(context)
             val stopped = finished()
-            Log.i(TAG, "cancel mid-encode: ${stopped.compressed} compressed, ${stopped.notReached} not reached, finished ${(System.nanoTime() - cancelled) / 1_000_000} ms after the cancel")
             assertEquals(0, stopped.compressed)
             assertEquals(duplicates.size, stopped.notReached)
             waitFor { pendingCopies().isEmpty() }
@@ -148,10 +150,11 @@ class CompressBatchDeviceTest {
      * their rows, then purges the trash items whose original was in [out].
      */
     private fun cleanUp(paths: List<String>) {
-        if (CompressBatch.busy) {
-            CompressBatch.cancel(context)
+        if (CompressBatch.busy(context)) {
+            CompressBatch.pause(context)
             runBlocking { withTimeout(TimeUnit.MINUTES.toMillis(2)) { CompressBatch.state.first { it !is BatchState.WaitingForScan && it !is BatchState.Running } } }
         }
+        CompressBatch.end(context)
         app.trash.discardCopiesIn(listOf(out))
         for (path in paths) {
             val file = File(path)

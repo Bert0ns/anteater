@@ -78,7 +78,7 @@ data class BatchResult(
     /** Whether the batch compressed photos or videos. */
     val mediaType: MediaType = MediaType.IMAGE,
 ) {
-    /** The files a cancel, or a failure of the job itself, kept the batch from reaching, the video a cancel stopped mid-encode included. They are untouched. */
+    /** The files a batch ended while paused, or a failure of the job itself, kept the batch from reaching. They are untouched. */
     val notReached: Int get() = total - compressed - refused.values.sum()
 }
 
@@ -90,6 +90,9 @@ sealed interface BatchState {
 
     /** [done] of [total] photos or videos are finished. [paused] while the phone is severely hot, between two photos: a video batch does not pause. */
     data class Running(val done: Int, val total: Int, val savedBytes: Long, val paused: Boolean = false) : BatchState
+
+    /** Paused by the user with [done] of [total] files finished: its request stays, and no job runs until Resume. */
+    data class Paused(val done: Int, val total: Int, val savedBytes: Long) : BatchState
 
     /**
      * Kept until the next batch starts or this one is undone. Only in memory: a killed process forgets it.
@@ -116,52 +119,82 @@ object CompressBatch {
         val done get() = result.total - left.size
     }
 
-    /** The request the job holding the scan's lock goes through, null while no job does: a cancel then ends the batch here. */
+    /** The request the job holding the scan's lock goes through, null while no job does: a pause then shows here. */
     private var taken: Request? = null
 
     private val busy: Boolean get() = state.value.let { it is BatchState.WaitingForScan || it is BatchState.Running }
 
-    /** While a batch waits or runs, a scan does not start (docs/design.md §9). A batch a killed process left counts. */
+    /** While a batch waits or runs, a scan does not start (docs/design.md §9). A batch a killed process left counts, a paused one does not. */
     internal fun busy(context: Context): Boolean {
         restore(context)
         return busy
     }
 
     /**
-     * Shows the batch a killed process left as running, so a scan does not start before the job takes the lock again,
-     * and enqueues the job if none is. The app calls it as it starts, and [busy] before a worker reads the state.
+     * Shows the batch a killed process left: as running while its job is still enqueued, so a scan does not start
+     * before the job takes the lock again, and as paused when no job will run it. The app calls it as it starts, and
+     * [busy] before a worker reads the state.
      */
-    fun restore(context: Context) {
-        synchronized(this) {
-            if (state.value != BatchState.Idle) return
-            mutableState.value = shown(saved(context) ?: return)
-        }
-        // KEEP: the job the killed process left is still enqueued, and WorkManager runs it again.
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<CompressWorker>().build())
+    fun restore(context: Context) = synchronized(this) {
+        if (state.value != BatchState.Idle) return
+        val request = saved(context) ?: return
+        val jobs = WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK).get()
+        mutableState.value = if (jobs.any { !it.state.isFinished }) shown(request) else request.paused()
     }
 
     /**
      * Compresses [paths], indexed photos or videos as [kind] says, one at a time, each once. Returns false, and starts
-     * nothing, while another batch waits or runs.
+     * nothing, while another batch waits, runs or is paused.
      */
     fun start(context: Context, paths: List<String>, kind: BatchKind): Boolean {
         restore(context)
         val distinct = paths.distinct()
         val request = Request(kind, distinct, BatchResult(distinct.size, 0, emptyMap(), 0, emptyList(), mediaType = kind.mediaType))
         synchronized(this) {
-            if (busy) return false
+            if (busy || state.value is BatchState.Paused) return false
             save(context, request)
             mutableState.value = shown(request)
         }
-        // APPEND, since the previous batch's worker may still be ending after it published its result.
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, OneTimeWorkRequestBuilder<CompressWorker>().build())
+        enqueue(context)
         return true
     }
 
-    /** Stops the batch after the photo it is compressing, or in the middle of the video's encode. The files done so far stay compressed. */
-    fun cancel(context: Context) {
-        endUntaken(context)
+    /**
+     * Pauses the batch after the photo it is compressing, or in the middle of the video's encode, which Resume encodes
+     * again. The files done so far stay compressed, and the request stays for [resume] or [end].
+     */
+    fun pause(context: Context) {
+        pauseUntaken(context)
         WorkManager.getInstance(context).cancelUniqueWork(WORK)
+    }
+
+    /** Runs the paused batch again: the job goes on with the paths left. */
+    fun resume(context: Context) {
+        synchronized(this) {
+            if (state.value !is BatchState.Paused) return
+            mutableState.value = shown(saved(context) ?: return)
+        }
+        enqueue(context)
+    }
+
+    /** Ends the paused batch with the files done so far, and shows its result with Undo. */
+    fun end(context: Context) {
+        val result = synchronized(this) {
+            if (state.value !is BatchState.Paused) return
+            saved(context)?.result?.also { finish(context, it) } ?: return
+        }
+        if (result.favorites.isNotEmpty()) askFavorites(context, result)
+    }
+
+    // APPEND, since the previous worker may still be ending after it published its result or the pause.
+    private fun enqueue(context: Context) = WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, OneTimeWorkRequestBuilder<CompressWorker>().build())
+
+    /**
+     * Queues the request to mark the favourites of [result] again, which the activity launches when it is in front
+     * (docs/design.md §9). It is dropped if the batch was undone or replaced before it is queued or launched.
+     */
+    internal fun askFavorites(context: Context, result: BatchResult) {
+        FavoriteRequests.askAsync(context, result.favorites, { lost -> favoritesLost(result, lost) }, stillWanted = { isFinished(result) })
     }
 
     /**
@@ -216,26 +249,30 @@ object CompressBatch {
     }
 
     /**
-     * The job that took the batch stopped. After a stop by the system with files left the request stays, the batch shows
-     * the files done until WorkManager runs the job again. Otherwise the batch ends, and this returns its result.
+     * The job that took the batch stopped. After a stop by the system with paths left the request stays, the batch shows
+     * the files done until WorkManager runs the job again. After a pause with paths left it stays too, and shows as
+     * paused. Otherwise the batch ends, and this returns its result.
      */
-    internal fun stopped(context: Context, bySystem: Boolean): BatchResult? = synchronized(this) {
+    internal fun stopped(context: Context, bySystem: Boolean, byUser: Boolean): BatchResult? = synchronized(this) {
         val request = taken ?: return null
         taken = null
-        // A stop during the last file leaves nothing for a run again, so the batch ends.
-        if (bySystem && request.left.isNotEmpty()) {
-            publish(BatchState.Running(request.done, request.result.total, request.result.savedBytes))
-            return null
+        when {
+            // A stop during the last file leaves nothing for a run again, so the batch ends.
+            bySystem && request.left.isNotEmpty() -> publish(BatchState.Running(request.done, request.result.total, request.result.savedBytes))
+            byUser && request.left.isNotEmpty() -> publish(request.paused())
+            else -> return request.result.also { finish(context, it) }
         }
-        request.result.also { end(context, it) }
+        null
     }
 
-    /** Ends the batch with the files done so far, unless a job took it: that job ends it once it stops. */
-    internal fun endUntaken(context: Context) = synchronized(this) {
-        if (taken == null) saved(context)?.let { end(context, it.result) }
+    /** Shows the batch as paused, unless a job took it: that job shows it once it stops. */
+    internal fun pauseUntaken(context: Context) = synchronized(this) {
+        if (taken == null) saved(context)?.let { publish(it.paused()) }
     }
 
-    private fun end(context: Context, result: BatchResult) {
+    private fun Request.paused() = BatchState.Paused(done, result.total, result.savedBytes)
+
+    private fun finish(context: Context, result: BatchResult) {
         preferences(context).edit(commit = true) { remove(KEY) }
         publish(BatchState.Finished(result))
     }
@@ -333,13 +370,13 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
                 IndexWorker.running.lock()
             }
         } catch (e: CancellationException) {
-            // Cancelled from the notification while it waited for a scan: no job took the batch, so it ends here.
+            // Paused from the notification while it waited for a scan: no job took the batch, so it shows as paused here.
             cancelNotification()
-            if (!stoppedBySystem) CompressBatch.endUntaken(applicationContext)
+            if (!stoppedBySystem) CompressBatch.pauseUntaken(applicationContext)
             throw e
         }
         try {
-            // Read again under the lock: a cancel may have ended the batch meanwhile, or an earlier run of the job.
+            // Read again under the lock: an earlier run of the job may have ended the batch meanwhile.
             var request = CompressBatch.take(applicationContext) ?: return Result.success()
             val images = index.images()
             withContext(Dispatchers.IO) {
@@ -373,8 +410,8 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
                     request = CompressBatch.begin(applicationContext, request, image)
                     when (kind) {
                         is BatchKind.Photos -> {
-                            // A cancel lets the photo finish, and coming back from the compressor would then throw its
-                            // outcome away, original and all: it is counted and saved before the cancel can surface.
+                            // A pause lets the photo finish, and coming back from the compressor would then throw its
+                            // outcome away, original and all: it is counted and saved before the pause can surface.
                             request = withContext(NonCancellable) {
                                 val photo = when (val outcome = compress(image, kind.level)) {
                                     is Compression.Done -> result.compressed(image, outcome.copy, outcome.favorite)
@@ -389,7 +426,7 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
                             val outcome = try {
                                 compressVideo(image, kind.resolution, kind.frameRate) { swapped = it }
                             } catch (e: CancellationException) {
-                                // A cancel during the swap lets it finish and throws its outcome away: its original is in the trash, for Undo.
+                                // A pause during the swap lets it finish and throws its outcome away: its original is in the trash, for Undo.
                                 swapped?.let { CompressBatch.next(applicationContext, request, result.counted(image, it)) }
                                 throw e
                             }
@@ -402,8 +439,8 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
         } finally {
             // Before the result: once it is out, the next batch can start and post its own notification under this id.
             cancelNotification()
-            // After a stop by the system the batch is kept, and WorkManager runs the job again.
-            CompressBatch.stopped(applicationContext, stoppedBySystem)?.let {
+            // After a stop by the system the batch is kept, and WorkManager runs the job again. After a pause it is kept for Resume.
+            CompressBatch.stopped(applicationContext, stoppedBySystem, pausedByUser)?.let {
                 // After the result, so the page that shows it can say a declined request. Returns at once: the scan wait is not the worker's.
                 if (it.favorites.isNotEmpty()) askFavorites(it)
             }
@@ -436,20 +473,19 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
     @get:SuppressLint("NewApi")
     private val stoppedBySystem get() = isStopped && stopReason != WorkInfo.STOP_REASON_CANCELLED_BY_APP
 
+    /** The user paused the batch: the page's Pause and the notification's are both WorkManager's cancel. */
+    @get:SuppressLint("NewApi")
+    private val pausedByUser get() = isStopped && stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP
+
     private fun cancelNotification() = applicationContext.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
 
-    /**
-     * Queues the request to mark the favourites of [result] again, which the activity launches when it is in front
-     * (docs/design.md §9). It is dropped if the batch was undone or replaced before it is queued or launched.
-     */
-    protected open fun askFavorites(result: BatchResult) {
-        FavoriteRequests.askAsync(applicationContext, result.favorites, { lost -> CompressBatch.favoritesLost(result, lost) }, stillWanted = { CompressBatch.isFinished(result) })
-    }
+    /** [CompressBatch.askFavorites], which a test replaces. */
+    protected open fun askFavorites(result: BatchResult) = CompressBatch.askFavorites(applicationContext, result)
 
-    /** Not cancellable, so a cancel lets the photo it is on finish. */
+    /** Not cancellable, so a pause lets the photo it is on finish. */
     protected open suspend fun compress(image: MediaRef, level: CompressionLevel): Compression = compressor.compress(image, level)
 
-    /** Cancellable in the encode, so a cancel or the `mediaProcessing` timeout stops the video it is on. Not in the swap, whose outcome [onSwap] gets. */
+    /** Cancellable in the encode, so a pause or the `mediaProcessing` timeout stops the video it is on. Not in the swap, whose outcome [onSwap] gets. */
     protected open suspend fun compressVideo(video: MediaRef, resolution: ResolutionCap, frameRate: FrameRateCap, onSwap: (VideoCompression) -> Unit): VideoCompression = videoCompressor.compress(video, resolution, frameRate, onSwap)
 
     /** The worse of the thermal status and the headroom, as the scan's heat line reads them (docs/design.md §4). */
@@ -480,7 +516,7 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
             .setSmallIcon(R.drawable.ic_notification)
             .setOngoing(true)
             .setSilent(true)
-            .addAction(0, context.getString(R.string.compress_cancel), WorkManager.getInstance(context).createCancelPendingIntent(id))
+            .addAction(0, context.getString(R.string.compress_pause), WorkManager.getInstance(context).createCancelPendingIntent(id))
         if (state is BatchState.Running) {
             val saved = context.getString(R.string.compress_saved, Formatter.formatShortFileSize(context, state.savedBytes))
             builder.setContentTitle(context.getString(R.string.compress_progress, minOf(state.done + 1, state.total), state.total))

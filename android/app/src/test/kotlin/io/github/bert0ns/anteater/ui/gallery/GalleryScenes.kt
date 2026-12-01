@@ -781,13 +781,19 @@ val scenes: List<Scene> = listOf(
         described(File(setup.photos[0].path).name)[0].performTouchInput { longClick() }
         awaitTag("fullSize")
     },
-    Scene("compress-running", "Compress, a batch running", "Watch how many photos are done and how much space they saved so far, or stop after the photo in progress.", Variant.base) {
+    Scene("compress-running", "Compress, a batch running", "Watch how many photos are done and how much space they saved so far, or pause after the photo in progress.", Variant.base) {
         val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000)))
         val model = app(compress = setup)
         goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        awaitText(str(R.string.compress_screen_cancel))
+        awaitText(str(R.string.compress_pause))
     },
-    Scene("compress-waiting-scan", "Compress, a batch waiting for the scan to end", "Read that the batch starts when the scan ends and which phase the scan is in, or cancel it.", Variant.base) {
+    Scene("compress-paused", "Compress, a paused batch", "Read how many photos are left and how much space the batch saved so far, then resume it or end it to see the result.", Variant.base) {
+        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Paused(done = 5, total = 12, savedBytes = 41_300_000)))
+        val model = app(compress = setup)
+        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+        awaitText(str(R.string.compress_end_batch))
+    },
+    Scene("compress-waiting-scan", "Compress, a batch waiting for the scan to end", "Read that the batch starts when the scan ends and which phase the scan is in, or pause it.", Variant.base) {
         val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.WaitingForScan(total = 12)))
         val model = app(compress = setup)
         goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }

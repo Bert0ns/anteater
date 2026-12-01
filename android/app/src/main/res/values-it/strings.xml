@@ -503,7 +503,7 @@
     <string name="compress_saved">%1$s risparmiati finora</string>
     <string name="compress_paused">In pausa mentre il telefono si raffredda · %1$s</string>
     <string name="compress_waiting">In attesa della fine della scansione</string>
-    <string name="compress_cancel">Annulla</string>
+    <string name="compress_pause">Metti in pausa</string>
     <string name="storage_map">Mappa dell\'archiviazione</string>
     <string name="storage_map_card_details_direct">File in questa cartella \u2022 %1$s</string>
     <string name="storage_map_root">Tutte le cartelle esplorate</string>
@@ -578,8 +578,14 @@
     <string name="compress_tile_not_selected">Non selezionata</string>
     <string name="compress_heat_pause">In pausa finché il telefono non si raffredda.</string>
     <string name="compress_waiting_scan">In attesa che la scansione finisca. La compressione parte da sola dopo.</string>
-    <string name="compress_screen_cancel_hint">L\'interruzione aspetta la foto in corso, o ferma il video in corso. Quello che è già compresso resta compresso.</string>
-    <string name="compress_screen_cancel">Interrompi la compressione</string>
+    <string name="compress_screen_pause_hint">La pausa aspetta la foto in corso. Un video in corso si ferma e ricomincia dall\'inizio quando riprendi. Quello che è già compresso resta compresso.</string>
+    <plurals name="compress_paused_left">
+        <item quantity="one">In pausa, ne resta %1$d su %2$d</item>
+        <item quantity="many">In pausa, ne restano %1$d su %2$d</item>
+        <item quantity="other">In pausa, ne restano %1$d su %2$d</item>
+    </plurals>
+    <string name="compress_resume">Riprendi</string>
+    <string name="compress_end_batch">Termina la compressione</string>
     <plurals name="compress_result_compressed">
         <item quantity="one">%d foto compressa</item>
         <item quantity="other">%d foto compresse</item>
