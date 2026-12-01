@@ -21,6 +21,7 @@ import io.github.bert0ns.anteater.index.memoryIndex
 import io.github.bert0ns.anteater.metadata.readMetadata
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.pipeline.FakeScan
 import io.github.bert0ns.anteater.pipeline.IndexWorker
@@ -660,6 +661,22 @@ class CompressBatchTest {
         assertEquals(0, result.compressed)
         assertEquals(mapOf<CompressRefusal, Int>(Refusal.FAILED to 1), result.refused)
         assertEquals(emptyList<MediaRef>(), result.originals)
+    }
+
+    @Test
+    fun `a run after a kill during a file that is gone refuses it without an original, and marks its row trashed`() {
+        val image = photo("a.jpg")
+        // What a swap that stopped halfway leaves at the path, or a file deleted since: nothing.
+        File(image.path).delete()
+        val kind = BatchKind.Photos(CompressionLevel.HIGH)
+        CompressBatch.save(app, CompressBatch.Request(kind, listOf(image.path), BatchResult(1, 0, emptyMap(), 0, emptyList()), current = image))
+
+        CompressBatch.restore(app)
+        val result = finished()
+
+        assertEquals(mapOf<CompressRefusal, Int>(Refusal.FAILED to 1), result.refused)
+        assertEquals(emptyList<MediaRef>(), result.originals)
+        assertEquals(ReviewState.TRASHED, runBlocking { index.reviewState(image.path) })
     }
 
     @Test

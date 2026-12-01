@@ -24,6 +24,7 @@ import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.pipeline.IndexWorker
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.sources.FavoriteRequests
@@ -415,12 +416,16 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
      * What a swap an earlier run did on [original] before it was killed made of [result], or null if it did not do it, so
      * the file goes through the job as usual. A smaller file at the path is the copy: a swap keeps the mtime, and a copy
      * is always smaller. Nothing at the path is a swap that stopped halfway, or a file deleted since: the original is not
-     * added for Undo, since the trash may not hold it, and a halfway swap's original stays on the trash screen.
+     * added for Undo, since the trash may not hold it, and a halfway swap's original stays on the trash screen. Its row
+     * is marked trashed, as the swap marks it, so the compress page does not list a missing file.
      */
-    private fun swappedBefore(original: MediaRef, result: BatchResult, kind: BatchKind): BatchResult? {
+    private suspend fun swappedBefore(original: MediaRef, result: BatchResult, kind: BatchKind): BatchResult? {
         val file = File(original.path)
         return when {
-            !file.exists() -> result.refused(if (kind is BatchKind.Videos) VideoRefusal.CHANGED else Refusal.FAILED)
+            !file.exists() -> {
+                runCatching { index.setReviewState(original.path, ReviewState.TRASHED) }
+                result.refused(if (kind is BatchKind.Videos) VideoRefusal.CHANGED else Refusal.FAILED)
+            }
             file.length() < original.size -> result.compressed(original, original.copy(size = file.length()), favorite = false)
             else -> null
         }
