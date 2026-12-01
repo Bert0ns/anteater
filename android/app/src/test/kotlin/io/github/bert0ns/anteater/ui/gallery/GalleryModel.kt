@@ -73,7 +73,11 @@ class GalleryBatches(initial: BatchState = BatchState.Idle) : CompressBatches {
 
     override fun startVideos(paths: List<String>, resolution: ResolutionCap, frameRate: FrameRateCap) = false
 
-    override fun cancel() = Unit
+    override fun pause() = Unit
+
+    override fun resume() = Unit
+
+    override fun end() = Unit
 
     override suspend fun undo(result: BatchResult): List<MediaRef> = emptyList()
 }

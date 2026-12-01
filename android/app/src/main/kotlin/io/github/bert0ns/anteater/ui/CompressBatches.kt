@@ -15,14 +15,20 @@ import kotlinx.coroutines.flow.StateFlow
 interface CompressBatches {
     val state: StateFlow<BatchState>
 
-    /** Compresses the photos at [paths], one at a time, at [level]. False, and nothing starts, while a batch waits or runs. */
+    /** Compresses the photos at [paths], one at a time, at [level]. False, and nothing starts, while a batch waits, runs or is paused. */
     fun start(paths: List<String>, level: CompressionLevel): Boolean
 
-    /** Compresses the videos at [paths], one at a time, under the two caps. False, and nothing starts, while a batch waits or runs. */
+    /** Compresses the videos at [paths], one at a time, under the two caps. False, and nothing starts, while a batch waits, runs or is paused. */
     fun startVideos(paths: List<String>, resolution: ResolutionCap, frameRate: FrameRateCap): Boolean
 
-    /** Stops after the photo in progress. What is done stays compressed. */
-    fun cancel()
+    /** Pauses after the photo in progress, or in the middle of the video in progress. What is done stays compressed. */
+    fun pause()
+
+    /** Goes on with the files the paused batch has left. */
+    fun resume()
+
+    /** Ends the paused batch, and shows the result of the files done. */
+    fun end()
 
     /** Puts the originals of [result] back from the trash, and returns those that stayed there. */
     suspend fun undo(result: BatchResult): List<MediaRef>
@@ -37,7 +43,11 @@ class DeviceBatches(context: Context) : CompressBatches {
 
     override fun startVideos(paths: List<String>, resolution: ResolutionCap, frameRate: FrameRateCap) = CompressBatch.start(context, paths, BatchKind.Videos(resolution, frameRate))
 
-    override fun cancel() = CompressBatch.cancel(context)
+    override fun pause() = CompressBatch.pause(context)
+
+    override fun resume() = CompressBatch.resume(context)
+
+    override fun end() = CompressBatch.end(context)
 
     override suspend fun undo(result: BatchResult) = CompressBatch.undo(context, result)
 }

@@ -158,12 +158,14 @@ fun CompressScreen(model: CompressViewModel, progress: ScanProgress?, modifier: 
         onOpenSummary = model::openSummary,
         onCloseSummary = model::closeSummary,
         onConfirm = model::confirm,
-        onCancelBatch = model.batches::cancel,
+        onPauseBatch = model.batches::pause,
         onUndo = model::undo,
         onDismissResult = model::dismissResult,
         progress = progress,
         videoActions = VideoActions(model::chooseTab, model::toggleVideo, model::selectAllVideos, model::chooseResolution, model::chooseFrameRate, model::openVideoSummary, model::closeVideoSummary, model::confirmVideos),
         modifier = modifier,
+        onResumeBatch = model.batches::resume,
+        onEndBatch = model.batches::end,
     )
 }
 
@@ -193,7 +195,7 @@ fun CompressContent(
     onOpenSummary: () -> Unit,
     onCloseSummary: () -> Unit,
     onConfirm: () -> Unit,
-    onCancelBatch: () -> Unit,
+    onPauseBatch: () -> Unit,
     onUndo: (BatchResult) -> Unit,
     onDismissResult: (BatchResult) -> Unit,
     modifier: Modifier = Modifier,
@@ -202,6 +204,8 @@ fun CompressContent(
     /** The finger left the level slider, or a screen reader stepped it: the summary makes its previews again then. */
     onLevelSettled: () -> Unit = {},
     videoActions: VideoActions = VideoActions(),
+    onResumeBatch: () -> Unit = {},
+    onEndBatch: () -> Unit = {},
 ) {
     val busy = batch is BatchState.WaitingForScan || batch is BatchState.Running
     // Each tab keeps its scroll position while the other is on, and while a batch or its result takes the page.
@@ -210,7 +214,8 @@ fun CompressContent(
     Column(modifier) {
         val body = Modifier.weight(1f)
         when {
-            busy -> BatchProgress(batch, progress, onCancelBatch, body)
+            busy -> BatchProgress(batch, progress, onPauseBatch, body)
+            batch is BatchState.Paused -> PausedPanel(batch, onResumeBatch, onEndBatch, body)
             batch is BatchState.Finished && batch.result != state.dismissed -> BatchResultPanel(batch.result, batch.favoritesLost, state.retentionDays, state.undoing, { onUndo(batch.result) }, { onDismissResult(batch.result) }, body)
             else -> {
                 val haptics = LocalHapticFeedback.current
@@ -746,7 +751,7 @@ private fun VideoLossWarning(slowMotion: Int, retentionDays: Int) {
 }
 
 @Composable
-private fun BatchProgress(batch: BatchState, progress: ScanProgress?, onCancel: () -> Unit, modifier: Modifier) {
+private fun BatchProgress(batch: BatchState, progress: ScanProgress?, onPause: () -> Unit, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
     Column(modifier.fillMaxSize().readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -766,11 +771,35 @@ private fun BatchProgress(batch: BatchState, progress: ScanProgress?, onCancel: 
             }
         }
         // Only a running batch has a photo in progress to wait for.
-        if (batch is BatchState.Running) Text(stringResource(R.string.compress_screen_cancel_hint), style = MaterialTheme.typography.bodySmall)
+        if (batch is BatchState.Running) Text(stringResource(R.string.compress_screen_pause_hint), style = MaterialTheme.typography.bodySmall)
         OutlinedButton({
             haptics.performHapticFeedback(Haptic.KEEP.type)
-            onCancel()
-        }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.compress_screen_cancel)) }
+            onPause()
+        }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.compress_pause)) }
+    }
+}
+
+/** A batch the user paused: its files left, the saving so far, and Resume or End batch, which shows the result. */
+@Composable
+private fun PausedPanel(batch: BatchState.Paused, onResume: () -> Unit, onEnd: () -> Unit, modifier: Modifier) {
+    val haptics = LocalHapticFeedback.current
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val left = batch.total - batch.done
+            Text(pluralStringResource(R.plurals.compress_paused_left, left, left, batch.total), style = MaterialTheme.typography.titleMedium)
+            LinearProgressIndicator(progress = { batch.done.toFloat() / batch.total }, Modifier.fillMaxWidth())
+            Text(stringResource(R.string.compress_saved, fileSize(batch.savedBytes)))
+        }
+        Buttons(Modifier.fillMaxWidth()) {
+            Button({
+                haptics.performHapticFeedback(Haptic.KEEP.type)
+                onResume()
+            }) { Text(stringResource(R.string.compress_resume)) }
+            OutlinedButton({
+                haptics.performHapticFeedback(Haptic.TICK.type)
+                onEnd()
+            }) { Text(stringResource(R.string.compress_end_batch)) }
+        }
     }
 }
 
@@ -1004,6 +1033,7 @@ private fun SummaryPreview() {
 private fun BatchPreview() {
     Column {
         BatchProgress(BatchState.Running(3, 12, 412_000_000, paused = true), null, {}, Modifier.heightIn(max = 300.dp))
+        PausedPanel(BatchState.Paused(5, 12, 412_000_000), {}, {}, Modifier.heightIn(max = 200.dp))
         BatchResultPanel(BatchResult(12, 10, mapOf(Refusal.NOT_SMALLER to 2), 1_300_000_000, emptyList()), 0, 30, false, {}, {}, Modifier.heightIn(max = 300.dp))
     }
 }

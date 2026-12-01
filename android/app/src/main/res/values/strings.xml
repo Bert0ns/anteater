@@ -445,7 +445,7 @@
     <string name="compress_saved">%1$s saved so far</string>
     <string name="compress_paused">Paused while the phone cools down · %1$s</string>
     <string name="compress_waiting">Waiting for the scan to finish</string>
-    <string name="compress_cancel">Cancel</string>
+    <string name="compress_pause">Pause</string>
     <string name="storage_map">Storage map</string>
     <string name="storage_map_card_details_direct">Files in this folder \u2022 %1$s</string>
     <string name="storage_map_root">All explored folders</string>
@@ -515,8 +515,13 @@
     <string name="compress_tile_not_selected">Not selected</string>
     <string name="compress_heat_pause">Paused while the phone cools down.</string>
     <string name="compress_waiting_scan">Waiting for the scan to finish. The compression starts by itself afterwards.</string>
-    <string name="compress_screen_cancel_hint">Stopping waits for the photo in progress, or ends the video in progress. What is already compressed stays compressed.</string>
-    <string name="compress_screen_cancel">Stop compressing</string>
+    <string name="compress_screen_pause_hint">Pausing waits for the photo in progress. A video in progress stops, and starts again from the beginning when you resume. What is already compressed stays compressed.</string>
+    <plurals name="compress_paused_left">
+        <item quantity="one">Paused, %1$d of %2$d left</item>
+        <item quantity="other">Paused, %1$d of %2$d left</item>
+    </plurals>
+    <string name="compress_resume">Resume</string>
+    <string name="compress_end_batch">End batch</string>
     <plurals name="compress_result_compressed">
         <item quantity="one">%d photo compressed</item>
         <item quantity="other">%d photos compressed</item>
