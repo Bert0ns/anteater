@@ -58,6 +58,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
 import java.time.Duration
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.TimeZone
@@ -962,6 +963,100 @@ class IndexingWorkTest {
                 done.complete(Unit)
             }
         }
+    }
+
+    private fun schedule(hour: Int, kind: ScanKind = ScanKind.IMAGES, charging: Boolean = false) = Indexing.schedule(app, LocalTime.of(hour, 0), kind, charging, now)
+
+    private fun scheduledScans() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Indexing.SCHEDULED_WORK).get().filterNot { it.state.isFinished }
+
+    private fun scheduleNow() = runBlocking { withTimeout(10_000) { Indexing.scheduled(app).first() } }
+
+    /** Lets the scheduled request start, as if its time had come and its constraints were met. */
+    private fun startScheduled() {
+        val id = scheduledScans().single().id
+        WorkManagerTestInitHelper.getTestDriver(app)!!.apply {
+            setAllConstraintsMet(id)
+            setInitialDelayMet(id)
+        }
+    }
+
+    @Test
+    fun `a scan scheduled for a time still ahead today runs then, with a battery that is not low and no idle device`() {
+        schedule(23)
+
+        val info = scheduledScans().single()
+        assertEquals(millis(at(21, 23)), info.nextScheduleTimeMillis)
+        assertTrue(info.constraints.requiresBatteryNotLow())
+        assertFalse(info.constraints.requiresCharging())
+        assertFalse(info.constraints.requiresDeviceIdle())
+        assertEquals(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false), scheduleNow())
+    }
+
+    @Test
+    fun `a scan scheduled for a time already gone today runs tomorrow, and a new schedule replaces the first`() {
+        schedule(23)
+        schedule(9, ScanKind.VIDEOS, charging = true)
+
+        val info = scheduledScans().single()
+        assertEquals(millis(at(22, 9)), info.nextScheduleTimeMillis)
+        assertTrue(info.constraints.requiresCharging())
+        assertEquals(ScheduledScan(LocalTime.of(9, 0), ScanKind.VIDEOS, charging = true), scheduleNow())
+    }
+
+    @Test
+    fun `cancelling the schedule removes it`() {
+        schedule(23)
+
+        Indexing.cancelSchedule(app)
+
+        assertEquals(emptyList<WorkInfo>(), scheduledScans())
+        assertNull(scheduleNow())
+    }
+
+    @Test
+    fun `a pending schedule is no scan, Scan now runs, and the app's stop leaves the schedule`() {
+        schedule(23)
+        assertNull(progressNow())
+
+        Indexing.scanNow(app)
+        runBlocking { withTimeout(10_000) { Indexing.progress(app).filterNotNull().first() } }
+        assertEquals(1, scans.get())
+
+        runBlocking { Indexing.stop(app) }
+
+        runBlocking { withTimeout(10_000) { while (IndexWorker.running.isLocked) yield() } }
+        assertEquals(WorkInfo.State.ENQUEUED, scheduledScans().single().state)
+        assertEquals(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false), scheduleNow())
+    }
+
+    @Test
+    fun `a scheduled Scan videos runs the video scan, counts as Scan videos, and the app's stop stops it`() {
+        schedule(23, ScanKind.VIDEOS)
+
+        startScheduled()
+
+        assertEquals(1, scans.get())
+        assertEquals(ScanProgress("detectors", 1, 2, kind = ScanKind.VIDEOS), progressNow())
+        assertTrue((app as AnteaterApp).videoScans.ran)
+        assertNull(scheduleNow())
+
+        runBlocking { Indexing.stop(app) }
+
+        runBlocking { withTimeout(10_000) { while (IndexWorker.running.isLocked) yield() } }
+        assertEquals(emptyList<WorkInfo>(), scheduledScans())
+    }
+
+    @Test
+    fun `a scheduled scan waits for a scan that holds the lock, and then scans`() {
+        schedule(23)
+        runBlocking { IndexWorker.running.lock() }
+        startScheduled()
+        Thread.sleep(300)
+        assertEquals(0, scans.get())
+
+        IndexWorker.running.unlock()
+
+        runBlocking { withTimeout(10_000) { while (scans.get() == 0) yield() } }
     }
 
     private fun runCountingScan(loadModel: Boolean, stopWith: GroupDetector? = null, fail: Boolean = false): Pair<CountingScan, CountingRuntime> {

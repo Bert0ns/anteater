@@ -4,10 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.pipeline.ScanProgress
+import io.github.bert0ns.anteater.pipeline.ScheduledScan
 import io.github.bert0ns.anteater.pipeline.VIDEO_FRAMES_STEP
 import io.github.bert0ns.anteater.pipeline.VIDEO_METADATA_STEP
 import org.junit.Assert.assertEquals
@@ -17,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalTime
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36]) // Compose tests reach InputManager.getInstance, which SDK 37 removed
@@ -259,5 +263,66 @@ class ScanStatusTest {
         compose.setContent { ScanStatus(progress = null, onScan = {}, indexEmpty = true) }
 
         compose.onNodeWithText("Last scan", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Schedule opens a sheet whose confirm schedules the tab's scan, at 23 by default and without the charger`() {
+        val scheduled = mutableListOf<Pair<LocalTime, Boolean>>()
+        compose.setContent { ScanStatus(progress = null, onScan = {}, onSchedule = { at, charging -> scheduled += at to charging }, kind = ScanKind.VIDEOS) }
+
+        compose.onNodeWithText("Schedule").performClick()
+        compose.onNodeWithText("Schedule a video scan").assertExists()
+        compose.onNodeWithText("Schedule the scan").performScrollTo().performClick()
+
+        assertEquals(listOf(LocalTime.of(23, 0) to false), scheduled)
+        compose.onNodeWithText("Schedule a video scan").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the charger switch makes the schedule wait for the charger`() {
+        val scheduled = mutableListOf<Pair<LocalTime, Boolean>>()
+        compose.setContent { ScanStatus(progress = null, onScan = {}, onSchedule = { at, charging -> scheduled += at to charging }) }
+
+        compose.onNodeWithText("Schedule").performClick()
+        compose.onNodeWithText("Schedule a photo scan").assertExists()
+        compose.onNodeWithText("Wait for the charger").performScrollTo().performClick()
+        compose.onNodeWithText("Schedule the scan").performScrollTo().performClick()
+
+        assertEquals(listOf(LocalTime.of(23, 0) to true), scheduled)
+    }
+
+    @Test
+    fun `a scheduled scan shows its time and Cancel in place of Schedule, and Scan now stays`() {
+        var cancels = 0
+        compose.setContent { ScanStatus(progress = null, onScan = {}, scheduled = ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = true), onCancelSchedule = { cancels++ }) }
+
+        compose.onNodeWithText("Photo scan · Scheduled after 11:00", substring = true).assertExists()
+        compose.onNodeWithText("while charging", substring = true).assertExists()
+        compose.onNodeWithText("Scan now").assertExists()
+        compose.onNodeWithText("Schedule").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cancel the scheduled scan").performClick()
+        assertEquals(1, cancels)
+    }
+
+    @Test
+    fun `a scheduled video scan shows on the Photos tab too`() {
+        compose.setContent { ScanStatus(progress = null, onScan = {}, scheduled = ScheduledScan(LocalTime.of(7, 30), ScanKind.VIDEOS, charging = false)) }
+
+        compose.onNodeWithText("Video scan · Scheduled after 7:30", substring = true).assertExists()
+        compose.onNodeWithText("while charging", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Schedule waits while a compression runs, as Scan now does`() {
+        compose.setContent { ScanStatus(progress = null, onScan = {}, compressing = true) }
+
+        compose.onNodeWithText("Schedule").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Schedule hides while a scan runs`() {
+        compose.setContent { ScanStatus(ScanProgress("detectors", 12, 100), onScan = {}) }
+
+        compose.onNodeWithText("Schedule").assertDoesNotExist()
     }
 }

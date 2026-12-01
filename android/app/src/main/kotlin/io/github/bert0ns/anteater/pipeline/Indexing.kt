@@ -16,6 +16,7 @@ import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -85,6 +86,15 @@ object Indexing {
     /** The [ScanKind] the running scan reports, which a night pass that does both changes as it goes. */
     const val KIND = "kind"
 
+    /** The unique work of the one scan scheduled for later, of either kind (docs/design.md §4). */
+    const val SCHEDULED_WORK = "scan-scheduled"
+
+    /** Only on a scheduled request: [stop] leaves it alone until it runs, and its worker retries rather than give way to a batch. */
+    const val SCHEDULED_TAG = "index-scheduled"
+
+    /** Prefix of the tag that keeps the time the user picked, which the tab shows after a restart too. */
+    private const val SCHEDULED_AT = "index-scheduled-at:"
+
     /** The time the nightly scan is aimed at. */
     private val NIGHT_START = LocalTime.of(2, 0)
 
@@ -110,8 +120,39 @@ object Indexing {
     }
 
     /**
+     * Schedules "Scan now", or "Scan videos" for [kind], at the next [at] after [now], replacing the schedule there was.
+     * It waits for a battery that is not low, and for the charger when [charging] is set, but never for an idle device.
+     * Its own unique work, so it does not block the buttons' KEEP. A batch that holds the lock puts it back by 10 minutes.
+     */
+    fun schedule(context: Context, at: LocalTime, kind: ScanKind, charging: Boolean, now: ZonedDateTime = now(context)) {
+        val constraints = Constraints.Builder().setRequiresBatteryNotLow(true).setRequiresCharging(charging).build()
+        val builder = OneTimeWorkRequestBuilder<IndexWorker>()
+            .setInitialDelay(Duration.between(now, nextAt(now, at)))
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.MINUTES)
+            .addTag(TAG)
+            .addTag(SCHEDULED_TAG)
+            .addTag(SCHEDULED_AT + at)
+        if (kind == ScanKind.VIDEOS) builder.addTag(VIDEO_TAG)
+        WorkManager.getInstance(context).enqueueUniqueWork(SCHEDULED_WORK, ExistingWorkPolicy.REPLACE, builder.build())
+    }
+
+    fun cancelSchedule(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(SCHEDULED_WORK)
+    }
+
+    /** The scan scheduled for later, until it runs, or null. A run put back by a batch shows as scheduled again. */
+    fun scheduled(context: Context): Flow<ScheduledScan?> = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(SCHEDULED_WORK).map { infos ->
+        infos.firstOrNull { !it.state.isFinished && it.state != WorkInfo.State.RUNNING }?.let { info ->
+            val at = info.tags.first { it.startsWith(SCHEDULED_AT) }.removePrefix(SCHEDULED_AT)
+            ScheduledScan(LocalTime.parse(at), if (VIDEO_TAG in info.tags) ScanKind.VIDEOS else ScanKind.IMAGES, info.constraints.requiresCharging())
+        }
+    }
+
+    /**
      * Stops the running scan with the cancel the notification's "Stop scanning" sends: that request's own, by its id.
-     * A stopped nightly run adds its request back as it ends, and the nightly request of a stopped "Scan now" is untouched.
+     * A stopped nightly run adds its request back as it ends, and the nightly request of a stopped "Scan now" is untouched,
+     * as is a scheduled one that has not started.
      */
     suspend fun stop(context: Context) {
         val manager = WorkManager.getInstance(context)
@@ -120,9 +161,9 @@ object Indexing {
 
     /**
      * A request of "Scan now" or "Scan videos" that waits to start, like one WorkManager put back after its process was killed.
-     * The nightly request waits for the night, and is no scan until it runs.
+     * The nightly request waits for the night and a scheduled one for its time, and neither is a scan until it runs.
      */
-    private fun WorkInfo.waits() = !state.isFinished && state != WorkInfo.State.RUNNING && NIGHTLY_TAG !in tags
+    private fun WorkInfo.waits() = !state.isFinished && state != WorkInfo.State.RUNNING && NIGHTLY_TAG !in tags && SCHEDULED_TAG !in tags
 
     /**
      * Later passes only process new or changed files, so a daily one while charging is cheap.
@@ -153,9 +194,12 @@ object Indexing {
     }
 
     /** The next [NIGHT_START] after [now]. */
-    private fun nextNight(now: ZonedDateTime): ZonedDateTime {
-        val tonight = now.toLocalDate().atTime(NIGHT_START).atZone(now.zone)
-        return if (tonight.isAfter(now)) tonight else now.toLocalDate().plusDays(1).atTime(NIGHT_START).atZone(now.zone)
+    private fun nextNight(now: ZonedDateTime) = nextAt(now, NIGHT_START)
+
+    /** The next [time] after [now]: today if it is still ahead, else tomorrow. */
+    private fun nextAt(now: ZonedDateTime, time: LocalTime): ZonedDateTime {
+        val today = now.toLocalDate().atTime(time).atZone(now.zone)
+        return if (today.isAfter(now)) today else now.toLocalDate().plusDays(1).atTime(time).atZone(now.zone)
     }
 
     /** WorkManager's clock, so a test can move it. */
@@ -261,6 +305,9 @@ enum class ScanKind { IMAGES, VIDEOS }
  */
 data class ScanProgress(val step: String, val done: Int, val total: Int, val leftMs: Long? = null, val kind: ScanKind = ScanKind.IMAGES, val waiting: Boolean = false)
 
+/** A scan scheduled for the next [at], "Scan videos" when [kind] says so, waiting for the charger when [charging] is set. */
+data class ScheduledScan(val at: LocalTime, val kind: ScanKind, val charging: Boolean)
+
 /**
  * The night rule (docs/design.md §4): the night pass analyses videos only once the user has run "Scan videos", and the switch
  * in Settings turns that off.
@@ -305,6 +352,9 @@ class ImageScanSetting(private val preferences: SharedPreferences) {
 open class IndexWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     private val nightly get() = Indexing.NIGHTLY_TAG in tags
 
+    /** A scan the user scheduled for later: it is put back, not dropped, when a batch goes first. */
+    private val scheduled get() = Indexing.SCHEDULED_TAG in tags
+
     /** A "Scan videos" request: the walk, then only the video steps. */
     private val videoScan get() = Indexing.VIDEO_TAG in tags
 
@@ -317,6 +367,8 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             // Two scans would share the index and the model. A nightly run gives way to one already running. "Scan now"
             // waits instead: right after "Stop scanning" the stopped scan can still hold the lock, and a tap must not be
             // lost. It still gives way to a compression batch, which holds the lock for the whole batch (docs/design.md §9).
+            // A scheduled scan waits like "Scan now", and a batch puts it back for later instead.
+            val givenWay = if (scheduled) Result.retry() else Result.success()
             val locked = when {
                 nightly -> running.tryLock()
                 CompressBatch.busy -> false
@@ -326,11 +378,11 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
                 }
             }
             return when {
-                !locked -> Result.success()
+                !locked -> givenWay
                 else -> try {
                     // A compression batch asked for or running goes first, and the scan after it reads its copies (docs/design.md §9).
                     if (CompressBatch.busy) {
-                        Result.success()
+                        givenWay
                     } else {
                         // The user asked for videos, so the night takes them from now on, whether this scan ends or not.
                         if (videoScan) (applicationContext as AnteaterApp).videoScans.ran = true

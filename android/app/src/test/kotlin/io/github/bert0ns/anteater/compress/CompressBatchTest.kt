@@ -8,6 +8,7 @@ import androidx.work.Configuration
 import androidx.work.ForegroundInfo
 import androidx.work.ListenableWorker
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
@@ -22,6 +23,7 @@ import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.pipeline.FakeScan
 import io.github.bert0ns.anteater.pipeline.IndexWorker
 import io.github.bert0ns.anteater.pipeline.Indexing
+import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.copyFileFor
@@ -57,6 +59,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.time.LocalTime
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -340,6 +343,29 @@ class CompressBatchTest {
         waitFor { !running() }
         Indexing.scanNow(app)
         waitFor { scans.get() == 1 }
+    }
+
+    @Test
+    fun `a scheduled scan that comes while a batch runs is put back for later, not dropped`() {
+        val gate = CompletableDeferred<Unit>()
+        onPhoto = { gate.await() }
+        start(photo("a.jpg"))
+        waitFor { started.isNotEmpty() }
+        Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.IMAGES, charging = false)
+        val request = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Indexing.SCHEDULED_WORK).get().single().id
+
+        WorkManagerTestInitHelper.getTestDriver(app)!!.apply {
+            setAllConstraintsMet(request)
+            setInitialDelayMet(request)
+        }
+
+        val info = WorkManager.getInstance(app).getWorkInfoById(request).get()!!
+        assertEquals(0, scans.get())
+        assertEquals(WorkInfo.State.ENQUEUED, info.state)
+        assertEquals(1, info.runAttemptCount)
+        gate.complete(Unit)
+        assertEquals(1, finished().compressed)
+        WorkManager.getInstance(app).cancelWorkById(request)
     }
 
     @Test

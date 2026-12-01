@@ -1,5 +1,6 @@
 package io.github.bert0ns.anteater.ui
 
+import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,16 +10,30 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.materialIcon
 import androidx.compose.material.icons.materialPath
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -26,12 +41,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.pipeline.ScanProgress
+import io.github.bert0ns.anteater.pipeline.ScheduledScan
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.Date
 
 /**
  * The running scan with a progress bar, or a button that starts one: filled while nothing has been scanned, with
@@ -51,26 +75,41 @@ fun ScanStatus(
     lastScanAt: Long? = null,
     /** The scan the button starts: "Scan now" on Photos, "Scan videos" on Videos. */
     kind: ScanKind = ScanKind.IMAGES,
+    /** The one scan scheduled for later, of either kind, shown on both tabs until it runs. */
+    scheduled: ScheduledScan? = null,
+    onSchedule: (at: LocalTime, charging: Boolean) -> Unit = { _, _ -> },
+    onCancelSchedule: () -> Unit = {},
 ) {
     val start = stringResource(if (kind == ScanKind.VIDEOS) R.string.scan_videos else R.string.scan_now)
     Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             // A scan does not start under a compression (design §9), so the button waits for it to end.
-            progress == null && compressing -> Text(stringResource(if (kind == ScanKind.VIDEOS) R.string.compress_scan_videos_blocked else R.string.compress_scan_blocked))
+            progress == null && compressing -> {
+                Text(stringResource(if (kind == ScanKind.VIDEOS) R.string.compress_scan_videos_blocked else R.string.compress_scan_blocked))
+                ScheduledLine(scheduled, onCancelSchedule)
+            }
             progress == null && indexEmpty -> {
                 Text(stringResource(R.string.scan_empty))
-                Button(onClick = onScan) { Text(start) }
-            }
-            progress == null -> FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = onScan) { Text(start) }
-                if (lastScanAt != null) {
-                    val context = LocalContext.current
-                    Text(
-                        stringResource(R.string.scan_last, DateUtils.formatDateTime(context, lastScanAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = onScan) { Text(start) }
+                    if (scheduled == null) ScheduleButton(kind, onSchedule)
                 }
+                ScheduledLine(scheduled, onCancelSchedule)
+            }
+            progress == null -> {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = onScan) { Text(start) }
+                    if (scheduled == null) ScheduleButton(kind, onSchedule)
+                    if (lastScanAt != null) {
+                        val context = LocalContext.current
+                        Text(
+                            stringResource(R.string.scan_last, DateUtils.formatDateTime(context, lastScanAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                ScheduledLine(scheduled, onCancelSchedule)
             }
             // A request that waits to start has no phase yet, and the other tab's button would add nothing.
             progress.waiting -> {
@@ -95,6 +134,57 @@ fun ScanStatus(
                 StopButton(onStop)
             }
         }
+    }
+}
+
+/**
+ * "Schedule" beside the scan button: a sheet with the time and the charger switch, which schedules the tab's scan for the
+ * next time that comes round (docs/design.md §4).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScheduleButton(kind: ScanKind, onSchedule: (LocalTime, Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    TextButton({ open = true }) { Text(stringResource(R.string.scan_schedule)) }
+    if (!open) return
+    val time = rememberTimePickerState(initialHour = 23, initialMinute = 0, is24Hour = DateFormat.is24HourFormat(LocalContext.current))
+    var charging by remember { mutableStateOf(false) }
+    ModalBottomSheet({ open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(if (kind == ScanKind.VIDEOS) R.string.scan_schedule_videos else R.string.scan_schedule_images),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(stringResource(R.string.scan_schedule_hint), style = MaterialTheme.typography.bodyMedium)
+            TimePicker(time, Modifier.align(Alignment.CenterHorizontally))
+            Row(
+                Modifier.fillMaxWidth().toggleable(charging, role = Role.Switch) { charging = it }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.scan_schedule_charger), Modifier.weight(1f))
+                Switch(charging, null)
+            }
+            Button({
+                open = false
+                onSchedule(LocalTime.of(time.hour, time.minute), charging)
+            }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.scan_schedule_confirm)) }
+        }
+    }
+}
+
+/** "Photo scan · Scheduled after 23:00, while charging", with Cancel, in the phone's 12 or 24 hour format. */
+@Composable
+private fun ScheduledLine(scheduled: ScheduledScan?, onCancel: () -> Unit) {
+    if (scheduled == null) return
+    val context = LocalContext.current
+    val millis = scheduled.at.atDate(LocalDate.now()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val time = DateFormat.getTimeFormat(context).format(Date(millis))
+    val text = stringResource(if (scheduled.charging) R.string.scan_scheduled_charging else R.string.scan_scheduled, time)
+    val cancel = stringResource(R.string.scan_schedule_cancel)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.scan_joined, stringResource(Indexing.scanName(scheduled.kind)), text), style = MaterialTheme.typography.bodyMedium)
+        TextButton(onCancel, Modifier.semantics { contentDescription = cancel }) { Text(stringResource(R.string.cancel)) }
     }
 }
 
