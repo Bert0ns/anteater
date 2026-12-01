@@ -44,6 +44,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.compress.BatchResult
+import io.github.bert0ns.anteater.compress.BatchSchedule
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressibleImage
 import io.github.bert0ns.anteater.compress.CompressibleVideo
@@ -87,6 +89,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.time.LocalTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -99,20 +102,40 @@ class RecordingBatches(initial: BatchState = BatchState.Idle) : CompressBatches 
     var pauses = 0
     var resumes = 0
     var ends = 0
+    var startNows = 0
+    var cancels = 0
+
+    /** The schedule of each batch started for later, and of each paused one scheduled to resume. */
+    val scheduled = mutableListOf<BatchSchedule>()
+    val scheduledResumes = mutableListOf<BatchSchedule>()
     val undone = mutableListOf<BatchResult>()
     var stayed: List<MediaRef> = emptyList()
 
     /** Holds an undo until the test lets it go, as a running scan does. */
     var undoGate: CompletableDeferred<Unit>? = null
 
-    override fun start(paths: List<String>, level: CompressionLevel): Boolean {
+    override fun start(paths: List<String>, level: CompressionLevel, schedule: BatchSchedule?): Boolean {
         started += paths to level
+        schedule?.let { scheduled += it }
         return true
     }
 
-    override fun startVideos(paths: List<String>, resolution: ResolutionCap, frameRate: FrameRateCap): Boolean {
+    override fun startVideos(paths: List<String>, resolution: ResolutionCap, frameRate: FrameRateCap, schedule: BatchSchedule?): Boolean {
         startedVideos += Triple(paths, resolution, frameRate)
+        schedule?.let { scheduled += it }
         return true
+    }
+
+    override fun schedule(schedule: BatchSchedule) {
+        scheduledResumes += schedule
+    }
+
+    override fun startNow() {
+        startNows++
+    }
+
+    override fun cancelSchedule() {
+        cancels++
     }
 
     override fun pause() {
@@ -839,6 +862,66 @@ class CompressScreenTest {
     }
 
     @Test
+    fun `Schedule on the summary starts the batch for later, at 23 by default and without the charger`() {
+        val model = model(big)
+        show(model)
+        awaitText("1 photo, largest first")
+        tile("IMG_1.jpg").performClick()
+        compose.onNodeWithText("Continue with 1 photo").performClick()
+        awaitText("Compress 1 photo?")
+
+        compose.onNodeWithText("Schedule").performClick()
+        compose.onNodeWithText("The compression starts after this time", substring = true).assertExists()
+        compose.onNodeWithText("Wait for the charger").performScrollTo().assertExists()
+        compose.onNodeWithText("Schedule the compression").performScrollTo().performClick()
+
+        assertEquals(listOf(listOf(big.path) to CompressionLevel.BALANCED), batches.started)
+        assertEquals(listOf(BatchSchedule(LocalTime.of(23, 0), charging = false)), batches.scheduled)
+        assertEquals(emptySet<String>(), model.state.value.selected)
+    }
+
+    @Test
+    fun `a scheduled batch takes the page with its time, the charger and the files left, and starts now or cancels on request`() {
+        batches.mutableState.value = BatchState.Scheduled(LocalTime.of(23, 0), charging = true, done = 0, total = 12, savedBytes = 0)
+        show(model(big))
+
+        awaitText("Starts after 11:00", substring = true)
+        compose.onNodeWithText("while charging", substring = true).assertExists()
+        compose.onNodeWithText("12 of 12 left").assertExists()
+        compose.onNodeWithText("saved so far", substring = true).assertDoesNotExist()
+        compose.onAllNodesWithText("Continue", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("Start now").performClick()
+        compose.onNodeWithContentDescription("Cancel the scheduled compression").performClick()
+
+        assertEquals(1, batches.startNows)
+        assertEquals(1, batches.cancels)
+    }
+
+    @Test
+    fun `a scheduled resume shows the saving so far`() {
+        batches.mutableState.value = BatchState.Scheduled(LocalTime.of(7, 30), charging = false, done = 5, total = 12, savedBytes = 412_000_000)
+        show(model(big))
+
+        awaitText("Starts after 7:30", substring = true)
+        compose.onNodeWithText("while charging", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("7 of 12 left").assertExists()
+        compose.onNodeWithText("${size(412_000_000)} saved so far").assertExists()
+    }
+
+    @Test
+    fun `Schedule on a paused batch schedules its resume`() {
+        batches.mutableState.value = BatchState.Paused(5, 12, 412_000_000)
+        show(model(big))
+        awaitText("Paused, 7 of 12 left")
+
+        compose.onNodeWithText("Schedule").performClick()
+        compose.onNodeWithText("Wait for the charger").performScrollTo().performClick()
+        compose.onNodeWithText("Schedule the compression").performScrollTo().performClick()
+
+        assertEquals(listOf(BatchSchedule(LocalTime.of(23, 0), charging = true)), batches.scheduledResumes)
+    }
+
+    @Test
     fun `cancelling the summary starts nothing`() {
         show(model(big))
         awaitText("1 photo, largest first")
@@ -1240,6 +1323,19 @@ class CompressScreenTest {
         compose.onNodeWithText("Compress 2 videos").performClick()
 
         assertEquals(listOf(Triple(listOf("/sdcard/DCIM/a.mp4", "/sdcard/DCIM/b.mp4"), ResolutionCap.P1080, FrameRateCap.FPS_60)), batches.startedVideos)
+        assertEquals(emptySet<String>(), model.state.value.videoSelected)
+    }
+
+    @Test
+    fun `Schedule on the summary of videos starts their batch for later`() {
+        val model = summaryOf(clip("a", 100.0))
+        awaitText("Compress 1 video?")
+
+        compose.onNodeWithText("Schedule").performClick()
+        compose.onNodeWithText("Schedule the compression").performScrollTo().performClick()
+
+        assertEquals(listOf(Triple(listOf("/sdcard/DCIM/a.mp4"), ResolutionCap.P1080, FrameRateCap.FPS_60)), batches.startedVideos)
+        assertEquals(listOf(BatchSchedule(LocalTime.of(23, 0), charging = false)), batches.scheduled)
         assertEquals(emptySet<String>(), model.state.value.videoSelected)
     }
 

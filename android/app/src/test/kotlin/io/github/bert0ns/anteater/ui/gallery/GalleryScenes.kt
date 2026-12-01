@@ -787,11 +787,30 @@ val scenes: List<Scene> = listOf(
         goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
         awaitText(str(R.string.compress_pause))
     },
-    Scene("compress-paused", "Compress, a paused batch", "Read how many photos are left and how much space the batch saved so far, then resume it or end it to see the result.", Variant.base) {
+    Scene("compress-paused", "Compress, a paused batch", "Read how many photos are left and how much space the batch saved so far, then resume it, schedule its resume for later, or end it to see the result.", Variant.base) {
         val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Paused(done = 5, total = 12, savedBytes = 41_300_000)))
         val model = app(compress = setup)
         goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
         awaitText(str(R.string.compress_end_batch))
+    },
+    Scene("compress-paused-schedule", "Compress, the sheet that schedules the resume of a paused batch", "Pick the time the batch goes on after, today or tomorrow, choose whether it waits for the charger, and schedule it.", Variant.base) {
+        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Paused(done = 5, total = 12, savedBytes = 41_300_000)))
+        val model = app(compress = setup)
+        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+        click(str(R.string.scan_schedule))
+        awaitText(str(R.string.compress_schedule_confirm))
+    },
+    Scene("compress-scheduled", "Compress, a batch scheduled for tonight", "Read when the batch starts, that it waits for the charger and how many photos it has, then start it now or cancel it.", Variant.base) {
+        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Scheduled(LocalTime.of(23, 0), charging = true, done = 0, total = 12, savedBytes = 0)))
+        val model = app(compress = setup)
+        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+        awaitText(str(R.string.compress_start_now))
+    },
+    Scene("compress-scheduled-resume", "Compress, a paused batch scheduled to resume", "Read when the batch goes on, how many photos are left and how much space it saved so far, then start it now or cancel it to see the result.", Variant.base) {
+        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Scheduled(LocalTime.of(7, 30), charging = false, done = 5, total = 12, savedBytes = 41_300_000)))
+        val model = app(compress = setup)
+        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+        awaitText(str(R.string.compress_start_now))
     },
     Scene("compress-waiting-scan", "Compress, a batch waiting for the scan to end", "Read that the batch starts when the scan ends and which phase the scan is in, or pause it.", Variant.base) {
         val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.WaitingForScan(total = 12)))

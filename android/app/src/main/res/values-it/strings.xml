@@ -586,6 +586,18 @@
     </plurals>
     <string name="compress_resume">Riprendi</string>
     <string name="compress_end_batch">Termina la compressione</string>
+    <string name="compress_schedule_title">Programma una compressione</string>
+    <string name="compress_schedule_hint">La compressione parte dopo quest\'ora, oggi o domani, quando la batteria non è scarica.</string>
+    <string name="compress_schedule_confirm">Programma la compressione</string>
+    <string name="compress_scheduled">Parte dopo le ore %1$s</string>
+    <string name="compress_scheduled_charging">Parte dopo le ore %1$s, durante la ricarica</string>
+    <plurals name="compress_scheduled_left">
+        <item quantity="one">Ne resta %1$d su %2$d</item>
+        <item quantity="many">Ne restano %1$d su %2$d</item>
+        <item quantity="other">Ne restano %1$d su %2$d</item>
+    </plurals>
+    <string name="compress_start_now">Avvia ora</string>
+    <string name="compress_schedule_cancel">Annulla la compressione programmata</string>
     <plurals name="compress_result_compressed">
         <item quantity="one">%d foto compressa</item>
         <item quantity="other">%d foto compresse</item>

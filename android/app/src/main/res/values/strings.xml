@@ -522,6 +522,17 @@
     </plurals>
     <string name="compress_resume">Resume</string>
     <string name="compress_end_batch">End batch</string>
+    <string name="compress_schedule_title">Schedule a compression</string>
+    <string name="compress_schedule_hint">The compression starts after this time, today or tomorrow, once the battery is not low.</string>
+    <string name="compress_schedule_confirm">Schedule the compression</string>
+    <string name="compress_scheduled">Starts after %1$s</string>
+    <string name="compress_scheduled_charging">Starts after %1$s, while charging</string>
+    <plurals name="compress_scheduled_left">
+        <item quantity="one">%1$d of %2$d left</item>
+        <item quantity="other">%1$d of %2$d left</item>
+    </plurals>
+    <string name="compress_start_now">Start now</string>
+    <string name="compress_schedule_cancel">Cancel the scheduled compression</string>
     <plurals name="compress_result_compressed">
         <item quantity="one">%d photo compressed</item>
         <item quantity="other">%d photos compressed</item>
