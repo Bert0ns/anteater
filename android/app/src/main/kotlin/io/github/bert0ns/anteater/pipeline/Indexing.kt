@@ -378,7 +378,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             val givenWay = if (scheduled) Result.retry() else Result.success()
             val locked = when {
                 nightly -> running.tryLock()
-                CompressBatch.busy -> false
+                CompressBatch.busy(applicationContext) -> false
                 else -> {
                     running.lock()
                     true
@@ -388,7 +388,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
                 !locked -> givenWay
                 else -> try {
                     // A compression batch asked for or running goes first, and the scan after it reads its copies (docs/design.md §9).
-                    if (CompressBatch.busy) {
+                    if (CompressBatch.busy(applicationContext)) {
                         givenWay
                     } else {
                         // The user asked for videos, so the night takes them from now on, whether this scan ends or not.

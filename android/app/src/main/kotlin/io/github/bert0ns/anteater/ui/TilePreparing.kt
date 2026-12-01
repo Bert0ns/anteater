@@ -94,7 +94,7 @@ open class TilePrepareWorker(context: Context, parameters: WorkerParameters) : C
 
     /** Why it stops before the next photo or preview: a compression batch, a scan or heat. Null when it goes on. */
     private fun stop(): Result? = when {
-        CompressBatch.busy -> Result.retry()
+        CompressBatch.busy(applicationContext) -> Result.retry()
         IndexWorker.running.isLocked -> Result.success()
         hot() -> Result.success()
         else -> null

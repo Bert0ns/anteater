@@ -12,6 +12,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
@@ -20,6 +21,7 @@ import io.github.bert0ns.anteater.index.memoryIndex
 import io.github.bert0ns.anteater.metadata.readMetadata
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.pipeline.FakeScan
 import io.github.bert0ns.anteater.pipeline.IndexWorker
@@ -134,7 +136,8 @@ class CompressBatchTest {
             foregrounds += info
         }
 
-        override suspend fun compress(image: MediaRef, level: CompressionLevel): Compression = withContext(NonCancellable) {
+        // Another dispatcher, as the real compressor's: coming back from it is where a cancel can throw the outcome away.
+        override suspend fun compress(image: MediaRef, level: CompressionLevel): Compression = withContext(Dispatchers.IO + NonCancellable) {
             started += image.path
             onPhoto(image)
             // Robolectric's ActivityManager reports no free memory.
@@ -500,21 +503,209 @@ class CompressBatchTest {
     }
 
     @Test
-    fun `a worker that is not the batch's own leaves its request alone`() {
+    fun `a second run of the job finds the batch ended and does nothing`() {
         val stray = OneTimeWorkRequestBuilder<CompressWorker>().build()
         val gate = CompletableDeferred<Unit>()
-        onWork = { if (it != stray.id) gate.await() }
+        onWork = { if (it == stray.id) gate.await() }
         val image = photo("a.jpg")
-        start(image)
 
-        // As WorkManager's rerun of a worker from an earlier process.
+        // As WorkManager's rerun of a job from an earlier process, which starts with the batch's own.
         WorkManager.getInstance(app).enqueue(stray)
+        start(image)
+        val result = finished()
+        gate.complete(Unit)
         waitFor { WorkManager.getInstance(app).getWorkInfoById(stray.id).get()!!.state.isFinished }
 
-        assertEquals(emptyList<String>(), started)
-        assertEquals(BatchState.Running(0, 1, 0), CompressBatch.state.value)
+        assertEquals(listOf(image.path), started)
+        assertEquals(BatchState.Finished(result), CompressBatch.state.value)
+    }
+
+    /** Stops the running job as the system does, for a constraint, and returns its id: WorkManager enqueues it again. */
+    private fun stopBySystem(): UUID {
+        val job = WorkManager.getInstance(app).getWorkInfosForUniqueWork(CompressBatch.WORK).get().single { it.state == WorkInfo.State.RUNNING }
+        WorkManagerImpl.getInstance(app).processor.stopAndCancelWork(job.id.toString(), WorkInfo.STOP_REASON_CONSTRAINT_CHARGING)
+        return job.id
+    }
+
+    @Test
+    fun `a stop by the system keeps the batch, and the job run again goes on with the photos left`() {
+        val inFirst = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val runs = AtomicInteger()
+        onWork = { runs.incrementAndGet() }
+        val images = listOf(photo("a.jpg"), photo("b.jpg"), photo("c.jpg"))
+        onPhoto = {
+            if (it == images[0]) {
+                inFirst.complete(Unit)
+                gate.await()
+            }
+        }
+        start(*images.toTypedArray())
+        runBlocking { withTimeout(10_000) { inFirst.await() } }
+
+        val job = stopBySystem()
         gate.complete(Unit)
-        assertEquals(1, finished().compressed)
+        waitFor { WorkManager.getInstance(app).getWorkInfoById(job).get()!!.state == WorkInfo.State.ENQUEUED && !IndexWorker.running.isLocked }
+        assertEquals(BatchState.Running(1, 3, images[0].size - File(images[0].path).length()), CompressBatch.state.value)
+        assertEquals(listOf(images[1].path, images[2].path), CompressBatch.saved(app)!!.left)
+        // The test scheduler holds a job run again as it holds a delayed one.
+        WorkManagerTestInitHelper.getTestDriver(app)!!.setInitialDelayMet(job)
+        val result = finished()
+
+        assertEquals(2, runs.get())
+        assertEquals(images.map { it.path }, started)
+        assertEquals(3, result.total)
+        assertEquals(3, result.compressed)
+        assertEquals(images, result.originals)
+        assertEquals(images.sumOf { it.size - File(it.path).length() }, result.savedBytes)
+        waitFor { !running() }
+        assertEquals(null, CompressBatch.saved(app))
+    }
+
+    @Test
+    fun `a stop by the system during the last photo ends the batch, since nothing is left for a run again`() {
+        val inLast = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val image = photo("a.jpg")
+        onPhoto = {
+            inLast.complete(Unit)
+            gate.await()
+        }
+        start(image)
+        runBlocking { withTimeout(10_000) { inLast.await() } }
+
+        val job = stopBySystem()
+        gate.complete(Unit)
+        val result = finished()
+
+        assertEquals(1, result.compressed)
+        assertEquals(listOf(image), result.originals)
+        assertEquals(null, CompressBatch.saved(app))
+        // WorkManager still runs the job again, which finds no batch and does nothing.
+        WorkManagerTestInitHelper.getTestDriver(app)!!.setInitialDelayMet(job)
+        waitFor { WorkManager.getInstance(app).getWorkInfoById(job).get()!!.state.isFinished }
+        assertEquals(listOf(image.path), started)
+        assertEquals(BatchState.Finished(result), CompressBatch.state.value)
+    }
+
+    @Test
+    fun `a batch a killed process left shows as running at app start, holds off a scan, and goes on with the photos left`() {
+        val first = photo("a.jpg")
+        val second = photo("b.jpg")
+        val firstBytes = File(first.path).readBytes()
+        val secondBytes = File(second.path).readBytes()
+        start(first)
+        val before = finished()
+        waitFor { !running() }
+        // What a process killed after the first of two photos leaves: the request, and no job that will run.
+        CompressBatch.reset()
+        val kind = BatchKind.Photos(CompressionLevel.HIGH)
+        CompressBatch.save(app, CompressBatch.Request(kind, listOf(second.path), before.copy(total = 2)))
+        val gate = CompletableDeferred<Unit>()
+        onPhoto = { gate.await() }
+
+        CompressBatch.restore(app)
+
+        assertEquals(BatchState.Running(1, 2, before.savedBytes), CompressBatch.state.value)
+        waitFor { started.size == 2 }
+        Indexing.scanNow(app)
+        scanEnded()
+        assertEquals(0, scans.get())
+        gate.complete(Unit)
+        val result = finished()
+        assertEquals(2, result.total)
+        assertEquals(2, result.compressed)
+        assertEquals(listOf(first, second), result.originals)
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), result) })
+        assertArrayEquals(firstBytes, File(first.path).readBytes())
+        assertArrayEquals(secondBytes, File(second.path).readBytes())
+    }
+
+    @Test
+    fun `a run after a process killed right after a swap counts that photo as compressed and does not compress the copy again`() {
+        val image = photo("a.jpg")
+        val bytes = File(image.path).readBytes()
+        start(image)
+        finished()
+        waitFor { !running() }
+        // What a process killed between the swap and the save of the request leaves: the copy at the path, its row in
+        // the index, the original in the trash, and a request that still has the photo, begun.
+        CompressBatch.reset()
+        val copySize = File(image.path).length()
+        started.clear()
+        val kind = BatchKind.Photos(CompressionLevel.HIGH)
+        CompressBatch.save(app, CompressBatch.Request(kind, listOf(image.path), BatchResult(1, 0, emptyMap(), 0, emptyList()), current = image))
+
+        CompressBatch.restore(app)
+        val result = finished()
+
+        assertEquals(emptyList<String>(), started)
+        assertEquals(1, result.compressed)
+        assertEquals(listOf(image), result.originals)
+        assertEquals(image.size - copySize, result.savedBytes)
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), result) })
+        assertArrayEquals(bytes, File(image.path).readBytes())
+    }
+
+    @Test
+    fun `a run after a kill during a file that another app made larger meanwhile refuses it, and does not count it compressed`() {
+        val image = photo("a.jpg")
+        // What a stop during the file leaves, with the file grown since by another app: no swap happened.
+        File(image.path).appendBytes(ByteArray(1024))
+        val kind = BatchKind.Photos(CompressionLevel.HIGH)
+        CompressBatch.save(app, CompressBatch.Request(kind, listOf(image.path), BatchResult(1, 0, emptyMap(), 0, emptyList()), current = image))
+
+        CompressBatch.restore(app)
+        val result = finished()
+
+        assertEquals(0, result.compressed)
+        assertEquals(mapOf<CompressRefusal, Int>(Refusal.FAILED to 1), result.refused)
+        assertEquals(emptyList<MediaRef>(), result.originals)
+    }
+
+    @Test
+    fun `a run after a kill during a file that is gone refuses it without an original, and marks its row trashed`() {
+        val image = photo("a.jpg")
+        // What a swap that stopped halfway leaves at the path, or a file deleted since: nothing.
+        File(image.path).delete()
+        val kind = BatchKind.Photos(CompressionLevel.HIGH)
+        CompressBatch.save(app, CompressBatch.Request(kind, listOf(image.path), BatchResult(1, 0, emptyMap(), 0, emptyList()), current = image))
+
+        CompressBatch.restore(app)
+        val result = finished()
+
+        assertEquals(mapOf<CompressRefusal, Int>(Refusal.FAILED to 1), result.refused)
+        assertEquals(emptyList<MediaRef>(), result.originals)
+        assertEquals(ReviewState.TRASHED, runBlocking { index.reviewState(image.path) })
+    }
+
+    @Test
+    fun `cancelling the job from its notification while it waits for a scan ends the batch`() {
+        val image = photo("a.jpg")
+        Indexing.scanNow(app)
+        waitFor { scans.get() == 1 }
+        start(image)
+        state { it is BatchState.WaitingForScan }
+
+        WorkManager.getInstance(app).cancelUniqueWork(CompressBatch.WORK)
+        val result = finished()
+        scanGate.complete(Unit)
+        scanEnded()
+
+        assertEquals(1, result.notReached)
+        assertEquals(emptyList<String>(), started)
+        assertEquals(null, CompressBatch.saved(app))
+    }
+
+    @Test
+    fun `a request reads back as it was saved`() {
+        val clip = MediaRef("/v/a.mp4", 10, 20, MediaType.VIDEO)
+        val result = BatchResult(4, 1, mapOf(VideoRefusal.PQ to 1, VideoRefusal.LEFT_IN_TRASH to 1), 5, listOf(clip, clip.copy(path = "/v/b.mp4")), listOf(clip.path), MediaType.VIDEO)
+        val request = CompressBatch.Request(BatchKind.Videos(ResolutionCap.P720, FrameRateCap.FPS_60), listOf("/v/c.mp4"), result, clip.copy(path = "/v/c.mp4"))
+
+        CompressBatch.save(app, request)
+
+        assertEquals(request, CompressBatch.saved(app))
     }
 
     @Test
