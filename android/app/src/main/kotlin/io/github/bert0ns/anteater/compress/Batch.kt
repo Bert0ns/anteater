@@ -154,7 +154,7 @@ object CompressBatch {
      */
     fun restore(context: Context, answers: Executor = Executor(Runnable::run)) {
         if (!show(context)) return
-        val jobs = WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK)
+        val jobs = runCatching { WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK) }.getOrElse { return settle(null) }
         jobs.addListener({ settle(runCatching { jobs.get() }.getOrNull()) }, answers)
     }
 
