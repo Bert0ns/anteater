@@ -225,6 +225,7 @@ private fun AppContent(model: ReviewViewModel) {
     val batch by compressModel.batches.state.collectAsStateWithLifecycle()
     val compressing = batch is BatchState.WaitingForScan || batch is BatchState.Running
     val progress by remember { Indexing.progress(context) }.collectAsStateWithLifecycle(null)
+    val scheduledScan by remember { Indexing.scheduled(context) }.collectAsStateWithLifecycle(null)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -390,6 +391,9 @@ private fun AppContent(model: ReviewViewModel) {
                                 compressing = compressing,
                                 lastScanAt = if (photos) state.lastScan?.imagesAt else state.lastScan?.videosAt,
                                 kind = if (photos) ScanKind.IMAGES else ScanKind.VIDEOS,
+                                scheduled = scheduledScan,
+                                onSchedule = { at, charging -> Indexing.schedule(context, at, if (photos) ScanKind.IMAGES else ScanKind.VIDEOS, charging) },
+                                onCancelSchedule = { Indexing.cancelSchedule(context) },
                             )
                             if (photos) {
                                 CategoryList(state.categories, state.freeableBytes, model::open)

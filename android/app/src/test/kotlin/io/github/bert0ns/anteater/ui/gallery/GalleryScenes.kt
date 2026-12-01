@@ -38,6 +38,7 @@ import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.pipeline.Failure
 import io.github.bert0ns.anteater.pipeline.IndexWorker
 import io.github.bert0ns.anteater.pipeline.Indexing
+import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.pipeline.ScanProgress
 import io.github.bert0ns.anteater.pipeline.Stats
 import io.github.bert0ns.anteater.pipeline.VIDEO_METADATA_STEP
@@ -520,6 +521,22 @@ val scenes: List<Scene> = listOf(
         val request = OneTimeWorkRequestBuilder<IndexWorker>().addTag(Indexing.TAG).addTag(Indexing.VIDEO_TAG).setInitialDelay(Duration.ofHours(1)).build()
         WorkManager.getInstance(app).enqueueUniqueWork(Indexing.WORK, ExistingWorkPolicy.KEEP, request)
         awaitText(str(R.string.scan_stop))
+    },
+    Scene("clean-scan-schedule", "Clean, the sheet that schedules a photo scan", "Pick the time the scan starts after, today or tomorrow, choose whether it waits for the charger, and schedule it.", Variant.base) {
+        world.library()
+        world.commit()
+        val model = app()
+        awaitHome(model)
+        click(str(R.string.scan_schedule))
+        awaitText(str(R.string.scan_schedule_confirm))
+    },
+    Scene("clean-scan-scheduled", "Clean, the Photos tab with a scan scheduled for tonight", "Read when the scheduled scan starts and that it waits for the charger, cancel it, or scan now anyway.", Variant.base) {
+        world.library()
+        world.commit()
+        val model = app()
+        awaitHome(model)
+        Indexing.schedule(app, java.time.LocalTime.of(23, 0), ScanKind.IMAGES, charging = true)
+        await("the scheduled scan") { described(str(R.string.scan_schedule_cancel)).fetchSemanticsNodes().isNotEmpty() }
     },
     Scene("videos-largest", "Largest videos, the list with nothing selected", "Look at the videos from the largest, with their length and size, one with a heart from the gallery and one that cannot be read. Tap a video to select it, hold one to see it full size.", Variant.full) {
         videoLibrary()
