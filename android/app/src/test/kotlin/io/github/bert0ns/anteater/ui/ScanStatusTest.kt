@@ -325,4 +325,20 @@ class ScanStatusTest {
 
         compose.onNodeWithText("Schedule").assertDoesNotExist()
     }
+
+    @Test
+    fun `a scheduled scan stays visible while a compression runs`() {
+        compose.setContent { ScanStatus(progress = null, onScan = {}, compressing = true, scheduled = ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false)) }
+
+        compose.onNodeWithText("Photo scan · Scheduled after 11:00", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Cancel the scheduled scan").assertExists()
+    }
+
+    @Test
+    fun `Schedule shows on an empty index beside Scan now`() {
+        compose.setContent { ScanStatus(progress = null, onScan = {}, indexEmpty = true) }
+
+        compose.onNodeWithText("Scan now").assertExists()
+        compose.onNodeWithText("Schedule").assertExists()
+    }
 }

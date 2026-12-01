@@ -51,6 +51,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.time.Duration
+import java.time.LocalTime
 
 /** Read before the list: what a reviewer needs to know about how the images were made. */
 const val NOTES = "Notes: every picture is drawn in code and the numbers are made up. " +
@@ -535,7 +536,7 @@ val scenes: List<Scene> = listOf(
         world.commit()
         val model = app()
         awaitHome(model)
-        Indexing.schedule(app, java.time.LocalTime.of(23, 0), ScanKind.IMAGES, charging = true)
+        Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.IMAGES, charging = true)
         await("the scheduled scan") { described(str(R.string.scan_schedule_cancel)).fetchSemanticsNodes().isNotEmpty() }
     },
     Scene("videos-largest", "Largest videos, the list with nothing selected", "Look at the videos from the largest, with their length and size, one with a heart from the gallery and one that cannot be read. Tap a video to select it, hold one to see it full size.", Variant.full) {

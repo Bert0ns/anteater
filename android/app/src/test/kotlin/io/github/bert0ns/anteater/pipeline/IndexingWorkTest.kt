@@ -60,6 +60,7 @@ import java.io.IOException
 import java.time.Duration
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.util.TimeZone
 import java.util.UUID
@@ -1057,6 +1058,39 @@ class IndexingWorkTest {
         IndexWorker.running.unlock()
 
         runBlocking { withTimeout(10_000) { while (scans.get() == 0) yield() } }
+    }
+
+    @Test
+    fun `a scheduled scan that fires while another scan runs does not hide its progress, and scans after it`() {
+        Indexing.scanNow(app)
+        runBlocking { withTimeout(10_000) { Indexing.progress(app).filterNotNull().first() } }
+        schedule(23, ScanKind.VIDEOS)
+
+        startScheduled()
+
+        // The scheduled request is RUNNING too, waiting for the lock with nothing reported.
+        assertEquals(WorkInfo.State.RUNNING, WorkManager.getInstance(app).getWorkInfoById(scheduledScans().single().id).get()!!.state)
+        assertEquals(1, scans.get())
+        assertEquals(ScanProgress("detectors", 1, 2, kind = ScanKind.IMAGES), progressNow())
+
+        gate.complete(Unit)
+
+        runBlocking { withTimeout(10_000) { while (scans.get() < 2) yield() } }
+    }
+
+    @Test
+    fun `the next time today is read on the later offset when a clock change repeats the hour`() {
+        val rome = ZoneId.of("Europe/Rome")
+        // 2026-10-25 02:50 +02:00 and 02:50 +01:00 are the same wall time, and the first 02:30 is behind the first 02:50.
+        val first = ZonedDateTime.of(2026, 10, 25, 2, 50, 0, 0, rome)
+        assertEquals(ZoneOffset.ofHours(2), first.offset)
+
+        val next = Indexing.nextAt(first, LocalTime.of(2, 55))
+        assertEquals(first.plusMinutes(5), next)
+
+        val behind = Indexing.nextAt(first, LocalTime.of(2, 30))
+        assertEquals(ZoneOffset.ofHours(1), behind.offset)
+        assertEquals(first.plusMinutes(40), behind)
     }
 
     private fun runCountingScan(loadModel: Boolean, stopWith: GroupDetector? = null, fail: Boolean = false): Pair<CountingScan, CountingRuntime> {
