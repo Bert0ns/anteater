@@ -597,7 +597,8 @@ private fun VideosPicker(state: CompressState, actions: VideoActions, grid: Lazy
     // Every video moves, looping its first seconds, as in "Largest videos": these are large videos too.
     val movers = remember(items) { items.map { Mover(it.video, it.pixels, it.durationMs, LONG_LOOP_MS) } }
     val loops = remember { LoopPlayers() }
-    val motion = rememberTileMotion(grid, movers, fullSize != null, rememberCanPlay(true), loops)
+    // The summary covers the grid as the full size view does, so nothing plays or decodes behind it.
+    val motion = rememberTileMotion(grid, movers, fullSize != null || state.videoSummary, rememberCanPlay(true), loops)
     val toggle: (String) -> Unit = {
         tick()
         actions.onToggle(it)

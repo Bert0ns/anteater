@@ -1339,4 +1339,31 @@ class CompressScreenTest {
         val slideshows = compose.onAllNodesWithTag("slideshow", useUnmergedTree = true).fetchSemanticsNodes().size
         assertEquals(compose.onAllNodesWithContentDescription(".mp4", substring = true).fetchSemanticsNodes().size - LOOPING_CLIPS, slideshows)
     }
+
+    @Test
+    fun `the full size view shows a favourite's heart, with no button to change it`() {
+        videoList = listOf(clip("big", 100.0))
+        openVideos(model(big, favorites = setOf("/sdcard/DCIM/big.mp4")))
+        awaitText("1 video worth compressing")
+
+        tile("big.mp4").performTouchInput { longClick() }
+
+        compose.onNodeWithTag("fullSize").assertExists()
+        compose.onNode(hasContentDescription("Favourite") and hasAnyAncestor(isDialog())).assertExists()
+        compose.onNodeWithContentDescription("Remove from favourites").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the tiles stop moving while the summary covers them`() {
+        videoList = List(6) { clip("clip_$it", 100.0 - it) }
+        openVideos(model(big))
+        awaitText("6 videos worth compressing")
+        settle()
+        tile("clip_0.mp4").performClick()
+
+        compose.onNodeWithText("Continue with 1 video").performClick()
+        settle()
+
+        assertTrue(players.made.none { it.builtOn == clipLoops.thread && !it.released })
+    }
 }

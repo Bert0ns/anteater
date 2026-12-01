@@ -23,7 +23,7 @@ data class CompressibleVideo(
     val transfer: HdrTransfer,
     val hasAudio: Boolean,
     val slowMotion: SlowMotion?,
-    /** The file's modification time, which the tile's preview and length caches key on with the path and the size. */
+    /** The file's modification time, for the tile's [io.github.bert0ns.anteater.model.MediaRef]: a moving tile whose file changed looks for its loop again. */
     val mtimeNs: Long = 0,
 ) {
     private fun plan(resolution: ResolutionCap, frameRate: FrameRateCap) = planFor(VideoProbe("video/hevc", width, height, durationMs, 0, this.frameRate, transfer), slowMotion, resolution, frameRate)
