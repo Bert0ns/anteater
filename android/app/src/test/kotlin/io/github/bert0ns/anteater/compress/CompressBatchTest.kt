@@ -489,6 +489,62 @@ class CompressBatchTest {
     }
 
     @Test
+    fun `a paused job that reaches the scan's lock only after a resume does not show the resumed batch as waiting`() {
+        val image = photo("a.jpg")
+        // The test holds the scan's lock in place of a scan, so it can free it for the resume and take it back after.
+        runBlocking { IndexWorker.running.lock() }
+        val gate = CompletableDeferred<Unit>()
+        val firstForeground = AtomicInteger()
+        onForeground = { if (firstForeground.getAndIncrement() == 0) withContext(NonCancellable) { gate.await() } }
+        val resumedGate = CompletableDeferred<Unit>()
+        val workers = AtomicInteger()
+        onWork = { if (workers.getAndIncrement() == 1) resumedGate.await() }
+        try {
+            start(image)
+            waitFor { firstForeground.get() == 1 }
+            val pausedJob = WorkManager.getInstance(app).getWorkInfosForUniqueWork(CompressBatch.WORK).get().single().id
+            CompressBatch.pause(app)
+            paused()
+            IndexWorker.running.unlock()
+            CompressBatch.resume(app)
+            runBlocking { IndexWorker.running.lock() }
+
+            gate.complete(Unit)
+            waitFor { pausedJob in ended }
+
+            assertEquals(BatchState.Running(0, 1, 0), CompressBatch.state.value)
+        } finally {
+            IndexWorker.running.unlock()
+            gate.complete(Unit)
+            resumedGate.complete(Unit)
+        }
+        assertEquals(1, finished().compressed)
+    }
+
+    @Test
+    fun `a resume before WorkManager answers the app start's query keeps the batch running`() {
+        val image = photo("a.jpg")
+        CompressBatch.save(app, CompressBatch.Request(BatchKind.Photos(CompressionLevel.HIGH), listOf(image.path), BatchResult(2, 1, emptyMap(), 500, emptyList())))
+        val answers = mutableListOf<Runnable>()
+        val gate = CompletableDeferred<Unit>()
+        onWork = { gate.await() }
+        CompressBatch.restore(app) { answers += it }
+        CompressBatch.pause(app)
+        paused()
+
+        try {
+            CompressBatch.resume(app)
+            answers.forEach(Runnable::run)
+
+            assertEquals(BatchState.Running(1, 2, 500), CompressBatch.state.value)
+            assertTrue(CompressBatch.busy(app))
+        } finally {
+            gate.complete(Unit)
+        }
+        assertEquals(2, finished().compressed)
+    }
+
+    @Test
     fun `a paused batch lets a scan run, and refuses a new batch until it ends`() {
         val first = photo("a.jpg")
         val second = photo("b.jpg")

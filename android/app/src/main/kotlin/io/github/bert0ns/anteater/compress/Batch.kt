@@ -46,6 +46,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executor
 
 /** A photo's [Refusal] or a video's [VideoRefusal]. */
 sealed interface CompressRefusal
@@ -124,13 +125,16 @@ object CompressBatch {
 
     /**
      * Bumped by [start] and [resume]. A job keeps the run it started in, so a job paused before a Resume, that stops
-     * only after it, does not show the resumed batch as paused.
+     * or publishes its progress only after it, does not show the resumed batch as paused or waiting.
      */
     @Volatile
     internal var run = 0
         private set
 
-    /** What [restore] showed and the request it showed, until it knows whether a job will run the request. */
+    /**
+     * What [restore] showed and the request it showed, until it knows whether a job will run the request. Cleared by
+     * [start] and [resume], so WorkManager's answer to a query made before them changes nothing.
+     */
     private var restored: Pair<BatchState, Request>? = null
 
     private val busy: Boolean get() = state.value.let { it is BatchState.WaitingForScan || it is BatchState.Running }
@@ -146,12 +150,12 @@ object CompressBatch {
     /**
      * Shows the batch a killed process left: as running at once, so a scan does not start before its job takes the
      * lock again, then as paused if WorkManager holds no job that will run it. The app calls it as it starts, without
-     * waiting for WorkManager, and [busy] before a worker reads the state.
+     * waiting for WorkManager, and [busy] before a worker reads the state. [answers] runs WorkManager's answer, which a test delays.
      */
-    fun restore(context: Context) {
+    fun restore(context: Context, answers: Executor = Executor(Runnable::run)) {
         if (!show(context)) return
         val jobs = WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK)
-        jobs.addListener({ settle(jobs.get()) }, Runnable::run)
+        jobs.addListener({ settle(jobs.get()) }, answers)
     }
 
     /** Shows the saved request as [shown] by its job, and returns whether it did. */
@@ -181,6 +185,7 @@ object CompressBatch {
         synchronized(this) {
             if (busy || state.value is BatchState.Paused) return false
             run++
+            restored = null
             save(context, request)
             mutableState.value = shown(request)
         }
@@ -203,6 +208,7 @@ object CompressBatch {
             if (state.value !is BatchState.Paused) return
             mutableState.value = shown(saved(context) ?: return)
             run++
+            restored = null
         }
         enqueue(context)
     }
@@ -313,6 +319,11 @@ object CompressBatch {
         mutableState.value = state
     }
 
+    /** Publishes the progress of a job of [run], and returns whether it did: not once a Resume or a new batch replaced it. */
+    internal fun publish(state: BatchState, run: Int): Boolean = synchronized(this) {
+        (run == this.run).also { if (it) publish(state) }
+    }
+
     /** The result is still the one on show, so its favourites are still worth a request. */
     internal fun isFinished(result: BatchResult) = state.value.let { it is BatchState.Finished && it.result == result }
 
@@ -387,10 +398,13 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
     protected open val coolDownMs = 10_000L
 
     private var isForeground = false
+
+    /** The [CompressBatch.run] the job started in. */
+    private var run = 0
     private var headroom: Float? = null
 
     override suspend fun doWork(): Result {
-        val run = CompressBatch.run
+        run = CompressBatch.run
         val asked = CompressBatch.saved(applicationContext) ?: return Result.success()
         try {
             try {
@@ -533,8 +547,8 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
     protected open suspend fun setForegroundInfo(info: ForegroundInfo) = setForeground(info)
 
     private suspend fun publish(state: BatchState) {
-        CompressBatch.publish(state)
-        if (!isForeground) return
+        // A job of an earlier run leaves the state, and the notification, to the resumed one.
+        if (!CompressBatch.publish(state, run) || !isForeground) return
         // A stop that came meanwhile has had the notification removed: posting now would bring it back.
         currentCoroutineContext().ensureActive()
         applicationContext.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, foregroundInfo(state).notification)
