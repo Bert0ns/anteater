@@ -827,7 +827,7 @@ class VideosScreenTest {
         show(many(8))
         settle()
 
-        assertEquals(listOf("/sdcard/Movies/v1.mp4", "/sdcard/Movies/v2.mp4"), loops.flatMap { it.paths })
+        assertEquals(listOf("/sdcard/Movies/v1.mp4", "/sdcard/Movies/v2.mp4"), loops.flatMap { it.paths }.sorted()) // the tiles of one frame start in no set order
         assertTrue(loops.all { it.endMs == LONG_LOOP_MS && it.muted && it.repeating })
         assertEquals(compose.onAllNodesWithContentDescription(".mp4", substring = true).fetchSemanticsNodes().size - LOOPING_CLIPS, slideshows)
     }
@@ -838,7 +838,7 @@ class VideosScreenTest {
         show(large)
         settle()
 
-        assertEquals(large.take(LOOPING_CLIPS).map { previews.preview(it.video.path).path }, loops.flatMap { it.paths })
+        assertEquals(large.take(LOOPING_CLIPS).map { previews.preview(it.video.path).path }.sorted(), loops.flatMap { it.paths }.sorted())
         assertTrue(loops.all { it.endMs == C.TIME_END_OF_SOURCE }) // the preview holds only the first 10 seconds
         assertEquals(List(previews.made.size) { LONG_LOOP_MS }, previews.ends.toList())
     }
