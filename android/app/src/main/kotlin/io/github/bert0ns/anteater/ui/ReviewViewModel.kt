@@ -11,6 +11,7 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.Coverage
+import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.pipeline.coverage
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
@@ -195,6 +196,9 @@ class ReviewViewModel @JvmOverloads constructor(
         load {
             withContext(Dispatchers.IO) { it.copy(retentionDays = app.trashRetention.days, hapticsEnabled = app.haptics.enabled, imagesAtNight = app.imageScans.atNight, videosAtNight = app.videoScans.atNight, cleanTab = app.cleanTab.tab) }
         }
+        // With the daily scan off, the app start empties the expired trash (docs/design.md §4). Here, not in the activity,
+        // so a rotation does not start it again.
+        viewModelScope.launch(Dispatchers.IO) { Indexing.purgeWithoutDaily(app) }
     }
 
     /**

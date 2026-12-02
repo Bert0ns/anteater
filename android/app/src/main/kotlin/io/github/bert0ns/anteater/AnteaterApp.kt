@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.bert0ns.anteater.compress.CompressBatch
 import io.github.bert0ns.anteater.index.ImageIndex
+import io.github.bert0ns.anteater.pipeline.DailyScanSetting
 import io.github.bert0ns.anteater.pipeline.ImageScanSetting
 import io.github.bert0ns.anteater.pipeline.LastScan
 import io.github.bert0ns.anteater.pipeline.VideoScanSetting
@@ -37,6 +38,7 @@ class AnteaterApp : Application() {
     val lastScan: LastScan by lazy { LastScan(getSharedPreferences("settings", MODE_PRIVATE)) }
     val imageScans: ImageScanSetting by lazy { ImageScanSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
     val videoScans: VideoScanSetting by lazy { VideoScanSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
+    val dailyScan: DailyScanSetting by lazy { DailyScanSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
     val notificationPreferences: NotificationPreferences by lazy {
         NotificationPreferences(getSharedPreferences("settings", MODE_PRIVATE))
     }

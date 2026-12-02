@@ -1,5 +1,5 @@
 // Background indexing with WorkManager (docs/design.md §4): a scan when the user asks for one, "Scan now" or
-// "Scan videos", and an incremental one every night while the phone charges.
+// "Scan videos", and an incremental one every day at the time the Clean tabs show.
 package io.github.bert0ns.anteater.pipeline
 
 import android.app.NotificationChannel
@@ -50,12 +50,14 @@ import io.github.bert0ns.anteater.trash.ExpiredPurge
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.TilePreparing
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
@@ -79,7 +81,7 @@ object Indexing {
     /** The time left of the current phase in ms, absent while there is no estimate. */
     const val LEFT_MS = "left_ms"
 
-    /** Only on the nightly request: its worker skips the scan outside the night. */
+    /** Only on the daily request: its worker skips the scan outside its window. */
     const val NIGHTLY_TAG = "index-nightly-scan"
 
     /** Only on a "Scan videos" request: its worker runs the walk and then only the video steps. */
@@ -97,15 +99,18 @@ object Indexing {
     /** Prefix of the tag that keeps the time the user picked, which the tab shows after a restart too. */
     private const val SCHEDULED_AT = "index-scheduled-at:"
 
-    /** The time the nightly scan is aimed at. */
-    private val NIGHT_START = LocalTime.of(2, 0)
+    /** Prefix of the tag that keeps the daily scan's time. A request from before #572 has none, and counts as 02:00. */
+    private const val DAILY_AT = "index-daily-at:"
+
+    /** The time the daily scan is aimed at until the user picks another. */
+    internal val DAILY_DEFAULT: LocalTime = LocalTime.of(2, 0)
 
     /**
-     * The nightly worker scans only before this. WorkManager runs a periodic request when charging
-     * starts, which can be 14:00 at a desk after a night without charging. A scan then is not a night
-     * scan, so the worker skips it and waits for the next night.
+     * The daily worker scans only this long after its time. WorkManager runs a periodic request when charging
+     * starts, which can be 14:00 at a desk after a night without charging. The worker skips a scan then and waits
+     * for the next day, and the Clean tabs show the window ("between 02:00 and 06:00").
      */
-    private val NIGHT_END = LocalTime.of(6, 0)
+    val DAILY_WINDOW: Duration = Duration.ofHours(4)
 
     /** Starts a scan now, unless one is running. */
     fun scanNow(context: Context) = enqueue(context, OneTimeWorkRequestBuilder<IndexWorker>().addTag(TAG))
@@ -153,7 +158,7 @@ object Indexing {
 
     /**
      * Stops the running scan with the cancel the notification's "Stop scanning" sends: that request's own, by its id.
-     * A stopped nightly run adds its request back as it ends, and the nightly request of a stopped "Scan now" is untouched,
+     * A stopped daily run adds its request back as it ends, and the daily request of a stopped "Scan now" is untouched,
      * as is a scheduled one that has not started.
      */
     suspend fun stop(context: Context) {
@@ -163,41 +168,98 @@ object Indexing {
 
     /**
      * A request of "Scan now" or "Scan videos" that waits to start, like one WorkManager put back after its process was killed.
-     * The nightly request waits for the night and a scheduled one for its time, and neither is a scan until it runs.
+     * The daily request and a scheduled one wait for their time, show on lines of their own, and neither is a scan until it runs.
      */
     private fun WorkInfo.waits() = !state.isFinished && state != WorkInfo.State.RUNNING && NIGHTLY_TAG !in tags && SCHEDULED_TAG !in tags
 
     /**
-     * Later passes only process new or changed files, so a daily one while charging is cheap.
-     * KEEP, so the delay to the night is computed once: UPDATE would measure a new delay from the
-     * original enqueue time. The first request had no delay and a name of its own, which is cancelled.
-     * KEEP leaves the request as it is, but [pinNextNight] rewrites its constraints, interval and tags from
-     * the current code when each nightly run ends, so a change to those reaches installs after their next
-     * nightly run. Only the initial delay stays fixed. Changing it needs a new unique name, as this one
-     * replaced the first, and drops the pinned night of the installs that have the old name.
+     * Called at app start: enqueues the daily scan unless the user turned it off. Later passes only process new or changed
+     * files, so a daily one is cheap. KEEP, so the pinned next run of an existing request stays, and so does the request
+     * of an install from before #572, which has no time tag: it counts as [DAILY_DEFAULT], and [pinNextDaily] rewrites its
+     * constraints, interval and tags from the current code when each daily run ends. The first request had no delay and
+     * a name of its own, which is cancelled.
      */
-    fun schedulePeriodic(context: Context, now: ZonedDateTime = ZonedDateTime.now()) {
+    fun schedulePeriodic(context: Context, now: ZonedDateTime = now(context)) {
         val manager = WorkManager.getInstance(context)
         manager.cancelUniqueWork(LEGACY_DAILY_WORK)
         context.getSharedPreferences("settings", Context.MODE_PRIVATE).edit { remove(LEGACY_COSTS_KEY) }
-        manager.enqueueUniquePeriodicWork(NIGHTLY_WORK, ExistingPeriodicWorkPolicy.KEEP, dailyRequest(now))
+        synchronized(dailyLock) {
+            val setting = dailySetting(context)
+            // A request the setting does not want, such as one a restore brought back, goes.
+            if (setting.enabled) {
+                manager.enqueueUniquePeriodicWork(NIGHTLY_WORK, ExistingPeriodicWorkPolicy.KEEP, dailyRequest(now, setting.at, setting.charging))
+            } else {
+                manager.cancelUniqueWork(NIGHTLY_WORK)
+            }
+        }
     }
 
     /**
-     * WorkManager has no time of day, so the first run waits for [NIGHT_START]. WorkManager measures each
-     * later run from the end of the previous one, so the worker pins the next run to the following
-     * [NIGHT_START] when it ends ([pinNextNight]). Charging and a battery that is not low decide when a run starts.
+     * Each change of the daily scan reads or writes its setting and then enqueues on WorkManager's serial executor. One at
+     * a time, so the requests queue in the order of the writes: a stopped run's re-enqueue cannot land after a Turn off,
+     * nor a run's pin with the old time after a Change.
      */
-    fun dailyRequest(now: ZonedDateTime = ZonedDateTime.now()): PeriodicWorkRequest = nightlyBuilder().setInitialDelay(Duration.between(now, nextNight(now))).build()
+    private val dailyLock = Any()
 
-    private fun nightlyBuilder(): PeriodicWorkRequest.Builder {
-        val constraints = Constraints.Builder().setRequiresCharging(true).setRequiresBatteryNotLow(true).build()
-        return PeriodicWorkRequestBuilder<IndexWorker>(1, TimeUnit.DAYS).setConstraints(constraints).addTag(TAG).addTag(NIGHTLY_TAG)
+    /**
+     * Change on the daily line: the next run is the next [at], whether a request exists or not. UPDATE, so a run in
+     * progress goes on, and pins its next run to the new time as it ends.
+     */
+    fun scheduleDaily(context: Context, at: LocalTime, charging: Boolean, now: ZonedDateTime = now(context)) = synchronized(dailyLock) {
+        dailySetting(context).save(enabled = true, at = at, charging = charging)
+        val request = dailyBuilder(at, charging).setNextScheduleTimeOverride(nextDaily(now, at).toInstant().toEpochMilli()).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(NIGHTLY_WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
-    /** The next [NIGHT_START] after [now]. */
-    // The first 02:00 only: in the night a clock change repeats it, the later one would scan the same night twice.
-    private fun nextNight(now: ZonedDateTime) = nextAt(now, NIGHT_START, repeatedHour = false)
+    /** The "Daily scan" switch in Settings, on: back at the time last picked. */
+    fun turnOnDaily(context: Context, now: ZonedDateTime = now(context)) = synchronized(dailyLock) { dailySetting(context).let { scheduleDaily(context, it.at, it.charging, now) } }
+
+    /** Turn off on the daily line, or the switch in Settings: a run in progress stops, and nothing brings the request back. */
+    fun turnOffDaily(context: Context) = synchronized(dailyLock) {
+        dailySetting(context).save(enabled = false)
+        WorkManager.getInstance(context).cancelUniqueWork(NIGHTLY_WORK)
+    }
+
+    /** The daily scan the Clean tabs show, from its request, or null when it is off. */
+    fun daily(context: Context): Flow<DailyScan?> = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(NIGHTLY_WORK).map { infos ->
+        infos.firstOrNull { !it.state.isFinished }?.let { DailyScan(dailyAt(it.tags), it.constraints.requiresCharging()) }
+    }
+
+    /** The time of a daily request, from its tag: [DAILY_DEFAULT] for one from before #572. The worker's window and the line both read it. */
+    internal fun dailyAt(tags: Set<String>): LocalTime = tags.firstOrNull { it.startsWith(DAILY_AT) }?.let { LocalTime.parse(it.removePrefix(DAILY_AT)) } ?: DAILY_DEFAULT
+
+    /**
+     * With the daily scan off, nothing else empties the expired trash while the user does not scan, so the app start does,
+     * as the retention promises. A scan that holds the lock purges it anyway.
+     */
+    suspend fun purgeWithoutDaily(context: Context, purge: suspend () -> ExpiredPurge = { (context.applicationContext as AnteaterApp).trash.purgeExpired() }) {
+        // A batch that waits for the lock would show as waiting for a scan while the purge holds it.
+        if (dailySetting(context).enabled || CompressBatch.busy(context) || !IndexWorker.running.tryLock()) return
+        try {
+            // Once started it ends, so the index forgets the files the purge deleted.
+            withContext(NonCancellable) { purgeExpiredTrash(context.applicationContext as AnteaterApp, purge) }
+        } finally {
+            IndexWorker.running.unlock()
+        }
+    }
+
+    private fun dailySetting(context: Context) = (context.applicationContext as AnteaterApp).dailyScan
+
+    /**
+     * WorkManager has no time of day, so the first run waits for [at]. WorkManager measures each later run from the end
+     * of the previous one, so the worker pins the next run to the following [at] when it ends ([pinNextDaily]). A battery
+     * that is not low, and the charger when [charging] is set, decide when a run starts.
+     */
+    fun dailyRequest(now: ZonedDateTime = ZonedDateTime.now(), at: LocalTime = DAILY_DEFAULT, charging: Boolean = true): PeriodicWorkRequest = dailyBuilder(at, charging).setInitialDelay(Duration.between(now, nextDaily(now, at))).build()
+
+    private fun dailyBuilder(at: LocalTime, charging: Boolean): PeriodicWorkRequest.Builder {
+        val constraints = Constraints.Builder().setRequiresCharging(charging).setRequiresBatteryNotLow(true).build()
+        return PeriodicWorkRequestBuilder<IndexWorker>(1, TimeUnit.DAYS).setConstraints(constraints).addTag(TAG).addTag(NIGHTLY_TAG).addTag(DAILY_AT + at)
+    }
+
+    /** The next [at] after [now]. */
+    // The first one only: when a clock change repeats it, the later one would scan the same day twice.
+    private fun nextDaily(now: ZonedDateTime, at: LocalTime) = nextAt(now, at, repeatedHour = false)
 
     /**
      * The next [time] after [now]: today if it is still ahead, else tomorrow. In the hour a clock change repeats, today's
@@ -212,12 +274,24 @@ object Indexing {
     /** WorkManager's clock, so a test can move it. */
     internal fun now(context: Context): ZonedDateTime = Instant.ofEpochMilli(WorkManager.getInstance(context).configuration.clock.currentTimeMillis()).atZone(ZoneId.systemDefault())
 
-    internal fun isNight(now: ZonedDateTime) = now.toLocalTime().isBefore(NIGHT_END)
+    /**
+     * Whether [now] is in the [DAILY_WINDOW] after the last [at], which may be yesterday's. On the wall clock, as the line
+     * says it: "between 02:00 and 06:00" holds on the nights a clock change makes 3 or 5 hours long.
+     */
+    internal fun inDailyWindow(now: ZonedDateTime, at: LocalTime): Boolean {
+        val local = now.toLocalDateTime()
+        val today = local.toLocalDate().atTime(at)
+        val last = if (today.isAfter(local)) today.minusDays(1) else today
+        return local < last.plus(DAILY_WINDOW)
+    }
 
-    /** Called by the nightly worker as it ends: the next run is the following [NIGHT_START], whatever time this one ran. */
-    internal fun pinNextNight(context: Context, id: UUID, now: ZonedDateTime = now(context)) {
-        val next = nextNight(now).toInstant().toEpochMilli()
-        WorkManager.getInstance(context).updateWork(nightlyBuilder().setId(id).setNextScheduleTimeOverride(next).build())
+    /** Called by the daily worker as it ends: the next run is the following time picked, whatever time this one ran. */
+    // The setting, not the run's tags: a Change during the run applies from the next one.
+    internal fun pinNextDaily(context: Context, id: UUID, now: ZonedDateTime = now(context)) = synchronized(dailyLock) {
+        val setting = dailySetting(context)
+        if (!setting.enabled) return@synchronized
+        val next = nextDaily(now, setting.at).toInstant().toEpochMilli()
+        WorkManager.getInstance(context).updateWork(dailyBuilder(setting.at, setting.charging).setId(id).setNextScheduleTimeOverride(next).build())
     }
 
     /** How many phases the normal scan has. A rescan may skip one, so the number a user sees can jump. */
@@ -305,6 +379,18 @@ object Indexing {
     }
 }
 
+/** Purges the expired trash and forgets the paths it no longer holds. Returns the failure the scan's report keeps. */
+internal suspend fun purgeExpiredTrash(app: AnteaterApp, purgeExpired: suspend () -> ExpiredPurge): List<Failure> = try {
+    // The purge has just read the whole trash, so what it left tells which paths are still held.
+    val purge = traceSuspend("Trash.purge") { purgeExpired() }
+    app.index.forgetTrashed(traceSuspend("Trash.unheld") { purge.unheldPaths })
+    emptyList()
+} catch (error: Exception) {
+    if (error is CancellationException) throw error
+    Log.w(Indexing.TAG, "Failed to purge expired trash", error)
+    listOf(Failure("", "trash", failureMessage(error)))
+}
+
 /** The normal scan's steps, or the video scan's, each numbered on their own (docs/design.md §4). */
 enum class ScanKind { IMAGES, VIDEOS }
 
@@ -313,6 +399,9 @@ enum class ScanKind { IMAGES, VIDEOS }
  * scan whose request waits to start, which has no step yet.
  */
 data class ScanProgress(val step: String, val done: Int, val total: Int, val leftMs: Long? = null, val kind: ScanKind = ScanKind.IMAGES, val waiting: Boolean = false)
+
+/** The daily scan, every day in the [Indexing.DAILY_WINDOW] after [at], waiting for the charger when [charging] is set. */
+data class DailyScan(val at: LocalTime, val charging: Boolean)
 
 /** A scan scheduled for the next [at], "Scan videos" when [kind] says so, waiting for the charger when [charging] is set. */
 data class ScheduledScan(val at: LocalTime, val kind: ScanKind, val charging: Boolean)
@@ -338,6 +427,31 @@ class VideoScanSetting(private val preferences: SharedPreferences) {
     private companion object {
         const val KEY_RAN = "video_scan_ran"
         const val KEY_AT_NIGHT = "video_scan_at_night"
+    }
+}
+
+/**
+ * The "Daily scan" switch in Settings, on until the user turns it off, and the time and charger flag last picked, which
+ * turning it back on uses and each daily run writes into its request (docs/design.md §4).
+ */
+class DailyScanSetting(private val preferences: SharedPreferences) {
+    val enabled: Boolean get() = preferences.getBoolean(KEY_ENABLED, true)
+
+    val at: LocalTime get() = preferences.getString(KEY_AT, null)?.let(LocalTime::parse) ?: Indexing.DAILY_DEFAULT
+
+    val charging: Boolean get() = preferences.getBoolean(KEY_CHARGING, true)
+
+    /** In one write, so a reader never sees the new time with the old charger flag, and on disk before the request changes. */
+    fun save(enabled: Boolean, at: LocalTime = this.at, charging: Boolean = this.charging) = preferences.edit(commit = true) {
+        putBoolean(KEY_ENABLED, enabled)
+        putString(KEY_AT, at.toString())
+        putBoolean(KEY_CHARGING, charging)
+    }
+
+    private companion object {
+        const val KEY_ENABLED = "daily_scan"
+        const val KEY_AT = "daily_scan_at"
+        const val KEY_CHARGING = "daily_scan_charging"
     }
 }
 
@@ -372,7 +486,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
 
     override suspend fun doWork(): Result {
         try {
-            if (nightly && !Indexing.isNight(Indexing.now(applicationContext))) return Result.success()
+            if (nightly && !Indexing.inDailyWindow(Indexing.now(applicationContext), Indexing.dailyAt(tags))) return Result.success()
             // Two scans would share the index and the model. A nightly run gives way to one already running. "Scan now"
             // waits instead: right after "Stop scanning" the stopped scan can still hold the lock, and a tap must not be
             // lost. It still gives way to a compression batch, which holds the lock for the whole batch (docs/design.md §9).
@@ -409,9 +523,9 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             (applicationContext as? AnteaterApp)?.lastScan?.recordFailure()
             return Result.failure()
         } finally {
-            if (nightly) Indexing.pinNextNight(applicationContext, id)
-            // "Stop scanning" cancels the nightly request itself. KEEP adds it back only then: a run stopped because the
-            // charger was unplugged leaves the request enqueued, and this does nothing.
+            if (nightly) Indexing.pinNextDaily(applicationContext, id)
+            // "Stop scanning" cancels the daily request itself. KEEP adds it back only then: a run stopped because the
+            // charger was unplugged leaves the request enqueued, and this does nothing. After Turn off it stays off.
             if (nightly && isStopped) Indexing.schedulePeriodic(applicationContext, Indexing.now(applicationContext))
         }
     }
@@ -461,16 +575,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
     }
 
     /** Purges the expired trash and forgets the paths it no longer holds. Returns the failure the scan's report keeps. */
-    private suspend fun purgeTrash(app: AnteaterApp): List<Failure> = try {
-        // The purge has just read the whole trash, so what it left tells which paths are still held.
-        val purge = traceSuspend("Trash.purge") { purgeExpired(app) }
-        app.index.forgetTrashed(traceSuspend("Trash.unheld") { purge.unheldPaths })
-        emptyList()
-    } catch (error: Exception) {
-        if (error is CancellationException) throw error
-        Log.w(Indexing.TAG, "Failed to purge expired trash", error)
-        listOf(Failure("", "trash", failureMessage(error)))
-    }
+    private suspend fun purgeTrash(app: AnteaterApp): List<Failure> = purgeExpiredTrash(app) { purgeExpired(app) }
 
     // The CPU fallback reads the model again only if the GPU fails, so the bytes are not held through the scan.
     protected open fun loadVision(): ModelRuntime = FallbackRuntime(OnnxRuntime(visionModel(), gpu = true, name = "mobileclip")) { OnnxRuntime(visionModel(), name = "mobileclip") }
