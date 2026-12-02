@@ -5,11 +5,13 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Clock
 import androidx.work.Configuration
+import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.ListenableWorker
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
@@ -67,6 +69,7 @@ import java.time.ZonedDateTime
 import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Stands in for the scan itself: counts the scans that start, reports progress and waits for [gate]. */
@@ -141,13 +144,14 @@ class IndexingWorkTest {
 
     private fun millis(time: ZonedDateTime) = time.toInstant().toEpochMilli()
 
-    /** Lets the nightly request start at [time], as if charging and the delay were met then. */
+    /** Lets the daily request start at [time], as if charging and the delay, or the pinned time, were met then. */
     private fun startNightlyAt(time: ZonedDateTime) {
         now = time
         val id = nightly().id
         WorkManagerTestInitHelper.getTestDriver(app)!!.apply {
             setAllConstraintsMet(id)
             setInitialDelayMet(id)
+            if (nightly().nextScheduleTimeMillis <= millis(time)) setPeriodDelayMet(id)
         }
     }
 
@@ -238,6 +242,143 @@ class IndexingWorkTest {
 
         assertEquals(0, scans.get())
         assertEquals(millis(at(23, 2)), nightly().nextScheduleTimeMillis)
+    }
+
+    private fun dailyNow() = runBlocking { withTimeout(10_000) { Indexing.daily(app).first() } }
+
+    private fun dailyRequests() = WorkManager.getInstance(app).getWorkInfosForUniqueWork("index-nightly").get().filterNot { it.state.isFinished }
+
+    @Test
+    fun `a fresh install shows its daily scan at 02 00 while charging`() {
+        Indexing.schedulePeriodic(app, now)
+
+        assertEquals(DailyScan(LocalTime.of(2, 0), charging = true), dailyNow())
+        assertTrue(nightly().constraints.requiresCharging())
+    }
+
+    @Test
+    fun `changing the daily scan moves its next run to the new time, and the line follows`() {
+        Indexing.schedulePeriodic(app, now)
+
+        Indexing.scheduleDaily(app, LocalTime.of(23, 0), charging = false, now)
+
+        val info = dailyRequests().single()
+        assertEquals(millis(at(21, 23)), info.nextScheduleTimeMillis)
+        assertFalse(info.constraints.requiresCharging())
+        assertTrue(info.constraints.requiresBatteryNotLow())
+        assertEquals(DailyScan(LocalTime.of(23, 0), charging = false), dailyNow())
+    }
+
+    @Test
+    fun `the daily run scans in the 4 hours after its time, past midnight too, and pins the next one to that time`() {
+        Indexing.scheduleDaily(app, LocalTime.of(23, 0), charging = false, now)
+        gate.complete(Unit)
+
+        startNightlyAt(at(22, 1, 30))
+
+        assertEquals(1, scans.get())
+        assertEquals(millis(at(22, 23)), nightly().nextScheduleTimeMillis)
+    }
+
+    @Test
+    fun `a daily run more than 4 hours after its time skips the scan`() {
+        Indexing.scheduleDaily(app, LocalTime.of(23, 0), charging = false, now)
+        gate.complete(Unit)
+
+        startNightlyAt(at(22, 3, 30))
+
+        assertEquals(0, scans.get())
+        assertEquals(millis(at(22, 23)), nightly().nextScheduleTimeMillis)
+    }
+
+    @Test
+    fun `turning the daily scan off removes it, and opening the app does not bring it back`() {
+        Indexing.schedulePeriodic(app, now)
+
+        Indexing.turnOffDaily(app)
+        Indexing.schedulePeriodic(app, now)
+
+        assertEquals(emptyList<WorkInfo>(), dailyRequests())
+        assertNull(dailyNow())
+    }
+
+    @Test
+    fun `turning the daily scan back on brings it back at the time last picked`() {
+        Indexing.scheduleDaily(app, LocalTime.of(23, 0), charging = false, now)
+        Indexing.turnOffDaily(app)
+
+        Indexing.turnOnDaily(app, now)
+
+        assertEquals(DailyScan(LocalTime.of(23, 0), charging = false), dailyNow())
+        assertEquals(millis(at(21, 23)), dailyRequests().single().nextScheduleTimeMillis)
+    }
+
+    @Test
+    fun `turning the daily scan off while it runs stops it for good`() {
+        Indexing.schedulePeriodic(app, now)
+        startNightlyAt(at(22, 2, 30))
+        runBlocking { withTimeout(10_000) { Indexing.progress(app).filterNotNull().first() } }
+
+        Indexing.turnOffDaily(app)
+
+        runBlocking { withTimeout(10_000) { while (IndexWorker.running.isLocked) yield() } }
+        assertEquals(emptyList<WorkInfo>(), dailyRequests())
+    }
+
+    @Test
+    fun `the request of an install from before shows at 02 00, and its next run keeps the time on it`() {
+        val legacy = PeriodicWorkRequestBuilder<IndexWorker>(1, TimeUnit.DAYS)
+            .setConstraints(Constraints.Builder().setRequiresCharging(true).setRequiresBatteryNotLow(true).build())
+            .setInitialDelay(Duration.between(now, at(22, 2)))
+            .addTag(Indexing.TAG)
+            .addTag(Indexing.NIGHTLY_TAG)
+            .build()
+        WorkManager.getInstance(app).enqueueUniquePeriodicWork("index-nightly", ExistingPeriodicWorkPolicy.KEEP, legacy)
+        Indexing.schedulePeriodic(app, now)
+        assertEquals(legacy.id, nightly().id)
+        assertEquals(DailyScan(LocalTime.of(2, 0), charging = true), dailyNow())
+        gate.complete(Unit)
+
+        startNightlyAt(at(22, 2, 30))
+
+        assertTrue(nightly().tags.any { it.endsWith("02:00") })
+        assertEquals(millis(at(23, 2)), nightly().nextScheduleTimeMillis)
+    }
+
+    @Test
+    fun `with the daily scan off the app start empties the expired trash, and with it on it does not`() {
+        val purges = AtomicInteger()
+        val purge: suspend () -> ExpiredPurge = {
+            purges.incrementAndGet()
+            ExpiredPurge.NONE
+        }
+        Indexing.schedulePeriodic(app, now)
+        runBlocking { Indexing.purgeWithoutDaily(app, purge) }
+        assertEquals(0, purges.get())
+
+        Indexing.turnOffDaily(app)
+        runBlocking { Indexing.purgeWithoutDaily(app, purge) }
+
+        assertEquals(1, purges.get())
+    }
+
+    @Test
+    fun `the app start leaves the trash to a scan that holds the lock`() {
+        val purges = AtomicInteger()
+        Indexing.turnOffDaily(app)
+        runBlocking { IndexWorker.running.lock() }
+        try {
+            runBlocking {
+                Indexing.purgeWithoutDaily(app) {
+                    purges.incrementAndGet()
+                    ExpiredPurge.NONE
+                }
+            }
+        } finally {
+            IndexWorker.running.unlock()
+        }
+
+        assertEquals(0, purges.get())
     }
 
     @Test

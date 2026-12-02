@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.pipeline.DailyScan
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.pipeline.ScanProgress
@@ -79,6 +80,10 @@ fun ScanStatus(
     scheduled: ScheduledScan? = null,
     onSchedule: (at: LocalTime, charging: Boolean) -> Unit = { _, _ -> },
     onCancelSchedule: () -> Unit = {},
+    /** The daily scan, shown on both tabs under the one-time schedule, or null when it is off (docs/design.md §4). */
+    daily: DailyScan? = null,
+    onChangeDaily: (at: LocalTime, charging: Boolean) -> Unit = { _, _ -> },
+    onTurnOffDaily: () -> Unit = {},
 ) {
     val start = stringResource(if (kind == ScanKind.VIDEOS) R.string.scan_videos else R.string.scan_now)
     Column(modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,7 +136,10 @@ fun ScanStatus(
                 StopButton(onStop)
             }
         }
-        if (progress == null) ScheduledLine(scheduled, onCancelSchedule)
+        if (progress == null) {
+            ScheduledLine(scheduled, onCancelSchedule)
+            DailyLine(daily, onChangeDaily, onTurnOffDaily)
+        }
     }
 }
 
@@ -144,18 +152,32 @@ private fun ScanScheduleButton(kind: ScanKind, onSchedule: (LocalTime, Boolean) 
     stringResource(if (kind == ScanKind.VIDEOS) R.string.scan_schedule_videos else R.string.scan_schedule_images),
     stringResource(R.string.scan_schedule_hint),
     stringResource(R.string.scan_schedule_confirm),
-    onSchedule,
+    onSchedule = onSchedule,
 )
 
-/** "Schedule" and its sheet: a time picker, 23:00 at first, and a "Wait for the charger" switch, off at first. A scan and a compression batch share it. */
+/**
+ * "Schedule" and its sheet: a time picker, 23:00 at first, and a "Wait for the charger" switch, off at first. A scan and a
+ * compression batch share it, and the daily scan's Change opens it at the daily scan's time and charger flag.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ScheduleButton(title: String, hint: String, confirm: String, onSchedule: (LocalTime, Boolean) -> Unit) {
+internal fun ScheduleButton(
+    title: String,
+    hint: String,
+    confirm: String,
+    label: String = stringResource(R.string.scan_schedule),
+    labelDescription: String? = null,
+    initialTime: LocalTime = LocalTime.of(23, 0),
+    initialCharging: Boolean = false,
+    onSchedule: (LocalTime, Boolean) -> Unit,
+) {
     var open by rememberSaveable { mutableStateOf(false) }
-    TextButton({ open = true }) { Text(stringResource(R.string.scan_schedule)) }
+    TextButton({ open = true }, labelDescription?.let { Modifier.semantics { contentDescription = it } } ?: Modifier) {
+        Text(label, if (labelDescription != null) Modifier.clearAndSetSemantics {} else Modifier)
+    }
     if (!open) return
-    val time = rememberTimePickerState(initialHour = 23, initialMinute = 0, is24Hour = DateFormat.is24HourFormat(LocalContext.current))
-    var charging by rememberSaveable { mutableStateOf(false) }
+    val time = rememberTimePickerState(initialHour = initialTime.hour, initialMinute = initialTime.minute, is24Hour = DateFormat.is24HourFormat(LocalContext.current))
+    var charging by rememberSaveable { mutableStateOf(initialCharging) }
     ModalBottomSheet({ open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
@@ -186,6 +208,28 @@ private fun ScheduledLine(scheduled: ScheduledScan?, onCancel: () -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.scan_joined, stringResource(Indexing.scanName(scheduled.kind)), text), style = MaterialTheme.typography.bodyMedium)
         TextButton(onCancel, Modifier.semantics { contentDescription = cancel }) { Text(stringResource(R.string.cancel), Modifier.clearAndSetSemantics {}) }
+    }
+}
+
+/** "Daily scan · Every day between 02:00 and 06:00, while charging", with Change and Turn off. */
+@Composable
+private fun DailyLine(daily: DailyScan?, onChange: (LocalTime, Boolean) -> Unit, onTurnOff: () -> Unit) {
+    if (daily == null) return
+    val window = stringResource(if (daily.charging) R.string.daily_scan_window_charging else R.string.daily_scan_window, scheduledTime(daily.at), scheduledTime(daily.at.plus(Indexing.DAILY_WINDOW)))
+    val turnOff = stringResource(R.string.daily_scan_turn_off_description)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.scan_joined, stringResource(R.string.daily_scan), window), style = MaterialTheme.typography.bodyMedium)
+        ScheduleButton(
+            stringResource(R.string.daily_scan),
+            stringResource(R.string.daily_scan_hint),
+            stringResource(R.string.daily_scan_save),
+            label = stringResource(R.string.daily_scan_change),
+            labelDescription = stringResource(R.string.daily_scan_change_description),
+            initialTime = daily.at,
+            initialCharging = daily.charging,
+            onSchedule = onChange,
+        )
+        TextButton(onTurnOff, Modifier.semantics { contentDescription = turnOff }) { Text(stringResource(R.string.daily_scan_turn_off), Modifier.clearAndSetSemantics {}) }
     }
 }
 

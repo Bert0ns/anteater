@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import io.github.bert0ns.anteater.pipeline.DailyScan
 import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.pipeline.ScanProgress
 import io.github.bert0ns.anteater.pipeline.ScheduledScan
@@ -28,7 +29,7 @@ class ScanStatusTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val empty = "No images found yet. Tap Scan now to look for them. The first time takes about 15 to 20 minutes for 10,000 images, and you can leave the app. Then Anteater scans again at night while the phone charges, unless you turn that off in Settings."
+    private val empty = "No images found yet. Tap Scan now to look for them. The first time takes about 15 to 20 minutes for 10,000 images, and you can leave the app. Then Anteater scans again every day at the time shown below, unless you turn that off."
     private val hot = "The phone is hot, so the scan is slower"
 
     @Test
@@ -340,5 +341,47 @@ class ScanStatusTest {
 
         compose.onNodeWithText("Scan now").assertExists()
         compose.onNodeWithText("Schedule").assertExists()
+    }
+
+    @Test
+    fun `the daily scan shows its window on both tabs, beside a one-time schedule, and Turn off turns it off`() {
+        var offs = 0
+        compose.setContent {
+            ScanStatus(
+                progress = null,
+                onScan = {},
+                kind = ScanKind.VIDEOS,
+                scheduled = ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false),
+                daily = DailyScan(LocalTime.of(2, 0), charging = true),
+                onTurnOffDaily = { offs++ },
+            )
+        }
+
+        compose.onNodeWithText("Daily scan · Every day between 2:00", substring = true).assertExists()
+        compose.onNodeWithText("and 6:00", substring = true).assertExists()
+        compose.onNodeWithText("while charging", substring = true).assertExists()
+        compose.onNodeWithText("Photo scan · Scheduled after 11:00", substring = true).assertExists()
+        compose.onNodeWithText("Scan videos").assertExists()
+        compose.onNodeWithContentDescription("Turn off the daily scan").performClick()
+        assertEquals(1, offs)
+    }
+
+    @Test
+    fun `Change opens the daily scan's sheet at its time and charger, and Save keeps what it shows`() {
+        val changes = mutableListOf<Pair<LocalTime, Boolean>>()
+        compose.setContent { ScanStatus(progress = null, onScan = {}, daily = DailyScan(LocalTime.of(3, 15), charging = false), onChangeDaily = { at, charging -> changes += at to charging }) }
+
+        compose.onNodeWithContentDescription("Change the daily scan").performClick()
+        compose.onNodeWithText("Every day, the scan starts", substring = true).assertExists()
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+
+        assertEquals(listOf(LocalTime.of(3, 15) to false), changes)
+    }
+
+    @Test
+    fun `the daily scan hides while a scan runs`() {
+        compose.setContent { ScanStatus(ScanProgress("detectors", 12, 100), onScan = {}, daily = DailyScan(LocalTime.of(2, 0), charging = true)) }
+
+        compose.onNodeWithText("Daily scan", substring = true).assertDoesNotExist()
     }
 }

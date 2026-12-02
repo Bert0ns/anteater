@@ -66,6 +66,9 @@ fun SettingsScreen(
     onDeleteEmbeddings: () -> Unit = {},
     hapticsEnabled: Boolean = true,
     onHapticsChange: (Boolean) -> Unit = {},
+    /** Whether the daily scan is on: its request exists (docs/design.md §4). */
+    dailyScan: Boolean = true,
+    onDailyScanChange: (Boolean) -> Unit = {},
     imagesAtNight: Boolean = true,
     onImagesAtNightChange: (Boolean) -> Unit = {},
     videosAtNight: Boolean = true,
@@ -193,7 +196,15 @@ fun SettingsScreen(
                 modifier = Modifier.toggleable(hapticsEnabled, role = Role.Switch, onValueChange = onHapticsChange),
             )
         }
-        // The image and the video parts of the night pass, each turned off on its own (docs/design.md §4).
+        // The daily scan, and its image and video parts, each turned off on its own (docs/design.md §4).
+        item {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.daily_scan)) },
+                supportingContent = { Text(stringResource(R.string.settings_daily_scan_hint)) },
+                trailingContent = { Switch(dailyScan, null) },
+                modifier = Modifier.toggleable(dailyScan, role = Role.Switch, onValueChange = onDailyScanChange),
+            )
+        }
         item {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_images_at_night)) },

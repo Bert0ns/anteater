@@ -104,6 +104,7 @@ import io.github.bert0ns.anteater.ui.rememberCanPlay
 import io.github.bert0ns.anteater.ui.rememberHeat
 import io.github.bert0ns.anteater.ui.showFreeNow
 import io.github.bert0ns.anteater.ui.trailHue
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -258,14 +259,16 @@ private fun AppContent(model: ReviewViewModel) {
     val compressing = batch is BatchState.WaitingForScan || batch is BatchState.Running
     val progress by remember { Indexing.progress(context) }.collectAsStateWithLifecycle(null)
     val scheduledScan by remember { Indexing.scheduled(context) }.collectAsStateWithLifecycle(null)
+    val dailyScan by remember { Indexing.daily(context) }.collectAsStateWithLifecycle(null)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     FavoriteRequestHost()
     val app = context.applicationContext as AnteaterApp
-    // Opening the app starts no scan: the nightly one and "Scan now" do (design §4).
+    // Opening the app starts no scan: the daily one and "Scan now" do (design §4). With the daily scan off, it empties the expired trash.
     LaunchedEffect(Unit) {
         Indexing.schedulePeriodic(context)
+        launch(Dispatchers.IO) { Indexing.purgeWithoutDaily(context) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!MainActivity.permissions.hasNotificationPermission(context) && !app.notificationPreferences.permissionRequested) {
                 app.notificationPreferences.permissionRequested = true
@@ -426,6 +429,9 @@ private fun AppContent(model: ReviewViewModel) {
                                 scheduled = scheduledScan,
                                 onSchedule = { at, charging -> Indexing.schedule(context, at, if (photos) ScanKind.IMAGES else ScanKind.VIDEOS, charging) },
                                 onCancelSchedule = { Indexing.cancelSchedule(context) },
+                                daily = dailyScan,
+                                onChangeDaily = { at, charging -> Indexing.scheduleDaily(context, at, charging) },
+                                onTurnOffDaily = { Indexing.turnOffDaily(context) },
                             )
                             if (photos) {
                                 CategoryList(state.categories, state.freeableBytes, model::open)
@@ -497,6 +503,8 @@ private fun AppContent(model: ReviewViewModel) {
                             onDeleteEmbeddings = model::deleteEmbeddings,
                             hapticsEnabled = state.hapticsEnabled,
                             onHapticsChange = model::setHaptics,
+                            dailyScan = dailyScan != null,
+                            onDailyScanChange = { if (it) Indexing.turnOnDaily(context) else Indexing.turnOffDaily(context) },
                             imagesAtNight = state.imagesAtNight,
                             onImagesAtNightChange = model::setImagesAtNight,
                             videosAtNight = state.videosAtNight,

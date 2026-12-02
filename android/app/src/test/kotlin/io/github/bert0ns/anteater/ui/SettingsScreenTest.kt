@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -148,11 +149,25 @@ class SettingsScreenTest {
             SettingsScreen(videosAtNight = enabled, onVideosAtNightChange = { enabled = it })
         }
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Analyse videos at night"))
-        compose.onNodeWithText("Analyse videos at night").assertIsOn()
-        compose.onNodeWithText("Analyse videos at night").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Analyse videos in the daily scan"))
+        compose.onNodeWithText("Analyse videos in the daily scan").assertIsOn()
+        compose.onNodeWithText("Analyse videos in the daily scan").performClick()
 
         assertEquals(false, enabled)
+    }
+
+    @Test
+    fun `the daily scan switch is off as set and reports a change`() {
+        var enabled = false
+        compose.setContent {
+            SettingsScreen(dailyScan = enabled, onDailyScanChange = { enabled = it })
+        }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Daily scan"))
+        compose.onNodeWithText("Daily scan").assertIsOff()
+        compose.onNodeWithText("Daily scan").performClick()
+
+        assertEquals(true, enabled)
     }
 
     @Test
@@ -162,9 +177,9 @@ class SettingsScreenTest {
             SettingsScreen(imagesAtNight = enabled, onImagesAtNightChange = { enabled = it })
         }
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Analyse images at night"))
-        compose.onNodeWithText("Analyse images at night").assertIsOn()
-        compose.onNodeWithText("Analyse images at night").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Analyse images in the daily scan"))
+        compose.onNodeWithText("Analyse images in the daily scan").assertIsOn()
+        compose.onNodeWithText("Analyse images in the daily scan").performClick()
 
         assertEquals(false, enabled)
     }
