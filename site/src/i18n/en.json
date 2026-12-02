@@ -7,7 +7,7 @@
   "og": {
     "badge": "Android · Offline · GPL-3.0",
     "headline": "Find the photos and videos you can delete",
-    "subtitle": "Blurry shots, duplicates, short clips, and JPEG compression. Nothing leaves the phone.",
+    "subtitle": "Blurry shots, duplicates, short clips, and compression. Nothing leaves the phone.",
     "alt": "Anteater logo and summary: Find the photos and videos you can delete"
   },
   "nav": {
@@ -121,7 +121,7 @@
       },
       {
         "caption": "Settings",
-        "alt": "Settings with trash retention, excluded folders, the storage map, haptics and the night scan switches"
+        "alt": "Settings with trash retention, excluded folders, the storage map, haptics and the automatic scan switches"
       },
       {
         "caption": "Storage map",
@@ -208,27 +208,31 @@
     "more": "Every video category in detail"
   },
   "compress": {
-    "title": "Photo compression",
-    "intro": "The Compress tab recompresses large camera JPEGs instead of deleting them. It lists photos, largest first, and selects none.",
+    "title": "Compression",
+    "intro": "The Compress tab makes large camera JPEGs and videos smaller instead of deleting them. Photos and videos each have a tab, listed largest first, with nothing selected.",
     "items": [
       {
-        "term": "Three quality levels",
+        "term": "Three photo quality levels",
         "desc": "High quality keeps the full resolution. Balanced and Smallest scale large photos down. In the lab, Balanced saved a median 47% on one phone's camera photos."
       },
       {
         "term": "Before and after",
-        "desc": "A slider shows the original next to the real compressed result. You can check up to three photos before you confirm."
+        "desc": "For photos, a slider shows the original next to the real compressed result. You can check up to three photos before you confirm."
+      },
+      {
+        "term": "Videos",
+        "desc": "You choose the highest resolution and frame rate a copy may have, and the phone re-encodes the video. HLG HDR stays HDR."
       },
       {
         "term": "What the copy keeps",
-        "desc": "The date, the place and the camera details stay, and so does the Ultra HDR gain map on Android 14 and newer. The summary lists what is lost before you confirm."
+        "desc": "The date and the place stay. The summary lists what is lost before you confirm, and the original waits in the trash."
       },
       {
         "term": "Background batches",
-        "desc": "A batch runs with a notification, and pauses while the phone is very hot. Videos cannot be compressed yet."
+        "desc": "A batch runs with a notification. You can pause it, resume it or schedule it for later."
       }
     ],
-    "more": "Levels, formats and what the copy loses"
+    "more": "Photo levels, video settings and what a copy loses"
   },
   "compression": {
     "beforeLabel": "Original",
@@ -258,7 +262,7 @@
       "POST_NOTIFICATIONS": "Shows the progress of a scan or a compression batch."
     },
     "missing": "Not asked for. The app cannot connect to a network.",
-    "libraries": "Android libraries the app uses add a few small permissions of their own, such as keeping the phone awake during a scan, starting the night scan after a reboot and reading whether the phone is online. None of them lets the app connect.",
+    "libraries": "Android libraries the app uses add a few small permissions of their own, such as keeping the phone awake during a scan, starting the daily scan again after a reboot and reading whether the phone is online. None of them lets the app connect.",
     "check": "Read the manifest on GitHub"
   },
   "safety": {
@@ -357,7 +361,7 @@
     "scan": {
       "nav": "Scanning",
       "title": "How it scans",
-      "intro": "A scan finds every photo and video on the phone and reads what the detectors need. It never starts by itself when you open the app: you tap Scan now.",
+      "intro": "A scan finds every photo and video on the phone and reads what the detectors need. Opening the app starts none: you tap Scan now, schedule one for later, or leave it to the daily scan.",
       "items": [
         {
           "id": "scan-folders",
@@ -367,12 +371,17 @@
         {
           "id": "scan-first",
           "term": "First scan",
-          "desc": "About 15 to 20 minutes for 10,000 photos, and you can leave the app. A notification shows the progress and has a Stop scanning button. A stopped scan resumes where it was, and later scans only look at new or changed files."
+          "desc": "About 15 to 20 minutes for 10,000 photos, and you can leave the app. A notification shows the progress and has a Stop scanning button, and tapping it opens the app. A stopped scan resumes where it was, and later scans only look at new or changed files."
         },
         {
-          "id": "scan-night",
-          "term": "At night",
-          "desc": "Once a night, while the phone charges, Anteater analyses new photos, and new videos too once you have run Scan videos. You can turn each one off in Settings. The night scan also empties the expired trash."
+          "id": "scan-daily",
+          "term": "Daily scan",
+          "desc": "Once a day Anteater scans on its own, at first from 02:00 while the phone charges. Both Clean tabs show it: Change picks another time or drops the wait for the charger, and Turn off ends it. It starts within 4 hours after that time, once the battery is not low, or skips the day. It analyses new photos, and new videos too once you have run Scan videos, and empties the expired trash."
+        },
+        {
+          "id": "scan-schedule",
+          "term": "Scheduled scan",
+          "desc": "Schedule, next to Scan now and Scan videos, plans one scan after a time you pick, today or tomorrow, once the battery is not low. It can wait for the charger too. One scan can be scheduled at a time, and the daily scan carries on as before."
         },
         {
           "id": "scan-videos",
@@ -451,7 +460,12 @@
         {
           "id": "review-full-size",
           "term": "Full size, with the reason",
-          "desc": "Hold a photo to see it at full size, over the other photos of the page. It says why the photo was flagged, and offers to skip its whole folder from now on. A button there shares the file."
+          "desc": "Hold a photo to see it at full size, over the other photos of the page. It says why the photo was flagged, and offers to skip its whole folder from now on. A button there shares the file, and the heart adds it to your gallery favourites or removes it. Swipe down to close the photo, or tap it to hide the bar."
+        },
+        {
+          "id": "review-details",
+          "term": "File details",
+          "desc": "At full size, swipe up or tap the info button to see the file's name, folder, size, type, resolution and dates, and the length of a video. This works in a review, on Compress and in the trash."
         },
         {
           "id": "review-groups",
@@ -521,20 +535,25 @@
           "desc": "Clips under 15 seconds, such as a failed take, a pocket recording, a clip taken within a minute of a photo, or a silent low-resolution clip in a chat folder."
         },
         {
+          "id": "videos-playing",
+          "term": "Playing a video",
+          "desc": "A video opened at full size starts by itself, muted, and loops. The bar hides while it plays: swipe up to bring it back, and swipe down on a hidden bar to close the view. Hold a finger on a playing video to change the speed from 0.25x to 4x by sliding up or down, and swipe sideways to lock it."
+        },
+        {
           "id": "videos-compress",
           "term": "Compression",
-          "desc": "Videos cannot be compressed yet. The Compress tab lists photos only."
+          "desc": "The Compress tab has a Videos tab, which makes large videos smaller instead of deleting them."
         }
       ]
     },
     "compress": {
       "nav": "Compression",
-      "title": "Photo compression",
-      "intro": "The Compress tab recompresses large camera JPEGs instead of deleting them. It lists photos, largest first, and selects none.",
+      "title": "Compression",
+      "intro": "The Compress tab makes large camera JPEGs and videos smaller instead of deleting them. Its Photos and Videos tabs each list the largest files first and select none.",
       "items": [
         {
           "id": "compress-levels",
-          "term": "Three quality levels",
+          "term": "Three photo quality levels",
           "desc": "High quality is JPEG 90 at full resolution. Balanced is JPEG 85, and scales photos above 50 MP down to 50 MP. Smallest is JPEG 80, and scales photos above 12 MP down to 12 MP. In the lab, Balanced saved a median 47% on one phone's camera photos. The slider starts on Balanced."
         },
         {
@@ -544,33 +563,58 @@
         },
         {
           "id": "compress-formats",
-          "term": "What it compresses",
+          "term": "Photos it compresses",
           "desc": "JPEG photos, Ultra HDR photos on Android 14 and newer, and photos compressed before if you pick them again. Those are listed apart, under Already compressed."
         },
         {
           "id": "compress-skipped",
-          "term": "What it leaves alone",
+          "term": "Photos it leaves alone",
           "desc": "Motion Photos, which would lose their video. HDR photos on Android 13 and older. JPEGs with other data after the image, such as depth photos. HEIC, PNG, WebP, RAW and 12-bit JPEG files. A photo that would not get smaller, or that needs more free memory than the phone has, stays as it was."
         },
         {
           "id": "compress-keeps",
-          "term": "What the copy keeps",
+          "term": "What a photo copy keeps",
           "desc": "The date, the place and the camera details stay, and so does the Ultra HDR gain map on Android 14 and newer. A photo that would lose its HDR stays as it was."
         },
         {
           "id": "compress-loses",
-          "term": "What the copy loses",
+          "term": "What a photo copy loses",
           "desc": "The shooting mode info, Samsung Gallery's Revert for an edited photo, the background re-blur of a Live focus shot, the edits, ratings, keywords, captions and people tags that other apps saved, and content credentials (C2PA) such as an edited with AI label. The summary lists the ones that apply before you confirm. All of it comes back only by restoring the original from the trash."
+        },
+        {
+          "id": "compress-videos",
+          "term": "Video settings",
+          "desc": "For videos you pick the highest resolution (Original, 1440p, 1080p or 720p) and frame rate (30 or 60 fps) a copy may have, at first 1080p and 60 fps. Nothing is scaled up. The phone re-encodes each video to HEVC, and the tab shows the estimated saving of your selection. Videos have no before and after."
+        },
+        {
+          "id": "compress-videos-which",
+          "term": "Videos it lists",
+          "desc": "Videos that a video scan has read and whose bitrate is well above what your settings would give them. They must be .mp4 files with one video track and at most one audio track, so MOV files, videos saved by Samsung's video editor and files with extra data stay out. HDR10 and HDR10+ videos are left as they are, since they would lose their HDR. HLG videos stay HDR, which needs Android 13 or newer and a phone that can encode it."
+        },
+        {
+          "id": "compress-videos-keeps",
+          "term": "What a video copy keeps and loses",
+          "desc": "The date, the place and the rotation stay. Samsung's own data about the recording is lost. A slow motion video loses Samsung's slow motion editing: its slow part stays slow and the rest plays at normal speed. A copy replaces the original only if it is smaller and passes checks on its length, its frames and its playback."
         },
         {
           "id": "compress-originals",
           "term": "Originals and undo",
-          "desc": "The original goes to the trash, and Restore originals puts the whole batch back, for as long as the trash keeps them. If the photo was a gallery favourite, Android asks you to mark the copy as a favourite again."
+          "desc": "The original goes to the trash, and Restore originals puts the whole batch back, for as long as the trash keeps them. If the file was a gallery favourite, Android asks you to mark the copy as a favourite again."
         },
         {
           "id": "compress-batches",
           "term": "Background batches",
-          "desc": "A batch runs with a notification, and pauses while the phone is very hot. Stopping waits for the photo in progress, and the photos already compressed stay compressed. A scan and a batch do not run together: one waits for the other."
+          "desc": "A batch holds photos or videos and runs with a notification, and tapping it opens the Compress page. If Android closes the app or the phone restarts, the batch later goes on with the files left. A batch of photos pauses while the phone is very hot, and a batch of videos does not. A scan and a batch do not run together."
+        },
+        {
+          "id": "compress-pause",
+          "term": "Pause and resume",
+          "desc": "Pause is on the page and in the notification. It waits for the photo in progress, while a video in progress stops and starts again from the beginning later. What is done stays compressed. From a paused batch you can Resume, Schedule or End batch. Scans can run while it is paused."
+        },
+        {
+          "id": "compress-schedule",
+          "term": "Compress later",
+          "desc": "Schedule, next to the confirm button of the summary and on a paused batch, starts the work after a time you pick, today or tomorrow, once the battery is not low. It can wait for the charger too. Until then the page offers Start now and Cancel."
         }
       ]
     },
@@ -592,7 +636,7 @@
         {
           "id": "trash-screen",
           "term": "The trash screen",
-          "desc": "Photos and videos share one trash, and each file shows its days left. Tap to select, hold to see it full size, then Restore, or Delete to remove it for good. Empty trash is there too."
+          "desc": "Photos, videos and stickers share one trash, with a tab for each, and each file shows its days left. Tap to select, hold to see it full size, then Restore, or Delete to remove it for good. Select all acts on the open tab, and Empty trash empties the whole trash."
         },
         {
           "id": "trash-restore",
@@ -602,7 +646,7 @@
         {
           "id": "trash-delete",
           "term": "Deleted for good",
-          "desc": "Only when the retention ends, when you delete files from the trash, or when you tap Free X now. The last two ask first. Files past the retention go at the next scan."
+          "desc": "Only when the retention ends, when you delete files from the trash, or when you tap Free X now. The last two ask first. Files past the retention go at the next scan, and with the daily scan off, also when you open the app."
         },
         {
           "id": "trash-free-now",
@@ -612,7 +656,7 @@
         {
           "id": "trash-compression",
           "term": "Compression",
-          "desc": "The original of a compressed photo goes to the trash too, and one button undoes the whole batch."
+          "desc": "The original of a compressed photo or video goes to the trash too, and one button undoes the whole batch."
         },
         {
           "id": "trash-favourites",
@@ -641,9 +685,9 @@
           "desc": "Folders, and their subfolders, left out of the review and the map. You can also exclude one from the full size view."
         },
         {
-          "id": "settings-night",
-          "term": "Night scan",
-          "desc": "Scans new photos once a night while the phone charges, and new videos too once you have run Scan videos. Two switches turn each one off. With both off, the night run only empties the expired trash."
+          "id": "settings-daily",
+          "term": "Daily scan",
+          "desc": "A switch turns the daily scan off and on. Two more, Analyse images in the daily scan and Analyse videos in the daily scan, choose what it analyses, videos only once you have run Scan videos. With both off, it only empties the expired trash. Its time is set on Clean."
         },
         {
           "id": "settings-language",
@@ -713,6 +757,15 @@
               "label": "How scanning works",
               "to": "features#scan"
             }
+          },
+          {
+            "id": "scans-alone",
+            "q": "Does it scan on its own?",
+            "a": "Once a day, if you leave the daily scan on. Clean shows when it runs, and lets you change the time or turn it off. Opening the app starts no scan.",
+            "link": {
+              "label": "The daily scan",
+              "to": "features#scan-daily"
+            }
           }
         ]
       },
@@ -728,7 +781,11 @@
           {
             "id": "video-compression",
             "q": "Can it compress videos?",
-            "a": "Not yet. Videos can be found and moved to the trash, but the Compress tab lists photos only."
+            "a": "Yes. The Compress tab has a Videos tab that re-encodes large MP4 videos within the resolution and frame rate you choose. The originals go to the trash.",
+            "link": {
+              "label": "Which videos it compresses",
+              "to": "features#compress-videos-which"
+            }
           },
           {
             "id": "compress-which",
@@ -742,7 +799,7 @@
           {
             "id": "compress-loss",
             "q": "Does compression lose anything?",
-            "a": "A little. The date, the place and the camera details stay, but some extras are lost, such as the shooting mode info and Samsung Gallery's Revert. The summary lists them before you confirm, and the original waits in the trash.",
+            "a": "A little. The date and the place stay, but some extras are lost, such as a photo's shooting mode info and Samsung Gallery's Revert, or Samsung's slow motion editing on a video. The summary lists them before you confirm, and the original waits in the trash.",
             "link": {
               "label": "What the copy loses",
               "to": "features#compress-loses"
@@ -784,7 +841,7 @@
           {
             "id": "android-versions",
             "q": "Which Android versions work?",
-            "a": "Android 11 or newer. A few things need more: the language choice needs Android 13, and compressing Ultra HDR photos needs Android 14."
+            "a": "Android 11 or newer. A few things need more: the language choice needs Android 13, compressing HDR videos needs Android 13 and a phone that can encode HDR, and compressing Ultra HDR photos needs Android 14."
           }
         ]
       },
@@ -795,7 +852,7 @@
           {
             "id": "deletes-alone",
             "q": "Does it delete anything on its own?",
-            "a": "Only the trash, and only after the days you chose. Everything else waits for you: Anteater marks, you press the button, and the files go to the trash. Files that stay in the trash past the retention, 30 days by default, are deleted at the next scan.",
+            "a": "Only the trash, and only after the days you chose. Everything else waits for you: Anteater marks, you press the button, and the files go to the trash. Files that stay in the trash past the retention, 30 days by default, are deleted at the next scan, or when you open the app if the daily scan is off.",
             "link": {
               "label": "Trash and undo",
               "to": "features#trash"

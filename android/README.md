@@ -265,6 +265,8 @@ A debug build is signed with another key, so it can't be installed over a releas
 | `io.github.bert0ns.anteater.sources` | `MediaSource`: the deep scan, MediaStore, and both merged | `anteater_lab.sources` |
 | `io.github.bert0ns.anteater.ui` | Compose screens | `anteater_lab.labeling` (the lab's only UI) |
 | `io.github.bert0ns.anteater.detectors` | `Detector`, `GroupDetector`, `AnalysisContext`, and the detectors ported so far | `anteater_lab.detectors` |
+| `io.github.bert0ns.anteater.compress` | `Compressor` for photos, `VideoCompressor` for videos, and `CompressBatch` with its WorkManager job (`docs/design.md` §9) | none: compression is Android only |
+| `io.github.bert0ns.anteater.frames` | The frames sampled from a video, and their blur, exposure and face measures | `anteater_lab.frames`, `anteater_lab.frame_measures` |
 | `io.github.bert0ns.anteater.hashing`, `.folders` | Content hash (xxHash3), camera and messaging folders | `anteater_lab.hashing`, `anteater_lab.folders` |
 | `io.github.bert0ns.anteater.runtime` | `ModelRuntime` and `OnnxRuntime`: on-device models behind one interface | `anteater_lab.runtime` |
 | `io.github.bert0ns.anteater.mobileclip`, `.prompts` | MobileCLIP2-S0 image embeddings, and the zero-shot classes with the prompts' stored embeddings | `anteater_lab.mobileclip`, `anteater_lab.prompts` |
