@@ -81,6 +81,7 @@ import io.github.bert0ns.anteater.ui.FreeNowVisuals
 import io.github.bert0ns.anteater.ui.Haptic
 import io.github.bert0ns.anteater.ui.HomeReloads
 import io.github.bert0ns.anteater.ui.LocalCanFavorite
+import io.github.bert0ns.anteater.ui.LocalFileDetails
 import io.github.bert0ns.anteater.ui.ReviewOrderMenu
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.ScanStatus
@@ -99,6 +100,7 @@ import io.github.bert0ns.anteater.ui.destination
 import io.github.bert0ns.anteater.ui.freeNowBytes
 import io.github.bert0ns.anteater.ui.icon
 import io.github.bert0ns.anteater.ui.label
+import io.github.bert0ns.anteater.ui.readFileDetails
 import io.github.bert0ns.anteater.ui.readableWidth
 import io.github.bert0ns.anteater.ui.rememberCanPlay
 import io.github.bert0ns.anteater.ui.rememberHeat
@@ -208,7 +210,10 @@ fun App(model: ReviewViewModel = viewModel()) {
     WithHaptics(state.hapticsEnabled) {
         // The heart of the full size view is off for a file MediaStore does not index (#524).
         val canFavorite = remember(resolver) { suspend { path: String -> isInGallery(resolver, path) } }
-        CompositionLocalProvider(LocalCanFavorite provides canFavorite) {
+        // What the sheet of a file's details reads (#568).
+        val context = LocalContext.current.applicationContext
+        val details = remember(context, resolver) { suspend { file: String, original: String -> readFileDetails(file, original, (context as AnteaterApp).index, resolver) } }
+        CompositionLocalProvider(LocalCanFavorite provides canFavorite, LocalFileDetails provides details) {
             AppContent(model = model)
         }
     }

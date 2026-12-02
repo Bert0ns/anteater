@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.materialIcon
 import androidx.compose.material.icons.materialPath
 import androidx.compose.material3.AlertDialog
@@ -568,6 +569,8 @@ private fun FullSize(
  * has its own. [overlay] draws over it what is specific to the screen, for the page the pager is on. [onPage] hears each page
  * the pager comes to rest on, so a video that plays can stop; a drag that comes back to the same page tells it nothing. A page learns from [LocalPageSettled] that the pager came to rest on it.
  * A share button next to the close one sends the page's file to the system share sheet (#474), unless [shareable] is off.
+ * The sheet of the file's details (#568) names the file and its folder after [original], where the page's file is not where it
+ * was, as in the trash.
  */
 @Composable
 internal fun FullSizeViewer(
@@ -577,6 +580,7 @@ internal fun FullSizeViewer(
     image: @Composable (page: Int) -> Unit = { ZoomableImage(paths[it], onClose) },
     onPage: (Int) -> Unit = {},
     shareable: Boolean = true,
+    original: (page: Int) -> String = { paths[it] },
     overlay: @Composable BoxScope.(page: Int) -> Unit,
 ) {
     val pager = rememberPagerState(paths.indexOf(start).coerceAtLeast(0)) { paths.size }
@@ -605,6 +609,7 @@ internal fun FullSizeViewer(
                     }
                     if (shareable) paths.getOrNull(pager.currentPage)?.let { ShareButton(it) }
                 }
+                if (bar.details) paths.getOrNull(pager.currentPage)?.let { FileDetailsSheet(it, original(pager.currentPage)) { bar.details = false } }
             }
         }
     }
@@ -638,16 +643,19 @@ internal fun BoxScope.FullSizeToggle(checked: Boolean, label: String, checkedCol
 /**
  * The dark translucent bar at the bottom of the full size view, readable on a white image: [content], then the folder
  * of [path] and a favourite's [heart]. The folder's name is enough to place a photo, where its path took two lines.
+ * A button beside the heart opens the file's details, which a swipe up opens too, for whoever does not swipe (#568).
  * A tap on a photo, or a vertical swipe on a video, hides or shows the bar (#473, #567). With a [playback], for a video, it also
  * fades out while the video plays ([BarAutoHide]). A touch exploration service keeps it on screen.
  */
 @Composable
 internal fun BoxScope.FullSizeBar(path: String, favorite: Boolean, heart: @Composable () -> Unit = { if (favorite) FavoriteHeart() }, playback: VideoPlayback? = null, content: @Composable ColumnScope.() -> Unit) {
     if (playback != null) BarAutoHide(playback)
-    AnimatedVisibility(LocalFullSizeBar.current.shown, Modifier.align(Alignment.BottomStart), enter = fadeIn(), exit = fadeOut()) {
+    val bar = LocalFullSizeBar.current
+    AnimatedVisibility(bar.shown, Modifier.align(Alignment.BottomStart), enter = fadeIn(), exit = fadeOut()) {
         Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(File(path).parentFile?.name.orEmpty(), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                IconButton({ bar.details = true }) { Icon(Icons.Default.Info, stringResource(R.string.file_details), tint = Color.White) }
                 heart()
             }
             content()

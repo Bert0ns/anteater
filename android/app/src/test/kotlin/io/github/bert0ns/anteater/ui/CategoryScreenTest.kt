@@ -586,6 +586,54 @@ class CategoryScreenTest {
         compose.waitForIdle()
 
         compose.onNodeWithText("Album1").assertExists()
+        compose.onNodeWithText("File details").assertDoesNotExist() // the first swipe up only brings the bar back
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("File details").assertExists()
+    }
+
+    @Test
+    fun `a swipe up on a photo with its bar shown opens the file's details`() {
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
+
+        openFullSize("img1.jpg")
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("File details").assertExists()
+        compose.onNodeWithText("img1.jpg").assertExists()
+        compose.onNodeWithText("/sdcard/Album1").assertExists()
+    }
+
+    @Test
+    fun `a short slip up on a photo opens no details`() {
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
+
+        openFullSize("img1.jpg")
+        compose.onNodeWithTag("fullSize").performTouchInput { swipe(center, center - Offset(0f, 30.dp.toPx()), durationMillis = 100) }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("File details").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the button on the bar opens the file's details with a touch exploration service on, where a swipe opens none`() {
+        shadowOf(ApplicationProvider.getApplicationContext<Context>().getSystemService(AccessibilityManager::class.java)).setTouchExplorationEnabled(true)
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
+
+        openFullSize("img1.jpg")
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.onNodeWithText("File details").assertDoesNotExist()
+        compose.onNodeWithContentDescription("File details").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("File details").assertExists()
+        compose.onNodeWithText("Close", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("File details").assertDoesNotExist()
+        compose.onNodeWithTag("fullSize").assertExists()
     }
 
     @Test
@@ -687,6 +735,7 @@ class CategoryScreenTest {
         compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
         compose.waitForIdle()
         compose.onNodeWithText("Album1").assertExists()
+        compose.onNodeWithText("File details").assertDoesNotExist()
     }
 
     @Test

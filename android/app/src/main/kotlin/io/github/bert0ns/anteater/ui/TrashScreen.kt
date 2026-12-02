@@ -198,7 +198,7 @@ fun TrashScreen(
                 }
             }
         }
-        FullSizeViewer(paths, start.file.path, onClose = close, image = image, onPage = { if (playback.loaded != paths.getOrNull(it)) playback.stop() }, shareable = false) { page ->
+        FullSizeViewer(paths, start.file.path, onClose = close, image = image, onPage = { if (playback.loaded != paths.getOrNull(it)) playback.stop() }, shareable = false, original = { currentItems.getOrNull(it)?.original?.path ?: paths[it] }) { page ->
             val item = currentItems.getOrNull(page) ?: return@FullSizeViewer
             FullSizeToggle(item.file.path in selected, stringResource(R.string.tile_selected), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { onSelect(item) }
             FullSizeBar(item.original.path, item.favorite, playback = playback.takeIf { item.isVideo }) {

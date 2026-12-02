@@ -1172,6 +1172,7 @@ class ImageIndexTest {
         "unreadable" to { unreadable() },
         "metadata" to { metadata(PHOTO.path) },
         "videoMetadata" to { videoMetadata(PHOTO.path) },
+        "media" to { media(PHOTO.path) },
         "allMetadata" to { allMetadata() },
         "contentHash" to { contentHash(PHOTO.path) },
         "perceptualHash" to { perceptualHash(PHOTO.path) },
