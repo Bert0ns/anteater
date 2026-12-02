@@ -1,10 +1,13 @@
 package io.github.bert0ns.anteater.compress
 
+import androidx.media3.common.MediaItem
+import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.index.memoryIndex
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.trash.AppTrash
+import io.github.bert0ns.anteater.trash.copyFileFor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -382,6 +385,218 @@ class VideoCompressorTest {
         assertTrue(compress(clip, ResolutionCap.ORIGINAL, FrameRateCap.FPS_60) is VideoCompression.Done)
         assertTrue(codec.plans.single().flatten)
         assertEquals(24_649, codec.plans.single().expectedDurationMs)
+    }
+
+    private val cache by lazy { folder.newFolder("cache") }
+    private val out by lazy { copyFileFor(File(cache, "preview"), MediaType.VIDEO) }
+
+    private fun preview(video: MediaRef, resolution: ResolutionCap = ResolutionCap.P1080, frameRate: FrameRateCap = FrameRateCap.FPS_30) = runBlocking { compressor.preview(video, resolution, frameRate, out) }
+
+    private fun slowMotionVideo(segment: String, durationMs: Long = 42_700): MediaRef {
+        codec.source = probe(1920, 1080, 30.0, durationMs, (durationMs * 30 / 1000).toInt())
+        return video(bytes = mp4(BT709, sefd(sefEntry("SlowMotion_Data", segment))))
+    }
+
+    private fun assertPreviewRefused(reason: VideoRefusal, clip: MediaRef = video()) {
+        assertEquals(VideoPreview.Refused(reason), preview(clip))
+        assertFalse(out.exists())
+    }
+
+    @Test
+    fun `a preview encodes 3 s from the keyframe before the middle, and touches nothing else`() {
+        val clip = video()
+        val bytes = File(clip.path).readBytes()
+        codec.keyframe = { 14_500 }
+
+        val ready = preview(clip) as VideoPreview.Ready
+
+        assertEquals(listOf(15_000L), codec.keyframeLookups)
+        assertEquals(VideoPreview.Ready(out, 14_500, 17_500, 3840, 2160, 60.0, true), ready)
+        assertEquals(VideoPlan(1080, 30, 8_000_000, false, 3_000, 90, ClipWindow(14_500, 17_500)), codec.plans.single())
+        assertArrayEquals(codec.copyBytes, out.readBytes())
+        assertUntouched(clip, bytes)
+        assertTrue(runBlocking { index.images() }.isEmpty())
+    }
+
+    @Test
+    fun `a video of 3 s or less is previewed whole`() {
+        codec.source = probe(durationMs = 2_500, frames = 150)
+
+        val ready = preview(video()) as VideoPreview.Ready
+
+        assertEquals(0L to 2_500L, ready.startMs to ready.endMs)
+        assertTrue(codec.keyframeLookups.isEmpty())
+    }
+
+    @Test
+    fun `a preview expects the frames the clip has, not the average rate's`() {
+        // A variable rate: this part of the video runs at 24 fps.
+        codec.framesInClip = { 72 }
+
+        assertTrue(preview(video(), frameRate = FrameRateCap.FPS_60) is VideoPreview.Ready)
+        assertEquals(72, codec.plans.single().expectedFrames)
+    }
+
+    @Test
+    fun `a slow motion preview is 3 s in the middle of the slow part, not flattened`() {
+        codec.keyframe = { it - 400 }
+
+        val ready = preview(slowMotionVideo("10000:20000:3")) as VideoPreview.Ready
+
+        assertEquals(listOf(13_500L), codec.keyframeLookups)
+        assertEquals(13_100L to 16_100L, ready.startMs to ready.endMs)
+        assertTrue(ready.canCompareSplit)
+        assertFalse(codec.plans.single().flatten)
+    }
+
+    @Test
+    fun `a slow motion preview never starts before the slow part`() {
+        codec.keyframe = { 9_000 }
+
+        val ready = preview(slowMotionVideo("10000:14000:3")) as VideoPreview.Ready
+
+        assertEquals(10_000L to 13_000L, ready.startMs to ready.endMs)
+        assertTrue(ready.canCompareSplit)
+    }
+
+    @Test
+    fun `a slow part of 1 to 3 s is previewed whole, as far as the video goes`() {
+        val ready = preview(slowMotionVideo("10000:12000:3")) as VideoPreview.Ready
+        assertEquals(10_000L to 12_000L, ready.startMs to ready.endMs)
+        assertTrue(ready.canCompareSplit)
+
+        val past = preview(slowMotionVideo("41000:50000:3")) as VideoPreview.Ready
+        assertEquals(41_000L to 42_700L, past.startMs to past.endMs)
+    }
+
+    @Test
+    fun `a slow part under 1 s gives the middle of the video, alone`() {
+        for (segment in listOf("10000:10999:3", "50000:60000:3")) {
+            val ready = preview(slowMotionVideo(segment)) as VideoPreview.Ready
+
+            assertEquals(segment, 19_850L to 22_850L, ready.startMs to ready.endMs)
+            assertFalse(ready.canCompareSplit)
+            assertFalse(codec.plans.last().flatten)
+        }
+    }
+
+    @Test
+    fun `a preview that is not smaller than the original is kept`() {
+        codec.copyBytes = ByteArray(5000)
+
+        assertTrue(preview(video()) is VideoPreview.Ready)
+        assertEquals(5000, out.length())
+    }
+
+    @Test
+    fun `a preview refuses what a compression refuses before its encode`() {
+        val changed = video("changed.mp4")
+        File(changed.path).appendBytes(ByteArray(1))
+        assertPreviewRefused(VideoRefusal.CHANGED, changed)
+        assertPreviewRefused(VideoRefusal.NOT_ELIGIBLE, video("clip.mov"))
+        assertPreviewRefused(VideoRefusal.NOT_ELIGIBLE, video(bytes = mp4(BT709, sefd(sefEntry("SlowMotion_Data", "18900:268:3")))))
+        assertPreviewRefused(VideoRefusal.PQ, video(bytes = mp4(PQ)))
+        codec.hlg = false
+        assertPreviewRefused(VideoRefusal.NO_HDR_ENCODER, video(bytes = mp4(HLG)))
+        assertTrue(codec.plans.isEmpty())
+    }
+
+    @Test
+    fun `a preview needs room for its 3 s only, and the headroom`() {
+        // 3 s at 8 Mbit/s is about 4 MB, where the whole video needs 45 MB.
+        space = 258L * 1024 * 1024
+        assertPreviewRefused(VideoRefusal.LOW_SPACE)
+
+        space = 270L * 1024 * 1024
+        assertTrue(preview(video()) is VideoPreview.Ready)
+    }
+
+    @Test
+    fun `a preview that does not read back as its clip is refused and discarded`() {
+        val good = codec.copy
+        val wrong = listOf<(VideoPlan) -> VideoProbe>(
+            { good(it).copy(mime = "video/avc") },
+            { good(it).copy(transfer = HdrTransfer.HLG) },
+            { good(it).copy(durationMs = 33_000) },
+            { good(it).copy(frames = it.expectedFrames - 20) },
+        )
+        for (copy in wrong) {
+            codec.copy = copy
+            assertPreviewRefused(VideoRefusal.CHECK_FAILED)
+        }
+        codec.copy = good
+        codec.decodes = { false }
+        assertPreviewRefused(VideoRefusal.CHECK_FAILED)
+    }
+
+    @Test
+    fun `a preview whose encode fails is discarded`() {
+        codec.encode = { copy ->
+            copy.writeBytes(ByteArray(10))
+            error("the encoder stopped")
+        }
+        assertPreviewRefused(VideoRefusal.FAILED)
+    }
+
+    @Test
+    fun `a cancelled preview stops its encode and is discarded, and the next one runs`() = runBlocking {
+        val clip = video()
+        val started = CompletableDeferred<Unit>()
+        codec.encode = { copy ->
+            copy.writeBytes(ByteArray(10))
+            started.complete(Unit)
+            awaitCancellation()
+        }
+
+        val job = async(Dispatchers.Default) { compressor.preview(clip, ResolutionCap.P1080, FrameRateCap.FPS_30, out) }
+        withTimeout(10_000) { started.await() }
+        job.cancelAndJoin()
+
+        assertTrue(job.isCancelled)
+        assertFalse(out.exists())
+        codec.encode = { it.writeBytes(codec.copyBytes) }
+        assertTrue(withTimeout(10_000) { compressor.preview(clip, ResolutionCap.P1080, FrameRateCap.FPS_30, out) } is VideoPreview.Ready)
+    }
+
+    @Test
+    fun `previews run one at a time`() = runBlocking {
+        val clip = video()
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        codec.encode = { copy ->
+            started.complete(Unit)
+            finish.await()
+            copy.writeBytes(codec.copyBytes)
+        }
+        val second = copyFileFor(File(cache, "preview"), MediaType.VIDEO)
+
+        val first = async(Dispatchers.Default) { compressor.preview(clip, ResolutionCap.P1080, FrameRateCap.FPS_30, out) }
+        withTimeout(10_000) { started.await() }
+        val next = async(start = CoroutineStart.UNDISPATCHED) { compressor.preview(clip, ResolutionCap.P720, FrameRateCap.FPS_30, second) }
+        assertEquals(1, codec.plans.size)
+        finish.complete(Unit)
+
+        assertTrue(first.await() is VideoPreview.Ready)
+        assertTrue(next.await() is VideoPreview.Ready)
+        assertEquals(2, codec.plans.size)
+    }
+
+    @Test
+    fun `the transformer is given a preview's clip without audio, and a copy the whole video`() {
+        // Media3 refuses to build an item that is both clipped and flattened.
+        val transformer = TransformerCodec(ApplicationProvider.getApplicationContext())
+        val plan = planFor(probe(), null, ResolutionCap.P1080, FrameRateCap.FPS_30)
+        fun item(plan: VideoPlan) = transformer.composition(File(camera, "clip.mp4"), plan).sequences.single().editedMediaItems.single()
+
+        val clipped = item(plan.copy(clip = ClipWindow(14_500, 17_500)))
+        assertEquals(14_500, clipped.mediaItem.clippingConfiguration.startPositionMs)
+        assertEquals(17_500, clipped.mediaItem.clippingConfiguration.endPositionMs)
+        assertTrue(clipped.removeAudio)
+
+        val whole = item(plan.copy(flatten = true))
+        assertEquals(MediaItem.ClippingConfiguration.UNSET, whole.mediaItem.clippingConfiguration)
+        assertFalse(whole.removeAudio)
+        assertTrue(whole.flattenForSlowMotion)
     }
 
     @Test

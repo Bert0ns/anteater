@@ -1,4 +1,4 @@
-// The state of the Compress page (docs/design.md §8): the photos to pick, the level, the summary and its preview.
+// The state of the Compress page (docs/design.md §8): the photos and videos to pick, the settings, the summaries and their previews.
 package io.github.bert0ns.anteater.ui
 
 import android.app.Application
@@ -19,6 +19,11 @@ import io.github.bert0ns.anteater.compress.HdrTransfer
 import io.github.bert0ns.anteater.compress.Refusal
 import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.TransformerCodec
+import io.github.bert0ns.anteater.compress.VideoCompressor
+import io.github.bert0ns.anteater.compress.VideoPreview
+import io.github.bert0ns.anteater.compress.VideoRefusal
+import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.sources.favoritePaths
 import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.trash.copyFileFor
@@ -31,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -49,8 +55,11 @@ fun compressPageCount(size: Int) = maxOf(1, (size + COMPRESS_PAGE_SIZE - 1) / CO
 /** How many of the selected photos lose each thing the copy loses (§9). */
 data class LossCounts(val reEdit: Int = 0, val depthMap: Int = 0, val xmp: Int = 0, val c2pa: Int = 0)
 
-/** How many photos the summary compresses for real. */
+/** How many photos, or videos, a summary compresses for real. */
 const val MAX_COMPARED = 3
+
+/** What a summary compares of a selection, largest first: all of it up to [MAX_COMPARED], else the largest, the middle one by size and the smallest. */
+private fun <T> List<T>.compared() = if (size <= MAX_COMPARED) this else listOf(first(), this[size / 2], last())
 
 /** A photo compressed for real at the chosen level, for the before and after. */
 sealed interface SampleResult {
@@ -71,10 +80,28 @@ data class Summary(val level: CompressionLevel, val samples: List<Sample>)
 /** The two tabs of the Compress page (docs/design.md §8). */
 enum class CompressTab { PHOTOS, VIDEOS }
 
-/** How many of the selected videos a batch leaves out, and why (§9). */
-data class VideoSkips(val pq: Int = 0, val noHdrEncoder: Int = 0) {
-    val total: Int get() = pq + noHdrEncoder
+/** How many of the selected videos a batch leaves out, and why (§9). [belowMargin]: not worth compressing under the caps the summary has now. */
+data class VideoSkips(val pq: Int = 0, val noHdrEncoder: Int = 0, val belowMargin: Int = 0) {
+    val total: Int get() = pq + noHdrEncoder + belowMargin
 }
+
+/** The preview clip of one of the videos the summary compares. */
+sealed interface VideoPreviewState {
+    /** Not asked for yet: its tab has not been the active one under these caps. */
+    data object Idle : VideoPreviewState
+
+    data object Loading : VideoPreviewState
+
+    data class Ready(val clip: VideoPreview.Ready) : VideoPreviewState
+
+    data class Refused(val reason: VideoRefusal) : VideoPreviewState
+}
+
+/** One of the videos the summary compares, one tab each, and its preview under the caps. */
+data class VideoPreviewItem(val video: CompressibleVideo, val state: VideoPreviewState)
+
+/** What a preview clip is made of: the video as the list read it, and the caps. */
+private data class ClipKey(val video: CompressibleVideo, val resolution: ResolutionCap, val frameRate: FrameRateCap)
 
 data class CompressState(
     val loaded: Boolean = false,
@@ -107,8 +134,12 @@ data class CompressState(
     val resolution: ResolutionCap = ResolutionCap.P1080,
     val frameRate: FrameRateCap = FrameRateCap.FPS_60,
     val videoSelected: Set<String> = emptySet(),
-    /** The summary of the videos is open. It has no preview, so it is a flag and not a [Summary]. */
+    /** The summary of the videos is open. While it is, [videoSelected] keeps the videos the caps no longer list. */
     val videoSummary: Boolean = false,
+    /** The videos the summary compares, largest first, empty while it is closed. */
+    val videoPreviews: List<VideoPreviewItem> = emptyList(),
+    /** The tab of [videoPreviews] on screen, the only one that is encoded. */
+    val activeVideoPreviewTab: Int = 0,
     /** Whether the phone has a hardware HEVC encoder that keeps HLG: without one an HDR video is left as it is. */
     val hdrEncoder: Boolean = true,
 ) {
@@ -122,6 +153,7 @@ data class CompressState(
         get() = VideoSkips(
             pq = selectedVideos.count { it.transfer == HdrTransfer.PQ },
             noHdrEncoder = selectedVideos.count { it.transfer == HdrTransfer.HLG && !hdrEncoder },
+            belowMargin = allVideos.count { it.path in videoSelected && !it.listed(resolution, frameRate) },
         )
 
     /** The selection the batch gets: the rest would only be refused, and the result would count it. */
@@ -135,9 +167,11 @@ data class CompressState(
     /** Largest first, as the batch runs them, whichever section a photo is in. */
     val selectedPhotos: List<CompressibleImage> get() = (photos + compressed).filter { it.path in selected }.sortedWith(compareByDescending<CompressibleImage> { it.size }.thenBy { it.path })
 
-    /** The photos the summary compares: all of them up to [MAX_COMPARED], else the largest, the middle one by size and the smallest. */
-    val comparedPhotos: List<CompressibleImage>
-        get() = selectedPhotos.let { if (it.size <= MAX_COMPARED) it else listOf(it.first(), it[it.size / 2], it.last()) }
+    /** The photos the summary compares. */
+    val comparedPhotos: List<CompressibleImage> get() = selectedPhotos.compared()
+
+    /** The videos the summary compares. */
+    val comparedVideos: List<CompressibleVideo> get() = videosToCompress.compared()
 
     fun estimatedSaving(level: CompressionLevel): Long = selectedPhotos.sumOf { it.saving(level) }
 
@@ -162,12 +196,22 @@ class CompressViewModel @JvmOverloads constructor(
     private val previewFiles: List<File> = List(MAX_COMPARED) { copyFileFor(File(application.cacheDir, "preview")) },
     /** Deletes a preview file, through the trash. */
     private val discard: (File) -> Unit = { (application as AnteaterApp).trash.discardCopy(it) },
+    /** Encodes a short clip of a video under the caps into the file, like [VideoCompressor.preview]. */
+    videoPreview: (suspend (MediaRef, ResolutionCap, FrameRateCap, File) -> VideoPreview)? = null,
+    /** A new file for each clip, named like a compressed copy so only the trash may delete it. */
+    private val videoPreviewFile: () -> File = { copyFileFor(File(application.cacheDir, "preview"), MediaType.VIDEO) },
 ) : AndroidViewModel(application) {
     private val mutableState = MutableStateFlow(CompressState())
     val state: StateFlow<CompressState> = mutableState.asStateFlow()
     private var refreshJob: Job? = null
     private var previewJob: Job? = null
     private val makePreview = preview ?: (application as AnteaterApp).let { Compressor.forDevice(it, it.trash, it.index)::preview }
+    private val makeVideoPreview = videoPreview ?: (application as AnteaterApp).let { VideoCompressor.forDevice(it, it.trash, it.index)::preview }
+    private var videoPreviewJob: Job? = null
+    private var encoding: ClipKey? = null
+
+    /** The clips made since the video summary opened, so going back to a tab or a cap encodes nothing again. */
+    private val videoClips = mutableMapOf<ClipKey, VideoPreview.Ready>()
 
     /**
      * Reads the list again: after a scan, a batch, or when the page opens. A newer refresh replaces an older
@@ -183,6 +227,7 @@ class CompressViewModel @JvmOverloads constructor(
                 val (allVideos, hdr) = traceSuspend("Compress.videos") { videos() to withContext(Dispatchers.IO) { runCatching(encodesHlg).getOrDefault(false) } }
                 ensureActive()
                 val (done, todo) = all.partition { it.info.marker != null }
+                val summaryWasOpen = mutableState.value.videoSummary
                 mutableState.update { state ->
                     val selected = state.selected intersect all.mapTo(HashSet()) { it.path }
                     state.copy(
@@ -198,7 +243,16 @@ class CompressViewModel @JvmOverloads constructor(
                         videosScanned = allVideos != null,
                         allVideos = allVideos.orEmpty(),
                         hdrEncoder = hdr,
-                    ).let { next -> next.copy(videoSelected = state.videoSelected intersect next.videos.mapTo(HashSet()) { it.path }, videoSummary = state.videoSummary && next.videoSelected.isNotEmpty()) }
+                    ).let { next ->
+                        // On the summary the caps do not drop a video yet: only one that left the list does.
+                        val kept = state.videoSelected intersect (if (state.videoSummary) next.allVideos else next.videos).mapTo(HashSet()) { it.path }
+                        next.copy(videoSelected = kept, videoSummary = state.videoSummary && kept.isNotEmpty() && !batchBusy())
+                    }
+                }
+                if (mutableState.value.videoSummary) {
+                    showVideoPreviews()
+                } else if (summaryWasOpen) {
+                    closeVideoSummary()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -214,25 +268,104 @@ class CompressViewModel @JvmOverloads constructor(
 
     fun selectAllVideos(select: Boolean) = mutableState.update { it.copy(videoSelected = if (select) it.videos.mapTo(HashSet()) { video -> video.path } else emptySet()) }
 
-    /** A cap changes which videos are worth compressing: a selected video the new caps no longer list is dropped. */
-    fun chooseResolution(resolution: ResolutionCap) = mutableState.update { it.copy(resolution = resolution).capped() }
+    /**
+     * A cap changes which videos are worth compressing: a selected video the new caps no longer list is dropped. On the
+     * summary it stays selected, so caps can be compared, and the previews follow the new ones.
+     */
+    fun chooseResolution(resolution: ResolutionCap) {
+        mutableState.update { it.copy(resolution = resolution).capped() }
+        showVideoPreviews()
+    }
 
-    fun chooseFrameRate(frameRate: FrameRateCap) = mutableState.update { it.copy(frameRate = frameRate).capped() }
+    fun chooseFrameRate(frameRate: FrameRateCap) {
+        mutableState.update { it.copy(frameRate = frameRate).capped() }
+        showVideoPreviews()
+    }
 
-    private fun CompressState.capped() = copy(videoSelected = videoSelected intersect videos.mapTo(HashSet()) { it.path })
+    private fun CompressState.capped() = if (videoSummary) this else copy(videoSelected = videoSelected intersect videos.mapTo(HashSet()) { it.path })
 
-    fun openVideoSummary() = mutableState.update { if (it.selectedVideos.isEmpty() || batches.state.value.let { batch -> batch is BatchState.WaitingForScan || batch is BatchState.Running }) it else it.copy(videoSummary = true) }
+    private fun CompressState.withoutVideoSummary() = copy(videoSummary = false, videoPreviews = emptyList(), activeVideoPreviewTab = 0).capped()
 
-    fun closeVideoSummary() = mutableState.update { it.copy(videoSummary = false) }
+    private fun batchBusy() = batches.state.value.let { it is BatchState.WaitingForScan || it is BatchState.Running }
 
-    /** Starts the batch of videos with the selection that can be compressed, largest first. */
-    /** Starts the batch of videos now, or as [schedule] says. */
+    /** Opens the summary of the videos, and encodes the preview of the first one it compares. */
+    fun openVideoSummary() {
+        if (mutableState.value.selectedVideos.isEmpty() || batchBusy()) return
+        mutableState.update { it.copy(videoSummary = true) }
+        showVideoPreviews()
+    }
+
+    fun selectVideoPreviewTab(index: Int) {
+        if (index !in mutableState.value.videoPreviews.indices) return
+        mutableState.update { it.copy(activeVideoPreviewTab = index) }
+        showVideoPreviews()
+    }
+
+    fun closeVideoSummary() {
+        dropVideoPreviews()
+        mutableState.update { it.withoutVideoSummary() }
+    }
+
+    /**
+     * Makes the tabs of the video summary match its selection and caps. The active tab stays on its video if that is still
+     * compared, else it goes to the first. Only the active tab is encoded, and an encode of anything else stops.
+     */
+    private fun showVideoPreviews() {
+        val state = mutableState.value
+        if (!state.videoSummary || batchBusy()) return
+        val videos = state.comparedVideos
+        val shown = state.videoPreviews.getOrNull(state.activeVideoPreviewTab)?.video?.path
+        val tab = videos.indexOfFirst { it.path == shown }.coerceAtLeast(0)
+        val keys = videos.map { ClipKey(it, state.resolution, state.frameRate) }
+        val wanted = keys.getOrNull(tab)?.takeIf { it !in videoClips }
+        val running = videoPreviewJob?.isActive == true && encoding == wanted
+        if (!running) videoPreviewJob?.cancel()
+        val items = keys.mapIndexed { index, key ->
+            val clip = videoClips[key]
+            VideoPreviewItem(
+                key.video,
+                if (clip != null) {
+                    VideoPreviewState.Ready(clip)
+                } else if (index == tab) {
+                    VideoPreviewState.Loading
+                } else {
+                    VideoPreviewState.Idle
+                },
+            )
+        }
+        mutableState.update { it.copy(videoPreviews = items, activeVideoPreviewTab = tab) }
+        if (wanted == null || running) return
+        encoding = wanted
+        videoPreviewJob = viewModelScope.launch {
+            val video = wanted.video
+            val result = makeVideoPreview(MediaRef(video.path, video.size, video.mtimeNs, MediaType.VIDEO), wanted.resolution, wanted.frameRate, videoPreviewFile())
+            // An encode that would not stop returns after its job was cancelled: nobody else would delete its clip.
+            if (!isActive) {
+                if (result is VideoPreview.Ready) discardPreview(result.file)
+                return@launch
+            }
+            val preview = when (result) {
+                is VideoPreview.Ready -> VideoPreviewState.Ready(result.also { videoClips[wanted] = it })
+                is VideoPreview.Refused -> VideoPreviewState.Refused(result.reason)
+            }
+            mutableState.update { state -> state.copy(videoPreviews = state.videoPreviews.map { if (it.video == video) it.copy(state = preview) else it }) }
+        }
+    }
+
+    private fun dropVideoPreviews() {
+        videoPreviewJob?.cancel()
+        videoClips.values.forEach { discardPreview(it.file) }
+        videoClips.clear()
+    }
+
+    /** Starts the batch of videos with the selection that can be compressed, largest first, now or as [schedule] says. */
     fun confirmVideos(schedule: BatchSchedule? = null) {
         val state = mutableState.value
         val paths = state.videosToCompress.map { it.path }
         if (paths.isEmpty()) return
+        dropVideoPreviews()
         val started = batches.startVideos(paths, state.resolution, state.frameRate, schedule)
-        mutableState.update { if (started) it.copy(videoSelected = emptySet(), videoSummary = false, dismissed = null, stayedInTrash = 0) else it.copy(videoSummary = false) }
+        mutableState.update { if (started) it.copy(videoSelected = emptySet(), dismissed = null, stayedInTrash = 0).withoutVideoSummary() else it.withoutVideoSummary() }
     }
 
     fun toggle(path: String) = mutableState.update { it.copy(selected = if (path in it.selected) it.selected - path else it.selected + path) }
@@ -266,7 +399,7 @@ class CompressViewModel @JvmOverloads constructor(
         val photos = state.comparedPhotos
         if (photos.isEmpty()) return
         // A preview is a second full decode: it never runs next to a batch's.
-        if (batches.state.value.let { it is BatchState.WaitingForScan || it is BatchState.Running }) return
+        if (batchBusy()) return
         previewJob?.cancel()
         mutableState.update { it.copy(summary = Summary(level, photos.map { photo -> Sample(photo, SampleResult.Loading) })) }
         previewJob = viewModelScope.launch {
@@ -289,10 +422,17 @@ class CompressViewModel @JvmOverloads constructor(
 
     private fun dropPreview() {
         previewJob?.cancel()
-        previewFiles.forEach { file -> runCatching { discard(file) }.onFailure { Log.w(TAG, "Could not delete the preview", it) } }
+        previewFiles.forEach(::discardPreview)
     }
 
-    override fun onCleared() = dropPreview()
+    private fun discardPreview(file: File) {
+        runCatching { discard(file) }.onFailure { Log.w(TAG, "Could not delete the preview", it) }
+    }
+
+    override fun onCleared() {
+        dropPreview()
+        dropVideoPreviews()
+    }
 
     /** Starts the batch with the selection, largest first. */
     /** Starts the batch of photos now, or as [schedule] says. */

@@ -45,6 +45,8 @@ import io.github.bert0ns.anteater.MainActivity
 import io.github.bert0ns.anteater.Permissions
 import io.github.bert0ns.anteater.compress.CompressibleImage
 import io.github.bert0ns.anteater.compress.CompressibleVideo
+import io.github.bert0ns.anteater.compress.VideoPreview
+import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.ui.AnteaterTheme
 import io.github.bert0ns.anteater.ui.CompressBatches
 import io.github.bert0ns.anteater.ui.CompressViewModel
@@ -334,6 +336,8 @@ class CompressSetup(
                     },
                     previewFiles = List(MAX_COMPARED) { File(world.root, ".previews/out$it.jpg") },
                     discard = {},
+                    // Robolectric has no codec to encode a clip with, and no screen shows one yet.
+                    videoPreview = { _, _, _, _ -> VideoPreview.Refused(VideoRefusal.FAILED) },
                 )
             }
         }

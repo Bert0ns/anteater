@@ -26,7 +26,21 @@ class FakeVideoCodec : VideoCodec {
 
     override fun encodesHlg() = hlg
 
+    /** Where the keyframe lookup lands, the time asked for by default, and every time asked for. */
+    var keyframe: (Long) -> Long = { it }
+    val keyframeLookups = mutableListOf<Long>()
+
+    /** The source's frames in a clip, at its average rate by default. */
+    var framesInClip: (ClipWindow) -> Int = { ((it.endMs - it.startMs) * source.frameRate / 1000).toInt() }
+
     override fun probe(file: File): VideoProbe = if (file.name.startsWith(".pending-anteater-")) copy(lastPlan!!) else source
+
+    override fun keyframeBefore(file: File, ms: Long): Long {
+        keyframeLookups += ms
+        return keyframe(ms)
+    }
+
+    override fun framesIn(file: File, clip: ClipWindow) = framesInClip(clip)
 
     override suspend fun encode(source: File, copy: File, plan: VideoPlan): Int {
         plans += plan

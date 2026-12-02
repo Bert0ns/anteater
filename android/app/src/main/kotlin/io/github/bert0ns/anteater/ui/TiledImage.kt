@@ -80,9 +80,10 @@ internal data class Tile(val sample: Int, val rect: IntRect)
 
 /**
  * A zoom one or more [TiledImage]s share, so the same part of the photo shows on each. [image] is the
- * original's size as displayed; the zoom stops at [MAX_SHARE] times its full resolution.
+ * original's size as displayed; the zoom stops at [MAX_SHARE] times its full resolution, or at [maxScale]
+ * times the fitted size when that is set, as for a video.
  */
-internal class Zoom(private val image: IntSize) {
+internal class Zoom(private val image: IntSize, private val maxScale: Float? = null) {
     var scale by mutableFloatStateOf(1f)
     var offset by mutableStateOf(Offset.Zero)
     var size by mutableStateOf(IntSize.Zero)
@@ -94,7 +95,7 @@ internal class Zoom(private val image: IntSize) {
     fun transform(centroid: Offset, pan: Offset, zoom: Float) {
         // The event that lifts the last finger has no finger that was down before: no centroid, and NaN would reach the layer.
         if (centroid == Offset.Unspecified) return
-        val next = (scale * zoom).coerceIn(1f, max(1f, MAX_SHARE / fitScale(image, size)))
+        val next = (scale * zoom).coerceIn(1f, maxScale ?: max(1f, MAX_SHARE / fitScale(image, size)))
         val moved = centroid - (centroid - offset) * (next / scale) + pan
         scale = next
         offset = Offset(moved.x.coerceIn(size.width * (1 - next), 0f), moved.y.coerceIn(size.height * (1 - next), 0f))
@@ -104,6 +105,15 @@ internal class Zoom(private val image: IntSize) {
         scale = 1f
         offset = Offset.Zero
     }
+}
+
+/** Draws the content as [zoom] has it. */
+internal fun Modifier.zoomed(zoom: Zoom) = graphicsLayer {
+    transformOrigin = TransformOrigin(0f, 0f)
+    scaleX = zoom.scale
+    scaleY = zoom.scale
+    translationX = zoom.offset.x
+    translationY = zoom.offset.y
 }
 
 /**
@@ -166,15 +176,7 @@ internal fun TiledImage(file: File, zoom: Zoom, modifier: Modifier = Modifier, t
         }
     }
     Box(modifier.onSizeChanged { zoom.size = it }) {
-        Box(
-            Modifier.fillMaxSize().graphicsLayer {
-                transformOrigin = TransformOrigin(0f, 0f)
-                scaleX = zoom.scale
-                scaleY = zoom.scale
-                translationX = zoom.offset.x
-                translationY = zoom.offset.y
-            },
-        ) {
+        Box(Modifier.fillMaxSize().zoomed(zoom)) {
             val context = LocalContext.current
             // Remembered: the listener of the trace section is not equal from one recomposition to the next, and the request would load again.
             val request = remember(context, file, key) { baseRequest(context, file, key, "TiledImage.base") }

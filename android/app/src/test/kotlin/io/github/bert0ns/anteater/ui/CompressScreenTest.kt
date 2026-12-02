@@ -77,12 +77,14 @@ import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
 import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.SlowMotion
+import io.github.bert0ns.anteater.compress.VideoPreview
 import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.compress.estimatedSaving
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.ScanProgress
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
@@ -208,7 +210,11 @@ class CompressScreenTest {
             refusals[original.name]
         },
         previewFiles = List(MAX_COMPARED) { File(folder.root, "out$it.jpg") },
+        videoPreview = { video, resolution, frameRate, out -> videoPreview(video, resolution, frameRate, out) },
     )
+
+    // Robolectric has no codec to encode a clip with.
+    private var videoPreview: suspend (MediaRef, ResolutionCap, FrameRateCap, File) -> VideoPreview = { _, _, _, _ -> VideoPreview.Refused(VideoRefusal.FAILED) }
 
     private var progress by mutableStateOf<ScanProgress?>(null)
 
@@ -1572,5 +1578,154 @@ class CompressScreenTest {
         settle()
 
         assertTrue(players.made.none { it.builtOn == clipLoops.thread && !it.released })
+    }
+
+    private fun ready(canCompareSplit: Boolean) {
+        videoPreview = { _, _, _, out -> VideoPreview.Ready(out, 3_500, 6_500, 1920, 1080, 60.0, canCompareSplit) }
+    }
+
+    private fun landscape(name: String, mbps: Double) = clip(name, mbps).copy(width = 1920, height = 1080)
+
+    /** The players of the summary's preview: the grid's loops are built on their own thread. */
+    private fun previewPlayers() = players.made.filter { it.builtOn != clipLoops.thread }
+
+    private fun previewSummaryOf(vararg videos: CompressibleVideo): CompressViewModel {
+        val model = summaryOf(*videos)
+        settle()
+        return model
+    }
+
+    private fun preview() = compose.onNodeWithTag("videoPreview")
+
+    @Test
+    fun `up to three videos get a tab each, and a tab shows its video`() {
+        val model = previewSummaryOf(clip("a", 100.0), clip("b", 90.0), clip("c", 80.0))
+
+        for (n in 1..3) compose.onNodeWithContentDescription("Video $n of 3:", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Video 1 of 3:", substring = true).assertIsSelected()
+
+        compose.onNodeWithContentDescription("Video 2 of 3:", substring = true).performScrollTo().performClick()
+
+        compose.onNodeWithContentDescription("Video 2 of 3:", substring = true).assertIsSelected()
+        assertEquals(1, model.state.value.activeVideoPreviewTab)
+        awaitText("Original • ${size(clip("b", 90.0).size)} • 1080p • 60 fps")
+    }
+
+    @Test
+    fun `while the preview encodes it shows progress, what the video is and would become, and builds no player`() {
+        videoPreview = { _, _, _, _ -> awaitCancellation() }
+        val video = clip("a", 100.0)
+        previewSummaryOf(video)
+        compose.onAllNodesWithContentDescription("of 1:", substring = true).assertCountEquals(0)
+
+        compose.onNodeWithText("Compressing a 3 s clip for the preview").assertExists()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo) and hasAnyAncestor(isDialog())).assertExists()
+        compose.onNodeWithText("Original • ${size(video.size)} • 1080p • 60 fps").assertExists()
+        compose.onNodeWithText("Compressed • about ${size(video.estimatedBytes(ResolutionCap.P1080, FrameRateCap.FPS_60))} • 1080p • 60 fps").assertExists()
+        compose.onNode(hasText("720p") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNode(hasText("30 fps") and hasAnyAncestor(isDialog())).performClick()
+        awaitText("Compressed • about ${size(video.estimatedBytes(ResolutionCap.P720, FrameRateCap.FPS_30))} • 720p • 30 fps")
+        compose.onNodeWithContentDescription("Pause video").assertDoesNotExist()
+        compose.onNodeWithContentDescription(SLIDER).assertDoesNotExist()
+        assertEquals(emptyList<FakePlayer>(), previewPlayers())
+    }
+
+    @Test
+    fun `a refused preview says why`() {
+        videoPreview = { _, _, _, _ -> VideoPreview.Refused(VideoRefusal.CHECK_FAILED) }
+        previewSummaryOf(clip("a", 100.0))
+
+        awaitText("There is no preview: 1 video failed the check of its copy, so it was left as it was.")
+        compose.onNodeWithText("Compressing a 3 s clip for the preview").assertDoesNotExist()
+        compose.onNodeWithContentDescription(SLIDER).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a video that falls below the margin under the caps of the summary is listed as left as it is`() {
+        videoList = listOf(clip("a", 100.0), clip("b", 10.0))
+        openVideos(model(big))
+        awaitText("1 video worth compressing")
+        compose.onNodeWithText("720p").performClick()
+        awaitText("2 videos worth compressing")
+        compose.onNodeWithText("Select all").performClick()
+        compose.onNodeWithText("Continue with 2 videos").performClick()
+
+        compose.onNode(hasText("1080p") and hasAnyAncestor(isDialog())).performClick()
+
+        awaitText("1 video is left as it is")
+        compose.onNodeWithText("• 1 video whose bitrate is already close to or below what these settings give it, so there is little to save").assertExists()
+    }
+
+    @Test
+    fun `the original and the copy play muted and in step, pause on the same frame, and loop together`() {
+        ready(canCompareSplit = true)
+        previewSummaryOf(landscape("a", 100.0))
+
+        val (original, copy) = previewPlayers()
+        assertEquals(listOf("/sdcard/DCIM/a.mp4"), original.paths)
+        assertEquals(3_500L, original.startMs)
+        assertEquals(6_500L, original.endMs)
+        assertNotEquals(original.paths, copy.paths)
+        assertTrue(listOf(original, copy).all { it.playing && it.muted && it.soundless && !it.focus && it.output != null })
+
+        handle().assertExists()
+        compose.runOnUiThread { handle().fetchSemanticsNode().config[SemanticsActions.SetProgress].action!!(0.6f) }
+        compose.waitForIdle()
+        assertEquals(0.6f, handle().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current)
+
+        compose.runOnUiThread {
+            original.seekTo(1_200)
+            copy.seekTo(1_100)
+        }
+        compose.onNodeWithContentDescription("Pause video").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue(!original.playing && !copy.playing)
+        assertEquals(original.positionMs, copy.positionMs)
+        // The one behind, which may have moved on a little since its seek.
+        assertTrue(copy.positionMs in 1_100L until 1_200L)
+
+        // A tap on the video, away from the handle.
+        preview().performScrollTo().performTouchInput { click(Offset(width * 0.1f, height * 0.2f)) }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertTrue(original.playing && copy.playing)
+        compose.onNodeWithContentDescription("Pause video").assertExists()
+
+        compose.runOnUiThread { copy.ended() }
+        compose.waitForIdle()
+        assertTrue(original.playing && copy.playing)
+        assertEquals(listOf(0L, 0L), listOf(original.positionMs, copy.positionMs))
+
+        compose.runOnUiThread { original.fail() }
+        awaitText("Can\'t play the preview on this phone.")
+        assertTrue(original.released && copy.released)
+        compose.onNodeWithContentDescription(SLIDER).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pause video").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Play video").assertDoesNotExist()
+    }
+
+    @Test
+    fun `closing the summary releases the preview's players`() {
+        ready(canCompareSplit = true)
+        previewSummaryOf(landscape("a", 100.0))
+        assertEquals(2, previewPlayers().size)
+
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+
+        assertTrue(previewPlayers().all { it.released })
+    }
+
+    @Test
+    fun `a slow part too short to compare plays the copy alone, with no line, and says why`() {
+        ready(canCompareSplit = false)
+        previewSummaryOf(landscape("a", 100.0).copy(slowMotion = SlowMotion(0, 500, 3)))
+
+        val copy = previewPlayers().single()
+        assertTrue(copy.playing && copy.muted)
+        assertNotEquals(listOf("/sdcard/DCIM/a.mp4"), copy.paths)
+        compose.onNodeWithText("The slow motion part is too short to compare side by side, so only the compressed clip plays.").assertExists()
+        compose.onNodeWithContentDescription(SLIDER).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Pause video").assertExists()
     }
 }

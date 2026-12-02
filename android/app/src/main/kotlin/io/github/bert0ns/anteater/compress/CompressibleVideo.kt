@@ -26,7 +26,8 @@ data class CompressibleVideo(
     /** The file's modification time, for the tile's [io.github.bert0ns.anteater.model.MediaRef]: a moving tile whose file changed looks for its loop again. */
     val mtimeNs: Long = 0,
 ) {
-    private fun plan(resolution: ResolutionCap, frameRate: FrameRateCap) = planFor(VideoProbe("video/hevc", width, height, durationMs, 0, this.frameRate, transfer), slowMotion, resolution, frameRate)
+    /** How a batch under the caps would encode it. */
+    fun plan(resolution: ResolutionCap, frameRate: FrameRateCap) = planFor(VideoProbe("video/hevc", width, height, durationMs, 0, this.frameRate, transfer), slowMotion, resolution, frameRate)
 
     /** The bitrate of the video track, in bit/s: the file's, less the audio's. */
     val videoBitrate: Long get() = max(0L, size * 8000 / durationMs - if (hasAudio) AUDIO_BITRATE else 0)

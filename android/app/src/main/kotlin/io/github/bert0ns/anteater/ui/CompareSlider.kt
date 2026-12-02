@@ -1,4 +1,4 @@
-// One photo and its compressed copy under a draggable line (docs/design.md §8): the original on the left of the line, the copy on its right.
+// An original and its compressed copy under a draggable line (docs/design.md §8): the original on the left of the line, the copy on its right.
 package io.github.bert0ns.anteater.ui
 
 import androidx.compose.foundation.background
@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -59,33 +61,40 @@ internal fun moveLine(line: MutableFloatState, target: Float, haptics: HapticFee
 
 /**
  * [original] under [copy], both fitted and zoomed by the same [zoom], so the same pixels line up. The copy
- * shows to the right of [line], a share of the width. Without a [copy] only the original shows. One finger on
- * the handle moves the line; the gestures of [zoomGestures] apply anywhere else. [tiled] holds the tiles of both layers.
+ * shows to the right of [line], a share of the width. Without a [copy] only the original shows. [tiled] holds the tiles of both layers.
  */
 @Composable
 internal fun CompareSlider(original: File, copy: File?, zoom: Zoom, line: MutableFloatState, ratio: Float, tiled: Boolean, modifier: Modifier = Modifier) {
-    val haptics = LocalHapticFeedback.current
     // The gestures are told to a screen reader only: on screen the handle shows them.
     val description = if (copy == null) stringResource(R.string.compress_preview_before_description) else stringResource(R.string.compress_compare_image) + ". " + stringResource(R.string.compress_preview_hint)
+    CompareBox(zoom, line, ratio, description, compare = copy != null, modifier) {
+        TiledImage(original, zoom, Modifier.fillMaxSize(), tiled)
+        if (copy != null) TiledImage(copy, zoom, Modifier.fillMaxSize().rightOfLine(line), tiled)
+    }
+}
+
+/**
+ * The box a before and after is drawn in, of photos and of videos: [layers] zoomed by [zoom], and over them the draggable
+ * [line] when there is something to [compare]. One finger on the handle moves the line; the gestures of [zoomGestures]
+ * apply anywhere else, with [onTap] for a tap.
+ */
+@Composable
+internal fun CompareBox(zoom: Zoom, line: MutableFloatState, ratio: Float, description: String, compare: Boolean, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null, layers: @Composable BoxScope.() -> Unit) {
+    val haptics = LocalHapticFeedback.current
     val state = zoomLabel(zoom)
     Box(
-        modifier.fillMaxWidth().aspectRatio(ratio).clipToBounds().zoomGestures(zoom).dragLine(line, haptics, enabled = copy != null).semantics {
+        modifier.fillMaxWidth().aspectRatio(ratio).clipToBounds().onSizeChanged { zoom.size = it }.zoomGestures(zoom, onTap).dragLine(line, haptics, enabled = compare).semantics {
             contentDescription = description
             stateDescription = state
         },
     ) {
-        TiledImage(original, zoom, Modifier.fillMaxSize(), tiled)
-        if (copy != null) {
-            TiledImage(
-                copy,
-                zoom,
-                Modifier.fillMaxSize().drawWithContent { clipRect(left = size.width * line.floatValue) { this@drawWithContent.drawContent() } },
-                tiled,
-            )
-            Handle(zoom, line, haptics)
-        }
+        layers()
+        if (compare) Handle(zoom, line, haptics)
     }
 }
+
+/** Draws only what is right of [line], a share of the width. */
+internal fun Modifier.rightOfLine(line: MutableFloatState) = drawWithContent { clipRect(left = size.width * line.floatValue) { this@drawWithContent.drawContent() } }
 
 private val HANDLE = 48.dp
 
