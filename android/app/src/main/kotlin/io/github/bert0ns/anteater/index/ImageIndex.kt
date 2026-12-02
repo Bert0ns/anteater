@@ -112,6 +112,9 @@ class ImageIndex(private val db: IndexDatabase) :
     /** Every indexed file, videos included. */
     suspend fun images(): List<MediaRef> = dao.images().map(::ref)
 
+    /** The file the index holds at [path], as it was when recorded, or null when it holds none. */
+    suspend fun media(path: String): MediaRef? = dao.refs(listOf(path)).firstOrNull()?.let(::ref)
+
     /** Removes images from the index, with everything stored about them. Files are untouched. */
     suspend fun forget(paths: Collection<String>) = delete {
         paths.chunked(SQL_VARIABLES).sumOf { dao.forget(it) }

@@ -25,10 +25,14 @@ import kotlin.math.hypot
 /**
  * Whether the bar of the full size view is out of the way, so the photo or the video shows whole (#473). A tap sets it on a
  * photo ([tapPhoto]), a vertical swipe on a video and a swipe up on a photo too ([swipeBar]), and [BarAutoHide] sets it while a
- * video plays. The view makes one, resets it on every page, and [FullSizeBar] reads it.
+ * video plays. The view makes one, resets it on every page, and [FullSizeBar] reads it. It also holds whether the sheet of the
+ * file's details is open, which a swipe up on a bar that shows and a button of the bar open (#568).
  */
 internal class FullSizeBarState {
     var hidden by mutableStateOf(false)
+
+    /** Whether the sheet with the details of the page's file is open. */
+    var details by mutableStateOf(false)
 
     /** Whether a touch exploration service such as TalkBack is on, which keeps the bar on screen: the view tells it. */
     var screenReader by mutableStateOf(false)
@@ -54,14 +58,16 @@ internal class FullSizeBarState {
     }
 
     /**
-     * A swipe up shows the bar, and a swipe up on a bar the video hid keeps it. A swipe down hides a bar that shows, and closes the
-     * view once it is hidden, so it takes two (#523), unless it [closesAtOnce], as on a photo (#567). Returns whether the view
-     * should close. Does nothing with a screen reader on.
+     * A swipe up shows a hidden bar, and a swipe up on a bar the video hid keeps it; on a bar that shows, it asks for the file's
+     * details (#568). A swipe down hides a bar that shows, and closes the view once it is hidden, so it takes two (#523), unless it
+     * [closesAtOnce], as on a photo (#567). Returns whether the swipe asks for that second step, the details or the close. Does
+     * nothing with a screen reader on.
      */
     fun swipe(hide: Boolean, closesAtOnce: Boolean = false): Boolean {
         if (screenReader) return false
         if (!hide) {
-            if (hidden && playing) pinned = true
+            if (!hidden) return true
+            if (playing) pinned = true
             hidden = false
             return false
         }
@@ -122,9 +128,10 @@ internal fun rememberTouchExploration(): Boolean {
 }
 
 /**
- * A vertical swipe: up shows the bar, down hides it and, with the bar already hidden, calls [onClose] (#523), wherever it ends.
- * With [closesAtOnce], down calls [onClose] whether the bar shows or not (#567). Either way it closes only if the finger lifts at
- * least [CLOSE_DISTANCE] below where it went down, so a tap that slips, or a drag that comes back up, closes nothing. It claims a
+ * A vertical swipe: up shows the bar and, with the bar already shown, opens the file's details (#568); down hides it and, with the
+ * bar already hidden, calls [onClose] (#523), wherever it ends. With [closesAtOnce], down calls [onClose] whether the bar shows or
+ * not (#567). It closes or opens the details only if the finger lifts at least [SWIPE_DISTANCE] below, or above, where it went
+ * down, so a tap that slips, or a drag that comes back, does neither. It claims a
  * finger only when the first move past the touch slop is more vertical than horizontal, so a flick that is mostly sideways, even a
  * little askew, stays the pager's. It goes before the zoom gestures of a photo on the same node, which see a drag first and
  * consume it while the photo is zoomed, where it pans, and a consumed finger is not one of these. A second finger leaves it to the
@@ -149,7 +156,9 @@ internal fun Modifier.swipeBar(bar: FullSizeBarState, onClose: () -> Unit, close
             }
             if (claimed) change.consume()
             if (!change.pressed) {
-                if (claimed && dy != 0f && bar.swipe(hide = dy > 0, closesAtOnce) && dy >= CLOSE_DISTANCE.toPx()) onClose()
+                if (claimed && dy != 0f && bar.swipe(hide = dy > 0, closesAtOnce) && abs(dy) >= SWIPE_DISTANCE.toPx()) {
+                    if (dy > 0) onClose() else bar.details = true
+                }
                 return@awaitEachGesture
             }
         }
@@ -158,5 +167,5 @@ internal fun Modifier.swipeBar(bar: FullSizeBarState, onClose: () -> Unit, close
 
 private const val BAR_HIDE_DELAY_MS = 1_000L
 
-/** How far below where it went down a finger lifts for its swipe to close the view. */
-private val CLOSE_DISTANCE = 48.dp
+/** How far from where it went down a finger lifts for its swipe to close the view, or to open the details. */
+private val SWIPE_DISTANCE = 48.dp

@@ -783,6 +783,19 @@ class CompressScreenTest {
     }
 
     @Test
+    fun `a swipe up on a photo of the Compress page opens the file's details`() {
+        show(model(big))
+        awaitText("1 photo, largest first")
+        tile("IMG_1.jpg").performTouchInput { longClick() }
+
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("File details").assertExists()
+        compose.onNodeWithText("IMG_1.jpg").assertExists()
+    }
+
+    @Test
     fun `in the full screen photo, once zoomed, a vertical pan neither hides the bar nor closes the view`() {
         show(model(big, middle))
         awaitText("2 photos, largest first")

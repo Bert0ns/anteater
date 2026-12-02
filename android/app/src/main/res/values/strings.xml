@@ -467,6 +467,15 @@
     <string name="close">Close</string>
     <string name="share">Share</string>
     <string name="share_failed">Can\'t share this file</string>
+    <string name="file_details">File details</string>
+    <string name="details_name">Name</string>
+    <string name="details_folder">Folder</string>
+    <string name="details_size">Size</string>
+    <string name="details_type">Type</string>
+    <string name="details_resolution">Resolution</string>
+    <string name="details_length">Length</string>
+    <string name="details_taken">Date taken</string>
+    <string name="details_modified">Date modified</string>
     <string name="action_select">Select</string>
     <string name="action_deselect">Deselect</string>
     <string name="compress_formats_open">What can be compressed</string>

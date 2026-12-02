@@ -527,6 +527,15 @@
     <string name="close">Chiudi</string>
     <string name="share">Condividi</string>
     <string name="share_failed">Impossibile condividere questo file</string>
+    <string name="file_details">Dettagli del file</string>
+    <string name="details_name">Nome</string>
+    <string name="details_folder">Cartella</string>
+    <string name="details_size">Dimensione</string>
+    <string name="details_type">Tipo</string>
+    <string name="details_resolution">Risoluzione</string>
+    <string name="details_length">Durata</string>
+    <string name="details_taken">Data di acquisizione</string>
+    <string name="details_modified">Data di modifica</string>
     <string name="action_select">Seleziona</string>
     <string name="action_deselect">Deseleziona</string>
     <string name="compress_formats_open">Cosa si può comprimere</string>

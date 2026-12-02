@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.trash.TrashedImage
@@ -248,6 +249,19 @@ class TrashScreenTest {
         compose.onNodeWithText("27 days left").assertExists()
         compose.onNodeWithContentDescription("Close").performClick()
         compose.onNodeWithTag("fullSize").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a swipe up in the trash names the file and the folder it was in`() {
+        compose.setContent { TrashScreen(listOf(TrashedImage(MediaRef("/sdcard/DCIM/a.jpg", 1, 0), Instant.now(), File("/sdcard/.anteater-trash/x/123"), Instant.now() + Duration.ofDays(30))), emptySet(), {}, { _, _ -> }, {}, {}) }
+        compose.onNodeWithContentDescription("a.jpg", substring = true).performTouchInput { longClick() }
+
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("File details").assertExists()
+        compose.onNodeWithText("a.jpg").assertExists()
+        compose.onNodeWithText("/sdcard/DCIM").assertExists()
     }
 
     private val sticker = TrashedImage(

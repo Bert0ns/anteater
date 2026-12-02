@@ -147,6 +147,23 @@ class VideoBarTest {
     }
 
     @Test
+    fun `on a video the first swipe up brings back the bar playing hid, and the second opens the file's details`() {
+        open()
+        playAboutASecond()
+
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
+        assertBar(shown = true)
+        compose.onNodeWithText("File details").assertDoesNotExist()
+
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("File details").assertExists()
+        compose.onNodeWithText("one.mp4").assertExists()
+        assertTrue(viewPlayers.single().playing)
+    }
+
+    @Test
     fun `a vertical swipe does not pause the video, and a horizontal one still pages`() {
         open()
         compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
