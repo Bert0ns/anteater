@@ -465,7 +465,7 @@
         {
           "id": "review-details",
           "term": "Dettagli del file",
-          "desc": "A schermo intero, scorri verso l'alto o tocca il pulsante delle informazioni per vedere nome, cartella, dimensione, tipo, risoluzione e date del file, e la durata di un video. Funziona nel controllo, in Comprimi e nel cestino."
+          "desc": "A schermo intero, scorri verso l'alto mentre la barra è visibile, o tocca il suo pulsante delle informazioni, per vedere nome, cartella, dimensione, tipo, risoluzione e date del file, e la durata di un video. Funziona nel controllo, in Comprimi e nel cestino."
         },
         {
           "id": "review-groups",

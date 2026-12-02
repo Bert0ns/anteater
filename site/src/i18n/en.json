@@ -465,7 +465,7 @@
         {
           "id": "review-details",
           "term": "File details",
-          "desc": "At full size, swipe up or tap the info button to see the file's name, folder, size, type, resolution and dates, and the length of a video. This works in a review, on Compress and in the trash."
+          "desc": "At full size, swipe up while the bar is shown, or tap its info button, to see the file's name, folder, size, type, resolution and dates, and the length of a video. This works in a review, on Compress and in the trash."
         },
         {
           "id": "review-groups",
@@ -537,7 +537,7 @@
         {
           "id": "videos-playing",
           "term": "Playing a video",
-          "desc": "A video opened at full size starts by itself, muted, and loops. The bar hides while it plays: swipe up to bring it back, and swipe down on a hidden bar to close the view. Hold a finger on a playing video to change the speed from 0.25x to 4x by sliding up or down, and swipe sideways to lock it."
+          "desc": "A video opened at full size starts by itself, muted, and loops. The bar hides while it plays: swipe up to bring it back, and swipe down while it is hidden to close the view. Hold a finger on a playing video to change the speed from 0.25x to 4x by sliding up or down, and swipe sideways to lock it."
         },
         {
           "id": "videos-compress",

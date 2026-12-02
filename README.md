@@ -34,7 +34,7 @@ The Photos tab of Clean lists the space you can free in nine categories:
 
 A category opens into a grid with the suggested deletions already marked. A tap flips a mark, a long press opens the image at full size with the reasons it was flagged, and a menu sorts by day, week, month or size. The button under the grid moves the marked images to the trash and shows an Undo snackbar.
 
-At full size you can share a file or add it to the gallery favourites. One swipe down closes a photo, and a tap hides or shows the bar. A swipe up on the bar, or its info button, opens the file's details: name, folder, size, type, resolution, a video's length and the dates.
+At full size you can share a file or add it to the gallery favourites. One swipe down closes a photo, and a tap hides or shows the bar. Swiping up while the bar is shown, or tapping its info button, opens the file's details: name, folder, size, type, resolution, a video's length and the dates.
 
 ### Duplicate and burst groups
 
@@ -53,7 +53,7 @@ The Videos tab of Clean has its own scan button ("Scan videos"), its own counts 
 
 A tile shows a frame, the length and the size. In the video lists some tiles move, muted, so you can decide at a glance: two play their clip and the others cycle through frames. In a video category a video's score is multiplied by its size, so large videos come first.
 
-Holding a tile opens the video in the app (Media3 ExoPlayer), where it starts muted and loops, with a strip of five frames to jump to. The bar hides while it plays. A swipe up brings it back, and a swipe down on a hidden bar closes the view. Holding a finger on a playing video opens a speed slider from 0.25x to 4x, and a swipe sideways locks the speed.
+Holding a tile opens the video in the app (Media3 ExoPlayer), where it starts muted and loops, with a strip of five frames to jump to. The bar hides while it plays. Swiping up brings it back, and swiping down while it is hidden closes the view. Holding a finger on a playing video opens a speed slider from 0.25x to 4x, and a swipe sideways locks the speed.
 
 ### Compression
 
