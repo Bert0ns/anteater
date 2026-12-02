@@ -206,7 +206,6 @@ abstract class DownloadModel : DefaultTask() {
     }
 }
 
-@CacheableTask
 abstract class CopyFiles : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
