@@ -15,6 +15,6 @@ fun assertOpensApp(destination: Destination, tap: PendingIntent?) {
     val intent = pending.savedIntent
     assertEquals(MainActivity::class.java.name, intent.component?.className)
     assertEquals(destination.name, intent.getStringExtra(MainActivity.EXTRA_DESTINATION))
-    val reuse = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+    val reuse = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
     assertEquals(reuse, intent.flags and reuse)
 }

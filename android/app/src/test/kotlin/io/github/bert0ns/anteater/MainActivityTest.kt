@@ -8,10 +8,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.ui.Destination
+import io.github.bert0ns.anteater.ui.ReviewState
+import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -27,7 +33,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -39,6 +47,9 @@ class MainActivityTest {
 
     @Before
     fun setUp() {
+        // The factory of the activity's view models keeps the first Application it saw, and Robolectric keeps that static
+        // from one test to the next: without this, a model here reads an earlier test's index.
+        ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance").apply { isAccessible = true }.set(null, null)
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         app.notificationPreferences.permissionRequested = false
         MainActivity.permissions = object : Permissions by DefaultPermissions {
@@ -97,12 +108,9 @@ class MainActivityTest {
             controller.resume()
             shadowOf(Looper.getMainLooper()).idle()
 
-            // Refresh should have updated the indexEmpty state in the view model
-            repeat(100) {
-                shadowOf(Looper.getMainLooper()).idle()
-                if (!activity.model.state.value.indexEmpty) return@repeat
-                Thread.sleep(10)
-            }
+            // The home comes up, which reads it, and sees the image
+            compose.waitForIdle()
+            settle(activity.model) { it.categories.isNotEmpty() }
             assertFalse(activity.model.state.value.indexEmpty)
         }
     }
@@ -112,14 +120,77 @@ class MainActivityTest {
         Robolectric.buildActivity(MainActivity::class.java, tapped(Destination.Compress)).use { controller ->
             controller.setup()
             val model = controller.get().model
-            waitFor { model.state.value.screen == Screen.Compress }
+            settle(model) { it.screen == Screen.Compress }
 
             controller.newIntent(tapped(Destination.Clean))
-            waitFor { model.state.value.screen == Screen.Home }
+            settle(model) { it.screen == Screen.Home }
 
             controller.newIntent(tapped(Destination.Compress))
-            waitFor { model.state.value.screen == Screen.Compress }
+            settle(model) { it.screen == Screen.Compress }
         }
+    }
+
+    @Test
+    fun `a notification's tap leaves a review page, its marks and its selection as they are`() {
+        val photo = MediaRef("/sdcard/blurry.jpg", 1_000, 1L)
+        val video = MediaRef("/sdcard/clip.mp4", 1_000, 1L, MediaType.VIDEO)
+        runBlocking {
+            app.index.record(photo)
+            app.index.setSignals(photo.path, "blur", 1, listOf(Signal("blur", 1, Category.BLURRY, 0.9f)))
+            app.index.record(video)
+        }
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val model = controller.get().model
+            model.open(Category.BLURRY)
+            settle(model) { it.page.isNotEmpty() }
+            val unmarked = model.state.value.marked
+            model.toggle(photo)
+            settle(model) { it.marked != unmarked }
+            assertTapsChangeNothing(controller, model)
+
+            model.openVideos()
+            settle(model) { it.screen == Screen.Videos && it.videos.isNotEmpty() }
+            model.toggleVideo(video.path)
+            settle(model) { it.videoSelected == setOf(video.path) }
+            assertTapsChangeNothing(controller, model)
+        }
+    }
+
+    @Test
+    fun `a Clean tap on Home does not read it again, which would drop its Undo`() {
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val model = controller.get().model
+            model.excludeFolder("/sdcard/Memes")
+            settle(model) { it.lastExclusion != null }
+
+            controller.newIntent(tapped(Destination.Clean))
+            settle(model)
+
+            assertEquals("/sdcard/Memes", model.state.value.lastExclusion)
+        }
+    }
+
+    private fun assertTapsChangeNothing(controller: ActivityController<MainActivity>, model: ReviewViewModel) {
+        val before = model.state.value
+        for (destination in listOf(Destination.Clean, Destination.Compress)) {
+            controller.newIntent(tapped(destination))
+            settle(model)
+            val after = model.state.value
+            assertEquals(before.screen, after.screen)
+            assertEquals(before.marked, after.marked)
+            assertEquals(before.videoSelected, after.videoSelected)
+        }
+    }
+
+    @Test
+    fun `each notification's intent keeps its own destination once both exist`() {
+        val clean = MainActivity.opening(app, Destination.Clean)
+        val compress = MainActivity.opening(app, Destination.Compress)
+
+        assertOpensApp(Destination.Clean, clean)
+        assertOpensApp(Destination.Compress, compress)
     }
 
     @Test
@@ -127,29 +198,31 @@ class MainActivityTest {
         Robolectric.buildActivity(MainActivity::class.java, tapped(Destination.Compress)).use { controller ->
             controller.setup()
             val model = controller.get().model
-            waitFor { model.state.value.screen == Screen.Compress }
+            settle(model) { it.screen == Screen.Compress }
             model.selectDestination(Destination.Settings)
-            waitFor { model.state.value.screen == Screen.Settings }
+            settle(model) { it.screen == Screen.Settings }
 
             controller.recreate()
-            repeat(20) {
-                shadowOf(Looper.getMainLooper()).idle()
-                Thread.sleep(10)
-            }
+            val recreated = controller.get().model
+            settle(recreated)
 
-            assertEquals(Screen.Settings, controller.get().model.state.value.screen)
+            assertEquals(Screen.Settings, recreated.state.value.screen)
         }
     }
 
     private fun tapped(destination: Destination) = shadowOf(MainActivity.opening(app, destination)).savedIntent
 
+    /** Runs the main looper until no change of [model] is running and [done] holds. */
+    private fun settle(model: ReviewViewModel, done: (ReviewState) -> Boolean = { true }) = waitFor { !model.state.value.loading && done(model.state.value) }
+
     private fun waitFor(condition: () -> Boolean) {
-        repeat(500) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (true) {
             shadowOf(Looper.getMainLooper()).idle()
             if (condition()) return
+            if (System.nanoTime() > deadline) Assert.fail("Timed out")
             Thread.sleep(10)
         }
-        Assert.fail("Timed out")
     }
 
     @Test

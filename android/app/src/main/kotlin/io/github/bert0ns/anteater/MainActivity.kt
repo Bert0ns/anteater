@@ -133,7 +133,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState != null) {
             hasAllFilesAccess = savedInstanceState.getBoolean(KEY_ALL_FILES_ACCESS, false)
         } else {
-            // Not on a recreation: the user may have moved on since the tap.
+            // Not on a recreation: the user may have moved on since the tap. A tap on an activity Android destroyed in the
+            // background reaches onNewIntent once it is recreated.
             openAskedDestination(intent)
         }
         enableEdgeToEdge()
@@ -158,7 +159,12 @@ class MainActivity : ComponentActivity() {
     /** Goes where the notification the user tapped asks to ([opening]). Any other intent leaves the screen as it is. */
     private fun openAskedDestination(intent: Intent) {
         val name = intent.getStringExtra(EXTRA_DESTINATION) ?: return
-        Destination.entries.find { it.name == name }?.let(model::selectDestination)
+        val destination = Destination.entries.find { it.name == name } ?: return
+        val screen = model.state.value.screen
+        // The tap only brings the app forward over a review page, whose marks, skips and Undo leaving it would drop, and
+        // over Home when it asks for Clean, which reading Home again would cost its Undo.
+        if (screen is Screen.Category || screen == Screen.Videos || screen == Screen.Home && destination == Destination.Clean) return
+        model.selectDestination(destination)
     }
 
     override fun onResume() {
