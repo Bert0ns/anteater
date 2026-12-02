@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -192,6 +193,8 @@ class CompressBatchTest {
         scanGate.complete(Unit)
         synchronized(gates) { gates.forEach { it.complete(Unit) } }
         heat = null
+        // A test that failed with a job still enqueued or waiting for its cancel would otherwise hold teardown until the hang guard.
+        WorkManager.getInstance(app).cancelAllWork()
         waitFor { !running() }
         CompressBatch.reset()
     }
@@ -418,7 +421,7 @@ class CompressBatchTest {
 
     @Test
     fun `pausing stops after the current photo, keeps the rest, and resume goes on with the photos left`() {
-        val inFirst = gate()
+        val inFirst = CompletableDeferred<Unit>()
         val gate = gate()
         onPhoto = {
             if (started.size == 1) {
@@ -865,7 +868,7 @@ class CompressBatchTest {
 
     @Test
     fun `a stop by the system keeps the batch, and the job run again goes on with the photos left`() {
-        val inFirst = gate()
+        val inFirst = CompletableDeferred<Unit>()
         val gate = gate()
         val runs = AtomicInteger()
         onWork = { runs.incrementAndGet() }
@@ -900,7 +903,7 @@ class CompressBatchTest {
 
     @Test
     fun `a stop by the system during the last photo ends the batch, since nothing is left for a run again`() {
-        val inLast = gate()
+        val inLast = CompletableDeferred<Unit>()
         val gate = gate()
         val image = photo("a.jpg")
         onPhoto = {
@@ -1124,7 +1127,8 @@ class CompressBatchTest {
         // Undispatched, it runs until it suspends on the scan's lock before async returns.
         val undo = CoroutineScope(Dispatchers.Default).async(start = CoroutineStart.UNDISPATCHED) { CompressBatch.undo(Review(index, trash), result) }
 
-        assertFalse(undo.isCompleted)
+        // Waits a little more, for an undo that did not wait for the scan's lock but went on on another thread.
+        assertNull(runBlocking { withTimeoutOrNull(200) { undo.await() } })
         assertFalse(bytes.contentEquals(File(image.path).readBytes()))
         scanGate.complete(Unit)
         assertEquals(emptyList<MediaRef>(), runBlocking { withTimeout(HANG_MS) { undo.await() } })
@@ -1224,7 +1228,7 @@ class CompressBatchTest {
 
     @Test
     fun `pausing stops a video in the middle of its encode, and resume encodes it again from the start`() {
-        val inEncode = gate()
+        val inEncode = CompletableDeferred<Unit>()
         codec.encode = { copy ->
             copy.writeBytes(ByteArray(10))
             if (started.size == 1) {
