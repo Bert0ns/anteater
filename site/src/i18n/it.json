@@ -7,7 +7,7 @@
   "og": {
     "badge": "Android · Offline · GPL-3.0",
     "headline": "Trova le foto e i video che puoi eliminare",
-    "subtitle": "Foto sfocate, copie, clip brevi e compressione JPEG. Niente lascia il telefono.",
+    "subtitle": "Foto sfocate, copie, clip brevi e compressione. Niente lascia il telefono.",
     "alt": "Logo e riepilogo di Anteater: Trova le foto e i video che puoi eliminare"
   },
   "nav": {
@@ -121,7 +121,7 @@
       },
       {
         "caption": "Opzioni",
-        "alt": "Schermata Opzioni con la conservazione del cestino, le cartelle escluse, la mappa dell'archiviazione, il feedback tattile e gli interruttori della scansione notturna"
+        "alt": "Schermata Opzioni con la conservazione del cestino, le cartelle escluse, la mappa dell'archiviazione, il feedback tattile e gli interruttori della scansione automatica"
       },
       {
         "caption": "Mappa dell'archiviazione",
@@ -208,27 +208,31 @@
     "more": "Ogni categoria di video nel dettaglio"
   },
   "compress": {
-    "title": "Compressione delle foto",
-    "intro": "La scheda Comprimi ricomprime i JPEG grandi della fotocamera invece di eliminarli. Elenca le foto, dalla più grande, e non ne seleziona nessuna.",
+    "title": "Compressione",
+    "intro": "La scheda Comprimi rende più piccoli i JPEG grandi della fotocamera e i video invece di eliminarli. Foto e video hanno ciascuno la propria scheda, con i file dal più grande e nessuno selezionato.",
     "items": [
       {
-        "term": "Tre livelli di qualità",
+        "term": "Tre livelli di qualità per le foto",
         "desc": "Alta qualità mantiene la risoluzione piena. Bilanciato e Più piccolo riducono le foto grandi. In laboratorio, Bilanciato ha risparmiato in mediana il 47% sulle foto della fotocamera di un telefono."
       },
       {
         "term": "Prima e dopo",
-        "desc": "Un cursore mostra l'originale accanto al vero risultato compresso. Puoi controllare fino a tre foto prima di confermare."
+        "desc": "Per le foto, un cursore mostra l'originale accanto al vero risultato compresso. Puoi controllare fino a tre foto prima di confermare."
+      },
+      {
+        "term": "Video",
+        "desc": "Scegli la risoluzione e la frequenza dei fotogrammi massime di una copia, e il telefono ricodifica il video. L'HDR HLG resta HDR."
       },
       {
         "term": "Cosa tiene la copia",
-        "desc": "La data, il luogo e i dati della fotocamera restano, e resta anche la gain map Ultra HDR su Android 14 e successivi. Il riepilogo elenca ciò che si perde prima che tu confermi."
+        "desc": "La data e il luogo restano. Il riepilogo elenca ciò che si perde prima che tu confermi, e l'originale aspetta nel cestino."
       },
       {
         "term": "In background",
-        "desc": "La compressione di più foto procede con una notifica e si mette in pausa mentre il telefono è molto caldo. I video non si possono ancora comprimere."
+        "desc": "La compressione di più file procede con una notifica. Puoi metterla in pausa, riprenderla o programmarla per dopo."
       }
     ],
-    "more": "Livelli, formati e cosa perde la copia"
+    "more": "Livelli per le foto, impostazioni dei video e cosa perde una copia"
   },
   "compression": {
     "beforeLabel": "Originale",
@@ -258,7 +262,7 @@
       "POST_NOTIFICATIONS": "Mostra l'avanzamento di una scansione o di una compressione."
     },
     "missing": "Non richiesto. L'app non può collegarsi a una rete.",
-    "libraries": "Le librerie Android usate dall'app aggiungono qualche piccolo permesso, come tenere acceso il telefono durante una scansione, far partire la scansione notturna dopo un riavvio e leggere se il telefono è online. Nessuno permette all'app di collegarsi.",
+    "libraries": "Le librerie Android usate dall'app aggiungono qualche piccolo permesso, come tenere acceso il telefono durante una scansione, far ripartire la scansione giornaliera dopo un riavvio e leggere se il telefono è online. Nessuno permette all'app di collegarsi.",
     "check": "Leggi il manifest su GitHub"
   },
   "safety": {
@@ -357,7 +361,7 @@
     "scan": {
       "nav": "Scansione",
       "title": "Come analizza",
-      "intro": "Una scansione trova tutte le foto e i video del telefono e legge ciò che serve ai rilevatori. Non parte mai da sola quando apri l'app: sei tu a toccare Scansiona ora.",
+      "intro": "Una scansione trova tutte le foto e i video del telefono e legge ciò che serve ai rilevatori. Aprire l'app non ne avvia nessuna: tocchi Scansiona ora, ne programmi una per dopo o lasci fare alla scansione giornaliera.",
       "items": [
         {
           "id": "scan-folders",
@@ -367,12 +371,17 @@
         {
           "id": "scan-first",
           "term": "Prima scansione",
-          "desc": "Circa 15–20 minuti per 10.000 foto, e puoi uscire dall'app. Una notifica mostra l'avanzamento e ha un pulsante Interrompi la scansione. Una scansione interrotta riprende da dove era arrivata, e quelle successive guardano solo i file nuovi o cambiati."
+          "desc": "Circa 15–20 minuti per 10.000 foto, e puoi uscire dall'app. Una notifica mostra l'avanzamento e ha un pulsante Interrompi la scansione, e toccandola si apre l'app. Una scansione interrotta riprende da dove era arrivata, e quelle successive guardano solo i file nuovi o cambiati."
         },
         {
-          "id": "scan-night",
-          "term": "Di notte",
-          "desc": "Una volta a notte, mentre il telefono si ricarica, Anteater analizza le nuove foto, e anche i nuovi video dopo che hai usato Scansiona i video. In Opzioni puoi disattivare ciascuna analisi. La scansione notturna svuota anche il cestino scaduto."
+          "id": "scan-daily",
+          "term": "Scansione giornaliera",
+          "desc": "Una volta al giorno Anteater fa una scansione da solo, all'inizio dalle 02:00 mentre il telefono si ricarica. Le due schede di Pulisci la mostrano: Modifica sceglie un altro orario o toglie l'attesa della ricarica, e Disattiva la spegne. Parte entro 4 ore da quell'orario, quando la batteria non è scarica, altrimenti salta il giorno. Analizza le nuove foto, e anche i nuovi video dopo che hai usato Scansiona i video, e svuota il cestino scaduto."
+        },
+        {
+          "id": "scan-schedule",
+          "term": "Scansione programmata",
+          "desc": "Programma, accanto a Scansiona ora e Scansiona i video, prepara una scansione dopo un'ora che scegli, oggi o domani, quando la batteria non è scarica. Può anche aspettare la ricarica. Si può programmare una scansione alla volta, e la scansione giornaliera continua come prima."
         },
         {
           "id": "scan-videos",
@@ -451,7 +460,12 @@
         {
           "id": "review-full-size",
           "term": "A schermo intero, con il motivo",
-          "desc": "Tieni premuta una foto per vederla a schermo intero, sopra le altre foto della pagina. Dice perché è stata segnalata e permette di non suggerire più l'intera cartella. Un pulsante lì condivide il file."
+          "desc": "Tieni premuta una foto per vederla a schermo intero, sopra le altre foto della pagina. Dice perché è stata segnalata e permette di non suggerire più l'intera cartella. Un pulsante lì condivide il file, e il cuore la aggiunge ai preferiti della galleria o la toglie. Scorri verso il basso per chiudere la foto, o toccala per nascondere la barra."
+        },
+        {
+          "id": "review-details",
+          "term": "Dettagli del file",
+          "desc": "A schermo intero, scorri verso l'alto mentre la barra è visibile, o tocca il suo pulsante delle informazioni, per vedere nome, cartella, dimensione, tipo, risoluzione e date del file, e la durata di un video. Funziona nel controllo, in Comprimi e nel cestino."
         },
         {
           "id": "review-groups",
@@ -521,20 +535,25 @@
           "desc": "Clip sotto i 15 secondi, come una ripresa venuta male, una registrazione in tasca, una clip girata a meno di un minuto da una foto o una clip senza audio e a bassa risoluzione in una cartella di chat."
         },
         {
+          "id": "videos-playing",
+          "term": "Riproduzione di un video",
+          "desc": "Un video aperto a schermo intero parte da solo, senza audio, e si ripete. La barra si nasconde durante la riproduzione: scorri verso l'alto per farla tornare, e verso il basso a barra nascosta per chiudere la vista. Tieni il dito su un video in riproduzione per cambiare la velocità da 0,25x a 4x scorrendo su o giù, e scorri di lato per bloccarla."
+        },
+        {
           "id": "videos-compress",
           "term": "Compressione",
-          "desc": "I video non si possono ancora comprimere. La scheda Comprimi elenca solo foto."
+          "desc": "La scheda Comprimi ha una scheda Video, che rende più piccoli i video grandi invece di eliminarli."
         }
       ]
     },
     "compress": {
       "nav": "Compressione",
-      "title": "Compressione delle foto",
-      "intro": "La scheda Comprimi ricomprime i JPEG grandi della fotocamera invece di eliminarli. Elenca le foto, dalla più grande, e non ne seleziona nessuna.",
+      "title": "Compressione",
+      "intro": "La scheda Comprimi rende più piccoli i JPEG grandi della fotocamera e i video invece di eliminarli. Le sue schede Foto e Video elencano ciascuna i file dal più grande e non ne selezionano nessuno.",
       "items": [
         {
           "id": "compress-levels",
-          "term": "Tre livelli di qualità",
+          "term": "Tre livelli di qualità per le foto",
           "desc": "Alta qualità è JPEG 90 a risoluzione piena. Bilanciato è JPEG 85, e riduce a 50 MP le foto sopra i 50 MP. Più piccolo è JPEG 80, e riduce a 12 MP le foto sopra i 12 MP. In laboratorio, Bilanciato ha risparmiato in mediana il 47% sulle foto della fotocamera di un telefono. Il cursore parte da Bilanciato."
         },
         {
@@ -544,33 +563,58 @@
         },
         {
           "id": "compress-formats",
-          "term": "Cosa comprime",
+          "term": "Quali foto comprime",
           "desc": "Le foto JPEG, le foto Ultra HDR su Android 14 e successivi e le foto già compresse se le scegli di nuovo. Queste ultime sono elencate a parte, sotto Già compresse."
         },
         {
           "id": "compress-skipped",
-          "term": "Cosa lascia stare",
+          "term": "Quali foto lascia stare",
           "desc": "Le Motion Photo, che perderebbero il video. Le foto HDR su Android 13 e precedenti. I JPEG con altri dati dopo l'immagine, come le foto con mappa di profondità. I file HEIC, PNG, WebP, RAW e i JPEG a 12 bit. Una foto che non diventerebbe più piccola, o che richiede più memoria libera di quella del telefono, resta com'era."
         },
         {
           "id": "compress-keeps",
-          "term": "Cosa tiene la copia",
+          "term": "Cosa tiene la copia di una foto",
           "desc": "La data, il luogo e i dati della fotocamera restano, e resta anche la gain map Ultra HDR su Android 14 e successivi. Una foto che perderebbe l'HDR resta com'era."
         },
         {
           "id": "compress-loses",
-          "term": "Cosa perde la copia",
+          "term": "Cosa perde la copia di una foto",
           "desc": "Le informazioni sulla modalità di scatto, il Ripristina originale di Samsung Gallery per una foto modificata, la sfocatura dello sfondo di uno scatto Live focus, le modifiche, le valutazioni, le parole chiave, le didascalie e i tag delle persone salvati da altre app, e le credenziali dei contenuti (C2PA), come l'etichetta «modificata con IA». Il riepilogo elenca quelle che valgono per te prima che tu confermi. Tutto questo torna solo ripristinando l'originale dal cestino."
+        },
+        {
+          "id": "compress-videos",
+          "term": "Impostazioni dei video",
+          "desc": "Per i video scegli la risoluzione (Originale, 1440p, 1080p o 720p) e la frequenza dei fotogrammi (30 o 60 fps) massime di una copia, all'inizio 1080p e 60 fps. Nulla viene ingrandito. Il telefono ricodifica ogni video in HEVC, e la scheda mostra il risparmio stimato di ciò che hai selezionato. I video non hanno il prima e dopo."
+        },
+        {
+          "id": "compress-videos-which",
+          "term": "Quali video elenca",
+          "desc": "I video che una scansione dei video ha letto e il cui bitrate è molto sopra quello che gli darebbero le tue impostazioni. Devono essere file .mp4 con una traccia video e al massimo una audio, quindi restano fuori i file MOV, i video salvati dall'editor video di Samsung e i file con altri dati. I video HDR10 e HDR10+ restano come sono, perché perderebbero l'HDR. I video HLG restano HDR, e serve Android 13 o successivo con un telefono che sappia codificarlo."
+        },
+        {
+          "id": "compress-videos-keeps",
+          "term": "Cosa tiene e perde la copia di un video",
+          "desc": "La data, il luogo e la rotazione restano. I dati di Samsung sulla registrazione si perdono. Un video in slow motion perde la modifica dello slow motion di Samsung: la parte lenta resta lenta e il resto va a velocità normale. Una copia sostituisce l'originale solo se è più piccola e supera i controlli su durata, fotogrammi e riproduzione."
         },
         {
           "id": "compress-originals",
           "term": "Originali e annullamento",
-          "desc": "Gli originali vanno nel cestino, e Ripristina gli originali rimette a posto tutta la compressione, finché il cestino li conserva. Se la foto era tra i preferiti della galleria, Android ti chiede di segnare di nuovo la copia come preferita."
+          "desc": "Gli originali vanno nel cestino, e Ripristina gli originali rimette a posto tutta la compressione, finché il cestino li conserva. Se il file era tra i preferiti della galleria, Android ti chiede di segnare di nuovo la copia come preferita."
         },
         {
           "id": "compress-batches",
           "term": "In background",
-          "desc": "La compressione di più foto procede con una notifica e si mette in pausa mentre il telefono è molto caldo. L'interruzione aspetta la foto in corso, e quelle già compresse restano compresse. Una scansione e una compressione non girano insieme: una aspetta l'altra."
+          "desc": "Una compressione contiene foto oppure video e procede con una notifica, e toccandola si apre la pagina Comprimi. Se Android chiude l'app o il telefono si riavvia, la compressione riprende più tardi dai file rimasti. Quella delle foto si mette in pausa mentre il telefono è molto caldo, quella dei video no. Una scansione e una compressione non girano insieme."
+        },
+        {
+          "id": "compress-pause",
+          "term": "Pausa e ripresa",
+          "desc": "Metti in pausa è nella pagina e nella notifica. La pausa aspetta la foto in corso, mentre un video in corso si ferma e poi ricomincia dall'inizio. Quello che è fatto resta compresso. Da una compressione in pausa puoi scegliere Riprendi, Programma o Termina la compressione. Mentre è in pausa le scansioni possono partire."
+        },
+        {
+          "id": "compress-schedule",
+          "term": "Comprimere più tardi",
+          "desc": "Programma, accanto al pulsante di conferma del riepilogo e in una compressione in pausa, avvia il lavoro dopo un'ora che scegli, oggi o domani, quando la batteria non è scarica. Può anche aspettare la ricarica. Nel frattempo la pagina propone Avvia ora e Annulla."
         }
       ]
     },
@@ -592,7 +636,7 @@
         {
           "id": "trash-screen",
           "term": "La schermata del cestino",
-          "desc": "Foto e video stanno in un solo cestino, e ogni file mostra i giorni che restano. Tocca per selezionare, tieni premuto per vedere a schermo intero, poi Ripristina, oppure Elimina per rimuoverlo definitivamente. C'è anche Svuota il cestino."
+          "desc": "Foto, video e sticker stanno in un solo cestino, con una scheda per ciascuno, e ogni file mostra i giorni che restano. Tocca per selezionare, tieni premuto per vedere a schermo intero, poi Ripristina, oppure Elimina per rimuoverlo definitivamente. Seleziona tutto vale per la scheda aperta, e Svuota il cestino svuota tutto il cestino."
         },
         {
           "id": "trash-restore",
@@ -602,7 +646,7 @@
         {
           "id": "trash-delete",
           "term": "Eliminati definitivamente",
-          "desc": "Solo quando finisce il periodo di conservazione, quando elimini i file dal cestino o quando tocchi «Libera X ora». Gli ultimi due chiedono prima conferma. I file oltre il periodo vanno alla scansione successiva."
+          "desc": "Solo quando finisce il periodo di conservazione, quando elimini i file dal cestino o quando tocchi «Libera X ora». Gli ultimi due chiedono prima conferma. I file oltre il periodo vanno alla scansione successiva, e con la scansione giornaliera disattivata anche quando apri l'app."
         },
         {
           "id": "trash-free-now",
@@ -612,7 +656,7 @@
         {
           "id": "trash-compression",
           "term": "Compressione",
-          "desc": "Anche l'originale di una foto compressa va nel cestino, e un solo pulsante annulla tutta la compressione."
+          "desc": "Anche l'originale di una foto o di un video compresso va nel cestino, e un solo pulsante annulla tutta la compressione."
         },
         {
           "id": "trash-favourites",
@@ -641,9 +685,9 @@
           "desc": "Cartelle, con le loro sottocartelle, lasciate fuori dal controllo e dalla mappa. Puoi escluderne una anche dalla vista a schermo intero."
         },
         {
-          "id": "settings-night",
-          "term": "Scansione notturna",
-          "desc": "Analizza le nuove foto una volta a notte mentre il telefono si ricarica, e anche i nuovi video dopo che hai usato Scansiona i video. Due interruttori disattivano le due analisi. Con entrambi spenti, la scansione notturna si limita a svuotare il cestino scaduto."
+          "id": "settings-daily",
+          "term": "Scansione giornaliera",
+          "desc": "Un interruttore disattiva e riattiva la scansione giornaliera. Altri due, Analizza le immagini nella scansione giornaliera e Analizza i video nella scansione giornaliera, scelgono cosa analizza, i video solo dopo che hai usato Scansiona i video. Con entrambi spenti, svuota soltanto il cestino scaduto. L'orario si sceglie in Pulisci."
         },
         {
           "id": "settings-language",
@@ -713,6 +757,15 @@
               "label": "Come funziona la scansione",
               "to": "features#scan"
             }
+          },
+          {
+            "id": "scans-alone",
+            "q": "Fa scansioni da solo?",
+            "a": "Una volta al giorno, se lasci attiva la scansione giornaliera. Pulisci mostra quando parte, e ti lascia cambiare l'orario o disattivarla. Aprire l'app non avvia scansioni.",
+            "link": {
+              "label": "La scansione giornaliera",
+              "to": "features#scan-daily"
+            }
           }
         ]
       },
@@ -728,7 +781,11 @@
           {
             "id": "video-compression",
             "q": "Può comprimere i video?",
-            "a": "Non ancora. I video si possono trovare e spostare nel cestino, ma la scheda Comprimi elenca solo foto."
+            "a": "Sì. La scheda Comprimi ha una scheda Video che ricodifica i video MP4 grandi entro la risoluzione e la frequenza dei fotogrammi che scegli. Gli originali vanno nel cestino.",
+            "link": {
+              "label": "Quali video comprime",
+              "to": "features#compress-videos-which"
+            }
           },
           {
             "id": "compress-which",
@@ -742,7 +799,7 @@
           {
             "id": "compress-loss",
             "q": "La compressione fa perdere qualcosa?",
-            "a": "Un poco. La data, il luogo e i dati della fotocamera restano, ma alcuni extra si perdono, come le informazioni sulla modalità di scatto e il Ripristina originale di Samsung Gallery. Il riepilogo li elenca prima che tu confermi, e l'originale aspetta nel cestino.",
+            "a": "Un poco. La data e il luogo restano, ma alcuni extra si perdono, come le informazioni sulla modalità di scatto e il Ripristina originale di Samsung Gallery per una foto, o la modifica dello slow motion di Samsung per un video. Il riepilogo li elenca prima che tu confermi, e l'originale aspetta nel cestino.",
             "link": {
               "label": "Cosa perde la copia",
               "to": "features#compress-loses"
@@ -784,7 +841,7 @@
           {
             "id": "android-versions",
             "q": "Quali versioni di Android servono?",
-            "a": "Android 11 o successivo. Alcune cose richiedono di più: la scelta della lingua richiede Android 13, e la compressione delle foto Ultra HDR richiede Android 14."
+            "a": "Android 11 o successivo. Alcune cose richiedono di più: la scelta della lingua richiede Android 13, la compressione dei video HDR richiede Android 13 e un telefono che sappia codificare l'HDR, e la compressione delle foto Ultra HDR richiede Android 14."
           }
         ]
       },
@@ -795,7 +852,7 @@
           {
             "id": "deletes-alone",
             "q": "Elimina qualcosa da solo?",
-            "a": "Solo il cestino, e solo dopo i giorni che hai scelto. Tutto il resto aspetta te: Anteater segna, tu premi il pulsante, e i file vanno nel cestino. I file che restano nel cestino oltre il periodo di conservazione, 30 giorni per impostazione predefinita, vengono eliminati alla scansione successiva.",
+            "a": "Solo il cestino, e solo dopo i giorni che hai scelto. Tutto il resto aspetta te: Anteater segna, tu premi il pulsante, e i file vanno nel cestino. I file che restano nel cestino oltre il periodo di conservazione, 30 giorni per impostazione predefinita, vengono eliminati alla scansione successiva, o quando apri l'app se la scansione giornaliera è disattivata.",
             "link": {
               "label": "Cestino e annullamento",
               "to": "features#trash"

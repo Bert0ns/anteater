@@ -6,13 +6,13 @@ Website: https://anteater.bertons.me
 
 Find the photos and videos you can delete without losing the memories that matter.
 
-Anteater finds photos and videos on your phone that you can delete or recompress: blurry shots, duplicate copies, bursts, takes of one moment, short clips recorded by mistake, photos of lecture slides and notes, screenshots, and media scattered by messaging apps.
+Anteater finds photos and videos on your phone that you can delete or compress: blurry shots, duplicate copies, bursts, takes of one moment, short clips recorded by mistake, photos of lecture slides and notes, screenshots, and media scattered by messaging apps.
 
 It suggests and you decide. Nothing is deleted without your confirmation. The button under each page moves the marked files to a trash folder on the phone, where you can restore them until the retention ends.
 
 ## What it does
 
-Anteater is an Android app that inspects device storage, including folders marked with `.nomedia` that gallery apps skip, such as `WhatsApp Video/Sent`. It groups candidates into categories for review, recompresses large camera JPEGs, and draws a storage map.
+Anteater is an Android app that inspects device storage, including folders marked with `.nomedia` that gallery apps skip, such as `WhatsApp Video/Sent`. It groups candidates into categories for review, compresses large camera JPEGs and videos, and draws a storage map.
 
 The detectors are tuned on one person's library, so expect some wrong suggestions and some misses. Cloud libraries such as Google Photos, iOS and desktop are not covered.
 
@@ -34,6 +34,8 @@ The Photos tab of Clean lists the space you can free in nine categories:
 
 A category opens into a grid with the suggested deletions already marked. A tap flips a mark, a long press opens the image at full size with the reasons it was flagged, and a menu sorts by day, week, month or size. The button under the grid moves the marked images to the trash and shows an Undo snackbar.
 
+At full size you can share a file or add it to the gallery favourites. One swipe down closes a photo, and a tap hides or shows the bar. Swiping up while the bar is shown, or tapping its info button, opens the file's details: name, folder, size, type, resolution, a video's length and the dates.
+
 ### Duplicate and burst groups
 
 Exact copies, similar copies and bursts open as groups. The app picks the best copy to keep, such as the highest resolution or the sharpest shot, and shows it beside the others. You compare them side by side and change which copy stays.
@@ -49,22 +51,40 @@ The Videos tab of Clean has its own scan button ("Scan videos"), its own counts 
 - **Takes of one moment.** Camera videos that start within five minutes of the previous one's end, split where the frames differ. There is no best take, so nothing is preselected.
 - **Short clips.** Clips under 15 seconds, scored higher when a camera photo was taken beside them, they are a failed take, they are dark or blurred, or they are silent clips in a chat folder.
 
-A tile shows a frame, the length and the size. In Short clips the first tiles on screen loop muted, so you can decide at a glance. Holding a tile opens the video in the app (Media3 ExoPlayer), with a strip of five frames to jump to. In a video category a video's score is multiplied by its size, so large videos come first.
+A tile shows a frame, the length and the size. In the video lists some tiles move, muted, so you can decide at a glance: two play their clip and the others cycle through frames. In a video category a video's score is multiplied by its size, so large videos come first.
 
-### Photo compression
+Holding a tile opens the video in the app (Media3 ExoPlayer), where it starts muted and loops, with a strip of five frames to jump to. The bar hides while it plays. Swiping up brings it back, and swiping down while it is hidden closes the view. Holding a finger on a playing video opens a speed slider from 0.25x to 4x, and a swipe sideways locks the speed.
 
-The Compress tab recompresses large camera JPEGs instead of deleting them. It lists photos only, largest first, and preselects none. Video compression is not built.
+### Compression
+
+The Compress tab makes large camera JPEGs and videos smaller instead of deleting them. Its Photos and Videos tabs each list the largest files first and preselect none.
+
+#### Photos
 
 - **Three levels.** High quality is JPEG 90 at full resolution. Balanced is JPEG 85 and scales photos above 50 MP down to 50 MP. Smallest is JPEG 80 and scales photos above 12 MP down to 12 MP. Balanced saved a median 47% on one phone's camera photos in the lab.
 - **Split comparison.** A slider compares the original with the real recompressed result before you confirm, and zooms down to single pixels.
 - **Metadata.** The copy keeps the standard EXIF tags (date taken, camera and lens, orientation), GPS and, on Android 14 and newer, the Ultra HDR gain map. It loses the original XMP (except the new gain map's), the Samsung SEF trailer, C2PA credentials, IPTC, the EXIF thumbnail and the shooting mode info, and maker notes are not guaranteed. The summary says so before you confirm. If the photo was a gallery favourite, Android asks you, through a system dialog, to mark the copy as a favourite again.
-- **Reversible.** The original goes to the trash, and one button undoes the whole batch.
-- **Background batches.** A batch runs with a notification and pauses while the phone is severely hot.
+#### Videos
+
+- **Caps.** You pick the highest resolution (Original, 1440p, 1080p or 720p) and frame rate (30 or 60 fps) of the copies, 1080p and 60 fps at first. The phone's HEVC encoder re-encodes them (Media3 Transformer), and nothing is upscaled.
+- **Which videos.** A video scan has to read them first. Only `.mp4` files with one video track and at most one audio track qualify, and only when their bitrate is at least 1.5 times the target for the chosen caps. MOV files and videos saved by Samsung's editor stay out.
+- **HDR.** HLG stays HDR, on a phone with an HDR encoder (Android 13 or newer). HDR10 and HDR10+ videos are left as they are.
+- **What is lost.** The date, the place and the rotation are kept. Samsung's recording data is lost, and a slow motion video loses Samsung's slow motion editing.
+- **Checked first.** A copy replaces its original only if it is smaller and passes checks on its codec, length, frame count and first and last frames. There is no before and after for videos.
+
+#### Batches
+
+- **Reversible.** Originals go to the trash, and one button undoes the whole batch.
+- **Background.** A batch holds photos or videos and runs with a notification that opens the Compress page. A photo batch pauses while the phone is severely hot, and a video batch does not.
+- **Pause and resume.** Pause waits for the photo in progress. A video in progress stops and starts again from the beginning on Resume. A paused batch can also be ended.
+- **Later.** A new or paused batch can be scheduled after a time, with the option to wait for the charger.
+- **Kept across restarts.** The batch is saved after each file, so one that Android kills, or that a reboot interrupts, goes on later.
 
 ### Trash and undo
 
+- **Tabs.** The trash screen has a tab each for photos, videos and stickers.
 - **Where.** A `.anteater-trash` folder at the root of each storage volume, with a `.nomedia` file. Moving is a rename on the same volume, never a copy, and the folder survives an uninstall.
-- **Retention.** 30 days by default, or 7, 14, 60 or 90 days in Settings. The scan purges expired files. Files are deleted for good only when the retention ends, when you delete them from the trash, or when you tap "Free X now". The last two ask first.
+- **Retention.** 30 days by default, or 7, 14, 60 or 90 days in Settings. The scan purges expired files, and so does opening the app while the daily scan is off. Files are deleted for good only when the retention ends, when you delete them from the trash, or when you tap "Free X now". The last two ask first.
 - **Restore.** A file goes back to its original path, and is not restored over another file.
 - **Freeing space now.** After a page that trashes more than 1 GB, the snackbar offers "Free 2.3 GB now". It asks first, then deletes only the files of that page.
 
@@ -76,16 +96,18 @@ The Compress tab recompresses large camera JPEGs instead of deleting them. It li
 
 ### Background scans
 
-"Scan now" scans photos and "Scan videos" scans videos. Either runs as a foreground service with a stop button. Anteater also scans once a night at 02:00 while the phone charges (it only runs between 00:00 and 06:00, otherwise it waits for the next night).
+"Scan now" scans photos and "Scan videos" scans videos. Either runs as a foreground service with a notification that opens the app, and a stop button.
 
+- **Daily scan.** Once a day, at 02:00 at first and while the phone charges. Both Clean tabs show it, with buttons to change the time or turn it off. It runs only in the 4 hours after the chosen time, and otherwise skips the day.
+- **Scheduled scan.** "Schedule" plans one photo or video scan after a time you pick, optionally waiting for the charger.
 - **Photos.** The normal scan finds and records videos but never opens them, so you do not pay for the video steps.
-- **Videos.** The night scan analyses new videos only after you ran "Scan videos" once.
-- **Two switches.** Settings has "Analyse images at night" and "Analyse videos at night", both on by default. With both off, the night run only empties the expired trash.
-- **Heat.** The scan shows a line when the phone is hot enough to slow it down, and does not pause for it. Compression batches do pause.
+- **Videos.** The daily scan analyses new videos only after you ran "Scan videos" once.
+- **Switches.** Settings turns the daily scan off and on, and has "Analyse images in the daily scan" and "Analyse videos in the daily scan", both on by default. With both off, the daily run only empties the expired trash.
+- **Heat.** The scan shows a line when the phone is hot enough to slow it down, and does not pause for it.
 
 ### Settings and storage map
 
-- **Trash retention**, **Haptics**, and **Language** on Android 13 and newer.
+- **Trash retention**, **Daily scan**, **Haptics**, and **Language** on Android 13 and newer.
 - **Detection thresholds.** A slider for each category except Exact copies, WhatsApp stickers and Takes of one moment, with live candidate counts. Blurry and Too dark or too bright have a second slider for videos, and Short clips has one for videos only.
 - **Excluded folders.** Folders and their subfolders left out of the review and the map.
 - **Storage map.** A treemap of the photo and video space per folder. Tap a block for its size, file count and video share, open it, or exclude the folder.
@@ -111,7 +133,7 @@ The Compress tab recompresses large camera JPEGs instead of deleting them. It li
   </tr>
   <tr>
     <td><img src="docs/screenshots/trash.png" width="250" alt="Trash screen showing the days left before deletion"></td>
-    <td><img src="docs/screenshots/settings.png" width="250" alt="Settings screen with trash retention, haptics and the night scan"></td>
+    <td><img src="docs/screenshots/settings.png" width="250" alt="Settings screen with trash retention, haptics and the automatic scan"></td>
     <td><img src="docs/screenshots/storage-map.png" width="250" alt="Storage map treemap of device folders"></td>
   </tr>
 </table>
@@ -143,7 +165,7 @@ The app bundles three neural models and runs them with ONNX Runtime:
 - **Room database.** SQLite holds file metadata, hashes, embeddings (a video's frames too) and signals. A file is identified by path, size and modification time, so only new or changed files are analysed again.
 - **Photo scan, five phases** ([`docs/design.md §4, §7`](docs/design.md)): the file walk, metadata, the detectors that read no embedding (`BLURRY`, `BAD_EXPOSURE`, `SCREENSHOT`, `FACES`, `STICKER` and the pHash), the embeddings with the detectors that read them (`DOCUMENT`, `FORWARDED`), and the group detectors (exact copies, similar copies, bursts).
 - **Video scan, four phases.** The walk, the metadata, the five frames of each video (measured for blur, exposure and faces while they decode), and the group detectors that take videos.
-- **WorkManager.** `IndexWorker` runs the night scan and the two scan buttons, one scan at a time.
+- **WorkManager.** `IndexWorker` runs the daily scan, the scheduled one and the two scan buttons, one scan at a time. `CompressWorker` runs compression batches, never during a scan.
 
 ### Python lab and parity
 
@@ -213,7 +235,7 @@ python3 lab/scripts/check_parity.py
 - **Practical over pretty.** A clean, minimal UI whose features work.
 - **Recall over precision.** Surface candidates for review. Missing clutter is worse than asking about a keeper.
 - **Private by design.** Everything stays on the device, and the app cannot connect to a network.
-- **Nothing is lost by accident.** A page of deletions has an Undo, a favourite asks first, a compression keeps its original in the trash, and deleting for good asks first.
+- **Nothing is lost by accident.** A page of deletions has an Undo, a favourite asks first, a compression keeps its originals in the trash, and deleting for good asks first.
 
 ## Repository layout
 
