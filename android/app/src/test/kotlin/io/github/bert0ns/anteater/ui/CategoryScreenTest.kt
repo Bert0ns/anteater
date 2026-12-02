@@ -21,12 +21,15 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.down
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -41,6 +44,8 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.up
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
@@ -499,7 +504,7 @@ class CategoryScreenTest {
 
         openFullSize("img1.jpg")
         toggle().performClick()
-        compose.onNodeWithTag("fullSize").performTouchInput { click() }
+        compose.onNodeWithContentDescription("Close").performClick()
         compose.onNodeWithContentDescription("img1.jpg. Kept").assertExists()
         compose.onNodeWithText("Trash 2, keep 1").performClick()
 
@@ -548,7 +553,7 @@ class CategoryScreenTest {
     }
 
     @Test
-    fun `a swipe down on a photo at its fit scale hides the bar and a swipe up shows it, and the checkbox and the close button stay`() {
+    fun `a tap on a photo hides the bar and shows it again, and the checkbox and the close button stay`() {
         compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
 
         openFullSize("img1.jpg")
@@ -557,32 +562,115 @@ class CategoryScreenTest {
         compose.mainClock.advanceTimeBy(3_000) // a photo never hides the bar on its own
         compose.onNodeWithText("Album1").assertExists()
 
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
+        compose.onNodeWithTag("fullSize").performTouchInput { click() }
         compose.waitForIdle()
         compose.onNodeWithText("Album1").assertDoesNotExist()
         toggle().assertExists()
         compose.onNodeWithContentDescription("Close").assertExists()
         compose.onNodeWithContentDescription("Share").assertExists()
 
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
+        compose.onNodeWithTag("fullSize").performTouchInput { click() }
         compose.waitForIdle()
         compose.onNodeWithText("Album1").assertExists()
     }
 
     @Test
-    fun `a tap on a photo still closes the view, and a horizontal swipe still pages and brings the bar of the next photo`() {
+    fun `a swipe up shows the bar a tap hid`() {
         compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
 
         openFullSize("img1.jpg")
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeLeft() }
-        compose.waitForIdle()
-        compose.onNodeWithTag("fullSize").assertExists()
-        compose.onNodeWithText("Album2").assertExists() // each page starts with its bar
-
         compose.onNodeWithTag("fullSize").performTouchInput { click() }
         compose.waitForIdle()
+        compose.onNodeWithText("Album1").assertDoesNotExist()
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Album1").assertExists()
+    }
+
+    @Test
+    fun `one swipe down closes a photo, with its bar shown`() {
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
+
+        openFullSize("img1.jpg")
+        compose.waitForIdle()
+        compose.onNodeWithText("Album1").assertExists()
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+
         compose.onNodeWithTag("fullSize").assertDoesNotExist()
+    }
+
+    @Test
+    fun `one swipe down closes a photo, with its bar hidden`() {
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
+
+        openFullSize("img1.jpg")
+        compose.onNodeWithTag("fullSize").performTouchInput { click() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("fullSize").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a short slip down on a photo neither closes it nor hides the bar`() {
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
+
+        openFullSize("img1.jpg")
+        compose.onNodeWithTag("fullSize").performTouchInput { swipe(center, center + Offset(0f, 30.dp.toPx()), durationMillis = 100) }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Album1").assertExists()
+    }
+
+    @Test
+    fun `a drag down on a photo that comes back up does not close it`() {
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
+
+        openFullSize("img1.jpg")
+        compose.onNodeWithTag("fullSize").performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(0f, 40.dp.toPx())) }
+            repeat(5) { moveBy(Offset(0f, -38.dp.toPx())) }
+            up()
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Album1").assertExists()
+    }
+
+    @Test
+    fun `a tap whose finger moves a little on a zoomed photo hides the bar`() {
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
+
+        openFullSize("img1.jpg")
+        compose.onNodeWithTag("fullSize").performTouchInput {
+            pinch(center - Offset(50f, 0f), center - Offset(150f, 0f), center + Offset(50f, 0f), center + Offset(150f, 0f))
+        }
+        compose.onNodeWithTag("fullSize").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, viewConfiguration.touchSlop / 2))
+            up()
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Album1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a horizontal swipe still pages and brings the bar of the next photo`() {
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
+
+        openFullSize("img1.jpg")
+        compose.onNodeWithTag("fullSize").performTouchInput { click() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Album1").assertDoesNotExist()
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Album2").assertExists() // each page starts with its bar
     }
 
     @Test
@@ -615,11 +703,11 @@ class CategoryScreenTest {
     }
 
     @Test
-    fun `a photo hidden by a swipe, then zoomed, pans on a swipe up and the bar stays hidden`() {
+    fun `a photo with its bar hidden, then zoomed, pans on a swipe up and the bar stays hidden`() {
         compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
 
         openFullSize("img1.jpg")
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
+        compose.onNodeWithTag("fullSize").performTouchInput { click() }
         compose.waitForIdle()
         compose.onNodeWithTag("fullSize").performTouchInput {
             pinch(center - Offset(50f, 0f), center - Offset(150f, 0f), center + Offset(50f, 0f), center + Offset(150f, 0f))
@@ -631,29 +719,20 @@ class CategoryScreenTest {
     }
 
     @Test
-    fun `a swipe hides the bar of a photo and the next photo has its bar`() {
-        compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
-
-        openFullSize("img1.jpg")
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
-        compose.waitForIdle()
-        compose.onNodeWithText("Album1").assertDoesNotExist()
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeLeft() }
-        compose.waitForIdle()
-
-        compose.onNodeWithText("Album2").assertExists()
-    }
-
-    @Test
-    fun `with a touch exploration service on, a swipe does not hide the bar of a photo`() {
+    fun `with a touch exploration service on, a swipe leaves a photo and its bar alone, and a tap closes it`() {
         shadowOf(ApplicationProvider.getApplicationContext<Context>().getSystemService(AccessibilityManager::class.java)).setTouchExplorationEnabled(true)
         compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
 
         openFullSize("img1.jpg")
         compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
         compose.waitForIdle()
-
         compose.onNodeWithText("Album1").assertExists()
+        val photo = compose.onNode(hasContentDescription("img1.jpg") and hasAnyAncestor(hasTestTag("fullSize")))
+        assertEquals("Close", photo.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+
+        compose.onNodeWithTag("fullSize").performTouchInput { click() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("fullSize").assertDoesNotExist()
     }
 
     @Test

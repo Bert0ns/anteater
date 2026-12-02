@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toAndroidRect
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -105,19 +107,27 @@ internal class Zoom(private val image: IntSize) {
 }
 
 /**
- * Pinch zooms [zoom], and one finger pans once zoomed. A single finger on a photo at rest is left to
- * the parent, the summary's scroll or the pager. A double tap goes back to the whole photo. A finger
- * a child already consumed is left alone.
+ * Whether the gesture that started at [down] can no longer be a tap: it has a second finger, or its finger is [slop] away. Until
+ * then a zoomed photo must consume nothing, since a real tap's finger moves a little and a consumed move cancels the tap (#567).
+ */
+internal fun PointerEvent.isPastTap(down: PointerInputChange, slop: Float) = changes.size > 1 || (changes[0].position - down.position).getDistance() >= slop
+
+/**
+ * Pinch zooms [zoom], and one finger pans once zoomed and past the touch slop. A single finger on a photo
+ * at rest is left to the parent, the summary's scroll or the pager. A double tap goes back to the whole
+ * photo. A finger a child already consumed is left alone.
  */
 internal fun Modifier.zoomGestures(zoom: Zoom, onTap: (() -> Unit)? = null) = this
     .pointerInput(zoom, onTap) { detectTapGestures(onTap = onTap?.let { { _ -> it() } }, onDoubleTap = { zoom.reset() }) }
     .pointerInput(zoom) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
+            val down = awaitFirstDown(requireUnconsumed = false)
+            var dragging = false
             do {
                 val event = awaitPointerEvent()
+                dragging = dragging || event.isPastTap(down, viewConfiguration.touchSlop)
                 // A single finger a child took, such as the comparison handle's, is left alone.
-                if (event.changes.size > 1 || (zoom.scale > 1f && event.changes.none { it.isConsumed })) {
+                if (event.changes.size > 1 || (dragging && zoom.scale > 1f && event.changes.none { it.isConsumed })) {
                     zoom.transform(event.calculateCentroid(), event.calculatePan(), event.calculateZoom())
                     event.changes.forEach { if (it.pressed) it.consume() }
                 }

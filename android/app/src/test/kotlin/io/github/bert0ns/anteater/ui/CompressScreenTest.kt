@@ -2,6 +2,7 @@ package io.github.bert0ns.anteater.ui
 
 import android.os.Handler
 import android.text.format.Formatter
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -29,14 +31,17 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.down
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -52,6 +57,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -87,6 +93,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.LocalTime
@@ -670,43 +677,108 @@ class CompressScreenTest {
         compose.onNodeWithText("Selected").assertIsOn()
         compose.onNodeWithTag("fullSize").performTouchInput { swipeLeft() }
         compose.onNodeWithText("4000 × 3000", substring = true).assertExists()
-        compose.onNodeWithTag("fullSize").performTouchInput { click() }
-        compose.mainClock.advanceTimeBy(1_000) // a tap waits to tell itself from a double tap, which resets the zoom
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
+        compose.waitForIdle()
         compose.onNodeWithTag("fullSize").assertDoesNotExist()
         tile("IMG_1.jpg").assertIsSelected()
         tile("IMG_2.jpg").assertIsNotSelected()
     }
 
     @Test
-    fun `in the full screen photo a swipe down hides the bar and a swipe up shows it, with the checkbox in place`() {
+    fun `in the full screen photo a tap hides the bar and shows it again, with the checkbox in place`() {
         show(model(big, middle))
         awaitText("2 photos, largest first")
         tile("IMG_1.jpg").performTouchInput { longClick() }
         compose.onNodeWithText("DCIM").assertExists()
 
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
-        compose.waitForIdle()
+        tapPhoto()
         compose.onNodeWithText("DCIM").assertDoesNotExist()
         compose.onNodeWithText("Selected").assertExists()
 
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
-        compose.waitForIdle()
+        tapPhoto()
         compose.onNodeWithText("DCIM").assertExists()
     }
 
     @Test
-    fun `in the full screen photo the first swipe down hides the bar and the second closes the view`() {
+    fun `one swipe down closes the full screen photo`() {
         show(model(big, middle))
         awaitText("2 photos, largest first")
+        tile("IMG_1.jpg").performTouchInput { longClick() }
+        compose.onNodeWithText("DCIM").assertExists()
+
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("fullSize").assertDoesNotExist()
+    }
+
+    /** A tap on the full screen photo, which waits to tell itself from a double tap. */
+    private fun tapPhoto(gesture: TouchInjectionScope.() -> Unit = { click() }) {
+        var doubleTap = 0L
+        compose.onNodeWithTag("fullSize").performTouchInput {
+            doubleTap = viewConfiguration.doubleTapTimeoutMillis
+            gesture()
+        }
+        compose.mainClock.advanceTimeBy(doubleTap * 2)
+        compose.waitForIdle()
+    }
+
+    /** A tap whose finger moves less than the touch slop, as a real one does. */
+    private fun TouchInjectionScope.shakyTap() {
+        down(center)
+        moveBy(Offset(0f, viewConfiguration.touchSlop / 2))
+        up()
+    }
+
+    private fun zoomFullSize() = compose.onNodeWithTag("fullSize").performTouchInput {
+        pinch(Offset(center.x - 10, center.y), Offset(center.x + 10, center.y), Offset(center.x - 60, center.y), Offset(center.x + 60, center.y))
+    }
+
+    @Test
+    fun `in the full screen photo, once zoomed, a tap whose finger moves a little hides the bar`() {
+        show(model(big))
+        awaitText("1 photo, largest first")
+        tile("IMG_1.jpg").performTouchInput { longClick() }
+        zoomFullSize()
+
+        tapPhoto { shakyTap() }
+
+        compose.onNodeWithText("DCIM").assertDoesNotExist()
+    }
+
+    @Test
+    fun `in the full screen photo a shaky double tap goes back to the whole photo, which a swipe down then closes`() {
+        show(model(big))
+        awaitText("1 photo, largest first")
+        tile("IMG_1.jpg").performTouchInput { longClick() }
+        zoomFullSize()
+
+        tapPhoto {
+            shakyTap()
+            advanceEventTime(100)
+            shakyTap()
+        }
+        compose.onNodeWithText("DCIM").assertExists() // a double tap is not a tap
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("fullSize").assertDoesNotExist()
+    }
+
+    @Test
+    fun `with a touch exploration service on, a swipe leaves the full screen photo alone, and a tap that says close closes it`() {
+        shadowOf(app.getSystemService(AccessibilityManager::class.java)).setTouchExplorationEnabled(true)
+        show(model(big))
+        awaitText("1 photo, largest first")
         tile("IMG_1.jpg").performTouchInput { longClick() }
 
         compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
         compose.waitForIdle()
-        compose.onNodeWithText("DCIM").assertDoesNotExist()
-        compose.onNodeWithTag("fullSize").assertExists()
+        compose.onNodeWithText("DCIM").assertExists()
+        val photo = compose.onNode(hasContentDescription("IMG_1.jpg") and hasAnyAncestor(hasTestTag("fullSize")))
+        assertEquals("Close", photo.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
 
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
-        compose.waitForIdle()
+        tapPhoto()
         compose.onNodeWithTag("fullSize").assertDoesNotExist()
     }
 
@@ -731,8 +803,7 @@ class CompressScreenTest {
         show(model(big, middle))
         awaitText("2 photos, largest first")
         tile("IMG_1.jpg").performTouchInput { longClick() }
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
-        compose.waitForIdle()
+        tapPhoto()
         compose.onNodeWithText("DCIM").assertDoesNotExist()
 
         compose.onNodeWithTag("fullSize").performTouchInput {
