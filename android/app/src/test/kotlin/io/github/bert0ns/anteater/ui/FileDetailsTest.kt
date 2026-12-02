@@ -7,6 +7,9 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.metadata.ImageMetadata
@@ -56,6 +59,9 @@ class FileDetailsTest {
     @get:Rule
     val folder = TemporaryFolder()
 
+    @get:Rule
+    val compose = createComposeRule()
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val resolver get() = context.contentResolver
     private lateinit var index: ImageIndex
@@ -104,6 +110,53 @@ class FileDetailsTest {
         }
 
         assertEquals(FileDetails(1234, 1_700_000_000_000, "video/mp4", 1920, 1080, 61_000, null), details(video))
+    }
+
+    @Test
+    fun `a video's date taken is its instant, whatever zone the phone is in now`() {
+        val video = file("a.mp4")
+        runBlocking {
+            index.record(video.toMediaRef(MediaType.VIDEO))
+            // Read two hours east of the UTC the phone is in now.
+            index.setVideoMetadata(video.path, VideoMetadata(1920, 1080, 61_000, 30.0, 1, true, "video/avc", false, LocalDateTime.of(2024, 5, 1, 12, 20, 30), 1_714_558_830_000))
+        }
+
+        assertEquals(1_714_558_830_000, details(video).takenMillis)
+    }
+
+    @Test
+    fun `a blank type and sides of zero count as unknown`() {
+        val photo = file("a.jpg")
+        runBlocking {
+            index.record(photo.toMediaRef())
+            index.setMetadata(photo.path, ImageMetadata(4000, 0, ""))
+        }
+        DetailsMediaStore.row = mapOf(MediaStore.MediaColumns.MIME_TYPE to " ", MediaStore.MediaColumns.WIDTH to 800, MediaStore.MediaColumns.HEIGHT to 600)
+
+        assertEquals(FileDetails(1234, 1_700_000_000_000, "image/jpeg", 800, 600), details(photo))
+    }
+
+    @Test
+    fun `MediaStore gives the length of a video no scan has read`() {
+        DetailsMediaStore.row = mapOf(MediaStore.MediaColumns.DURATION to 61_000)
+
+        assertEquals(61_000L, details(file("a.mp4")).durationMs)
+    }
+
+    @Test
+    fun `the sheet shows the resolution, the length and the dates, and no line for what nothing knows`() {
+        val known = FileDetails(modifiedMillis = 1_700_000_000_000, width = 4000, height = 3000, durationMs = 61_000, takenMillis = 1_714_558_830_000)
+        compose.setContent {
+            CompositionLocalProvider(LocalFileDetails provides { _, _ -> known }) { FileDetailsSheet("/sdcard/DCIM/a.mp4", "/sdcard/DCIM/a.mp4") {} }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithText("4000 × 3000").assertExists()
+        compose.onNodeWithText("01:01").assertExists()
+        compose.onNodeWithText("May 1, 2024", substring = true).assertExists()
+        compose.onNodeWithText("Nov 14, 2023", substring = true).assertExists()
+        compose.onNodeWithText("Size").assertDoesNotExist()
+        compose.onNodeWithText("Type").assertDoesNotExist()
     }
 
     @Test

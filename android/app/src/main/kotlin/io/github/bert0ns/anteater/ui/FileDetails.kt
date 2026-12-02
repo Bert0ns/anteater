@@ -71,17 +71,21 @@ internal suspend fun readFileDetails(path: String, original: String, index: Imag
     val image = row?.takeIf { it.mediaType == MediaType.IMAGE }?.let { index.metadata(original) }
     val video = row?.takeIf { it.mediaType == MediaType.VIDEO }?.let { index.videoMetadata(original) }
     val store = resolver?.let { mediaStoreDetails(it, path) } ?: FileDetails()
-    val taken = (image?.capturedAt ?: video?.capturedAt)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
+    // A video's instant stays put when the phone changes zone; a local time is read in the zone the phone is in now.
+    val taken = video?.capturedInstant ?: (image?.capturedAt ?: video?.capturedAt)?.atZone(ZoneId.systemDefault())?.toInstant()?.toEpochMilli()
+    val sides = (image?.let { it.width to it.height } ?: video?.let { it.width to it.height })?.takeIf { (width, height) -> width > 0 && height > 0 }
     FileDetails(
         size = file?.size,
         modifiedMillis = file?.let { it.mtimeNs / 1_000_000 },
-        mime = image?.mime ?: store.mime ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(File(original).extension.lowercase()),
-        width = image?.width ?: video?.width ?: store.width,
-        height = image?.height ?: video?.height ?: store.height,
+        mime = image?.mime.orNullIfBlank() ?: store.mime.orNullIfBlank() ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(File(original).extension.lowercase()),
+        width = sides?.first ?: store.width,
+        height = sides?.second ?: store.height,
         durationMs = video?.durationMs ?: store.durationMs,
         takenMillis = taken ?: store.takenMillis,
     )
 }
+
+private fun String?.orNullIfBlank() = this?.ifBlank { null }
 
 /** What the MediaStore row of the file at [path] says, with the sides as the file is shown. Null with no row, or a provider that fails. */
 private fun mediaStoreDetails(resolver: ContentResolver, path: String): FileDetails? = try {
