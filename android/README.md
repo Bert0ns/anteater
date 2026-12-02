@@ -13,7 +13,7 @@ cd android
 
 `./gradlew ktlintFormat` fixes the formatting that `ktlintCheck` reports (rules in `.editorconfig`).
 
-A build takes its version name from `git describe --tags --match 'v*' --dirty` with the `v` dropped, so Settings shows `3.0.0` on a release commit and `3.0.0-12-g687d204` twelve commits after it, plus `-dirty` with uncommitted edits. Without git or the tags (a shallow checkout, a source archive) it shows `0.1.0`. `-PversionName=X` overrides it, which is how the release workflow sets the version. The version code stays 1 unless `-PversionCode` sets it, so a debug build never blocks installing a release over it.
+Release and benchmark builds take their version name from `git describe --tags --match 'v*' --dirty` with the `v` dropped, so Settings shows `3.0.0` on a release commit and `3.0.0-12-g687d204` twelve commits after it, plus `-dirty` with local edits. Debug builds default to `dev` so local edits and commits do not invalidate Gradle's configuration and manifest caches; pass `-PgitVersion` to stamp a sideloaded debug build with the git version. Without git or the tags (a shallow checkout, a source archive) it shows `0.1.0`. `-PversionName=X` overrides it, which is how the release workflow sets the version. The version code stays 1 unless `-PversionCode` sets it, so a debug build never blocks installing a release over it.
 
 Unit tests run on the JVM with Robolectric, so they need no phone. CI runs the same command on every pull request that changes `android/`, `fixtures/` or `lab/src/`, and keeps the debug APK as an artifact.
 

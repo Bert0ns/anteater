@@ -19,7 +19,7 @@ dependencies = [
 anteater-lab = "anteater_lab.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.17"]
+dev = ["pytest>=8", "pytest-xdist>=3.6", "ruff>=0.17"]
 
 [build-system]
 requires = ["hatchling"]
@@ -30,6 +30,7 @@ packages = ["src/anteater_lab"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = ["-n", "auto"]
 
 [tool.ruff]
 line-length = 100
