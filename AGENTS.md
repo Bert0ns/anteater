@@ -20,10 +20,12 @@ Most of the code in this repository is written by AI coding agents. Read this fi
 
 ## Checks
 
-All checks must pass locally before a PR is ready (CI runs `lab`, `android`, `parity`, `site` and `commit-format`):
+All relevant checks must pass locally before a PR is ready (CI runs `lab`, `android`, `parity`, `site` and `commit-format`). Skip checks for areas you did not touch (for example, do not run Gradle for docs-only, `lab/`-only or `site/`-only changes).
 
-- `lab/`: `uv run ruff check && uv run ruff format --check && uv run pytest`
-- `android/` (JDK 21): `flock /tmp/cribrum-gradle.lock ./gradlew ktlintCheck testDebugUnitTest lintDebug assembleDebug :baselineprofile:compileNonMinifiedReleaseKotlin` (`./gradlew ktlintFormat` fixes formatting). Always run in one `flock` call so worktrees share one queue; if a run exceeds 30 minutes, check `ps` and `uptime` for a stuck build.
+- `lab/`: `uv run ruff check && uv run ruff format --check && uv run pytest` (use `uv run pytest tests/test_foo.py` while iterating).
+- `android/`: always invoke Gradle through `android/scripts/gradle-run.sh`, which pins JDK 21 and bounds parallel worktrees to two concurrent slots with `--max-workers=4`.
+  - While iterating, run only the targeted test or compile task (for example, `android/scripts/gradle-run.sh testDebugUnitTest --tests '*FooTest'`). Do not run `lintDebug`, `assembleDebug`, `:baselineprofile:...` or the full test suite on every edit.
+  - Once ready for PR, run the full check in one call: `android/scripts/gradle-run.sh ktlintCheck testDebugUnitTest lintDebug assembleDebug :baselineprofile:compileNonMinifiedReleaseKotlin` (`android/scripts/gradle-run.sh ktlintFormat` fixes formatting). If a run exceeds 15 minutes, check `ps` and `uptime` for a stuck build.
 - `site/` (Node from `site/.nvmrc`): `npm ci && npm run check` (runs `build`, `check:i18n`, `check:links` and `check:contrast`).
 - `python3 lab/scripts/check_parity.py`: checks that `lab/` and `android/` agree on detector ids, versions, media types, thresholds and constants. Bump the detector version if its output changes.
 

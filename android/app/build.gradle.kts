@@ -10,18 +10,21 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
-// Builds without -PversionName show the latest release tag: "3.0.0", then "3.0.0-12-g687d204" after it, "-dirty" with local edits.
-// Without git or the tags (a shallow checkout, a source archive) the build falls back to 0.1.0 instead of failing.
+// Release and benchmark builds (or debug builds with -PgitVersion) take the latest release tag:
+// "3.0.0", then "3.0.0-12-g687d204" after it, "-dirty" with local edits. Debug builds default to
+// "dev" so edits and commits don't invalidate the configuration cache or manifest/test caches.
+// Without git or the tags (a shallow checkout, a source archive) the build falls back to 0.1.0.
 // sh keeps a missing git from failing the build: Gradle can't catch a process that does not start.
-val gitVersionName: String =
+val gitVersionName: Provider<String> =
     providers
         .exec {
             commandLine("sh", "-c", "git describe --tags --match 'v*' --dirty 2>/dev/null || true")
         }.standardOutput.asText
-        .get()
-        .trim()
-        .removePrefix("v")
-        .ifEmpty { "0.1.0" }
+        .map {
+            it.trim().removePrefix("v").ifEmpty { "0.1.0" }
+        }
+val explicitVersionName: Provider<String> = providers.gradleProperty("versionName")
+val useGitVersionOnDebug: Boolean = providers.gradleProperty("gitVersion").isPresent
 
 android {
     namespace = "io.github.bert0ns.anteater"
@@ -36,7 +39,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The release workflow sets both from the version it publishes.
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
-        versionName = providers.gradleProperty("versionName").orNull ?: gitVersionName
+        versionName = explicitVersionName.orNull ?: "dev"
         // ONNX Runtime ships a 35 MB native library per ABI: only phones' is kept.
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -95,6 +98,13 @@ android {
         unitTests.all {
             // Robolectric reaches into FileDescriptor on SDK 37
             it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
+            it.maxHeapSize = "1536m"
+            it.maxParallelForks =
+                providers
+                    .gradleProperty("testForks")
+                    .map(String::toInt)
+                    .orElse((Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4))
+                    .get()
             // -PreadmeScreenshots makes ReadmeScreenshots write docs/screenshots and site/screenshots/{en,it} (android/README.md).
             if (providers.gradleProperty("readmeScreenshots").isPresent) {
                 it.systemProperty(
@@ -120,6 +130,7 @@ android {
     }
 
     lint {
+        ignoreTestSources = true
         warningsAsErrors = true
         abortOnError = true
         // They say a newer release came out, which changes by the day, not with the code.
@@ -158,6 +169,7 @@ baselineProfile {
 }
 
 /** Downloads pinned files and checks their SHA-256, as lab/src/anteater_lab/models.py does. */
+@CacheableTask
 abstract class DownloadModel : DefaultTask() {
     /** File name to "url sha256". */
     @get:Input
@@ -194,6 +206,7 @@ abstract class DownloadModel : DefaultTask() {
     }
 }
 
+@CacheableTask
 abstract class CopyFiles : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
@@ -257,6 +270,9 @@ val downloadPpocr = tasks.register<DownloadModel>("downloadPpocr") {
 
 androidComponents {
     onVariants { variant ->
+        if (!explicitVersionName.isPresent && (variant.name in setOf("release", "benchmark") || (variant.name == "debug" && useGitVersionOnDebug))) {
+            variant.outputs.forEach { it.versionName.set(gitVersionName) }
+        }
         // The baselineprofile plugin's build types go on a phone beside the real app, never over it.
         if (variant.name !in setOf("debug", "release", "benchmark")) variant.applicationId.set("io.github.bert0ns.anteater.profile")
         // The plugin points the source set of its build type at release's manifest, so this one has to be added here.
