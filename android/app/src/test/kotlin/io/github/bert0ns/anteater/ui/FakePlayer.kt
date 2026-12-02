@@ -69,6 +69,9 @@ internal class FakePlayer(private val lengthMs: Long = 61_000, looper: Looper = 
     val repeating get() = repeat == Player.REPEAT_MODE_ONE
     val soundless get() = C.TRACK_TYPE_AUDIO in tracks.disabledTrackTypes
 
+    /** Where the first item is clipped to start, in ms. */
+    val startMs get() = items.firstOrNull()?.clippingConfiguration?.startPositionMs ?: 0
+
     /** Where the first item is clipped to end, in ms, or [C.TIME_END_OF_SOURCE] when it plays to its end. */
     val endMs get() = items.firstOrNull()?.clippingConfiguration?.endPositionMs ?: C.TIME_END_OF_SOURCE
 

@@ -831,10 +831,26 @@
         <item quantity="other">%d video HDR, perché questo telefono non può mantenere l\'HDR quando comprime</item>
         <item quantity="many">%d di video HDR, perché questo telefono non può mantenere l\'HDR quando comprime</item>
     </plurals>
+    <plurals name="compress_video_skip_below_margin">
+        <item quantity="one">%d video il cui bitrate è già vicino o sotto quello che gli danno le impostazioni, quindi c\'è poco da risparmiare</item>
+        <item quantity="other">%d video il cui bitrate è già vicino o sotto quello che gli danno le impostazioni, quindi c\'è poco da risparmiare</item>
+        <item quantity="many">%d di video il cui bitrate è già vicino o sotto quello che gli danno le impostazioni, quindi c\'è poco da risparmiare</item>
+    </plurals>
     <string name="compress_video_loss_kept">La data, il luogo e la rotazione restano. I dati di Samsung su come è stato registrato il video no.</string>
     <plurals name="compress_video_loss_slow_motion">
         <item quantity="one">%d video in slow motion perde la modifica dello slow motion di Samsung. La parte lenta resta lenta e il resto va a velocità normale, ma non potrai più cambiarle.</item>
         <item quantity="other">%d video in slow motion perdono la modifica dello slow motion di Samsung. La parte lenta resta lenta e il resto va a velocità normale, ma non potrai più cambiarle.</item>
         <item quantity="many">%d di video in slow motion perdono la modifica dello slow motion di Samsung. La parte lenta resta lenta e il resto va a velocità normale, ma non potrai più cambiarle.</item>
     </plurals>
+    <string name="compress_video_compare_tab">Video %1$d</string>
+    <string name="compress_video_compare_tab_description">Video %1$d di %2$d: %3$s prima, circa %4$s dopo</string>
+    <string name="compress_video_preview_before">Originale \u2022 %1$s \u2022 %2$dp \u2022 %3$d fps</string>
+    <string name="compress_video_preview_after">Compresso \u2022 circa %1$s \u2022 %2$dp \u2022 %3$d fps</string>
+    <string name="compress_video_preview_loading">Compressione di un estratto di 3 s per l\'anteprima</string>
+    <string name="compress_video_preview_refused">Non c\'è un\'anteprima: %1$s.</string>
+    <string name="compress_video_preview_play_failed">Non è possibile riprodurre l\'anteprima su questo telefono.</string>
+    <string name="compress_video_preview_alone">La parte in slow motion è troppo breve per un confronto affiancato, quindi si riproduce solo l\'estratto compresso.</string>
+    <string name="compress_video_compare">Originale a sinistra, compresso a destra. Trascina la maniglia per spostare la linea.</string>
+    <string name="compress_video_compare_alone">Estratto compresso.</string>
+    <string name="compress_video_preview_hint">Tocca per riprodurre o mettere in pausa. Pizzica per ingrandire, trascina per spostare il video, tocca due volte per vedere tutto il video.</string>
 </resources>

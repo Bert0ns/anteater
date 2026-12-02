@@ -137,7 +137,7 @@ private fun CompressionLevel.detail(): String {
 }
 
 @Composable
-private fun fileSize(bytes: Long) = Formatter.formatShortFileSize(LocalContext.current, bytes)
+internal fun fileSize(bytes: Long) = Formatter.formatShortFileSize(LocalContext.current, bytes)
 
 /** The stateful page: reads the list when it opens, after a scan and when a batch ends. */
 @Composable
@@ -164,7 +164,7 @@ fun CompressScreen(model: CompressViewModel, progress: ScanProgress?, modifier: 
         onUndo = model::undo,
         onDismissResult = model::dismissResult,
         progress = progress,
-        videoActions = VideoActions(model::chooseTab, model::toggleVideo, model::selectAllVideos, model::chooseResolution, model::chooseFrameRate, model::openVideoSummary, model::closeVideoSummary, model::confirmVideos, model::confirmVideos),
+        videoActions = VideoActions(model::chooseTab, model::toggleVideo, model::selectAllVideos, model::chooseResolution, model::chooseFrameRate, model::openVideoSummary, model::closeVideoSummary, model::confirmVideos, model::confirmVideos, model::selectVideoPreviewTab),
         modifier = modifier,
         onResumeBatch = model.batches::resume,
         onEndBatch = model.batches::end,
@@ -187,6 +187,8 @@ class VideoActions(
     val onConfirm: () -> Unit = {},
     /** Confirms the summary for later instead of now. */
     val onSchedule: (BatchSchedule) -> Unit = {},
+    /** Shows another of the videos the summary compares. */
+    val onPreviewTab: (Int) -> Unit = {},
 )
 
 @Composable
@@ -224,6 +226,8 @@ fun CompressContent(
     // Each tab keeps its scroll position while the other is on, and while a batch or its result takes the page.
     val photoGrid = rememberLazyGridState()
     val videoGrid = rememberLazyGridState()
+    // The players of the video grid's loops, which the summary's preview waits for before it plays.
+    val loops = remember { LoopPlayers() }
     Column(modifier) {
         val body = Modifier.weight(1f)
         when {
@@ -245,14 +249,14 @@ fun CompressContent(
                 }
                 when (state.tab) {
                     CompressTab.PHOTOS -> Picker(state, hdrSupported, onToggle, onSelectAll, onPage, onCompressedPage, onLevel, onToggleCompressed, onOpenSummary, photoGrid, body)
-                    CompressTab.VIDEOS -> VideosPicker(state, videoActions, videoGrid, body)
+                    CompressTab.VIDEOS -> VideosPicker(state, videoActions, videoGrid, loops, body)
                 }
             }
         }
     }
     // A summary is never over a batch: its preview is a second full decode next to the batch's.
     if (!busy) state.summary?.let { SummaryDialog(it, state, onLevel, onLevelSettled, onCloseSummary, onConfirm, onSchedule) }
-    if (!busy && state.videoSummary) VideoSummaryDialog(state, videoActions.onResolution, videoActions.onFrameRate, videoActions.onCloseSummary, videoActions.onConfirm, videoActions.onSchedule)
+    if (!busy && state.videoSummary) VideoSummaryDialog(state, videoActions, loops)
 }
 
 /** The room under the grid for the floating Continue button: its 16 dp margins around a 40 dp button, and some slack for a large font. */
@@ -607,7 +611,7 @@ private fun FrameRateCap.title() = stringResource(R.string.compress_frame_rate_f
  * view of "Largest videos" (§8): every tile moves, and a long press opens the video full size, where it plays.
  */
 @Composable
-private fun VideosPicker(state: CompressState, actions: VideoActions, grid: LazyGridState, modifier: Modifier) {
+private fun VideosPicker(state: CompressState, actions: VideoActions, grid: LazyGridState, loops: LoopPlayers, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
     val tick = { haptics.performHapticFeedback(Haptic.TICK.type) }
     val shown = state.videos
@@ -618,7 +622,6 @@ private fun VideosPicker(state: CompressState, actions: VideoActions, grid: Lazy
     var fullSize by remember { mutableStateOf<VideoItem?>(null) }
     // Every video moves, looping its first seconds, as in "Largest videos": these are large videos too.
     val movers = remember(items) { items.map { Mover(it.video, it.pixels, it.durationMs, LONG_LOOP_MS) } }
-    val loops = remember { LoopPlayers() }
     // The summary covers the grid as the full size view does, so nothing plays or decodes behind it.
     val motion = rememberTileMotion(grid, movers, fullSize != null || state.videoSummary, rememberCanPlay(true), loops)
     val toggle: (String) -> Unit = {
@@ -704,29 +707,31 @@ private fun VideoCaps(resolution: ResolutionCap, frameRate: FrameRateCap, saving
 }
 
 /**
- * The summary of a batch of videos (§8): the caps, which can change here, the saving, what the copies lose, what stays HDR,
- * and the videos the batch leaves as they are. It has no before and after, since a preview would be a whole encode.
+ * The summary of a batch of videos (§8): the caps, which can change here, a before and after of a short clip under them,
+ * the saving, what the copies lose, what stays HDR, and the videos the batch leaves as they are. The preview starts once
+ * the grid's [loops] have released their players.
  */
 @Composable
-private fun VideoSummaryDialog(state: CompressState, onResolution: (ResolutionCap) -> Unit, onFrameRate: (FrameRateCap) -> Unit, onClose: () -> Unit, onConfirm: () -> Unit, onSchedule: (BatchSchedule) -> Unit) {
+private fun VideoSummaryDialog(state: CompressState, actions: VideoActions, loops: LoopPlayers) {
     val haptics = LocalHapticFeedback.current
     val videos = state.videosToCompress
     val count = videos.size
     val skips = state.videoSkips
     val slowMotion = videos.count { it.slowMotion != null }
     val hdr = videos.count { it.transfer == HdrTransfer.HLG }
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(actions.onCloseSummary, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(pluralStringResource(R.plurals.compress_video_summary_title, count, count), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                     VideoCaps(state.resolution, state.frameRate, state.estimatedVideoSaving(), onResolution = {
                         haptics.performHapticFeedback(Haptic.TICK.type)
-                        onResolution(it)
+                        actions.onResolution(it)
                     }, onFrameRate = {
                         haptics.performHapticFeedback(Haptic.TICK.type)
-                        onFrameRate(it)
+                        actions.onFrameRate(it)
                     })
+                    if (state.videoPreviews.isNotEmpty()) VideoBeforeAfter(state, loops, actions.onPreviewTab)
                     Text(stringResource(R.string.compress_video_summary_caps), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(R.string.compress_video_summary_time), style = MaterialTheme.typography.bodyMedium)
                     if (hdr > 0) Text(pluralStringResource(R.plurals.compress_video_hdr_kept, hdr, hdr), style = MaterialTheme.typography.bodyMedium)
@@ -735,6 +740,7 @@ private fun VideoSummaryDialog(state: CompressState, onResolution: (ResolutionCa
                             Text(pluralStringResource(R.plurals.compress_video_skipped_title, skips.total, skips.total), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
                             if (skips.pq > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_pq, skips.pq, skips.pq), style = MaterialTheme.typography.bodyMedium)
                             if (skips.noHdrEncoder > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_no_hdr_encoder, skips.noHdrEncoder, skips.noHdrEncoder), style = MaterialTheme.typography.bodyMedium)
+                            if (skips.belowMargin > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_below_margin, skips.belowMargin, skips.belowMargin), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     VideoLossWarning(slowMotion, state.retentionDays)
@@ -743,10 +749,10 @@ private fun VideoSummaryDialog(state: CompressState, onResolution: (ResolutionCa
                     Button({
                         // The originals go to the trash, so it is as strong as trashing in the review.
                         haptics.performHapticFeedback(Haptic.TRASH.type)
-                        onConfirm()
+                        actions.onConfirm()
                     }, enabled = count > 0) { Text(pluralStringResource(R.plurals.compress_video_summary_confirm, count, count)) }
-                    if (count > 0) CompressScheduleButton(onSchedule)
-                    OutlinedButton(onClose) { Text(stringResource(R.string.cancel)) }
+                    if (count > 0) CompressScheduleButton(actions.onSchedule)
+                    OutlinedButton(actions.onCloseSummary) { Text(stringResource(R.string.cancel)) }
                 }
             }
         }
@@ -899,7 +905,7 @@ private fun BatchResultPanel(result: BatchResult, favoritesLost: Int, retentionD
     }
 }
 
-private fun CompressRefusal.plural() = when (this) {
+internal fun CompressRefusal.plural() = when (this) {
     Refusal.NOT_SMALLER -> R.plurals.compress_refused_not_smaller
     Refusal.LOW_MEMORY -> R.plurals.compress_refused_low_memory
     Refusal.GAIN_MAP_LOST -> R.plurals.compress_refused_gain_map

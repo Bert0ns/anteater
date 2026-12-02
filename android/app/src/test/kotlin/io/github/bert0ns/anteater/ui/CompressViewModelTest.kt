@@ -22,7 +22,11 @@ import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
 import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.SlowMotion
+import io.github.bert0ns.anteater.compress.VideoPreview
+import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -54,6 +58,12 @@ class CompressViewModelTest {
     private var hdrEncoder = true
     private val previewed = mutableListOf<Pair<File, CompressionLevel>>()
     private val discarded = mutableListOf<File>()
+    private val encoded = mutableListOf<Triple<String, ResolutionCap, FrameRateCap>>()
+    private val cancelled = mutableListOf<String>()
+    private val clipFiles = mutableListOf<File>()
+
+    /** What a video preview waits for and answers: at once and a clip, unless a test says otherwise. */
+    private var encode: suspend (MediaRef) -> VideoRefusal? = { null }
 
     private fun model() = CompressViewModel(
         app,
@@ -70,6 +80,17 @@ class CompressViewModelTest {
         },
         previewFiles = previewFiles,
         discard = { discarded += it },
+        videoPreview = { video, resolution, frameRate, out ->
+            encoded += Triple(video.path, resolution, frameRate)
+            val refusal = try {
+                encode(video)
+            } catch (e: CancellationException) {
+                cancelled += video.path
+                throw e
+            }
+            if (refusal == null) VideoPreview.Ready(out, 3_500, 6_500, 1080, 1920, 60.0, true) else VideoPreview.Refused(refusal)
+        },
+        videoPreviewFile = { File(folder.root, "clip${clipFiles.size}.mp4").also { clipFiles += it } },
     )
 
     private val previewFiles by lazy { List(MAX_COMPARED) { File(folder.root, "preview$it.jpg") } }
@@ -799,5 +820,327 @@ class CompressViewModelTest {
         model.selectAllVideos(true)
 
         assertEquals(1, model.state.value.videosToCompress.count { it.slowMotion != null })
+    }
+
+    private fun comparedVideos(count: Int): List<String> {
+        val model = loadedVideos(*Array(count) { clip("$it", 100.0 - it) })
+        model.selectAllVideos(true)
+        return model.state.value.comparedVideos.map { File(it.path).nameWithoutExtension }
+    }
+
+    @Test
+    fun `the video summary compares up to three videos, else the largest, the middle one by size and the smallest`() {
+        assertEquals(emptyList<String>(), comparedVideos(0))
+        assertEquals(listOf("0"), comparedVideos(1))
+        assertEquals(listOf("0", "1", "2"), comparedVideos(3))
+        assertEquals(listOf("0", "2", "3"), comparedVideos(4))
+        assertEquals(listOf("0", "3", "6"), comparedVideos(7))
+    }
+
+    /** The summary open over all of [videos], selected. */
+    private fun videoSummary(vararg videos: CompressibleVideo) = loadedVideos(*videos).also {
+        it.selectAllVideos(true)
+        it.openVideoSummary()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private val CompressViewModel.tabs get() = state.value.videoPreviews.map { it.state::class.simpleName }
+
+    private fun CompressViewModel.tab(index: Int) {
+        selectVideoPreviewTab(index)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private val three get() = arrayOf(clip("a", 100.0), clip("b", 90.0), clip("c", 80.0))
+
+    @Test
+    fun `opening the video summary encodes the first tab only, and another tab once it is opened`() {
+        val model = videoSummary(*three)
+
+        assertEquals(listOf("Ready", "Idle", "Idle"), model.tabs)
+        assertEquals(listOf(Triple("/v/a.mp4", ResolutionCap.P1080, FrameRateCap.FPS_60)), encoded)
+        val clip = (model.state.value.videoPreviews[0].state as VideoPreviewState.Ready).clip
+        assertEquals(VideoPreview.Ready(clipFiles[0], 3_500, 6_500, 1080, 1920, 60.0, true), clip)
+
+        model.tab(2)
+
+        assertEquals(2, model.state.value.activeVideoPreviewTab)
+        assertEquals(listOf("Ready", "Idle", "Ready"), model.tabs)
+        assertEquals(listOf("/v/a.mp4", "/v/c.mp4"), encoded.map { it.first })
+    }
+
+    @Test
+    fun `the clip is asked for the file the list read`() {
+        var asked: MediaRef? = null
+        encode = {
+            asked = it
+            null
+        }
+        val video = clip("a", 100.0).copy(mtimeNs = 42)
+
+        videoSummary(video)
+
+        assertEquals(MediaRef(video.path, video.size, 42, MediaType.VIDEO), asked)
+    }
+
+    @Test
+    fun `switching tabs while a clip encodes cancels it and encodes the new tab`() {
+        encode = { CompletableDeferred<VideoRefusal?>().await() }
+        val model = videoSummary(*three)
+        assertEquals(listOf("Loading", "Idle", "Idle"), model.tabs)
+
+        model.tab(1)
+
+        assertEquals(listOf("/v/a.mp4"), cancelled)
+        assertEquals(listOf("Idle", "Loading", "Idle"), model.tabs)
+        assertEquals(listOf("/v/a.mp4", "/v/b.mp4"), encoded.map { it.first })
+
+        // The tab on screen, and the cap it already has, start nothing again.
+        model.tab(1)
+        model.chooseResolution(ResolutionCap.P1080)
+        model.refresh()
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle() }
+
+        assertEquals(2, encoded.size)
+        assertEquals(listOf("/v/a.mp4"), cancelled)
+    }
+
+    @Test
+    fun `a cap changed while a clip encodes cancels it and encodes at the new caps`() {
+        encode = { CompletableDeferred<VideoRefusal?>().await() }
+        val model = videoSummary(clip("a", 100.0))
+
+        model.chooseFrameRate(FrameRateCap.FPS_30)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf("/v/a.mp4"), cancelled)
+        assertEquals(listOf(FrameRateCap.FPS_60, FrameRateCap.FPS_30), encoded.map { it.third })
+        assertEquals(listOf("Loading"), model.tabs)
+    }
+
+    @Test
+    fun `a clip made once is not made again when its tab or its caps come back`() {
+        val model = videoSummary(*three)
+        model.tab(1)
+        model.tab(0)
+        model.chooseResolution(ResolutionCap.P720)
+        model.chooseResolution(ResolutionCap.P1080)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(
+            listOf("/v/a.mp4" to ResolutionCap.P1080, "/v/b.mp4" to ResolutionCap.P1080, "/v/a.mp4" to ResolutionCap.P720),
+            encoded.map { it.first to it.second },
+        )
+        assertEquals(listOf("Ready", "Ready", "Idle"), model.tabs)
+        assertEquals(emptyList<File>(), discarded)
+    }
+
+    @Test
+    fun `a refused clip says why on its tab, and is tried again when the tab is opened again`() {
+        encode = { VideoRefusal.LOW_SPACE }
+        val model = videoSummary(*three)
+
+        assertEquals(VideoPreviewState.Refused(VideoRefusal.LOW_SPACE), model.state.value.videoPreviews[0].state)
+
+        encode = { null }
+        model.tab(1)
+        model.tab(0)
+
+        assertEquals(listOf("Ready", "Ready", "Idle"), model.tabs)
+        assertEquals(listOf("/v/a.mp4", "/v/b.mp4", "/v/a.mp4"), encoded.map { it.first })
+    }
+
+    @Test
+    fun `closing the video summary and confirming it cancel the encode and delete every clip`() {
+        for (leave in listOf<(CompressViewModel) -> Unit>({ it.closeVideoSummary() }, { it.confirmVideos() })) {
+            discarded.clear()
+            cancelled.clear()
+            clipFiles.clear()
+            encode = { if (it.path == "/v/c.mp4") CompletableDeferred<VideoRefusal?>().await() else null }
+            val model = videoSummary(*three)
+            model.tab(1)
+            model.tab(2)
+
+            leave(model)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(listOf("/v/c.mp4"), cancelled)
+            assertEquals(clipFiles.take(2), discarded.filter { it.extension == "mp4" })
+            assertEquals(emptyList<VideoPreviewItem>(), model.state.value.videoPreviews)
+
+            // The next summary starts with an empty cache.
+            val before = encoded.size
+            model.selectAllVideos(true)
+            model.openVideoSummary()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(before + 1, encoded.size)
+        }
+    }
+
+    @Test
+    fun `clearing the view model cancels the encode and deletes every clip`() {
+        encode = { if (it.path == "/v/b.mp4") CompletableDeferred<VideoRefusal?>().await() else null }
+        videoList = three.toList()
+        val store = ViewModelStore()
+        val model = ViewModelProvider(
+            store,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras) = model() as T
+            },
+        )[CompressViewModel::class.java]
+        model.refresh()
+        settle(model) { it.loaded }
+        model.selectAllVideos(true)
+        model.openVideoSummary()
+        model.tab(1)
+
+        store.clear()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf("/v/b.mp4"), cancelled)
+        assertEquals(listOf(clipFiles[0]), discarded.filter { it.extension == "mp4" })
+    }
+
+    @Test
+    fun `a clip that arrives after its encode was cancelled is deleted`() {
+        val gate = CompletableDeferred<Unit>()
+        encode = {
+            withContext(NonCancellable) { gate.await() }
+            null
+        }
+        val model = videoSummary(clip("a", 100.0))
+
+        model.closeVideoSummary()
+        gate.complete(Unit)
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle() }
+
+        assertEquals(clipFiles, discarded)
+        assertEquals(emptyList<VideoPreviewItem>(), model.state.value.videoPreviews)
+    }
+
+    @Test
+    fun `on the summary a cap keeps the selection, and a video below the margin is left out until the caps list it again`() {
+        val big = clip("big", 100.0)
+        val small = clip("small", 12.0)
+        videoList = listOf(big, small)
+        val model = loadedVideos(big, small)
+        model.chooseResolution(ResolutionCap.P720)
+        model.selectAllVideos(true)
+        model.openVideoSummary()
+        model.tab(1)
+
+        model.chooseResolution(ResolutionCap.P1080)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(setOf(big.path, small.path), model.state.value.videoSelected)
+        assertEquals(VideoSkips(belowMargin = 1), model.state.value.videoSkips)
+        assertEquals(listOf(big), model.state.value.videosToCompress)
+        assertEquals(listOf(big), model.state.value.videoPreviews.map { it.video })
+        assertEquals(0, model.state.value.activeVideoPreviewTab)
+        assertEquals(listOf("Ready"), model.tabs)
+
+        // A scan that ends meanwhile drops nothing either.
+        model.refresh()
+        repeat(20) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertEquals(setOf(big.path, small.path), model.state.value.videoSelected)
+
+        model.chooseResolution(ResolutionCap.P720)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(VideoSkips(), model.state.value.videoSkips)
+        assertEquals(listOf(big, small), model.state.value.videoPreviews.map { it.video })
+    }
+
+    @Test
+    fun `the tab on screen stays on its video while the caps still compare it`() {
+        val model = loadedVideos(clip("a", 100.0), clip("b", 30.0), clip("c", 12.0))
+        model.chooseResolution(ResolutionCap.P720)
+        model.selectAllVideos(true)
+        model.openVideoSummary()
+        model.tab(1)
+
+        model.chooseResolution(ResolutionCap.P1080)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(1, model.state.value.activeVideoPreviewTab)
+        assertEquals("/v/b.mp4", model.state.value.videoPreviews[1].video.path)
+        assertEquals(listOf("Idle", "Ready"), model.tabs)
+    }
+
+    @Test
+    fun `leaving the summary applies the caps to the selection`() {
+        val refusing = object : CompressBatches by batches {
+            override fun startVideos(paths: List<String>, resolution: ResolutionCap, frameRate: FrameRateCap, schedule: BatchSchedule?) = false
+        }
+        val big = clip("big", 100.0)
+        val small = clip("small", 12.0)
+        videoList = listOf(big, small)
+        for ((using, leave, left) in listOf<Triple<CompressBatches, (CompressViewModel) -> Unit, Set<String>>>(
+            Triple(batches, { it.closeVideoSummary() }, setOf(big.path)),
+            Triple(refusing, { it.confirmVideos() }, setOf(big.path)),
+            Triple(batches, { it.confirmVideos() }, emptySet()),
+        )) {
+            val model = CompressViewModel(app, using, photos = { listed }, favorites = { emptySet() }, videos = { videoList }, encodesHlg = { true }, retentionDays = { 7 }, preview = { _, _, _ -> null }, previewFiles = emptyList(), discard = {}, videoPreview = { _, _, _, _ -> VideoPreview.Refused(VideoRefusal.FAILED) })
+            model.refresh()
+            settle(model) { it.loaded }
+            model.chooseResolution(ResolutionCap.P720)
+            model.selectAllVideos(true)
+            model.openVideoSummary()
+            model.chooseResolution(ResolutionCap.P1080)
+
+            leave(model)
+
+            assertEquals(left, model.state.value.videoSelected)
+            assertEquals(false, model.state.value.videoSummary)
+        }
+        assertEquals(listOf(Triple(listOf(big.path), ResolutionCap.P1080, FrameRateCap.FPS_60)), batches.startedVideos)
+    }
+
+    @Test
+    fun `with every selected video below the margin there is no preview and nothing to start`() {
+        encode = { CompletableDeferred<VideoRefusal?>().await() }
+        val model = loadedVideos(clip("small", 12.0))
+        model.chooseResolution(ResolutionCap.P720)
+        model.selectAllVideos(true)
+        model.openVideoSummary()
+
+        model.chooseResolution(ResolutionCap.P1080)
+        shadowOf(Looper.getMainLooper()).idle()
+        model.confirmVideos()
+
+        assertEquals(listOf("/v/small.mp4"), cancelled)
+        assertEquals(emptyList<VideoPreviewItem>(), model.state.value.videoPreviews)
+        assertEquals(true, model.state.value.videoSummary)
+        assertEquals(emptyList<Any>(), batches.startedVideos)
+    }
+
+    @Test
+    fun `the video summary closes and deletes its clips when every selected video left the list`() {
+        val model = videoSummary(clip("a", 100.0))
+
+        videoList = emptyList()
+        model.refresh()
+        settle(model) { !it.videoSummary }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(clipFiles, discarded)
+        assertEquals(emptyList<VideoPreviewItem>(), model.state.value.videoPreviews)
+    }
+
+    @Test
+    fun `a batch starting while the video summary is open closes it and discards its clips`() {
+        val model = videoSummary(clip("a", 100.0))
+
+        batches.mutableState.value = BatchState.Running(0, 1, 0)
+        model.refresh()
+        settle(model) { !it.videoSummary }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(clipFiles, discarded)
+        assertEquals(emptyList<VideoPreviewItem>(), model.state.value.videoPreviews)
     }
 }

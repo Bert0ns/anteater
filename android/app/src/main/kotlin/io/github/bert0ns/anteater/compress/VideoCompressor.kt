@@ -37,6 +37,7 @@ import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.toMediaRef
+import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.Swap
 import io.github.bert0ns.anteater.trash.copyFileFor
@@ -45,6 +46,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
@@ -107,6 +110,28 @@ sealed interface VideoCompression {
     data class Refused(val reason: VideoRefusal) : VideoCompression
 }
 
+/** A part of a video, in the original file's timeline. */
+data class ClipWindow(val startMs: Long, val endMs: Long)
+
+sealed interface VideoPreview {
+    /**
+     * The encoded clip, and where it lies in the original, so a player can clip the original to the same [startMs] and [endMs].
+     * [width], [height] and [frameRate] are the clip file's. [canCompareSplit] is false for a slow motion video whose slow
+     * part is too short: the clip then need not play in step with a copy, and is shown alone.
+     */
+    data class Ready(
+        val file: File,
+        val startMs: Long,
+        val endMs: Long,
+        val width: Int,
+        val height: Int,
+        val frameRate: Double,
+        val canCompareSplit: Boolean,
+    ) : VideoPreview
+
+    data class Refused(val reason: VideoRefusal) : VideoPreview
+}
+
 /** What a video file reads back as: its first video track's format and frames, and the container's duration. */
 data class VideoProbe(
     val mime: String,
@@ -120,7 +145,7 @@ data class VideoProbe(
 
 /**
  * How one video is encoded, and what its copy must read back as. [shortSide] and [fps] are null when the video stays
- * at its own, below the caps.
+ * at its own, below the caps. [clip] is set for a preview, which encodes only that part, without the audio.
  */
 data class VideoPlan(
     val shortSide: Int?,
@@ -129,9 +154,13 @@ data class VideoPlan(
     val flatten: Boolean,
     val expectedDurationMs: Long,
     val expectedFrames: Int,
+    val clip: ClipWindow? = null,
 ) {
-    /** Within 100 ms of the source, or 250 ms of the flattened length for slow motion, whose audio ends later (§9). */
-    fun acceptsDuration(durationMs: Long) = abs(durationMs - expectedDurationMs) <= if (flatten) 250 else 100
+    /**
+     * Within 100 ms of the source, or 250 ms of the flattened length for slow motion, whose audio ends later (§9). Also
+     * 250 ms for a preview, which has no audio while a whole short video's length may be its audio's.
+     */
+    fun acceptsDuration(durationMs: Long) = abs(durationMs - expectedDurationMs) <= if (flatten || clip != null) 250 else 100
 
     /** Within 1% and at least 2 frames: phone videos have a variable rate, and a first sample before 0 drops one. */
     fun acceptsFrames(frames: Int) = abs(frames - expectedFrames) <= max(2.0, expectedFrames * 0.01)
@@ -173,6 +202,33 @@ private fun flattenedDurationMs(durationMs: Long, slowMotion: SlowMotion): Long 
     return slow + (durationMs - slow) / (1L shl (slowMotion.mode - 1))
 }
 
+/** A preview's length. */
+private const val PREVIEW_CLIP_MS = 3_000L
+
+/** The shortest slow part a preview can compare under the split line. */
+private const val MIN_SPLIT_MS = 1_000L
+
+/**
+ * The part of a video a preview encodes, and whether it plays in step with the copy a batch would make. A slow motion
+ * video's clip lies inside its slow part, which flattening keeps as it is. With a slow part under [MIN_SPLIT_MS] it is
+ * the middle of the video, not flattened: Media3 cannot clip and flatten at once.
+ */
+internal fun previewWindow(durationMs: Long, slowMotion: SlowMotion?, keyframeBefore: (Long) -> Long): Pair<ClipWindow, Boolean> {
+    if (slowMotion != null) {
+        val from = minOf(slowMotion.startMs, durationMs)
+        val to = minOf(slowMotion.endMs, durationMs)
+        if (to - from >= MIN_SPLIT_MS) return middleClip(from, to, keyframeBefore) to true
+    }
+    return middleClip(0, durationMs, keyframeBefore) to (slowMotion == null)
+}
+
+/** Up to [PREVIEW_CLIP_MS] in the middle of [from] to [to], starting at the keyframe at or before it, but never before [from]. */
+private fun middleClip(from: Long, to: Long, keyframeBefore: (Long) -> Long): ClipWindow {
+    if (to - from <= PREVIEW_CLIP_MS) return ClipWindow(from, to)
+    val start = keyframeBefore(from + (to - from - PREVIEW_CLIP_MS) / 2).coerceAtLeast(from)
+    return ClipWindow(start, minOf(to, start + PREVIEW_CLIP_MS))
+}
+
 /** Mode 10 is 512 times slower than real time, far past any camera's slow motion. */
 const val MAX_SLOW_MOTION_MODE = 10
 
@@ -193,6 +249,12 @@ interface VideoCodec {
     fun encodesHlg(): Boolean
 
     fun probe(file: File): VideoProbe
+
+    /** The time of the video's last keyframe at or before [ms]. */
+    fun keyframeBefore(file: File, ms: Long): Long
+
+    /** How many video frames [file] has from [clip]'s start up to its end. */
+    fun framesIn(file: File, clip: ClipWindow): Int
 
     /** Encodes [source] into [copy] at [plan] and returns `ExportResult.videoFrameCount`. A cancel returns once the encode has stopped. */
     suspend fun encode(source: File, copy: File, plan: VideoPlan): Int
@@ -233,36 +295,93 @@ class VideoCompressor(
         }
     }
 
-    private suspend fun write(original: File, video: MediaRef, copy: File, resolution: ResolutionCap, frameRate: FrameRateCap): VideoRefusal? {
-        if (runCatching { original.toMediaRef(MediaType.VIDEO) }.getOrNull() != video) return VideoRefusal.CHANGED
-        val info = readVideo(original)
-        if (info.status != VideoStatus.ELIGIBLE) return VideoRefusal.NOT_ELIGIBLE
-        // A segment that runs backwards, or a mode outside Samsung's slow-down factors, would make the expected length nonsense.
-        if (info.slowMotion?.let { it.mode !in 1..MAX_SLOW_MOTION_MODE || it.startMs > it.endMs } == true) return VideoRefusal.NOT_ELIGIBLE
-        val source = codec.probe(original)
-        // The scan reads the colour box and the codec the stream, so either saying HDR counts.
-        if (info.transfer == HdrTransfer.PQ || source.transfer == HdrTransfer.PQ) return VideoRefusal.PQ
-        val transfer = if (info.transfer == HdrTransfer.HLG || source.transfer == HdrTransfer.HLG) HdrTransfer.HLG else HdrTransfer.SDR
-        if (transfer == HdrTransfer.HLG && !codec.encodesHlg()) return VideoRefusal.NO_HDR_ENCODER
-        val plan = planFor(source, info.slowMotion, resolution, frameRate)
-        if (usableSpace(original.parentFile!!) < plan.estimatedCopyBytes() + SPACE_HEADROOM) return VideoRefusal.LOW_SPACE
+    /**
+     * Encodes 3 seconds of [video] under the caps into [out] with the pipeline [compress] uses, without the audio, and
+     * touches nothing else: the original, the trash and the index stay as they are. For the compress summary's before and
+     * after. A clip need not be smaller than its part of the original, so there is no [VideoRefusal.NOT_SMALLER]. One at a
+     * time, and a cancel stops the encode. [out] is deleted, through the trash, when the preview refuses, fails or is
+     * cancelled, so it must be named by [copyFileFor].
+     */
+    suspend fun preview(video: MediaRef, resolution: ResolutionCap, frameRate: FrameRateCap, out: File): VideoPreview = previews.withLock {
+        traceSuspend("VideoCompressor.preview") {
+            var result: VideoPreview? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    try {
+                        encodePreview(video, resolution, frameRate, out)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        VideoPreview.Refused(VideoRefusal.FAILED)
+                    }
+                }.also { result = it }
+            } finally {
+                // Outside the IO block: a cancel that comes as it returns throws its result away.
+                if (result !is VideoPreview.Ready) trash.discardCopy(out)
+            }
+        }
+    }
+
+    private val previews = Mutex()
+
+    private suspend fun encodePreview(video: MediaRef, resolution: ResolutionCap, frameRate: FrameRateCap, out: File): VideoPreview {
+        val original = File(video.path)
+        return checked(original, video, { VideoPreview.Refused(it) }) { source ->
+            val (clip, canCompareSplit) = previewWindow(source.probe.durationMs, source.slowMotion) { codec.keyframeBefore(original, it) }
+            // The caps and the bitrate of the real copy, never flattened.
+            val full = planFor(source.probe, null, resolution, frameRate)
+            val durationMs = clip.endMs - clip.startMs
+            // Counted, not worked out from the average rate: over 3 s a variable rate strays too far from it.
+            val frames = codec.framesIn(original, clip)
+            val plan = full.copy(expectedDurationMs = durationMs, expectedFrames = full.fps?.let { minOf(frames, (durationMs * it / 1000).toInt()) } ?: frames, clip = clip)
+            if (usableSpace(out.parentFile!!) < plan.estimatedCopyBytes() + SPACE_HEADROOM) return@checked VideoPreview.Refused(VideoRefusal.LOW_SPACE)
+
+            val exportFrames = codec.encode(original, out, plan)
+            val read = readBack(out, plan, source.transfer, exportFrames) ?: return@checked VideoPreview.Refused(VideoRefusal.CHECK_FAILED)
+            VideoPreview.Ready(out, clip.startMs, clip.endMs, read.width, read.height, read.frameRate, canCompareSplit)
+        }
+    }
+
+    private suspend fun write(original: File, video: MediaRef, copy: File, resolution: ResolutionCap, frameRate: FrameRateCap): VideoRefusal? = checked(original, video, { it }) { source ->
+        val plan = planFor(source.probe, source.slowMotion, resolution, frameRate)
+        if (usableSpace(original.parentFile!!) < plan.estimatedCopyBytes() + SPACE_HEADROOM) return@checked VideoRefusal.LOW_SPACE
 
         val exportFrames = codec.encode(original, copy, plan)
-        if (copy.length() >= video.size) return VideoRefusal.NOT_SMALLER
-        // A copy that does not even read back fails the check like one that reads back wrong.
-        val good = runCatching {
-            val read = codec.probe(copy)
-            read.mime == MimeTypes.VIDEO_H265 &&
-                read.transfer == transfer &&
-                plan.acceptsDuration(read.durationMs) &&
-                plan.acceptsFrames(read.frames) &&
-                read.frames == exportFrames &&
-                codec.decodesEnds(copy)
-        }.getOrDefault(false)
-        if (!good) return VideoRefusal.CHECK_FAILED
+        if (copy.length() >= video.size) return@checked VideoRefusal.NOT_SMALLER
+        if (readBack(copy, plan, source.transfer, exportFrames) == null) return@checked VideoRefusal.CHECK_FAILED
         Files.setLastModifiedTime(copy.toPath(), FileTime.from(video.mtimeNs, TimeUnit.NANOSECONDS))
-        return null
+        null
     }
+
+    /** What is read from a video that can be encoded. [transfer] is the one its copy must keep. */
+    private class Source(val probe: VideoProbe, val slowMotion: SlowMotion?, val transfer: HdrTransfer)
+
+    /** Runs [encode] on [original] if it is still [video] and can be encoded on this phone, and [refused] if not. */
+    private inline fun <T> checked(original: File, video: MediaRef, refused: (VideoRefusal) -> T, encode: (Source) -> T): T {
+        if (runCatching { original.toMediaRef(MediaType.VIDEO) }.getOrNull() != video) return refused(VideoRefusal.CHANGED)
+        val info = readVideo(original)
+        if (info.status != VideoStatus.ELIGIBLE) return refused(VideoRefusal.NOT_ELIGIBLE)
+        // A segment that runs backwards, or a mode outside Samsung's slow-down factors, would make the expected length nonsense.
+        if (info.slowMotion?.let { it.mode !in 1..MAX_SLOW_MOTION_MODE || it.startMs > it.endMs } == true) return refused(VideoRefusal.NOT_ELIGIBLE)
+        val probe = codec.probe(original)
+        // The scan reads the colour box and the codec the stream, so either saying HDR counts.
+        if (info.transfer == HdrTransfer.PQ || probe.transfer == HdrTransfer.PQ) return refused(VideoRefusal.PQ)
+        val transfer = if (info.transfer == HdrTransfer.HLG || probe.transfer == HdrTransfer.HLG) HdrTransfer.HLG else HdrTransfer.SDR
+        if (transfer == HdrTransfer.HLG && !codec.encodesHlg()) return refused(VideoRefusal.NO_HDR_ENCODER)
+        return encode(Source(probe, info.slowMotion, transfer))
+    }
+
+    /** What [copy] reads back as, or null when it is not the video [plan] asked for. One that does not even read back is null too. */
+    private fun readBack(copy: File, plan: VideoPlan, transfer: HdrTransfer, exportFrames: Int): VideoProbe? = runCatching {
+        codec.probe(copy).takeIf {
+            it.mime == MimeTypes.VIDEO_H265 &&
+                it.transfer == transfer &&
+                plan.acceptsDuration(it.durationMs) &&
+                plan.acceptsFrames(it.frames) &&
+                it.frames == exportFrames &&
+                codec.decodesEnds(copy)
+        }
+    }.getOrNull()
 
     private suspend fun swap(video: MediaRef, copy: File): VideoCompression = when (val swap = trash.replaceWithCopy(video, copy)) {
         Swap.Untouched -> VideoCompression.Refused(VideoRefusal.FAILED)
@@ -293,12 +412,7 @@ class TransformerCodec(private val context: Context) : VideoCodec {
             it.setDataSource(file.path)
             it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
         } ?: error("no duration")
-        val extractor = MediaExtractor()
-        try {
-            extractor.setDataSource(file.path)
-            val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/") }
-            val format = extractor.getTrackFormat(track)
-            extractor.selectTrack(track)
+        return withVideoTrack(file) { extractor, format ->
             var frames = 0
             var first = Long.MAX_VALUE
             var last = Long.MIN_VALUE
@@ -313,7 +427,7 @@ class TransformerCodec(private val context: Context) : VideoCodec {
                 MediaFormat.COLOR_TRANSFER_ST2084 -> HdrTransfer.PQ
                 else -> HdrTransfer.SDR
             }
-            return VideoProbe(
+            VideoProbe(
                 format.getString(MediaFormat.KEY_MIME)!!,
                 format.getInteger(MediaFormat.KEY_WIDTH),
                 format.getInteger(MediaFormat.KEY_HEIGHT),
@@ -322,6 +436,35 @@ class TransformerCodec(private val context: Context) : VideoCodec {
                 if (frames > 1 && last > first) (frames - 1) * 1e6 / (last - first) else 0.0,
                 transfer,
             )
+        }
+    }
+
+    override fun keyframeBefore(file: File, ms: Long): Long = withVideoTrack(file) { extractor, _ ->
+        extractor.seekTo(ms * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        check(extractor.sampleTrackIndex >= 0) { "no keyframe" }
+        extractor.sampleTime / 1000
+    }
+
+    override fun framesIn(file: File, clip: ClipWindow): Int = withVideoTrack(file) { extractor, _ ->
+        extractor.seekTo(clip.startMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        val wanted = clip.startMs * 1000 until clip.endMs * 1000
+        var frames = 0
+        // Samples come in decode order, so read a second past the end for the frames that were reordered.
+        while (extractor.sampleTrackIndex >= 0 && extractor.sampleTime < wanted.last + 1_000_000) {
+            if (extractor.sampleTime in wanted) frames++
+            extractor.advance()
+        }
+        frames
+    }
+
+    /** Runs [read] on an extractor with [file]'s first video track selected. */
+    private fun <T> withVideoTrack(file: File, read: (MediaExtractor, MediaFormat) -> T): T {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.path)
+            val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/") }
+            extractor.selectTrack(track)
+            return read(extractor, extractor.getTrackFormat(track))
         } finally {
             extractor.release()
         }
@@ -371,13 +514,16 @@ class TransformerCodec(private val context: Context) : VideoCodec {
         }
     }
 
-    private fun composition(source: File, plan: VideoPlan): Composition {
+    internal fun composition(source: File, plan: VideoPlan): Composition {
         val effects = listOfNotNull(
             plan.fps?.let { FrameDropEffect.createDefaultFrameDropEffect(it.toFloat()) },
             plan.shortSide?.let { Presentation.createForShortSide(it) },
         )
-        // The audio is copied as is, unless flattening re-encodes it.
-        val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
+        val media = MediaItem.Builder().setUri(Uri.fromFile(source))
+        plan.clip?.let { media.setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(it.startMs).setEndPositionMs(it.endMs).build()) }
+        // The audio is copied as is, unless flattening re-encodes it. A preview plays muted, so it has none.
+        val item = EditedMediaItem.Builder(media.build())
+            .setRemoveAudio(plan.clip != null)
             .setFlattenForSlowMotion(plan.flatten)
             .setEffects(Effects(emptyList(), effects))
             .build()
