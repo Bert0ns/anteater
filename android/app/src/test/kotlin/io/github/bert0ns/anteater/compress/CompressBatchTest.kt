@@ -37,6 +37,7 @@ import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.HeatLevel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -48,7 +49,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -96,6 +97,11 @@ class CompressBatchTest {
     private var wanted: () -> Boolean = { true }
     private val scans = AtomicInteger()
     private val scanGate = CompletableDeferred<Unit>()
+
+    /** The gates the tests made: teardown opens them, so a test that fails before it opens one does not leave a worker blocked. */
+    private val gates: MutableList<CompletableDeferred<Unit>> = Collections.synchronizedList(mutableListOf())
+
+    private fun gate() = CompletableDeferred<Unit>().also { gates += it }
 
     /** The paths the worker started compressing, in order. */
     private val started: MutableList<String> = Collections.synchronizedList(mutableListOf())
@@ -185,8 +191,11 @@ class CompressBatchTest {
     @After
     fun tearDown() {
         scanGate.complete(Unit)
+        synchronized(gates) { gates.forEach { it.complete(Unit) } }
         heat = null
-        runBlocking { withTimeout(10_000) { while (running()) yield() } }
+        // A test that failed with a job still enqueued or waiting for its cancel would otherwise hold teardown until the hang guard.
+        WorkManager.getInstance(app).cancelAllWork()
+        waitFor { !running() }
         CompressBatch.reset()
     }
 
@@ -194,7 +203,7 @@ class CompressBatchTest {
 
     private fun running() = works().any { !it.state.isFinished }
 
-    private fun scanEnded() = runBlocking { withTimeout(10_000) { while (WorkManager.getInstance(app).getWorkInfosByTag(Indexing.TAG).get().any { !it.state.isFinished }) yield() } }
+    private fun scanEnded() = waitFor { WorkManager.getInstance(app).getWorkInfosByTag(Indexing.TAG).get().all { it.state.isFinished } }
 
     private fun photo(name: String, quality: Int = 100): MediaRef {
         val image = File(camera, name).apply { writeBytes(encodedJpeg(800, 600, quality)) }.toMediaRef()
@@ -214,11 +223,12 @@ class CompressBatchTest {
 
     private fun assertNoCopies(folder: File = camera) = assertEquals(emptyList<String>(), folder.list()!!.filter { it.startsWith(".pending-") })
 
-    private fun state(predicate: (BatchState) -> Boolean): BatchState = runBlocking { withTimeout(10_000) { CompressBatch.state.first(predicate) } }
+    private fun state(predicate: (BatchState) -> Boolean): BatchState = runBlocking { withTimeout(HANG_MS) { CompressBatch.state.first(predicate) } }
 
     private fun finished() = (state { it is BatchState.Finished } as BatchState.Finished).result
 
-    private fun waitFor(condition: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!condition()) yield() } }
+    /** Polls [condition] without spinning the CPU the worker needs. */
+    private fun waitFor(condition: () -> Boolean) = runBlocking { withTimeout(HANG_MS) { while (!condition()) delay(POLL_MS) } }
 
     /** The title and text of the batch's notification, once its title is [title]: the worker posts it after the state. */
     private fun notification(title: String): String? {
@@ -316,7 +326,7 @@ class CompressBatchTest {
 
     @Test
     fun `a second batch is refused while one runs`() {
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         onPhoto = { gate.await() }
         val image = photo("a.jpg")
         start(image)
@@ -349,7 +359,7 @@ class CompressBatchTest {
 
     @Test
     fun `a scan asked for while a batch runs does not start, and one asked for after it does`() {
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         onPhoto = { gate.await() }
         start(photo("a.jpg"))
         waitFor { started.isNotEmpty() }
@@ -367,7 +377,7 @@ class CompressBatchTest {
 
     @Test
     fun `a scheduled scan that comes while a batch runs is put back for later, not dropped`() {
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         onPhoto = { gate.await() }
         start(photo("a.jpg"))
         waitFor { started.isNotEmpty() }
@@ -383,7 +393,7 @@ class CompressBatchTest {
         assertEquals(0, scans.get())
         assertEquals(WorkInfo.State.ENQUEUED, info.state)
         assertEquals(1, info.runAttemptCount)
-        assertEquals(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false), runBlocking { withTimeout(10_000) { Indexing.scheduled(app).first() } })
+        assertEquals(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false), runBlocking { withTimeout(HANG_MS) { Indexing.scheduled(app).first() } })
         assertFalse((app as AnteaterApp).lastScan.failed)
         gate.complete(Unit)
         assertEquals(1, finished().compressed)
@@ -393,7 +403,7 @@ class CompressBatchTest {
     @Test
     fun `when a batch and a scan are asked for at once, the batch goes first`() {
         // Held, so the batch cannot end before the scan worker has run: a scan asked for after the batch does start.
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         onPhoto = { gate.await() }
 
         start(photo("a.jpg"))
@@ -412,7 +422,7 @@ class CompressBatchTest {
     @Test
     fun `pausing stops after the current photo, keeps the rest, and resume goes on with the photos left`() {
         val inFirst = CompletableDeferred<Unit>()
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         onPhoto = {
             if (started.size == 1) {
                 inFirst.complete(Unit)
@@ -422,7 +432,7 @@ class CompressBatchTest {
         val first = photo("a.jpg")
         val others = listOf(photo("b.jpg"), photo("c.jpg"))
         start(first, *others.toTypedArray())
-        runBlocking { withTimeout(10_000) { inFirst.await() } }
+        runBlocking { withTimeout(HANG_MS) { inFirst.await() } }
 
         CompressBatch.pause(app)
         gate.complete(Unit)
@@ -471,7 +481,7 @@ class CompressBatchTest {
         Indexing.scanNow(app)
         waitFor { scans.get() == 1 }
         // The first worker handles its pause only once the gate opens, after the resume.
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         val first = AtomicInteger()
         onForeground = { if (first.getAndIncrement() == 0) withContext(NonCancellable) { gate.await() } }
         start(image)
@@ -496,10 +506,10 @@ class CompressBatchTest {
         val image = photo("a.jpg")
         // The test holds the scan's lock in place of a scan, so it can free it for the resume and take it back after.
         runBlocking { IndexWorker.running.lock() }
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         val firstForeground = AtomicInteger()
         onForeground = { if (firstForeground.getAndIncrement() == 0) withContext(NonCancellable) { gate.await() } }
-        val resumedGate = CompletableDeferred<Unit>()
+        val resumedGate = gate()
         val workers = AtomicInteger()
         onWork = { if (workers.getAndIncrement() == 1) resumedGate.await() }
         try {
@@ -529,7 +539,7 @@ class CompressBatchTest {
         val image = photo("a.jpg")
         CompressBatch.save(app, CompressBatch.Request(BatchKind.Photos(CompressionLevel.HIGH), listOf(image.path), BatchResult(2, 1, emptyMap(), 500, emptyList())))
         val answers = mutableListOf<Runnable>()
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         onWork = { gate.await() }
         CompressBatch.restore(app) { answers += it }
         CompressBatch.pause(app)
@@ -654,7 +664,7 @@ class CompressBatchTest {
         val image = photo("a.jpg")
         assertTrue(CompressBatch.start(app, listOf(image.path), BatchKind.Photos(CompressionLevel.HIGH), elevenPm))
         val before = CompressBatch.run
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         onForeground = { gate.await() }
         try {
             comeRound(job().id)
@@ -834,7 +844,7 @@ class CompressBatchTest {
     @Test
     fun `a second run of the job finds the batch ended and does nothing`() {
         val stray = OneTimeWorkRequestBuilder<CompressWorker>().build()
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         onWork = { if (it == stray.id) gate.await() }
         val image = photo("a.jpg")
 
@@ -859,7 +869,7 @@ class CompressBatchTest {
     @Test
     fun `a stop by the system keeps the batch, and the job run again goes on with the photos left`() {
         val inFirst = CompletableDeferred<Unit>()
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         val runs = AtomicInteger()
         onWork = { runs.incrementAndGet() }
         val images = listOf(photo("a.jpg"), photo("b.jpg"), photo("c.jpg"))
@@ -870,7 +880,7 @@ class CompressBatchTest {
             }
         }
         start(*images.toTypedArray())
-        runBlocking { withTimeout(10_000) { inFirst.await() } }
+        runBlocking { withTimeout(HANG_MS) { inFirst.await() } }
 
         val job = stopBySystem()
         gate.complete(Unit)
@@ -894,14 +904,14 @@ class CompressBatchTest {
     @Test
     fun `a stop by the system during the last photo ends the batch, since nothing is left for a run again`() {
         val inLast = CompletableDeferred<Unit>()
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         val image = photo("a.jpg")
         onPhoto = {
             inLast.complete(Unit)
             gate.await()
         }
         start(image)
-        runBlocking { withTimeout(10_000) { inLast.await() } }
+        runBlocking { withTimeout(HANG_MS) { inLast.await() } }
 
         val job = stopBySystem()
         gate.complete(Unit)
@@ -931,10 +941,10 @@ class CompressBatchTest {
         val kind = BatchKind.Photos(CompressionLevel.HIGH)
         CompressBatch.save(app, CompressBatch.Request(kind, listOf(second.path), before.copy(total = 2)))
         val rerun = OneTimeWorkRequestBuilder<CompressWorker>().build()
-        val workGate = CompletableDeferred<Unit>()
+        val workGate = gate()
         onWork = { workGate.await() }
         WorkManager.getInstance(app).enqueueUniqueWork(CompressBatch.WORK, ExistingWorkPolicy.KEEP, rerun)
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         onPhoto = { gate.await() }
 
         CompressBatch.restore(app)
@@ -1037,7 +1047,7 @@ class CompressBatchTest {
 
     @Test
     fun `the notification's one action is Pause`() {
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         onPhoto = { gate.await() }
         start(photo("a.jpg"))
         notification("Compressing 1 of 1")
@@ -1050,7 +1060,7 @@ class CompressBatchTest {
 
     @Test
     fun `tapping the batch's notification opens the app on Compress`() {
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         onPhoto = { gate.await() }
         start(photo("a.jpg"))
         notification("Compressing 1 of 1")
@@ -1114,13 +1124,14 @@ class CompressBatchTest {
         Indexing.scanNow(app)
         waitFor { scans.get() == 1 }
 
-        val undo = CoroutineScope(Dispatchers.Default).async { CompressBatch.undo(Review(index, trash), result) }
-        runBlocking { delay(300) }
+        // Undispatched, it runs until it suspends on the scan's lock before async returns.
+        val undo = CoroutineScope(Dispatchers.Default).async(start = CoroutineStart.UNDISPATCHED) { CompressBatch.undo(Review(index, trash), result) }
 
-        assertFalse(undo.isCompleted)
+        // Waits a little more, for an undo that did not wait for the scan's lock but went on on another thread.
+        assertNull(runBlocking { withTimeoutOrNull(200) { undo.await() } })
         assertFalse(bytes.contentEquals(File(image.path).readBytes()))
         scanGate.complete(Unit)
-        assertEquals(emptyList<MediaRef>(), runBlocking { withTimeout(10_000) { undo.await() } })
+        assertEquals(emptyList<MediaRef>(), runBlocking { withTimeout(HANG_MS) { undo.await() } })
         assertArrayEquals(bytes, File(image.path).readBytes())
     }
 
@@ -1194,7 +1205,7 @@ class CompressBatchTest {
     fun `a video batch counts its videos and the saving in the notification`() {
         val first = video("a.mp4")
         val second = video("b.mp4")
-        val gate = CompletableDeferred<Unit>()
+        val gate = gate()
         codec.encode = { copy ->
             if (started.size == 2) gate.await()
             copy.writeBytes(codec.copyBytes)
@@ -1229,7 +1240,7 @@ class CompressBatchTest {
         val first = video("a.mp4")
         val second = video("b.mp4")
         startVideos(first, second)
-        runBlocking { withTimeout(10_000) { inEncode.await() } }
+        runBlocking { withTimeout(HANG_MS) { inEncode.await() } }
 
         CompressBatch.pause(app)
 
@@ -1320,5 +1331,11 @@ class CompressBatchTest {
 
         assertFalse(orphan.exists())
         assertEquals(listOf("a.mp4"), movies.list()!!.toList())
+    }
+
+    private companion object {
+        /** Only stops a test that hangs: a slow machine waits as long as it needs. */
+        const val HANG_MS = 120_000L
+        const val POLL_MS = 10L
     }
 }
