@@ -151,7 +151,8 @@ class IndexingWorkTest {
         WorkManagerTestInitHelper.getTestDriver(app)!!.apply {
             setAllConstraintsMet(id)
             setInitialDelayMet(id)
-            if (nightly().nextScheduleTimeMillis <= millis(time)) setPeriodDelayMet(id)
+            // A run that has started already must not be armed for the next period.
+            nightly().let { if (it.state == WorkInfo.State.ENQUEUED && it.nextScheduleTimeMillis <= millis(time)) setPeriodDelayMet(id) }
         }
     }
 
@@ -360,6 +361,85 @@ class IndexingWorkTest {
         runBlocking { Indexing.purgeWithoutDaily(app, purge) }
 
         assertEquals(1, purges.get())
+    }
+
+    @Test
+    fun `opening the app with the daily scan off cancels a request left behind`() {
+        Indexing.schedulePeriodic(app, now)
+        (app as AnteaterApp).dailyScan.save(enabled = false, at = LocalTime.of(2, 0), charging = true)
+
+        Indexing.schedulePeriodic(app, now)
+
+        assertEquals(emptyList<WorkInfo>(), dailyRequests())
+    }
+
+    @Test
+    fun `a daily run keeps to the window of its own request, which the line shows`() {
+        Indexing.schedulePeriodic(app, now)
+        (app as AnteaterApp).dailyScan.save(enabled = true, at = LocalTime.of(10, 0), charging = true)
+        gate.complete(Unit)
+
+        startNightlyAt(at(22, 2, 30))
+
+        assertEquals(1, scans.get())
+    }
+
+    @Test
+    fun `the window keeps to the wall clock when the clock goes back or forward`() {
+        val rome = ZoneId.of("Europe/Rome")
+        val fallBack = ZonedDateTime.of(2026, 10, 25, 5, 30, 0, 0, rome)
+        assertEquals(ZoneOffset.ofHours(1), fallBack.offset)
+        assertTrue(Indexing.inDailyWindow(fallBack, LocalTime.of(2, 0)))
+
+        val springForward = ZonedDateTime.of(2026, 3, 29, 6, 30, 0, 0, rome)
+        assertFalse(Indexing.inDailyWindow(springForward, LocalTime.of(2, 0)))
+        assertTrue(Indexing.inDailyWindow(springForward.minusMinutes(45), LocalTime.of(2, 0)))
+    }
+
+    @Test
+    fun `the next daily run skips the hour a clock change repeats, and moves to 03 00 when 02 00 does not exist`() {
+        val rome = ZoneId.of("Europe/Rome")
+        // The first 02:30 of 2026-10-25, before the clock goes back to 02:00.
+        val repeated = ZonedDateTime.of(2026, 10, 25, 2, 30, 0, 0, rome)
+        Indexing.scheduleDaily(app, LocalTime.of(2, 0), charging = true, repeated)
+        assertEquals(millis(ZonedDateTime.of(2026, 10, 26, 2, 0, 0, 0, rome)), dailyRequests().single().nextScheduleTimeMillis)
+
+        Indexing.scheduleDaily(app, LocalTime.of(2, 0), charging = true, ZonedDateTime.of(2026, 3, 29, 0, 30, 0, 0, rome))
+        assertEquals(millis(ZonedDateTime.of(2026, 3, 29, 3, 0, 0, 0, rome)), dailyRequests().single().nextScheduleTimeMillis)
+    }
+
+    @Test
+    fun `Change while the daily scan runs leaves it running, and its next run keeps the new time and charger`() {
+        Indexing.schedulePeriodic(app, now)
+        startNightlyAt(at(22, 2, 30))
+        runBlocking { withTimeout(10_000) { Indexing.progress(app).filterNotNull().first() } }
+
+        Indexing.scheduleDaily(app, LocalTime.of(23, 0), charging = false, now)
+
+        assertEquals(WorkInfo.State.RUNNING, nightly().state)
+        assertEquals(1, scans.get())
+        gate.complete(Unit)
+        runBlocking { withTimeout(10_000) { while (nightly().state == WorkInfo.State.RUNNING || nightly().nextScheduleTimeMillis != millis(at(22, 23))) yield() } }
+        assertEquals(DailyScan(LocalTime.of(23, 0), charging = false), dailyNow())
+    }
+
+    @Test
+    fun `a daily scan stopped after a Change comes back with the new time and charger`() {
+        Indexing.scheduleDaily(app, LocalTime.of(23, 0), charging = false, now)
+        val stopped = nightly().id
+        startNightlyAt(at(21, 23, 30))
+        runBlocking { withTimeout(10_000) { Indexing.progress(app).filterNotNull().first() } }
+
+        runBlocking { Indexing.stop(app) }
+
+        runBlocking {
+            withTimeout(10_000) {
+                while (dailyRequests().none { it.id != stopped && it.state == WorkInfo.State.ENQUEUED }) yield()
+                while (IndexWorker.running.isLocked) yield()
+            }
+        }
+        assertEquals(DailyScan(LocalTime.of(23, 0), charging = false), dailyNow())
+        assertEquals(millis(at(22, 23)), dailyRequests().single().nextScheduleTimeMillis)
     }
 
     @Test
@@ -747,10 +827,7 @@ class IndexingWorkTest {
         runBlocking { withTimeout(10_000) { while (nightly().nextScheduleTimeMillis != millis(at(23, 2))) yield() } }
 
         purge = { ExpiredPurge.NONE }
-        reads {
-            startNightlyAt(at(23, 2, 30))
-            WorkManagerTestInitHelper.getTestDriver(app)!!.setPeriodDelayMet(nightly().id)
-        }
+        reads { startNightlyAt(at(23, 2, 30)) }
 
         assertEquals(2, purges.get())
         assertFalse(appInstance.lastScan.failed)

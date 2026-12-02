@@ -58,6 +58,7 @@ import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.pipeline.DailyScan
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.ranker.GROUP_CATEGORIES
@@ -104,7 +105,6 @@ import io.github.bert0ns.anteater.ui.rememberCanPlay
 import io.github.bert0ns.anteater.ui.rememberHeat
 import io.github.bert0ns.anteater.ui.showFreeNow
 import io.github.bert0ns.anteater.ui.trailHue
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -259,16 +259,16 @@ private fun AppContent(model: ReviewViewModel) {
     val compressing = batch is BatchState.WaitingForScan || batch is BatchState.Running
     val progress by remember { Indexing.progress(context) }.collectAsStateWithLifecycle(null)
     val scheduledScan by remember { Indexing.scheduled(context) }.collectAsStateWithLifecycle(null)
-    val dailyScan by remember { Indexing.daily(context) }.collectAsStateWithLifecycle(null)
+    // Seeded from the setting, so the Settings switch does not flash off while WorkManager answers after a rotation.
+    val dailyScan by remember { Indexing.daily(context) }.collectAsStateWithLifecycle(remember { (context.applicationContext as AnteaterApp).dailyScan.let { if (it.enabled) DailyScan(it.at, it.charging) else null } })
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     FavoriteRequestHost()
     val app = context.applicationContext as AnteaterApp
-    // Opening the app starts no scan: the daily one and "Scan now" do (design §4). With the daily scan off, it empties the expired trash.
+    // Opening the app starts no scan: the daily one and "Scan now" do (design §4).
     LaunchedEffect(Unit) {
         Indexing.schedulePeriodic(context)
-        launch(Dispatchers.IO) { Indexing.purgeWithoutDaily(context) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!MainActivity.permissions.hasNotificationPermission(context) && !app.notificationPreferences.permissionRequested) {
                 app.notificationPreferences.permissionRequested = true
