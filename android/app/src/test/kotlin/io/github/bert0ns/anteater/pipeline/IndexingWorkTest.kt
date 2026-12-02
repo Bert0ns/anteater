@@ -19,6 +19,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.assertOpensApp
 import io.github.bert0ns.anteater.detectors.AnalysisContext
 import io.github.bert0ns.anteater.detectors.GroupDetector
 import io.github.bert0ns.anteater.metadata.UnreadableImage
@@ -33,6 +34,7 @@ import io.github.bert0ns.anteater.runtime.ModelRuntime
 import io.github.bert0ns.anteater.runtime.Tensor
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.ExpiredPurge
+import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.TilePreparing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -660,6 +662,16 @@ class IndexingWorkTest {
         val running = WorkManager.getInstance(app).getWorkInfosByTag(Indexing.TAG).get().single()
         // WorkManager's own cancel intent, as the compression batch uses: it names the scan's work.
         assertTrue(shadowOf(action.actionIntent).savedIntent.toUri(0).contains(running.id.toString()))
+    }
+
+    @Test
+    fun `tapping the scan's notification opens the app on Clean`() {
+        steps += Triple("scan", 300, 0)
+        Indexing.scanNow(app)
+        runBlocking { withTimeout(10_000) { Indexing.progress(app).filterNotNull().first() } }
+
+        val notification = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.last()
+        assertOpensApp(Destination.Clean, notification.contentIntent)
     }
 
     @Test

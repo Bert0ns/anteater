@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.ui.Destination
+import io.github.bert0ns.anteater.ui.Screen
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert
@@ -103,6 +105,51 @@ class MainActivityTest {
             }
             assertFalse(activity.model.state.value.indexEmpty)
         }
+    }
+
+    @Test
+    fun `a notification's tap opens its destination, in a new activity and in the open one`() {
+        Robolectric.buildActivity(MainActivity::class.java, tapped(Destination.Compress)).use { controller ->
+            controller.setup()
+            val model = controller.get().model
+            waitFor { model.state.value.screen == Screen.Compress }
+
+            controller.newIntent(tapped(Destination.Clean))
+            waitFor { model.state.value.screen == Screen.Home }
+
+            controller.newIntent(tapped(Destination.Compress))
+            waitFor { model.state.value.screen == Screen.Compress }
+        }
+    }
+
+    @Test
+    fun `a recreated activity stays where the user went after the tap`() {
+        Robolectric.buildActivity(MainActivity::class.java, tapped(Destination.Compress)).use { controller ->
+            controller.setup()
+            val model = controller.get().model
+            waitFor { model.state.value.screen == Screen.Compress }
+            model.selectDestination(Destination.Settings)
+            waitFor { model.state.value.screen == Screen.Settings }
+
+            controller.recreate()
+            repeat(20) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+
+            assertEquals(Screen.Settings, controller.get().model.state.value.screen)
+        }
+    }
+
+    private fun tapped(destination: Destination) = shadowOf(MainActivity.opening(app, destination)).savedIntent
+
+    private fun waitFor(condition: () -> Boolean) {
+        repeat(500) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        Assert.fail("Timed out")
     }
 
     @Test

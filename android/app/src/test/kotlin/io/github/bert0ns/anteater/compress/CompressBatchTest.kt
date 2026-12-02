@@ -18,6 +18,7 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.assertOpensApp
 import io.github.bert0ns.anteater.index.memoryIndex
 import io.github.bert0ns.anteater.metadata.readMetadata
 import io.github.bert0ns.anteater.model.MediaRef
@@ -32,6 +33,7 @@ import io.github.bert0ns.anteater.pipeline.ScheduledScan
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.copyFileFor
+import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.HeatLevel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -1044,6 +1046,21 @@ class CompressBatchTest {
         assertEquals(listOf("Pause"), actions.map { it.title.toString() })
         gate.complete(Unit)
         finished()
+    }
+
+    @Test
+    fun `tapping the batch's notification opens the app on Compress`() {
+        val gate = CompletableDeferred<Unit>()
+        onPhoto = { gate.await() }
+        start(photo("a.jpg"))
+        notification("Compressing 1 of 1")
+
+        val notification = shadowOf(app.getSystemService(NotificationManager::class.java)).getNotification(CompressWorker.NOTIFICATION_ID)
+        // Released first: a failed assertion must not leave the batch holding the scan's lock for the other tests.
+        gate.complete(Unit)
+        finished()
+
+        assertOpensApp(Destination.Compress, notification.contentIntent)
     }
 
     @Test

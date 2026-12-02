@@ -1,7 +1,9 @@
 package io.github.bert0ns.anteater
 
 import android.Manifest
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -130,6 +132,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) {
             hasAllFilesAccess = savedInstanceState.getBoolean(KEY_ALL_FILES_ACCESS, false)
+        } else {
+            // Not on a recreation: the user may have moved on since the tap.
+            openAskedDestination(intent)
         }
         enableEdgeToEdge()
         setContent {
@@ -143,6 +148,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openAskedDestination(intent)
+    }
+
+    /** Goes where the notification the user tapped asks to ([opening]). Any other intent leaves the screen as it is. */
+    private fun openAskedDestination(intent: Intent) {
+        val name = intent.getStringExtra(EXTRA_DESTINATION) ?: return
+        Destination.entries.find { it.name == name }?.let(model::selectDestination)
     }
 
     override fun onResume() {
@@ -161,10 +177,20 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val KEY_ALL_FILES_ACCESS = "all_files_access"
+        internal const val EXTRA_DESTINATION = "destination"
         internal var permissions: Permissions = DefaultPermissions
 
         internal fun resetPermissions() {
             permissions = DefaultPermissions
+        }
+
+        /** What a tap on a notification does: shows [destination] in the activity already open, or in a new one. */
+        internal fun opening(context: Context, destination: Destination): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_DESTINATION, destination.name)
+            // A request code of its own: intents that differ only in extras would share one PendingIntent.
+            return PendingIntent.getActivity(context, destination.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
     }
 }
