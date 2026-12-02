@@ -31,6 +31,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.github.bert0ns.anteater.AnteaterApp
+import io.github.bert0ns.anteater.MainActivity
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.compress.CompressBatch
 import io.github.bert0ns.anteater.mobileclip.MobileClip
@@ -46,6 +47,7 @@ import io.github.bert0ns.anteater.sources.MergedMediaSource
 import io.github.bert0ns.anteater.sources.NotImages
 import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.trash.ExpiredPurge
+import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.TilePreparing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -531,6 +533,8 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             .setContentText(text)
             // Which scan this is, in the header beside the app's name.
             .setSubText(applicationContext.getString(Indexing.scanName(kind)))
+            // Clean shows a running scan on both its tabs.
+            .setContentIntent(MainActivity.opening(applicationContext, Destination.Clean))
             .setOngoing(true)
             .setSilent(true)
             // As the compression batch can: a scan takes minutes and heats the phone. The index keeps what is done,
