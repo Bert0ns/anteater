@@ -670,44 +670,46 @@ class CompressScreenTest {
         compose.onNodeWithText("Selected").assertIsOn()
         compose.onNodeWithTag("fullSize").performTouchInput { swipeLeft() }
         compose.onNodeWithText("4000 × 3000", substring = true).assertExists()
-        compose.onNodeWithTag("fullSize").performTouchInput { click() }
-        compose.mainClock.advanceTimeBy(1_000) // a tap waits to tell itself from a double tap, which resets the zoom
+        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
+        compose.waitForIdle()
         compose.onNodeWithTag("fullSize").assertDoesNotExist()
         tile("IMG_1.jpg").assertIsSelected()
         tile("IMG_2.jpg").assertIsNotSelected()
     }
 
     @Test
-    fun `in the full screen photo a swipe down hides the bar and a swipe up shows it, with the checkbox in place`() {
+    fun `in the full screen photo a tap hides the bar and shows it again, with the checkbox in place`() {
         show(model(big, middle))
         awaitText("2 photos, largest first")
         tile("IMG_1.jpg").performTouchInput { longClick() }
         compose.onNodeWithText("DCIM").assertExists()
 
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
-        compose.waitForIdle()
+        tapPhoto()
         compose.onNodeWithText("DCIM").assertDoesNotExist()
         compose.onNodeWithText("Selected").assertExists()
 
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
-        compose.waitForIdle()
+        tapPhoto()
         compose.onNodeWithText("DCIM").assertExists()
     }
 
     @Test
-    fun `in the full screen photo the first swipe down hides the bar and the second closes the view`() {
+    fun `one swipe down closes the full screen photo`() {
         show(model(big, middle))
         awaitText("2 photos, largest first")
         tile("IMG_1.jpg").performTouchInput { longClick() }
+        compose.onNodeWithText("DCIM").assertExists()
 
         compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
         compose.waitForIdle()
-        compose.onNodeWithText("DCIM").assertDoesNotExist()
-        compose.onNodeWithTag("fullSize").assertExists()
 
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
-        compose.waitForIdle()
         compose.onNodeWithTag("fullSize").assertDoesNotExist()
+    }
+
+    /** A tap on the full screen photo, which waits to tell itself from a double tap. */
+    private fun tapPhoto() {
+        compose.onNodeWithTag("fullSize").performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
     }
 
     @Test
@@ -731,8 +733,7 @@ class CompressScreenTest {
         show(model(big, middle))
         awaitText("2 photos, largest first")
         tile("IMG_1.jpg").performTouchInput { longClick() }
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
-        compose.waitForIdle()
+        tapPhoto()
         compose.onNodeWithText("DCIM").assertDoesNotExist()
 
         compose.onNodeWithTag("fullSize").performTouchInput {

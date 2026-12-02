@@ -22,9 +22,9 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Whether the bar of the full size view is out of the way, so the photo or the video shows whole (#473). A vertical swipe sets
- * it on any page ([swipeBar]), and [BarAutoHide] sets it while a video plays. The view makes one, resets it on every page, and
- * [FullSizeBar] reads it.
+ * Whether the bar of the full size view is out of the way, so the photo or the video shows whole (#473). A tap sets it on a
+ * photo ([tapPhoto]), a vertical swipe on a video and a swipe up on a photo too ([swipeBar]), and [BarAutoHide] sets it while a
+ * video plays. The view makes one, resets it on every page, and [FullSizeBar] reads it.
  */
 internal class FullSizeBarState {
     var hidden by mutableStateOf(false)
@@ -54,18 +54,29 @@ internal class FullSizeBarState {
 
     /**
      * A swipe up shows the bar, and a swipe up on a bar the video hid keeps it. A swipe down hides a bar that shows, and closes the
-     * view once it is hidden, so it takes two (#523). Returns whether the view should close. Does nothing with a screen reader on.
+     * view once it is hidden, so it takes two (#523), unless it [closesAtOnce], as on a photo (#567). Returns whether the view
+     * should close. Does nothing with a screen reader on.
      */
-    fun swipe(hide: Boolean): Boolean {
+    fun swipe(hide: Boolean, closesAtOnce: Boolean = false): Boolean {
         if (screenReader) return false
         if (!hide) {
             if (hidden && playing) pinned = true
             hidden = false
             return false
         }
-        if (hidden) return true
+        if (hidden || closesAtOnce) return true
         pinned = false
         hidden = true
+        return false
+    }
+
+    /**
+     * A tap on a photo hides the bar or shows it, since its swipe down closes the view (#567). With a screen reader on, whose bar
+     * stays, it closes the view. Returns whether the view should close.
+     */
+    fun tapPhoto(): Boolean {
+        if (screenReader) return true
+        hidden = !hidden
         return false
     }
 }
@@ -110,12 +121,13 @@ internal fun rememberTouchExploration(): Boolean {
 }
 
 /**
- * A vertical swipe: up shows the bar, down hides it and, with the bar already hidden, calls [onClose] (#523), wherever it ends. It claims a finger only when the first move past the touch
+ * A vertical swipe: up shows the bar, down hides it and, with the bar already hidden, calls [onClose] (#523), wherever it ends.
+ * With [closesAtOnce], down calls [onClose] whether the bar shows or not (#567). It claims a finger only when the first move past the touch
  * slop is more vertical than horizontal, so a flick that is mostly sideways, even a little askew, stays the pager's. It goes
  * before the zoom gestures of a photo on the same node, which see a drag first and consume it while the photo is zoomed, where
  * it pans, and a consumed finger is not one of these. A second finger leaves it to the pinch.
  */
-internal fun Modifier.swipeBar(bar: FullSizeBarState, onClose: () -> Unit = {}) = pointerInput(bar, onClose) {
+internal fun Modifier.swipeBar(bar: FullSizeBarState, onClose: () -> Unit, closesAtOnce: Boolean = false) = pointerInput(bar, onClose, closesAtOnce) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         var dx = 0f
@@ -134,7 +146,7 @@ internal fun Modifier.swipeBar(bar: FullSizeBarState, onClose: () -> Unit = {}) 
             }
             if (claimed) change.consume()
             if (!change.pressed) {
-                if (claimed && dy != 0f && bar.swipe(hide = dy > 0)) onClose()
+                if (claimed && dy != 0f && bar.swipe(hide = dy > 0, closesAtOnce)) onClose()
                 return@awaitEachGesture
             }
         }

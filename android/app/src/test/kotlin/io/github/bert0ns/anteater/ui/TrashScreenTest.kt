@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -28,7 +29,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeUp
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.trash.TrashedImage
@@ -456,19 +456,13 @@ class TrashScreenTest {
     }
 
     @Test
-    fun `a swipe on a photo hides the bar, and the next photo has it back`() {
+    fun `a tap on a photo hides the bar, and the next photo has it back`() {
         compose.setContent { TrashScreen(trashed, emptySet(), {}, { _, _ -> }, {}, {}) }
         compose.onNodeWithContentDescription("a.jpg", substring = true).performTouchInput { longClick() }
         compose.waitForIdle()
         compose.onNodeWithText("27 days left").assertExists()
 
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
-        compose.waitForIdle()
-        compose.onNodeWithText("27 days left").assertDoesNotExist()
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeUp() }
-        compose.waitForIdle()
-        compose.onNodeWithText("27 days left").assertExists()
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
+        compose.onNodeWithTag("fullSize").performTouchInput { click() }
         compose.waitForIdle()
         compose.onNodeWithText("27 days left").assertDoesNotExist()
         compose.onNodeWithTag("fullSize").performTouchInput { swipeLeft() }
@@ -478,7 +472,7 @@ class TrashScreenTest {
     }
 
     @Test
-    fun `in the full screen photo the first swipe down hides the bar and the second closes the view`() {
+    fun `one swipe down closes the full screen photo`() {
         compose.setContent { TrashScreen(listOf(trashed[0]), emptySet(), {}, { _, _ -> }, {}, {}) }
         compose.onNodeWithContentDescription(trashed[0].file.name, substring = true).performTouchInput { longClick() }
         compose.waitForIdle()
@@ -486,11 +480,7 @@ class TrashScreenTest {
 
         compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
         compose.waitForIdle()
-        compose.onNodeWithText("27 days left").assertDoesNotExist()
-        compose.onNodeWithTag("fullSize").assertExists()
 
-        compose.onNodeWithTag("fullSize").performTouchInput { swipeDown() }
-        compose.waitForIdle()
         compose.onNodeWithTag("fullSize").assertDoesNotExist()
     }
 
