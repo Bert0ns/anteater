@@ -387,13 +387,14 @@ private fun FullSize(photos: List<CompressibleImage>, start: CompressibleImage, 
         val zoom = remember(photo.path) { Zoom(IntSize(photo.width, photo.height)) }
         val bar = LocalFullSizeBar.current
         val tap = { if (bar.tapPhoto()) onClose() }
+        val tapLabel = if (bar.screenReader) stringResource(R.string.close) else null
         TiledImage(
             File(photo.path),
             zoom,
             next = photos.getOrNull(page + 1)?.let { File(it.path) },
             modifier = Modifier.fillMaxSize().swipeBar(bar, onClose, closesAtOnce = true).zoomGestures(zoom, onTap = tap).semantics {
                 contentDescription = File(photo.path).name
-                onClick {
+                onClick(tapLabel) {
                     tap()
                     true
                 }

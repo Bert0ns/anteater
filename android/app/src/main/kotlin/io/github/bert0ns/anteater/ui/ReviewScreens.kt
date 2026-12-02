@@ -728,14 +728,15 @@ private val FavoriteOutline: ImageVector by lazy {
 }
 
 /**
- * Pinch zooms. A drag pans only while zoomed, so at scale 1 it is left to the pager to change page, or, up and down, to [swipeBar],
- * whose swipe down closes the view. A tap hides or shows the bar.
+ * Pinch zooms. A drag pans only while zoomed and past the touch slop, so at scale 1 it is left to the pager to change page, or,
+ * up and down, to [swipeBar], whose swipe down closes the view. A tap hides or shows the bar.
  */
 @Composable
 internal fun ZoomableImage(path: String, onClose: () -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val bar = LocalFullSizeBar.current
+    val tapLabel = if (bar.screenReader) stringResource(R.string.close) else null
     TracedAsyncImage(
         File(path),
         "FullSize.image",
@@ -746,14 +747,16 @@ internal fun ZoomableImage(path: String, onClose: () -> Unit) {
             .swipeBar(bar, onClose, closesAtOnce = true)
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var dragging = false
                     do {
                         val event = awaitPointerEvent()
+                        dragging = dragging || event.isPastTap(down, viewConfiguration.touchSlop)
                         val zoom = event.calculateZoom()
-                        if (zoom != 1f || scale > 1f) {
+                        if (zoom != 1f || (dragging && scale > 1f)) {
                             scale = (scale * zoom).coerceIn(1f, 8f)
                             offset = if (scale == 1f) Offset.Zero else offset + event.calculatePan()
-                            event.changes.forEach { it.consume() }
+                            event.changes.forEach { if (it.pressed) it.consume() }
                         }
                     } while (event.changes.any { it.pressed })
                     // A pinch that ends a hair above the fit scale is at it, so a vertical drag is a swipe and not a pan.
@@ -764,7 +767,7 @@ internal fun ZoomableImage(path: String, onClose: () -> Unit) {
                 }
             }
             // No ripple: it would flash over the whole photo.
-            .clickable(interactionSource = null, indication = null) { if (bar.tapPhoto()) onClose() }
+            .clickable(interactionSource = null, indication = null, onClickLabel = tapLabel) { if (bar.tapPhoto()) onClose() }
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale

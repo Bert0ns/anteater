@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -122,10 +123,12 @@ internal fun rememberTouchExploration(): Boolean {
 
 /**
  * A vertical swipe: up shows the bar, down hides it and, with the bar already hidden, calls [onClose] (#523), wherever it ends.
- * With [closesAtOnce], down calls [onClose] whether the bar shows or not (#567). It claims a finger only when the first move past the touch
- * slop is more vertical than horizontal, so a flick that is mostly sideways, even a little askew, stays the pager's. It goes
- * before the zoom gestures of a photo on the same node, which see a drag first and consume it while the photo is zoomed, where
- * it pans, and a consumed finger is not one of these. A second finger leaves it to the pinch.
+ * With [closesAtOnce], down calls [onClose] whether the bar shows or not (#567). Either way it closes only if the finger lifts at
+ * least [CLOSE_DISTANCE] below where it went down, so a tap that slips, or a drag that comes back up, closes nothing. It claims a
+ * finger only when the first move past the touch slop is more vertical than horizontal, so a flick that is mostly sideways, even a
+ * little askew, stays the pager's. It goes before the zoom gestures of a photo on the same node, which see a drag first and
+ * consume it while the photo is zoomed, where it pans, and a consumed finger is not one of these. A second finger leaves it to the
+ * pinch.
  */
 internal fun Modifier.swipeBar(bar: FullSizeBarState, onClose: () -> Unit, closesAtOnce: Boolean = false) = pointerInput(bar, onClose, closesAtOnce) {
     awaitEachGesture {
@@ -146,7 +149,7 @@ internal fun Modifier.swipeBar(bar: FullSizeBarState, onClose: () -> Unit, close
             }
             if (claimed) change.consume()
             if (!change.pressed) {
-                if (claimed && dy != 0f && bar.swipe(hide = dy > 0, closesAtOnce)) onClose()
+                if (claimed && dy != 0f && bar.swipe(hide = dy > 0, closesAtOnce) && dy >= CLOSE_DISTANCE.toPx()) onClose()
                 return@awaitEachGesture
             }
         }
@@ -154,3 +157,6 @@ internal fun Modifier.swipeBar(bar: FullSizeBarState, onClose: () -> Unit, close
 }
 
 private const val BAR_HIDE_DELAY_MS = 1_000L
+
+/** How far below where it went down a finger lifts for its swipe to close the view. */
+private val CLOSE_DISTANCE = 48.dp

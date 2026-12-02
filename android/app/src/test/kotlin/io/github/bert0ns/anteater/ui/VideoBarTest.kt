@@ -23,6 +23,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.up
+import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.model.MediaRef
@@ -254,6 +255,17 @@ class VideoBarTest {
 
         assertOpen(false)
         assertTrue(viewPlayers.single().released)
+    }
+
+    @Test
+    fun `a short slip down on the bar a playing video hid does not close the view`() {
+        open()
+        playAboutASecond()
+        assertBar(shown = false)
+
+        compose.onNodeWithTag("fullSize").performTouchInput { swipe(center, center + Offset(0f, 30.dp.toPx()), durationMillis = 100) }
+
+        assertOpen(true)
     }
 
     @Test
