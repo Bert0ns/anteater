@@ -1198,9 +1198,11 @@ class IndexingWorkTest {
 
     private fun schedule(hour: Int, kind: ScanKind = ScanKind.IMAGES, charging: Boolean = false) = Indexing.schedule(app, LocalTime.of(hour, 0), kind, charging, now)
 
-    private fun scheduledScans() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Indexing.SCHEDULED_WORK).get().filterNot { it.state.isFinished }
+    private fun scheduledScans() = WorkManager.getInstance(app).getWorkInfosByTag(Indexing.SCHEDULED_TAG).get().filterNot { it.state.isFinished }
 
-    private fun scheduleNow() = runBlocking { withTimeout(10_000) { Indexing.scheduled(app).first() } }
+    private fun scheduleNow() = runBlocking { withTimeout(10_000) { Indexing.scheduled(app).first() } }.singleOrNull()
+
+    private fun schedulesNow() = runBlocking { withTimeout(10_000) { Indexing.scheduled(app).first() } }
 
     /** Lets the scheduled request start, as if its time had come and its constraints were met. */
     private fun startScheduled() {
@@ -1224,8 +1226,8 @@ class IndexingWorkTest {
     }
 
     @Test
-    fun `a scan scheduled for a time already gone today runs tomorrow, and a new schedule replaces the first`() {
-        schedule(23)
+    fun `a scan scheduled for a time already gone today runs tomorrow, and a new schedule of the same kind replaces the first`() {
+        schedule(23, ScanKind.VIDEOS)
         schedule(9, ScanKind.VIDEOS, charging = true)
 
         val info = scheduledScans().single()
@@ -1235,10 +1237,62 @@ class IndexingWorkTest {
     }
 
     @Test
+    fun `a photo scan and a video scan can be scheduled at once, and cancelling one leaves the other`() {
+        schedule(9, ScanKind.VIDEOS, charging = true)
+        schedule(23)
+
+        assertEquals(
+            listOf(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false), ScheduledScan(LocalTime.of(9, 0), ScanKind.VIDEOS, charging = true)),
+            schedulesNow(),
+        )
+
+        Indexing.cancelSchedule(app, ScanKind.IMAGES)
+
+        assertEquals(listOf(ScheduledScan(LocalTime.of(9, 0), ScanKind.VIDEOS, charging = true)), schedulesNow())
+        assertEquals(1, scheduledScans().size)
+    }
+
+    @Test
+    fun `a schedule made before there was one per kind shows, and the Cancel of its kind removes it`() {
+        val legacy = OneTimeWorkRequestBuilder<IndexWorker>()
+            .setInitialDelay(Duration.ofHours(1))
+            .addTag(Indexing.TAG)
+            .addTag(Indexing.SCHEDULED_TAG)
+            .addTag("index-scheduled-at:07:30")
+            .addTag(Indexing.VIDEO_TAG)
+            .build()
+        WorkManager.getInstance(app).enqueueUniqueWork(Indexing.LEGACY_SCHEDULED_WORK, ExistingWorkPolicy.REPLACE, legacy).result.get()
+        assertEquals(ScheduledScan(LocalTime.of(7, 30), ScanKind.VIDEOS, charging = false), scheduleNow())
+
+        Indexing.cancelSchedule(app, ScanKind.IMAGES)
+        assertEquals(1, scheduledScans().size)
+
+        Indexing.cancelSchedule(app, ScanKind.VIDEOS)
+        assertEquals(emptyList<WorkInfo>(), scheduledScans())
+    }
+
+    @Test
+    fun `a new schedule replaces one of its kind made before there was one per kind`() {
+        val legacy = OneTimeWorkRequestBuilder<IndexWorker>()
+            .setInitialDelay(Duration.ofHours(1))
+            .addTag(Indexing.TAG)
+            .addTag(Indexing.SCHEDULED_TAG)
+            .addTag("index-scheduled-at:07:30")
+            .addTag(Indexing.VIDEO_TAG)
+            .build()
+        WorkManager.getInstance(app).enqueueUniqueWork(Indexing.LEGACY_SCHEDULED_WORK, ExistingWorkPolicy.REPLACE, legacy).result.get()
+
+        schedule(23, ScanKind.VIDEOS)
+
+        assertEquals(listOf(ScheduledScan(LocalTime.of(23, 0), ScanKind.VIDEOS, charging = false)), schedulesNow())
+        assertEquals(1, scheduledScans().size)
+    }
+
+    @Test
     fun `cancelling the schedule removes it`() {
         schedule(23)
 
-        Indexing.cancelSchedule(app)
+        Indexing.cancelSchedule(app, ScanKind.IMAGES)
 
         assertEquals(emptyList<WorkInfo>(), scheduledScans())
         assertNull(scheduleNow())

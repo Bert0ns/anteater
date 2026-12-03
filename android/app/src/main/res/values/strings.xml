@@ -32,7 +32,8 @@
     <string name="scan_schedule_confirm">Schedule the scan</string>
     <string name="scan_scheduled">Scheduled after %1$s</string>
     <string name="scan_scheduled_charging">Scheduled after %1$s, while charging</string>
-    <string name="scan_schedule_cancel">Cancel the scheduled scan</string>
+    <string name="scan_schedule_cancel_images">Cancel the scheduled photo scan</string>
+    <string name="scan_schedule_cancel_videos">Cancel the scheduled video scan</string>
     <string name="daily_scan">Daily scan</string>
     <string name="daily_scan_window">Every day between %1$s and %2$s</string>
     <string name="daily_scan_window_charging">Every day between %1$s and %2$s, while charging</string>

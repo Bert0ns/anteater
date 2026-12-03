@@ -76,10 +76,10 @@ fun ScanStatus(
     lastScanAt: Long? = null,
     /** The scan the button starts: "Scan now" on Photos, "Scan videos" on Videos. */
     kind: ScanKind = ScanKind.IMAGES,
-    /** The one scan scheduled for later, of either kind, shown on both tabs until it runs. */
-    scheduled: ScheduledScan? = null,
+    /** The scans scheduled for later, at most one of each kind, shown on both tabs until they run (#580). */
+    scheduled: List<ScheduledScan> = emptyList(),
     onSchedule: (at: LocalTime, charging: Boolean) -> Unit = { _, _ -> },
-    onCancelSchedule: () -> Unit = {},
+    onCancelSchedule: (ScanKind) -> Unit = {},
     /** The daily scan, shown on both tabs under the one-time schedule, or null when it is off (docs/design.md §4). */
     daily: DailyScan? = null,
     onChangeDaily: (at: LocalTime, charging: Boolean) -> Unit = { _, _ -> },
@@ -96,13 +96,13 @@ fun ScanStatus(
                 Text(stringResource(R.string.scan_empty))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = onScan) { Text(start) }
-                    if (scheduled == null) ScanScheduleButton(kind, onSchedule)
+                    if (scheduled.none { it.kind == kind }) ScanScheduleButton(kind, onSchedule)
                 }
             }
             progress == null -> {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(onClick = onScan) { Text(start) }
-                    if (scheduled == null) ScanScheduleButton(kind, onSchedule)
+                    if (scheduled.none { it.kind == kind }) ScanScheduleButton(kind, onSchedule)
                     if (lastScanAt != null) {
                         val context = LocalContext.current
                         Text(
@@ -137,7 +137,7 @@ fun ScanStatus(
             }
         }
         if (progress == null) {
-            ScheduledLine(scheduled, onCancelSchedule)
+            for (scan in scheduled) ScheduledLine(scan) { onCancelSchedule(scan.kind) }
             DailyLine(daily, onChangeDaily, onTurnOffDaily)
         }
     }
@@ -199,12 +199,11 @@ internal fun ScheduleButton(
     }
 }
 
-/** "Photo scan · Scheduled after 23:00, while charging", with Cancel, in the phone's 12 or 24 hour format. */
+/** "Photo scan · Scheduled after 23:00, while charging", with Cancel, in the phone's 12 or 24 hour format. One line per scheduled kind. */
 @Composable
-private fun ScheduledLine(scheduled: ScheduledScan?, onCancel: () -> Unit) {
-    if (scheduled == null) return
+private fun ScheduledLine(scheduled: ScheduledScan, onCancel: () -> Unit) {
     val text = stringResource(if (scheduled.charging) R.string.scan_scheduled_charging else R.string.scan_scheduled, scheduledTime(scheduled.at))
-    val cancel = stringResource(R.string.scan_schedule_cancel)
+    val cancel = stringResource(if (scheduled.kind == ScanKind.VIDEOS) R.string.scan_schedule_cancel_videos else R.string.scan_schedule_cancel_images)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.scan_joined, stringResource(Indexing.scanName(scheduled.kind)), text), style = MaterialTheme.typography.bodyMedium)
         TextButton(onCancel, Modifier.semantics { contentDescription = cancel }) { Text(stringResource(R.string.cancel), Modifier.clearAndSetSemantics {}) }
