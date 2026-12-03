@@ -1,10 +1,16 @@
 // Playing a video in the full size view (docs/design.md §8): the one Media3 player of the view, and the controls that drive it.
 package io.github.bert0ns.anteater.ui
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.SurfaceView
+import android.view.View
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,12 +54,14 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.AudioAttributes
@@ -101,8 +109,9 @@ internal fun stripTimes(durationMs: Long, count: Int = STRIP_FRAMES): List<Long>
  * The one player of a full size view, and what the controls show of it. It makes the player when a video first plays, plays
  * one video at a time, and [release]s it when the view closes, so no player outlives the view and there is never a second.
  * A view starts muted ([startMuted], #440): its video autoplays, and the user's music keeps playing until they unmute, which
- * turns the sound on and only then takes audio focus. The mute state is the view's, so the videos after an unmute play with
- * sound, and a view that opens again starts muted again.
+ * turns the sound on and only then takes audio focus. A change of the volume while a video plays unmutes it too
+ * ([unmuteForVolume]). The mute state is the view's, so the videos after an unmute play with sound, and a view that opens
+ * again starts muted again.
  * Everything runs on the main thread, where the player is made: one player, made once and released when the view closes,
  * costs the view little, unlike the loops of a grid (`ClipLoop`). A video that is not loaded starts only once the grid's
  * loops have released their players ([loops], #482), so the phone never runs their decoders and this one's together.
@@ -322,6 +331,11 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
         player?.sound()
     }
 
+    /** The user reached for the volume: a muted video that plays gets its sound. One that is paused stays muted. */
+    fun unmuteForVolume() {
+        if (muted && playsOn) toggleMute()
+    }
+
     /**
      * Silent while muted, and then without audio focus too, so a muted video leaves the user's music playing (#418).
      * Unmuting asks for focus again, as a video with sound should.
@@ -405,7 +419,29 @@ internal fun rememberVideoPlayback(startMuted: Boolean = true, loops: LoopPlayer
     val playback = remember(context, factory, startMuted, loops) { VideoPlayback(startMuted, loops ?: LoopPlayers()) { factory(context, Looper.getMainLooper()) } }
     DisposableEffect(playback) { onDispose { playback.release() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { playback.pause() }
+    DisposableEffect(playback) {
+        val volume = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.raisesOrLowersMedia()) playback.unmuteForVolume()
+            }
+        }
+        ContextCompat.registerReceiver(context, volume, IntentFilter(VOLUME_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(volume) }
+    }
     return playback
+}
+
+// The broadcast of a stream's volume and its extras are not in the SDK, though Android has long sent them and Media3 listens to it too.
+internal const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
+internal const val EXTRA_VOLUME_STREAM = "android.media.EXTRA_VOLUME_STREAM_TYPE"
+internal const val EXTRA_VOLUME = "android.media.EXTRA_VOLUME_STREAM_VALUE"
+internal const val EXTRA_PREVIOUS_VOLUME = "android.media.EXTRA_PREV_VOLUME_STREAM_VALUE"
+
+/** Whether the media volume changed to something that can be heard. Going down to nothing asks for no sound. */
+private fun Intent.raisesOrLowersMedia(): Boolean {
+    if (getIntExtra(EXTRA_VOLUME_STREAM, -1) != AudioManager.STREAM_MUSIC) return false
+    val volume = getIntExtra(EXTRA_VOLUME, 0)
+    return volume > 0 && volume != getIntExtra(EXTRA_PREVIOUS_VOLUME, volume)
 }
 
 /**
@@ -433,6 +469,7 @@ internal fun VideoPage(file: File, section: String, playback: VideoPlayback, unr
     )
     val bar = LocalFullSizeBar.current
     var hold by remember { mutableStateOf<SpeedHold?>(null) }
+    VolumeUpAtTheTop(playback)
     val holdable by rememberUpdatedState(showing && playback.playing && !unreadable && !bar.screenReader)
     Box(
         Modifier.fillMaxSize().swipeBar(bar, onClose).clickable(onClickLabel = tap, onClick = if (unreadable) onClose else ({ playback.toggle(file) }))
@@ -449,6 +486,29 @@ internal fun VideoPage(file: File, section: String, playback: VideoPlayback, unr
                 Modifier.align(Alignment.Center).size(72.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
             ) { Icon(Icons.Filled.PlayArrow, stringResource(R.string.video_play), Modifier.size(40.dp), tint = Color.White) }
         }
+    }
+}
+
+/**
+ * At the highest media volume the volume up key changes nothing, so nothing is broadcast, and the key itself unmutes. It is
+ * heard on the view's window once nothing there has taken it, whatever has the focus, and is left to the system.
+ */
+@Composable
+private fun VolumeUpAtTheTop(playback: VideoPlayback) {
+    val view = LocalView.current
+    DisposableEffect(view, playback) {
+        val audio = view.context.getSystemService(AudioManager::class.java)
+        val listener = View.OnUnhandledKeyEventListener { _, event ->
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                event.keyCode == KeyEvent.KEYCODE_VOLUME_UP &&
+                audio.getStreamVolume(AudioManager.STREAM_MUSIC) >= audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            ) {
+                playback.unmuteForVolume()
+            }
+            false
+        }
+        view.addOnUnhandledKeyEventListener(listener)
+        onDispose { view.removeOnUnhandledKeyEventListener(listener) }
     }
 }
 
