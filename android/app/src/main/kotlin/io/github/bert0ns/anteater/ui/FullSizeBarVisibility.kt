@@ -99,9 +99,11 @@ internal val LocalFullSizeBar = staticCompositionLocalOf { FullSizeBarState() }
 @Composable
 internal fun BarAutoHide(playback: VideoPlayback) {
     val bar = LocalFullSizeBar.current
-    LaunchedEffect(playback.playing, playback.loaded, bar.screenReader, bar.touches, bar.holding) {
-        bar.playing = playback.playing
-        if (!playback.playing || bar.screenReader) {
+    // A drag on the seek bar pauses the video under the finger, which is not a pause of the user's (#579).
+    val playing = playback.playsOn
+    LaunchedEffect(playing, playback.loaded, bar.screenReader, bar.touches, bar.holding) {
+        bar.playing = playing
+        if (!playing || bar.screenReader) {
             bar.pinned = false
             bar.hidden = false
         } else if (!bar.pinned) {

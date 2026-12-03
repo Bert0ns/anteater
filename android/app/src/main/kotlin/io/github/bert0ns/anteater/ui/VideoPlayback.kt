@@ -139,6 +139,16 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
     var speedLocked by mutableStateOf(false)
         private set
 
+    /** Whether a finger drags the seek bar: the video is paused and shows the frame under the finger (#579). */
+    var scrubbing by mutableStateOf(false)
+        private set
+
+    /** Whether the video played when the drag began, so the lift plays it on. */
+    private var playAfterScrub by mutableStateOf(false)
+
+    /** Whether the video plays, or plays on once the drag on the seek bar ends: what the bar's hiding goes by. */
+    val playsOn get() = playing || (scrubbing && playAfterScrub)
+
     /** The video whose last play failed. A video that does not play is a line of text, never a crash. */
     var failed by mutableStateOf<String?>(null)
         private set
@@ -174,6 +184,7 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
     }
 
     private fun load(file: File, atMs: Long) {
+        endScrubbing()
         val player = player ?: trace("Video.build") { create() }.also {
             it.addListener(listener)
             it.repeatMode = Player.REPEAT_MODE_ONE
@@ -202,6 +213,7 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
     fun toggle(file: File) {
         val player = player
         if (player == null || loaded != file.path) return play(file)
+        endScrubbing()
         if (playing) {
             player.playWhenReady = false
         } else {
@@ -214,9 +226,66 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
     /** Moves [file] to [ms], and starts it there when it is not the video loaded. */
     fun seekTo(file: File, ms: Long) {
         if (loaded != file.path) return play(file, ms)
+        endScrubbing(resume = true)
         seeking.begin()
         player?.seekTo(ms)
         sync()
+    }
+
+    /**
+     * The finger dragging the seek bar of [file] is at [ms]. The first move pauses the video and puts ExoPlayer in its
+     * scrubbing mode, which drops the seeks a newer one overtakes, so a fast drag runs through the video as it would play
+     * fast. A video that is not loaded does not move: [endScrub] starts it where the finger lifts.
+     */
+    fun scrub(file: File, ms: Long) {
+        val player = player
+        if (player == null || loaded != file.path) return
+        if (!scrubbing) {
+            scrubbing = true
+            playAfterScrub = playing
+            player.playWhenReady = false
+            player.scrubbingMode(true)
+        }
+        player.seekTo(ms)
+        sync()
+    }
+
+    /**
+     * The finger lifts from the seek bar at [ms]: the video goes there, and plays on if it played when the drag began. A video
+     * that was not loaded starts there. One that failed, before or during the drag, stays as it is: only the play button and the strip try it again.
+     */
+    fun endScrub(file: File, ms: Long) {
+        val player = player
+        if (!scrubbing || player == null || loaded != file.path) {
+            endScrubbing()
+            if (failed != file.path) seekTo(file, ms)
+            return
+        }
+        val resume = playAfterScrub
+        endScrubbing()
+        seeking.begin()
+        player.seekTo(ms)
+        player.playWhenReady = resume
+        sync()
+    }
+
+    /**
+     * Leaves the drag, if there is one, without moving the video: every other way the video goes ends it too. With [resume]
+     * a video that played before the drag plays on, as the lift would have it.
+     */
+    fun endScrubbing(resume: Boolean = false) {
+        if (!scrubbing) return
+        val player = player
+        scrubbing = false
+        player?.scrubbingMode(false)
+        if (resume && playAfterScrub) player?.playWhenReady = true
+        playAfterScrub = false
+        sync()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun Player.scrubbingMode(on: Boolean) {
+        (this as? ExoPlayer)?.isScrubbingModeEnabled = on
     }
 
     fun setSpeed(value: Float) {
@@ -244,6 +313,7 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
     /** Pauses the video, and drops a start that waits for the loops, so a video the app left behind never starts in the background. */
     fun pause() {
         starts++
+        playAfterScrub = false
         player?.playWhenReady = false
     }
 
@@ -272,6 +342,7 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
         }
         starting.end()
         seeking.end()
+        endScrubbing()
         loaded = null
         playing = false
         if (!speedLocked) resetSpeed()
@@ -372,7 +443,7 @@ internal fun VideoPage(file: File, section: String, playback: VideoPlayback, unr
         if (showing) VideoSurface(playback)
         hold?.let { SpeedDial(playback.speed, it) }
         if (showing && playback.speedLocked && hold == null) SpeedBadge(playback)
-        if (!unreadable && !(showing && playback.playing)) {
+        if (!unreadable && !(showing && (playback.playing || playback.scrubbing))) {
             IconButton(
                 { playback.toggle(file) },
                 Modifier.align(Alignment.Center).size(72.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
@@ -433,8 +504,13 @@ internal fun VideoControls(playback: VideoPlayback, file: File, section: String,
         }
     }
     val bar = LocalFullSizeBar.current
-    // A finger on the seek bar holds the bar, also when the bar goes while it is down.
-    DisposableEffect(bar) { onDispose { bar.holding = false } }
+    // A finger on the seek bar holds the bar, also when the bar or the page goes while it is down, and the drag ends with them.
+    DisposableEffect(bar, file, playback) {
+        onDispose {
+            bar.holding = false
+            playback.endScrubbing(resume = true)
+        }
+    }
     Column {
         if (playback.failed == file.path) {
             Text(stringResource(R.string.video_play_failed), color = Color.White, style = MaterialTheme.typography.bodyMedium)
@@ -452,17 +528,19 @@ internal fun VideoControls(playback: VideoPlayback, file: File, section: String,
                     {
                         dragging = it
                         bar.holding = true
+                        // The frame follows the finger (#579). A screen reader's step is one seek, on the lift's call that follows at once.
+                        if (!bar.screenReader) playback.scrub(file, (it * total).toLong())
                     },
                     Modifier.weight(1f).semantics { contentDescription = seek },
                     onValueChangeFinished = {
-                        dragging?.let { playback.seekTo(file, (it * total).toLong()) }
+                        dragging?.let { playback.endScrub(file, (it * total).toLong()) }
                         dragging = null
                         bar.holding = false
                         bar.touched()
                     },
                     colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
                 )
-                Text("${formatLength(position)} / ${formatLength(total)}", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                Text("${formatLength(dragging?.let { (it * total).toLong() } ?: position)} / ${formatLength(total)}", color = Color.White, style = MaterialTheme.typography.labelMedium)
             } else {
                 Box(Modifier.weight(1f))
             }
