@@ -535,6 +535,10 @@
     <string name="compress_tile_not_selected">Not selected</string>
     <string name="compress_heat_pause">Paused while the phone cools down.</string>
     <string name="compress_waiting_scan">Waiting for the scan to finish. The compression starts by itself afterwards.</string>
+    <string name="compress_batch_photos">Photo compression</string>
+    <string name="compress_batch_videos">Video compression</string>
+    <string name="compress_queued">Starts after the compressions before it</string>
+    <string name="compress_previews_wait">The previews wait for the compression in progress to end.</string>
     <string name="compress_screen_pause_hint">Pausing waits for the photo in progress. A video in progress stops, and starts again from the beginning when you resume. What is already compressed stays compressed.</string>
     <plurals name="compress_paused_left">
         <item quantity="one">Paused, %1$d of %2$d left</item>

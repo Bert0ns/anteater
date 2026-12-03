@@ -54,7 +54,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.bert0ns.anteater.compress.BatchState
+import io.github.bert0ns.anteater.compress.busy
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -260,8 +260,8 @@ private fun AppContent(model: ReviewViewModel) {
     val haptics = LocalHapticFeedback.current
     val state by model.state.collectAsStateWithLifecycle()
     val compressModel: CompressViewModel = viewModel()
-    val batch by compressModel.batches.state.collectAsStateWithLifecycle()
-    val compressing = batch is BatchState.WaitingForScan || batch is BatchState.Running
+    val batches by compressModel.batches.state.collectAsStateWithLifecycle()
+    val compressing = batches.busy
     val progress by remember { Indexing.progress(context) }.collectAsStateWithLifecycle(null)
     val scheduledScan by remember { Indexing.scheduled(context) }.collectAsStateWithLifecycle(emptyList())
     // Seeded from the setting, so the Settings switch does not flash off while WorkManager answers after a rotation.

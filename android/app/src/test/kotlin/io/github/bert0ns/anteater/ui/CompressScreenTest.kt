@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.AnteaterApp
+import io.github.bert0ns.anteater.compress.Batch
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchSchedule
 import io.github.bert0ns.anteater.compress.BatchState
@@ -102,10 +103,26 @@ import java.time.LocalTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Keeps what the screen asks of the batch job. */
-class RecordingBatches(initial: BatchState = BatchState.Idle) : CompressBatches {
-    val mutableState = MutableStateFlow(initial)
-    override val state: StateFlow<BatchState> = mutableState
+/** Keeps what the screen asks of the queue of batches. Most tests show one batch, through [mutableState]. */
+class RecordingBatches(initial: BatchState? = null) : CompressBatches {
+    val list = MutableStateFlow<List<Batch>>(emptyList())
+    override val state: StateFlow<List<Batch>> = list
+
+    /** The one batch's state, or null for an empty queue: setting it shows that one batch. */
+    inner class One {
+        var value: BatchState?
+            get() = list.value.singleOrNull()?.state
+            set(state) {
+                list.value = listOfNotNull(state?.let { Batch(1, (it as? BatchState.Finished)?.result?.mediaType ?: MediaType.IMAGE, it) })
+            }
+    }
+
+    val mutableState = One()
+
+    init {
+        mutableState.value = initial
+    }
+
     val started = mutableListOf<Pair<List<String>, CompressionLevel>>()
     val startedVideos = mutableListOf<Triple<List<String>, ResolutionCap, FrameRateCap>>()
     var pauses = 0
@@ -113,6 +130,10 @@ class RecordingBatches(initial: BatchState = BatchState.Idle) : CompressBatches 
     var ends = 0
     var startNows = 0
     var cancels = 0
+    val dismissed = mutableListOf<Long>()
+
+    /** The paths the batches hold, which the list leaves out. */
+    var held: Set<String> = emptySet()
 
     /** The schedule of each batch started for later, and of each paused one scheduled to resume. */
     val scheduled = mutableListOf<BatchSchedule>()
@@ -135,36 +156,43 @@ class RecordingBatches(initial: BatchState = BatchState.Idle) : CompressBatches 
         return true
     }
 
-    override fun schedule(schedule: BatchSchedule) {
+    override fun schedule(id: Long, schedule: BatchSchedule) {
         scheduledResumes += schedule
     }
 
-    override fun startNow() {
+    override fun startNow(id: Long) {
         startNows++
     }
 
-    override fun cancelSchedule() {
+    override fun cancelSchedule(id: Long) {
         cancels++
     }
 
-    override fun pause() {
+    override fun pause(id: Long) {
         pauses++
     }
 
-    override fun resume() {
+    override fun resume(id: Long) {
         resumes++
     }
 
-    override fun end() {
+    override fun end(id: Long) {
         ends++
+    }
+
+    override fun dismiss(id: Long) {
+        dismissed += id
+        list.value = list.value.filterNot { it.id == id }
     }
 
     override suspend fun undo(result: BatchResult): List<MediaRef> {
         undone += result
         undoGate?.await()
-        mutableState.value = BatchState.Idle
+        list.value = list.value.filterNot { (it.state as? BatchState.Finished)?.result == result }
         return stayed
     }
+
+    override fun held() = held
 }
 
 private fun jpeg(path: String, size: Long, width: Int = 4000, height: Int = 3000, info: JpegInfo = JpegInfo(JpegStatus.ELIGIBLE, quality = 92)) = CompressibleImage(path, size, width, height, info)
@@ -229,8 +257,10 @@ class CompressScreenTest {
     /** Scrolls the page until [text] is on screen, once the list has loaded. */
     private fun scrollTo(text: String) = scrollTo(hasText(text))
 
+    /** Scrolls whichever scrolling part holds [node], the queue or the list, until it is on screen. */
     private fun scrollTo(node: SemanticsMatcher) = compose.waitUntil(5_000) {
-        runCatching { compose.onNode(hasScrollAction()).performScrollToNode(node) }.isSuccess
+        val scrolling = compose.onAllNodes(hasScrollAction())
+        scrolling.fetchSemanticsNodes().indices.any { runCatching { scrolling[it].performScrollToNode(node) }.isSuccess }
     }
 
     private fun size(bytes: Long) = Formatter.formatShortFileSize(app, bytes)
@@ -388,7 +418,7 @@ class CompressScreenTest {
 
     @Test
     fun `an info icon beside the count opens two short lists of what is compressed and what is not`() {
-        compose.setContent { CompressContent(CompressState(loaded = true, photos = listOf(big)), BatchState.Idle, hdrSupported = true, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        compose.setContent { CompressContent(CompressState(loaded = true, photos = listOf(big)), emptyList(), hdrSupported = true, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 
         compose.onNodeWithContentDescription("What can be compressed").performClick()
 
@@ -400,7 +430,7 @@ class CompressScreenTest {
 
     @Test
     fun `below Android 14 the sheet says HDR photos are not compressed`() {
-        compose.setContent { CompressContent(CompressState(loaded = true, photos = listOf(big)), BatchState.Idle, hdrSupported = false, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        compose.setContent { CompressContent(CompressState(loaded = true, photos = listOf(big)), emptyList(), hdrSupported = false, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 
         compose.onNodeWithContentDescription("What can be compressed").performClick()
 
@@ -410,7 +440,7 @@ class CompressScreenTest {
 
     @Test
     fun `an empty page shows only why and the link to what is supported`() {
-        compose.setContent { CompressContent(CompressState(loaded = true), BatchState.Idle, hdrSupported = true, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        compose.setContent { CompressContent(CompressState(loaded = true), emptyList(), hdrSupported = true, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 
         compose.onNodeWithText("No photos to compress. They show up here after a scan.").assertExists()
         compose.onNodeWithContentDescription("Level").assertDoesNotExist()
@@ -421,7 +451,7 @@ class CompressScreenTest {
 
     @Test
     fun `a tile shows the size only`() {
-        compose.setContent { CompressContent(CompressState(loaded = true, photos = listOf(big)), BatchState.Idle, hdrSupported = true, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        compose.setContent { CompressContent(CompressState(loaded = true, photos = listOf(big)), emptyList(), hdrSupported = true, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
 
         compose.onNodeWithText("16320 × 12240", substring = true, useUnmergedTree = true).assertDoesNotExist()
     }
@@ -1145,7 +1175,7 @@ class CompressScreenTest {
     }
 
     @Test
-    fun `a finished batch shows the real saving, what was refused and one Undo, then the list again`() {
+    fun `a finished batch shows the real saving, what was refused and one Undo, and leaves the queue with it`() {
         val result = BatchResult(14, 10, mapOf(Refusal.NOT_SMALLER to 2, Refusal.LOW_MEMORY to 1), 1_300_000_000, emptyList())
         batches.mutableState.value = BatchState.Finished(result)
         show(model(big))
@@ -1155,8 +1185,9 @@ class CompressScreenTest {
         compose.onNodeWithText("2 photos did not get smaller, so they were left as they were").assertExists()
         compose.onNodeWithText("1 photo needed more free memory than the phone had, so it was left as it was").assertExists()
         compose.onNodeWithText("The originals stay in the Anteater trash for 30 days, and Restore originals puts them back.").assertExists()
-        compose.onNodeWithText("Restore originals").performClick()
-        awaitText("1 photo, largest first")
+        compose.onNodeWithText("Restore originals").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("10 photos compressed").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("1 photo, largest first").assertExists()
         assertEquals(listOf(result), batches.undone)
         assertEquals(listOf(HapticFeedbackType.SegmentTick), haptics.types)
     }
@@ -1441,13 +1472,34 @@ class CompressScreenTest {
     }
 
     @Test
-    fun `a running batch of videos shows the same progress, and its result the videos' own lines`() {
+    fun `the queue shows each batch with its kind, the one that waits its turn with Pause, and a result beside them`() {
+        batches.list.value = listOf(
+            Batch(1, MediaType.IMAGE, BatchState.Finished(BatchResult(2, 2, emptyMap(), 1_000, emptyList()))),
+            Batch(2, MediaType.IMAGE, BatchState.Running(1, 4, 1_000)),
+            Batch(3, MediaType.VIDEO, BatchState.Queued(0, 3, 0)),
+            Batch(4, MediaType.IMAGE, BatchState.Scheduled(LocalTime.of(23, 0), charging = false, done = 0, total = 5, savedBytes = 0)),
+        )
+        show(model(big))
+
+        awaitText("2 photos compressed")
+        compose.onNodeWithText("Compressing 2 of 4").assertExists()
+        scrollTo("Starts after the compressions before it")
+        compose.onNodeWithText("3 of 3 left").assertExists()
+        scrollTo(hasText("Starts after 11:00", substring = true))
+        assertEquals(3, compose.onAllNodesWithText("Photo compression").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Video compression").assertExists()
+        compose.onNodeWithText("1 photo, largest first").assertExists()
+    }
+
+    @Test
+    fun `a running batch shows its progress above the list, which stays usable`() {
         batches.mutableState.value = BatchState.Running(1, 4, 1_000)
         videoList = listOf(clip("a", 100.0))
         show(model(big))
 
         awaitText("Compressing 2 of 4")
-        compose.onNodeWithText("Videos").assertDoesNotExist()
+        // The list stays under the queue, so another batch can be chosen meanwhile (#580).
+        compose.onNodeWithText("Videos").assertExists()
     }
 
     @Test

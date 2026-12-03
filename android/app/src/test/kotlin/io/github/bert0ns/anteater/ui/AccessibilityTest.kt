@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import io.github.bert0ns.anteater.compress.Batch
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressibleImage
 import io.github.bert0ns.anteater.compress.CompressionLevel
@@ -269,8 +270,8 @@ class AccessibilityTest {
         compressedExpanded = true,
     )
 
-    private fun compress(state: CompressState, batch: BatchState = BatchState.Idle, onOpenSummary: () -> Unit = {}) {
-        compose.setContent { CompressContent(state, batch, true, {}, {}, {}, {}, {}, {}, onOpenSummary, {}, {}, {}, {}, {}) }
+    private fun compress(state: CompressState, batch: BatchState? = null, onOpenSummary: () -> Unit = {}) {
+        compose.setContent { CompressContent(state, listOfNotNull(batch?.let { Batch(1, MediaType.IMAGE, it) }), true, {}, {}, {}, {}, {}, {}, onOpenSummary, {}, {}, {}) }
     }
 
     @Test

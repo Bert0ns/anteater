@@ -1,5 +1,6 @@
 package io.github.bert0ns.anteater.ui.gallery
 
+import io.github.bert0ns.anteater.compress.Batch
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchSchedule
 import io.github.bert0ns.anteater.compress.BatchState
@@ -7,6 +8,7 @@ import io.github.bert0ns.anteater.compress.CompressionLevel
 import io.github.bert0ns.anteater.compress.FrameRateCap
 import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.ui.CompressBatches
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,25 +68,29 @@ fun indexOf(entries: List<String>): String = buildString {
     }
 }
 
-/** Stands in for the background batch: it holds the state the scene wants and does nothing else. */
-class GalleryBatches(initial: BatchState = BatchState.Idle) : CompressBatches {
-    override val state: StateFlow<BatchState> = MutableStateFlow(initial)
+/** Stands in for the queue of batches: it holds the batches the scene wants and does nothing else. */
+class GalleryBatches(vararg initial: BatchState) : CompressBatches {
+    override val state: StateFlow<List<Batch>> = MutableStateFlow(initial.mapIndexed { index, it -> Batch(index + 1L, (it as? BatchState.Finished)?.result?.mediaType ?: MediaType.IMAGE, it) })
 
     override fun start(paths: List<String>, level: CompressionLevel, schedule: BatchSchedule?) = false
 
     override fun startVideos(paths: List<String>, resolution: ResolutionCap, frameRate: FrameRateCap, schedule: BatchSchedule?) = false
 
-    override fun schedule(schedule: BatchSchedule) = Unit
+    override fun schedule(id: Long, schedule: BatchSchedule) = Unit
 
-    override fun startNow() = Unit
+    override fun startNow(id: Long) = Unit
 
-    override fun cancelSchedule() = Unit
+    override fun cancelSchedule(id: Long) = Unit
 
-    override fun pause() = Unit
+    override fun pause(id: Long) = Unit
 
-    override fun resume() = Unit
+    override fun resume(id: Long) = Unit
 
-    override fun end() = Unit
+    override fun end(id: Long) = Unit
+
+    override fun dismiss(id: Long) = Unit
 
     override suspend fun undo(result: BatchResult): List<MediaRef> = emptyList()
+
+    override fun held() = emptySet<String>()
 }
