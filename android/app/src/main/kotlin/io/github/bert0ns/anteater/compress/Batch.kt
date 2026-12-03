@@ -374,10 +374,15 @@ object CompressBatch {
     /** The job will run a batch: there is one that is neither paused nor scheduled. */
     internal fun starting(context: Context): Boolean = synchronized(this) { requests(context).any { it.ready } }
 
-    /** The job [job] waits for the scan's lock. */
-    internal fun waiting(job: UUID) = synchronized(this) {
+    /**
+     * The job [job] waits for the scan's lock, or returns false, and waits for nothing, when no batch is left for it to
+     * run: one the page paused before the job could be told apart from the others.
+     */
+    internal fun waiting(context: Context, job: UUID): Boolean = synchronized(this) {
+        if (requests(context).none { it.ready }) return false
         waiting += job
         render()
+        true
     }
 
     /** A job let go of the scan's lock, which a batch left for the job's next run no longer waits for. */
@@ -724,7 +729,10 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
                 Log.w(TAG, "Foreground service start refused, continuing in background", e)
             }
             if (!IndexWorker.running.tryLock()) {
-                CompressBatch.waiting(id)
+                if (!CompressBatch.waiting(applicationContext, id)) {
+                    cancelNotification()
+                    return Result.success()
+                }
                 notify(BatchState.WaitingForScan(0))
                 IndexWorker.running.lock()
             }

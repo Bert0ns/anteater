@@ -787,8 +787,8 @@ private fun VideoSummaryDialog(state: CompressState, busy: Boolean, actions: Vid
                         haptics.performHapticFeedback(Haptic.TICK.type)
                         actions.onFrameRate(it)
                     })
-                    // Only while a clip is still to make: one made before the batch started stays on show.
-                    if (busy && state.videoPreviews.any { it.state !is VideoPreviewState.Ready && it.state !is VideoPreviewState.Refused }) PreviewsWait()
+                    // Only while the clip on show is still to make: one made before the batch started stays on show.
+                    if (busy && state.videoPreviews.any { it.state == VideoPreviewState.Loading }) PreviewsWait()
                     if (state.videoPreviews.isNotEmpty()) VideoBeforeAfter(state, loops, actions.onPreviewTab)
                     Text(stringResource(R.string.compress_video_summary_caps), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(R.string.compress_video_summary_time), style = MaterialTheme.typography.bodyMedium)
