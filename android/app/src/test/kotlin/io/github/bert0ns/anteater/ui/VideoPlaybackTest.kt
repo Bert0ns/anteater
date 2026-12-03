@@ -205,6 +205,48 @@ class VideoPlaybackTest {
     }
 
     @Test
+    fun `a tap on play, on the strip or another video during a drag ends the drag`() {
+        playback.play(one)
+        playback.scrub(one, 10_000)
+        playback.toggle(one)
+        assertFalse(playback.scrubbing)
+        assertTrue(playback.playing)
+
+        playback.scrub(one, 10_000)
+        playback.seekTo(one, 5_000)
+        assertFalse(playback.scrubbing)
+
+        playback.scrub(one, 10_000)
+        playback.play(two)
+        assertFalse(playback.scrubbing)
+    }
+
+    @Test
+    fun `a video that fails during a drag is not tried again by the lift`() {
+        playback.play(one)
+        playback.scrub(one, 10_000)
+
+        players.single().fail()
+        idle()
+        playback.endScrub(one, 20_000)
+
+        assertEquals(one.path, playback.failed)
+        assertNull(playback.loaded)
+    }
+
+    @Test
+    fun `the bar goes by the video playing on after a drag, not by the pause under the finger`() {
+        playback.play(one)
+        playback.scrub(one, 10_000)
+        assertTrue(playback.playsOn)
+
+        playback.endScrub(one, 10_000)
+        playback.toggle(one)
+        playback.scrub(one, 10_000)
+        assertFalse(playback.playsOn)
+    }
+
+    @Test
     fun `stopping the video ends a drag`() {
         playback.play(one)
         playback.scrub(one, 10_000)

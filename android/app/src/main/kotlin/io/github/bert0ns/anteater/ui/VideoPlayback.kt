@@ -144,7 +144,10 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
         private set
 
     /** Whether the video played when the drag began, so the lift plays it on. */
-    private var playAfterScrub = false
+    private var playAfterScrub by mutableStateOf(false)
+
+    /** Whether the video plays, or plays on once the drag on the seek bar ends: what the bar's hiding goes by. */
+    val playsOn get() = playing || (scrubbing && playAfterScrub)
 
     /** The video whose last play failed. A video that does not play is a line of text, never a crash. */
     var failed by mutableStateOf<String?>(null)
@@ -181,6 +184,7 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
     }
 
     private fun load(file: File, atMs: Long) {
+        endScrubbing()
         val player = player ?: trace("Video.build") { create() }.also {
             it.addListener(listener)
             it.repeatMode = Player.REPEAT_MODE_ONE
@@ -209,6 +213,7 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
     fun toggle(file: File) {
         val player = player
         if (player == null || loaded != file.path) return play(file)
+        endScrubbing()
         if (playing) {
             player.playWhenReady = false
         } else {
@@ -221,6 +226,7 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
     /** Moves [file] to [ms], and starts it there when it is not the video loaded. */
     fun seekTo(file: File, ms: Long) {
         if (loaded != file.path) return play(file, ms)
+        endScrubbing()
         seeking.begin()
         player?.seekTo(ms)
         sync()
@@ -244,16 +250,31 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
         sync()
     }
 
-    /** The finger lifts from the seek bar at [ms]: the video goes there, and plays on if it played when the drag began. */
+    /**
+     * The finger lifts from the seek bar at [ms]: the video goes there, and plays on if it played when the drag began. A video
+     * that was not loaded starts there. One that failed during the drag stays as it is: only the play button tries it again.
+     */
     fun endScrub(file: File, ms: Long) {
         val player = player
-        if (!scrubbing || player == null) return seekTo(file, ms)
-        scrubbing = false
-        player.scrubbingMode(false)
+        if (!scrubbing || player == null || loaded != file.path) {
+            endScrubbing()
+            if (failed != file.path) seekTo(file, ms)
+            return
+        }
+        val resume = playAfterScrub
+        endScrubbing()
         seeking.begin()
         player.seekTo(ms)
-        player.playWhenReady = playAfterScrub
+        player.playWhenReady = resume
         sync()
+    }
+
+    /** Leaves the drag, if there is one, without moving the video: every other way the video goes ends it too. */
+    fun endScrubbing() {
+        if (!scrubbing) return
+        scrubbing = false
+        playAfterScrub = false
+        player?.scrubbingMode(false)
     }
 
     @OptIn(UnstableApi::class)
@@ -315,8 +336,7 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
         }
         starting.end()
         seeking.end()
-        if (scrubbing) player?.scrubbingMode(false)
-        scrubbing = false
+        endScrubbing()
         loaded = null
         playing = false
         if (!speedLocked) resetSpeed()
@@ -478,8 +498,13 @@ internal fun VideoControls(playback: VideoPlayback, file: File, section: String,
         }
     }
     val bar = LocalFullSizeBar.current
-    // A finger on the seek bar holds the bar, also when the bar goes while it is down.
-    DisposableEffect(bar) { onDispose { bar.holding = false } }
+    // A finger on the seek bar holds the bar, also when the bar or the page goes while it is down, and the drag ends with them.
+    DisposableEffect(bar, file, playback) {
+        onDispose {
+            bar.holding = false
+            playback.endScrubbing()
+        }
+    }
     Column {
         if (playback.failed == file.path) {
             Text(stringResource(R.string.video_play_failed), color = Color.White, style = MaterialTheme.typography.bodyMedium)
@@ -497,8 +522,8 @@ internal fun VideoControls(playback: VideoPlayback, file: File, section: String,
                     {
                         dragging = it
                         bar.holding = true
-                        // The frame follows the finger (#579).
-                        playback.scrub(file, (it * total).toLong())
+                        // The frame follows the finger (#579). A screen reader's step is one seek, on the lift's call that follows at once.
+                        if (!bar.screenReader) playback.scrub(file, (it * total).toLong())
                     },
                     Modifier.weight(1f).semantics { contentDescription = seek },
                     onValueChangeFinished = {
