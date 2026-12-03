@@ -159,6 +159,62 @@ class VideoPlaybackTest {
     }
 
     @Test
+    fun `dragging the seek bar pauses the video and moves it under the finger, and the lift plays it on from there`() {
+        playback.play(one)
+
+        playback.scrub(one, 10_000)
+        assertFalse(players.single().playing)
+        assertTrue(playback.scrubbing)
+        assertEquals(10_000, players.single().positionMs)
+        playback.scrub(one, 42_000)
+        assertEquals(42_000, players.single().positionMs)
+        assertEquals(42_000, playback.positionMs)
+
+        playback.endScrub(one, 40_000)
+        assertFalse(playback.scrubbing)
+        assertEquals(40_000, players.single().positionMs)
+        assertTrue(playback.playing)
+    }
+
+    @Test
+    fun `a paused video stays paused after a drag, and so does one the app paused during it`() {
+        playback.play(one)
+        playback.toggle(one)
+
+        playback.scrub(one, 10_000)
+        playback.endScrub(one, 12_000)
+        assertFalse(playback.playing)
+        assertEquals(12_000, players.single().positionMs)
+
+        playback.toggle(one)
+        playback.scrub(one, 20_000)
+        playback.pause() // the app left the screen under the finger
+        playback.endScrub(one, 20_000)
+        assertFalse(playback.playing)
+    }
+
+    @Test
+    fun `a drag on a video that is not loaded moves nothing until the lift starts it there`() {
+        playback.scrub(one, 10_000)
+        assertTrue(players.isEmpty())
+        assertFalse(playback.scrubbing)
+
+        playback.endScrub(one, 30_000)
+        assertEquals(30_000, players.single().positionMs)
+        assertTrue(playback.playing)
+    }
+
+    @Test
+    fun `stopping the video ends a drag`() {
+        playback.play(one)
+        playback.scrub(one, 10_000)
+
+        playback.stop()
+
+        assertFalse(playback.scrubbing)
+    }
+
+    @Test
     fun `toggle pauses a video that plays, plays it again, and starts one that is not loaded`() {
         playback.toggle(one)
         assertTrue(playback.playing)
