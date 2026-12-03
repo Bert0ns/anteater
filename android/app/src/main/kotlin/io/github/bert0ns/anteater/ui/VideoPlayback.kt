@@ -8,11 +8,12 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.SurfaceView
+import android.view.View
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,20 +47,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -474,19 +469,10 @@ internal fun VideoPage(file: File, section: String, playback: VideoPlayback, unr
     )
     val bar = LocalFullSizeBar.current
     var hold by remember { mutableStateOf<SpeedHold?>(null) }
-    // A key reaches only what has the focus, so the page the pager rests on takes it.
-    val keys = remember { FocusRequester() }
-    LaunchedEffect(settled) { if (settled) keys.requestFocus() }
+    VolumeUpAtTheTop(playback)
     val holdable by rememberUpdatedState(showing && playback.playing && !unreadable && !bar.screenReader)
     Box(
-        // The volume up key at the highest volume changes nothing that is broadcast. The key is left to the system.
-        Modifier.fillMaxSize()
-            .onKeyEvent {
-                if (it.type == KeyEventType.KeyDown && it.key == Key.VolumeUp) playback.unmuteForVolume()
-                false
-            }
-            .focusRequester(keys).focusable()
-            .swipeBar(bar, onClose).clickable(onClickLabel = tap, onClick = if (unreadable) onClose else ({ playback.toggle(file) }))
+        Modifier.fillMaxSize().swipeBar(bar, onClose).clickable(onClickLabel = tap, onClick = if (unreadable) onClose else ({ playback.toggle(file) }))
             // Last, so it sees each touch before the tap and the swipe and can keep a hold from them (#527).
             .videoSpeedGesture(playback, LocalHapticFeedback.current, { holdable }) { hold = it },
     ) {
@@ -500,6 +486,29 @@ internal fun VideoPage(file: File, section: String, playback: VideoPlayback, unr
                 Modifier.align(Alignment.Center).size(72.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape),
             ) { Icon(Icons.Filled.PlayArrow, stringResource(R.string.video_play), Modifier.size(40.dp), tint = Color.White) }
         }
+    }
+}
+
+/**
+ * At the highest media volume the volume up key changes nothing, so nothing is broadcast, and the key itself unmutes. It is
+ * heard on the view's window once nothing there has taken it, whatever has the focus, and is left to the system.
+ */
+@Composable
+private fun VolumeUpAtTheTop(playback: VideoPlayback) {
+    val view = LocalView.current
+    DisposableEffect(view, playback) {
+        val audio = view.context.getSystemService(AudioManager::class.java)
+        val listener = View.OnUnhandledKeyEventListener { _, event ->
+            if (event.action == KeyEvent.ACTION_DOWN &&
+                event.keyCode == KeyEvent.KEYCODE_VOLUME_UP &&
+                audio.getStreamVolume(AudioManager.STREAM_MUSIC) >= audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            ) {
+                playback.unmuteForVolume()
+            }
+            false
+        }
+        view.addOnUnhandledKeyEventListener(listener)
+        onDispose { view.removeOnUnhandledKeyEventListener(listener) }
     }
 }
 
