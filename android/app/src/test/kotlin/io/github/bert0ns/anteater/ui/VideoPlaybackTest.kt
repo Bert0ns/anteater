@@ -215,6 +215,7 @@ class VideoPlaybackTest {
         playback.scrub(one, 10_000)
         playback.seekTo(one, 5_000)
         assertFalse(playback.scrubbing)
+        assertTrue(playback.playing) // it played before the drag
 
         playback.scrub(one, 10_000)
         playback.play(two)

@@ -226,7 +226,7 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
     /** Moves [file] to [ms], and starts it there when it is not the video loaded. */
     fun seekTo(file: File, ms: Long) {
         if (loaded != file.path) return play(file, ms)
-        endScrubbing()
+        endScrubbing(resume = true)
         seeking.begin()
         player?.seekTo(ms)
         sync()
@@ -252,7 +252,7 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
 
     /**
      * The finger lifts from the seek bar at [ms]: the video goes there, and plays on if it played when the drag began. A video
-     * that was not loaded starts there. One that failed during the drag stays as it is: only the play button tries it again.
+     * that was not loaded starts there. One that failed, before or during the drag, stays as it is: only the play button and the strip try it again.
      */
     fun endScrub(file: File, ms: Long) {
         val player = player
@@ -269,12 +269,18 @@ internal class VideoPlayback(startMuted: Boolean = false, private val loops: Loo
         sync()
     }
 
-    /** Leaves the drag, if there is one, without moving the video: every other way the video goes ends it too. */
-    fun endScrubbing() {
+    /**
+     * Leaves the drag, if there is one, without moving the video: every other way the video goes ends it too. With [resume]
+     * a video that played before the drag plays on, as the lift would have it.
+     */
+    fun endScrubbing(resume: Boolean = false) {
         if (!scrubbing) return
+        val player = player
         scrubbing = false
-        playAfterScrub = false
         player?.scrubbingMode(false)
+        if (resume && playAfterScrub) player?.playWhenReady = true
+        playAfterScrub = false
+        sync()
     }
 
     @OptIn(UnstableApi::class)
@@ -502,7 +508,7 @@ internal fun VideoControls(playback: VideoPlayback, file: File, section: String,
     DisposableEffect(bar, file, playback) {
         onDispose {
             bar.holding = false
-            playback.endScrubbing()
+            playback.endScrubbing(resume = true)
         }
     }
     Column {
