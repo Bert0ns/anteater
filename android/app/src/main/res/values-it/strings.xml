@@ -598,6 +598,10 @@
     <string name="compress_tile_not_selected">Non selezionata</string>
     <string name="compress_heat_pause">In pausa finché il telefono non si raffredda.</string>
     <string name="compress_waiting_scan">In attesa che la scansione finisca. La compressione parte da sola dopo.</string>
+    <string name="compress_batch_photos">Compressione delle foto</string>
+    <string name="compress_batch_videos">Compressione dei video</string>
+    <string name="compress_queued">Parte dopo le compressioni prima di questa</string>
+    <string name="compress_previews_wait">Le anteprime aspettano la fine della compressione in corso.</string>
     <string name="compress_screen_pause_hint">La pausa aspetta la foto in corso. Un video in corso si ferma e ricomincia dall\'inizio quando riprendi. Quello che è già compresso resta compresso.</string>
     <plurals name="compress_paused_left">
         <item quantity="one">In pausa, ne resta %1$d su %2$d</item>

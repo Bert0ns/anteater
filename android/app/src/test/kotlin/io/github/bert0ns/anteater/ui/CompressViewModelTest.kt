@@ -402,14 +402,12 @@ class CompressViewModelTest {
     fun `confirming starts the batch, and starting another shows its result even when it looks like the last`() {
         val model = loaded()
         val result = BatchResult(1, 1, emptyMap(), 100, emptyList())
-        model.dismissResult(result)
         model.toggle(a.path)
         model.chooseLevel(CompressionLevel.HIGH)
 
         model.confirm()
 
         assertEquals(listOf(listOf(a.path) to CompressionLevel.HIGH), batches.started)
-        assertEquals(null, model.state.value.dismissed)
         // The selection is spent, the level stays for the next batch.
         assertEquals(CompressionLevel.HIGH, model.state.value.level)
     }
@@ -561,19 +559,20 @@ class CompressViewModelTest {
     }
 
     @Test
-    fun `no preview while a batch waits or runs`() {
+    fun `a summary opens while a batch waits or runs, and its previews wait for the queue to stop`() {
         val model = loaded()
         model.toggle(a.path)
         model.chooseLevel(CompressionLevel.HIGH)
 
-        for (busy in listOf(BatchState.WaitingForScan(1), BatchState.Running(0, 1, 0))) {
-            batches.mutableState.value = busy
-            model.openSummary()
-            assertEquals(null, model.state.value.summary)
-        }
-        assertEquals(emptyList<Any>(), previewed)
-        batches.mutableState.value = BatchState.Idle
+        batches.mutableState.value = BatchState.WaitingForScan(1)
         model.openSummary()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(CompressionLevel.HIGH, model.state.value.summary?.level)
+        batches.mutableState.value = BatchState.Running(0, 1, 0)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(emptyList<Any>(), previewed)
+
+        batches.mutableState.value = null
         settle(model, ::ready)
         assertEquals(1, previewed.size)
     }
@@ -782,7 +781,6 @@ class CompressViewModelTest {
         model.chooseFrameRate(FrameRateCap.FPS_30)
         model.toggleVideo(small.path)
         model.toggleVideo(big.path)
-        model.dismissResult(BatchResult(1, 1, emptyMap(), 100, emptyList()))
 
         model.openVideoSummary()
         assertEquals(true, model.state.value.videoSummary)
@@ -791,12 +789,11 @@ class CompressViewModelTest {
         assertEquals(listOf(Triple(listOf(big.path, small.path), ResolutionCap.P720, FrameRateCap.FPS_30)), batches.startedVideos)
         assertEquals(emptySet<String>(), model.state.value.videoSelected)
         assertEquals(false, model.state.value.videoSummary)
-        assertEquals(null, model.state.value.dismissed)
         assertEquals(ResolutionCap.P720, model.state.value.resolution)
     }
 
     @Test
-    fun `the video summary needs a selection, and does not open while a batch waits or runs`() {
+    fun `the video summary needs a selection, opens while a batch runs, and encodes its clip once the queue stops`() {
         val model = loadedVideos(clip("a", 100.0))
         model.openVideoSummary()
         assertEquals(false, model.state.value.videoSummary)
@@ -804,11 +801,14 @@ class CompressViewModelTest {
         model.selectAllVideos(true)
         batches.mutableState.value = BatchState.Running(0, 1, 0)
         model.openVideoSummary()
-        assertEquals(false, model.state.value.videoSummary)
-
-        batches.mutableState.value = BatchState.Idle
-        model.openVideoSummary()
+        shadowOf(Looper.getMainLooper()).idle()
         assertEquals(true, model.state.value.videoSummary)
+        assertEquals(emptyList<Any>(), encoded)
+
+        batches.mutableState.value = null
+        shadowOf(Looper.getMainLooper()).idle()
+        settle(model) { it.videoPreviews.firstOrNull()?.state is VideoPreviewState.Ready }
+        assertEquals(1, encoded.size)
         model.closeVideoSummary()
         assertEquals(false, model.state.value.videoSummary)
     }
@@ -1132,15 +1132,16 @@ class CompressViewModelTest {
     }
 
     @Test
-    fun `a batch starting while the video summary is open closes it and discards its clips`() {
+    fun `a batch starting while the video summary is open keeps it open with the clips it made`() {
         val model = videoSummary(clip("a", 100.0))
+        settle(model) { it.videoPreviews.firstOrNull()?.state is VideoPreviewState.Ready }
 
         batches.mutableState.value = BatchState.Running(0, 1, 0)
         model.refresh()
-        settle(model) { !it.videoSummary }
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals(clipFiles, discarded)
-        assertEquals(emptyList<VideoPreviewItem>(), model.state.value.videoPreviews)
+        assertEquals(true, model.state.value.videoSummary)
+        assertEquals(emptyList<File>(), discarded)
+        assertTrue(model.state.value.videoPreviews.single().state is VideoPreviewState.Ready)
     }
 }

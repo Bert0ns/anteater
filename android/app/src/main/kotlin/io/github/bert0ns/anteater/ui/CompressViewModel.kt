@@ -9,7 +9,6 @@ import androidx.lifecycle.viewModelScope
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchSchedule
-import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.CompressibleImage
 import io.github.bert0ns.anteater.compress.CompressibleVideo
 import io.github.bert0ns.anteater.compress.CompressionLevel
@@ -22,6 +21,7 @@ import io.github.bert0ns.anteater.compress.TransformerCodec
 import io.github.bert0ns.anteater.compress.VideoCompressor
 import io.github.bert0ns.anteater.compress.VideoPreview
 import io.github.bert0ns.anteater.compress.VideoRefusal
+import io.github.bert0ns.anteater.compress.busy
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.sources.favoritePaths
@@ -35,6 +35,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -118,8 +122,6 @@ data class CompressState(
     val page: Int = 0,
     val compressedPage: Int = 0,
     val summary: Summary? = null,
-    /** The result of a batch the user has read and closed. */
-    val dismissed: BatchResult? = null,
     /** Originals the last Undo could not put back, because a file other than the copy took their path. */
     val stayedInTrash: Int = 0,
     /** An undo is on: it may be waiting for a scan or a batch to end. */
@@ -213,6 +215,17 @@ class CompressViewModel @JvmOverloads constructor(
     /** The clips made since the video summary opened, so going back to a tab or a cap encodes nothing again. */
     private val videoClips = mutableMapOf<ClipKey, VideoPreview.Ready>()
 
+    init {
+        // An open summary makes its previews once the queue stops, and stops them when a batch starts under it (#580).
+        viewModelScope.launch {
+            batches.state.map { it.busy }.distinctUntilChanged().drop(1).collect {
+                // The previews already made stay: only those still to make wait.
+                if (mutableState.value.summary?.samples?.any { it.preview == SampleResult.Loading } == true) makePreviews(fresh = false)
+                showVideoPreviews()
+            }
+        }
+    }
+
     /**
      * Reads the list again: after a scan, a batch, or when the page opens. A newer refresh replaces an older
      * one still in flight so a slow read never overwrites a newer list. A selected photo that left the list is dropped.
@@ -226,10 +239,12 @@ class CompressViewModel @JvmOverloads constructor(
                 }
                 val (allVideos, hdr) = traceSuspend("Compress.videos") { videos() to withContext(Dispatchers.IO) { runCatching(encodesHlg).getOrDefault(false) } }
                 ensureActive()
-                val (done, todo) = all.partition { it.info.marker != null }
+                // A file a batch still has to do is in that batch, not in the list (#580).
+                val held = batches.held()
+                val (done, todo) = all.filterNot { it.path in held }.partition { it.info.marker != null }
                 val summaryWasOpen = mutableState.value.videoSummary
                 mutableState.update { state ->
-                    val selected = state.selected intersect all.mapTo(HashSet()) { it.path }
+                    val selected = state.selected intersect all.mapNotNullTo(HashSet()) { it.path.takeIf { path -> path !in held } }
                     state.copy(
                         loaded = true,
                         photos = todo,
@@ -241,12 +256,12 @@ class CompressViewModel @JvmOverloads constructor(
                         retentionDays = days,
                         summary = state.summary.takeIf { selected == state.selected },
                         videosScanned = allVideos != null,
-                        allVideos = allVideos.orEmpty(),
+                        allVideos = allVideos.orEmpty().filterNot { it.path in held },
                         hdrEncoder = hdr,
                     ).let { next ->
                         // On the summary the caps do not drop a video yet: only one that left the list does.
                         val kept = state.videoSelected intersect (if (state.videoSummary) next.allVideos else next.videos).mapTo(HashSet()) { it.path }
-                        next.copy(videoSelected = kept, videoSummary = state.videoSummary && kept.isNotEmpty() && !batchBusy())
+                        next.copy(videoSelected = kept, videoSummary = state.videoSummary && kept.isNotEmpty())
                     }
                 }
                 if (mutableState.value.videoSummary) {
@@ -286,11 +301,11 @@ class CompressViewModel @JvmOverloads constructor(
 
     private fun CompressState.withoutVideoSummary() = copy(videoSummary = false, videoPreviews = emptyList(), activeVideoPreviewTab = 0).capped()
 
-    private fun batchBusy() = batches.state.value.let { it is BatchState.WaitingForScan || it is BatchState.Running }
+    private fun batchBusy() = batches.state.value.busy
 
     /** Opens the summary of the videos, and encodes the preview of the first one it compares. */
     fun openVideoSummary() {
-        if (mutableState.value.selectedVideos.isEmpty() || batchBusy()) return
+        if (mutableState.value.selectedVideos.isEmpty()) return
         mutableState.update { it.copy(videoSummary = true) }
         showVideoPreviews()
     }
@@ -312,12 +327,14 @@ class CompressViewModel @JvmOverloads constructor(
      */
     private fun showVideoPreviews() {
         val state = mutableState.value
-        if (!state.videoSummary || batchBusy()) return
+        if (!state.videoSummary) return
+        // A clip is a second encode: it waits for the queue to stop, which calls this again (#580).
+        val busy = batchBusy()
         val videos = state.comparedVideos
         val shown = state.videoPreviews.getOrNull(state.activeVideoPreviewTab)?.video?.path
         val tab = videos.indexOfFirst { it.path == shown }.coerceAtLeast(0)
         val keys = videos.map { ClipKey(it, state.resolution, state.frameRate) }
-        val wanted = keys.getOrNull(tab)?.takeIf { it !in videoClips }
+        val wanted = keys.getOrNull(tab)?.takeIf { it !in videoClips && !busy }
         val running = videoPreviewJob?.isActive == true && encoding == wanted
         if (!running) videoPreviewJob?.cancel()
         val items = keys.mapIndexed { index, key ->
@@ -358,14 +375,15 @@ class CompressViewModel @JvmOverloads constructor(
         videoClips.clear()
     }
 
-    /** Starts the batch of videos with the selection that can be compressed, largest first, now or as [schedule] says. */
+    /** Adds a batch of the selected videos that can be compressed, largest first, to the queue, now or as [schedule] says. */
     fun confirmVideos(schedule: BatchSchedule? = null) {
         val state = mutableState.value
         val paths = state.videosToCompress.map { it.path }
         if (paths.isEmpty()) return
         dropVideoPreviews()
         val started = batches.startVideos(paths, state.resolution, state.frameRate, schedule)
-        mutableState.update { if (started) it.copy(videoSelected = emptySet(), dismissed = null, stayedInTrash = 0).withoutVideoSummary() else it.withoutVideoSummary() }
+        mutableState.update { if (started) it.copy(videoSelected = emptySet(), stayedInTrash = 0).withoutVideoSummary() else it.withoutVideoSummary() }
+        refresh()
     }
 
     fun toggle(path: String) = mutableState.update { it.copy(selected = if (path in it.selected) it.selected - path else it.selected + path) }
@@ -393,18 +411,24 @@ class CompressViewModel @JvmOverloads constructor(
     fun toggleCompressed() = mutableState.update { it.copy(compressedExpanded = !it.compressedExpanded) }
 
     /** Opens the summary, and compresses the photos it compares at the chosen level, one after the other. */
-    fun openSummary() {
+    fun openSummary() = makePreviews(fresh = true)
+
+    /** Makes the summary's previews, all of them when [fresh], or else only those it has not made yet. */
+    private fun makePreviews(fresh: Boolean) {
         val state = mutableState.value
         val level = state.level
         val photos = state.comparedPhotos
         if (photos.isEmpty()) return
-        // A preview is a second full decode: it never runs next to a batch's.
-        if (batchBusy()) return
         previewJob?.cancel()
-        mutableState.update { it.copy(summary = Summary(level, photos.map { photo -> Sample(photo, SampleResult.Loading) })) }
+        val kept = state.summary?.takeIf { !fresh && it.level == level && it.samples.map { sample -> sample.photo } == photos }
+        val summary = kept ?: Summary(level, photos.map { photo -> Sample(photo, SampleResult.Loading) })
+        mutableState.update { it.copy(summary = summary) }
         previewJob = viewModelScope.launch {
+            // A preview is a second full decode: it never runs next to a batch's, and waits for the queue to stop (#580).
+            batches.state.first { !it.busy }
             // One at a time: each is a full decode and encode of a photo, and the first shows while the others are made.
             photos.forEachIndexed { index, photo ->
+                if (summary.samples[index].preview != SampleResult.Loading) return@forEachIndexed
                 val refusal = makePreview(File(photo.path), level, previewFiles[index])
                 val result = if (refusal == null) SampleResult.Ready(previewFiles[index]) else SampleResult.Failed(refusal)
                 // The summary may have been closed meanwhile, or opened again at another level: a decode that would not stop
@@ -434,20 +458,18 @@ class CompressViewModel @JvmOverloads constructor(
         dropVideoPreviews()
     }
 
-    /** Starts the batch with the selection, largest first. */
-    /** Starts the batch of photos now, or as [schedule] says. */
+    /** Adds a batch of the selected photos, largest first, to the queue, now or as [schedule] says. */
     fun confirm(schedule: BatchSchedule? = null) {
         val state = mutableState.value
         val level = state.level
         val paths = state.selectedPhotos.map { it.path }
         if (paths.isEmpty()) return
         dropPreview()
-        // False when a batch is already on: the page shows it, and the selection stays.
+        // False when other batches hold every photo, which the list no longer shows.
         val started = batches.start(paths, level, schedule)
-        mutableState.update { if (started) it.copy(selected = emptySet(), summary = null, dismissed = null, stayedInTrash = 0) else it.copy(summary = null) }
+        mutableState.update { if (started) it.copy(selected = emptySet(), summary = null, stayedInTrash = 0) else it.copy(summary = null) }
+        refresh()
     }
-
-    fun dismissResult(result: BatchResult) = mutableState.update { it.copy(dismissed = result) }
 
     /**
      * Puts the originals of a finished batch back. The undo waits for a scan or a batch that runs, which can take

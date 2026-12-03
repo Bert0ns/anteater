@@ -787,6 +787,19 @@ val scenes: List<Scene> = listOf(
         goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
         awaitText(str(R.string.compress_pause))
     },
+    Scene("compress-queue", "Compress, a queue of batches above the list", "See the batch that runs, one that starts after it and one scheduled for tonight, pause or cancel each, and choose more photos below them for another batch.", Variant.base) {
+        val setup = CompressSetup(
+            cameraRoll().photos,
+            batches = GalleryBatches(
+                BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000),
+                BatchState.Queued(done = 0, total = 3, savedBytes = 0),
+                BatchState.Scheduled(LocalTime.of(23, 0), charging = true, done = 0, total = 20, savedBytes = 0),
+            ),
+        )
+        val model = app(compress = setup)
+        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+        awaitText(str(R.string.compress_pause))
+    },
     Scene("compress-paused", "Compress, a paused batch", "Read how many photos are left and how much space the batch saved so far, then resume it, schedule its resume for later, or end it to see the result.", Variant.base) {
         val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Paused(done = 5, total = 12, savedBytes = 41_300_000)))
         val model = app(compress = setup)
