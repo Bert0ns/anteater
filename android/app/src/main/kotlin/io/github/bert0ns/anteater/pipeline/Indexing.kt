@@ -149,12 +149,19 @@ object Indexing {
             .addTag(SCHEDULED_AT + at)
         if (kind == ScanKind.VIDEOS) builder.addTag(VIDEO_TAG)
         WorkManager.getInstance(context).enqueueUniqueWork(scheduledWork(kind), ExistingWorkPolicy.REPLACE, builder.build())
+        cancelLegacy(context, kind)
     }
 
     /** Drops the scan of [kind] scheduled for later, and one of that kind from before #580, and leaves the other kind's. */
     fun cancelSchedule(context: Context, kind: ScanKind) {
         val manager = WorkManager.getInstance(context)
         manager.cancelUniqueWork(scheduledWork(kind))
+        cancelLegacy(context, kind)
+    }
+
+    /** Drops a schedule of [kind] from before #580, which a new schedule of that kind replaces as it would its own. */
+    private fun cancelLegacy(context: Context, kind: ScanKind) {
+        val manager = WorkManager.getInstance(context)
         val legacy = manager.getWorkInfosForUniqueWork(LEGACY_SCHEDULED_WORK)
         legacy.addListener({ runCatching { legacy.get() }.getOrNull().orEmpty().filter { it.kind() == kind }.forEach { manager.cancelWorkById(it.id) } }, Runnable::run)
     }
@@ -374,15 +381,14 @@ object Indexing {
      * waits to start, or null when none does. A tap on either button while one waits adds nothing, so both tabs show it.
      */
     fun progress(context: Context): Flow<ScanProgress?> = WorkManager.getInstance(context).getWorkInfosByTagFlow(TAG).map { infos ->
-        fun kindOf(info: WorkInfo) = if (VIDEO_TAG in info.tags) ScanKind.VIDEOS else ScanKind.IMAGES
         val running = infos.filter { it.state == WorkInfo.State.RUNNING }
         // A scan that has reported a step is the one scanning: a request that waits for its lock, like a scheduled one, is RUNNING with no progress.
         (running.firstOrNull { !it.progress.getString(STEP).isNullOrEmpty() } ?: running.firstOrNull())?.let { info ->
             val data = info.progress
             // Until the worker reports, its request says which scan it is.
-            val kind = data.getString(KIND)?.let(ScanKind::valueOf) ?: kindOf(info)
+            val kind = data.getString(KIND)?.let(ScanKind::valueOf) ?: info.kind()
             ScanProgress(data.getString(STEP).orEmpty(), data.getInt(DONE, 0), data.getInt(TOTAL, 0), data.getLong(LEFT_MS, -1).takeIf { it >= 0 }, kind)
-        } ?: infos.firstOrNull { it.waits() }?.let { ScanProgress("", 0, 0, kind = kindOf(it), waiting = true) }
+        } ?: infos.firstOrNull { it.waits() }?.let { ScanProgress("", 0, 0, kind = it.kind(), waiting = true) }
     }
 
     /** Every storage volume walked in full, then what MediaStore knows on top. [indexed] is what the index already has. */

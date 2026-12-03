@@ -1272,6 +1272,23 @@ class IndexingWorkTest {
     }
 
     @Test
+    fun `a new schedule replaces one of its kind made before there was one per kind`() {
+        val legacy = OneTimeWorkRequestBuilder<IndexWorker>()
+            .setInitialDelay(Duration.ofHours(1))
+            .addTag(Indexing.TAG)
+            .addTag(Indexing.SCHEDULED_TAG)
+            .addTag("index-scheduled-at:07:30")
+            .addTag(Indexing.VIDEO_TAG)
+            .build()
+        WorkManager.getInstance(app).enqueueUniqueWork(Indexing.LEGACY_SCHEDULED_WORK, ExistingWorkPolicy.REPLACE, legacy).result.get()
+
+        schedule(23, ScanKind.VIDEOS)
+
+        assertEquals(listOf(ScheduledScan(LocalTime.of(23, 0), ScanKind.VIDEOS, charging = false)), schedulesNow())
+        assertEquals(1, scheduledScans().size)
+    }
+
+    @Test
     fun `cancelling the schedule removes it`() {
         schedule(23)
 
