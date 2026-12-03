@@ -64,7 +64,8 @@
     <string name="scan_schedule_confirm">Programma la scansione</string>
     <string name="scan_scheduled">Programmata dopo le ore %1$s</string>
     <string name="scan_scheduled_charging">Programmata dopo le ore %1$s, durante la ricarica</string>
-    <string name="scan_schedule_cancel">Annulla la scansione programmata</string>
+    <string name="scan_schedule_cancel_images">Annulla la scansione delle foto programmata</string>
+    <string name="scan_schedule_cancel_videos">Annulla la scansione dei video programmata</string>
     <string name="daily_scan">Scansione giornaliera</string>
     <string name="daily_scan_window">Ogni giorno tra le ore %1$s e le %2$s</string>
     <string name="daily_scan_window_charging">Ogni giorno tra le ore %1$s e le %2$s, durante la ricarica</string>

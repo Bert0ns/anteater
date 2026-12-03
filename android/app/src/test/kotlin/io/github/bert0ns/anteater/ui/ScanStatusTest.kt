@@ -295,19 +295,46 @@ class ScanStatusTest {
     @Test
     fun `a scheduled scan shows its time and Cancel in place of Schedule, and Scan now stays`() {
         var cancels = 0
-        compose.setContent { ScanStatus(progress = null, onScan = {}, scheduled = ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = true), onCancelSchedule = { cancels++ }) }
+        compose.setContent { ScanStatus(progress = null, onScan = {}, scheduled = listOf(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = true)), onCancelSchedule = { cancels++ }) }
 
         compose.onNodeWithText("Photo scan · Scheduled after 11:00", substring = true).assertExists()
         compose.onNodeWithText("while charging", substring = true).assertExists()
         compose.onNodeWithText("Scan now").assertExists()
         compose.onNodeWithText("Schedule").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Cancel the scheduled scan").performClick()
+        compose.onNodeWithContentDescription("Cancel the scheduled photo scan").performClick()
         assertEquals(1, cancels)
     }
 
     @Test
+    fun `a scheduled photo scan leaves Schedule on the Videos tab, and both schedules show with a Cancel each`() {
+        val cancels = mutableListOf<ScanKind>()
+        compose.setContent {
+            ScanStatus(
+                progress = null,
+                onScan = {},
+                kind = ScanKind.VIDEOS,
+                scheduled = listOf(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false), ScheduledScan(LocalTime.of(7, 30), ScanKind.VIDEOS, charging = true)),
+                onCancelSchedule = { cancels += it },
+            )
+        }
+
+        compose.onNodeWithText("Photo scan · Scheduled after 11:00", substring = true).assertExists()
+        compose.onNodeWithText("Video scan · Scheduled after 7:30", substring = true).assertExists()
+        compose.onNodeWithText("Schedule").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Cancel the scheduled video scan").performClick()
+        assertEquals(listOf(ScanKind.VIDEOS), cancels)
+    }
+
+    @Test
+    fun `a scheduled photo scan leaves Schedule on the Videos tab`() {
+        compose.setContent { ScanStatus(progress = null, onScan = {}, kind = ScanKind.VIDEOS, scheduled = listOf(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false))) }
+
+        compose.onNodeWithText("Schedule").assertExists()
+    }
+
+    @Test
     fun `a scheduled video scan shows on the Photos tab too`() {
-        compose.setContent { ScanStatus(progress = null, onScan = {}, scheduled = ScheduledScan(LocalTime.of(7, 30), ScanKind.VIDEOS, charging = false)) }
+        compose.setContent { ScanStatus(progress = null, onScan = {}, scheduled = listOf(ScheduledScan(LocalTime.of(7, 30), ScanKind.VIDEOS, charging = false))) }
 
         compose.onNodeWithText("Video scan · Scheduled after 7:30", substring = true).assertExists()
         compose.onNodeWithText("while charging", substring = true).assertDoesNotExist()
@@ -329,10 +356,10 @@ class ScanStatusTest {
 
     @Test
     fun `a scheduled scan stays visible while a compression runs`() {
-        compose.setContent { ScanStatus(progress = null, onScan = {}, compressing = true, scheduled = ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false)) }
+        compose.setContent { ScanStatus(progress = null, onScan = {}, compressing = true, scheduled = listOf(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false))) }
 
         compose.onNodeWithText("Photo scan · Scheduled after 11:00", substring = true).assertExists()
-        compose.onNodeWithContentDescription("Cancel the scheduled scan").assertExists()
+        compose.onNodeWithContentDescription("Cancel the scheduled photo scan").assertExists()
     }
 
     @Test
@@ -351,7 +378,7 @@ class ScanStatusTest {
                 progress = null,
                 onScan = {},
                 kind = ScanKind.VIDEOS,
-                scheduled = ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false),
+                scheduled = listOf(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false)),
                 daily = DailyScan(LocalTime.of(2, 0), charging = true),
                 onTurnOffDaily = { offs++ },
             )

@@ -28,6 +28,7 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.WorkQuery
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.github.bert0ns.anteater.AnteaterApp
@@ -90,8 +91,13 @@ object Indexing {
     /** The [ScanKind] the running scan reports, which a night pass that does both changes as it goes. */
     const val KIND = "kind"
 
-    /** The unique work of the one scan scheduled for later, of either kind (docs/design.md §4). */
-    const val SCHEDULED_WORK = "scan-scheduled"
+    /** The unique work of the scan scheduled for later of each kind: one "Scan now" and one "Scan videos" (docs/design.md §4, #580). */
+    fun scheduledWork(kind: ScanKind) = if (kind == ScanKind.VIDEOS) "scan-scheduled-videos" else "scan-scheduled-images"
+
+    /** The unique work of the one schedule of either kind before #580, which the tabs still show and cancel until it runs. */
+    internal const val LEGACY_SCHEDULED_WORK = "scan-scheduled"
+
+    private val scheduledWorks = listOf(scheduledWork(ScanKind.IMAGES), scheduledWork(ScanKind.VIDEOS), LEGACY_SCHEDULED_WORK)
 
     /** Only on a scheduled request: [stop] leaves it alone until it runs, and its worker retries rather than give way to a batch. */
     const val SCHEDULED_TAG = "index-scheduled"
@@ -127,7 +133,8 @@ object Indexing {
     }
 
     /**
-     * Schedules "Scan now", or "Scan videos" for [kind], at the next [at] after [now], replacing the schedule there was.
+     * Schedules "Scan now", or "Scan videos" for [kind], at the next [at] after [now], replacing the schedule of that kind there was.
+     * A schedule of the other kind stays.
      * It waits for a battery that is not low, and for the charger when [charging] is set, but never for an idle device.
      * Its own unique work, so it does not block the buttons' KEEP. A batch that holds the lock puts it back by 10 minutes.
      */
@@ -141,20 +148,26 @@ object Indexing {
             .addTag(SCHEDULED_TAG)
             .addTag(SCHEDULED_AT + at)
         if (kind == ScanKind.VIDEOS) builder.addTag(VIDEO_TAG)
-        WorkManager.getInstance(context).enqueueUniqueWork(SCHEDULED_WORK, ExistingWorkPolicy.REPLACE, builder.build())
+        WorkManager.getInstance(context).enqueueUniqueWork(scheduledWork(kind), ExistingWorkPolicy.REPLACE, builder.build())
     }
 
-    fun cancelSchedule(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(SCHEDULED_WORK)
+    /** Drops the scan of [kind] scheduled for later, and one of that kind from before #580, and leaves the other kind's. */
+    fun cancelSchedule(context: Context, kind: ScanKind) {
+        val manager = WorkManager.getInstance(context)
+        manager.cancelUniqueWork(scheduledWork(kind))
+        val legacy = manager.getWorkInfosForUniqueWork(LEGACY_SCHEDULED_WORK)
+        legacy.addListener({ runCatching { legacy.get() }.getOrNull().orEmpty().filter { it.kind() == kind }.forEach { manager.cancelWorkById(it.id) } }, Runnable::run)
     }
 
-    /** The scan scheduled for later, until it runs, or null. A run put back by a batch shows as scheduled again. */
-    fun scheduled(context: Context): Flow<ScheduledScan?> = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(SCHEDULED_WORK).map { infos ->
-        infos.filter { !it.state.isFinished && it.state != WorkInfo.State.RUNNING }.firstNotNullOfOrNull { info ->
-            val at = info.tags.firstOrNull { it.startsWith(SCHEDULED_AT) } ?: return@firstNotNullOfOrNull null
-            ScheduledScan(LocalTime.parse(at.removePrefix(SCHEDULED_AT)), if (VIDEO_TAG in info.tags) ScanKind.VIDEOS else ScanKind.IMAGES, info.constraints.requiresCharging())
-        }
+    /** The scans scheduled for later, at most one of each kind, photos first, until they run. A run put back by a batch shows as scheduled again. */
+    fun scheduled(context: Context): Flow<List<ScheduledScan>> = WorkManager.getInstance(context).getWorkInfosFlow(WorkQuery.fromUniqueWorkNames(scheduledWorks)).map { infos ->
+        infos.filter { !it.state.isFinished && it.state != WorkInfo.State.RUNNING }.mapNotNull { info ->
+            val at = info.tags.firstOrNull { it.startsWith(SCHEDULED_AT) } ?: return@mapNotNull null
+            ScheduledScan(LocalTime.parse(at.removePrefix(SCHEDULED_AT)), info.kind(), info.constraints.requiresCharging())
+        }.sortedBy { it.kind }.distinctBy { it.kind }
     }
+
+    private fun WorkInfo.kind() = if (VIDEO_TAG in tags) ScanKind.VIDEOS else ScanKind.IMAGES
 
     /**
      * Stops the running scan with the cancel the notification's "Stop scanning" sends: that request's own, by its id.

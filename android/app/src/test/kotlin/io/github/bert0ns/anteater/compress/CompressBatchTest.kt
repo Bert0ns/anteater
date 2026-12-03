@@ -382,7 +382,7 @@ class CompressBatchTest {
         start(photo("a.jpg"))
         waitFor { started.isNotEmpty() }
         Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.IMAGES, charging = false)
-        val request = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Indexing.SCHEDULED_WORK).get().single().id
+        val request = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Indexing.scheduledWork(ScanKind.IMAGES)).get().single().id
 
         WorkManagerTestInitHelper.getTestDriver(app)!!.apply {
             setAllConstraintsMet(request)
@@ -393,7 +393,7 @@ class CompressBatchTest {
         assertEquals(0, scans.get())
         assertEquals(WorkInfo.State.ENQUEUED, info.state)
         assertEquals(1, info.runAttemptCount)
-        assertEquals(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false), runBlocking { withTimeout(HANG_MS) { Indexing.scheduled(app).first() } })
+        assertEquals(listOf(ScheduledScan(LocalTime.of(23, 0), ScanKind.IMAGES, charging = false)), runBlocking { withTimeout(HANG_MS) { Indexing.scheduled(app).first() } })
         assertFalse((app as AnteaterApp).lastScan.failed)
         gate.complete(Unit)
         assertEquals(1, finished().compressed)

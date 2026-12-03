@@ -263,7 +263,7 @@ private fun AppContent(model: ReviewViewModel) {
     val batch by compressModel.batches.state.collectAsStateWithLifecycle()
     val compressing = batch is BatchState.WaitingForScan || batch is BatchState.Running
     val progress by remember { Indexing.progress(context) }.collectAsStateWithLifecycle(null)
-    val scheduledScan by remember { Indexing.scheduled(context) }.collectAsStateWithLifecycle(null)
+    val scheduledScan by remember { Indexing.scheduled(context) }.collectAsStateWithLifecycle(emptyList())
     // Seeded from the setting, so the Settings switch does not flash off while WorkManager answers after a rotation.
     val dailyScan by remember { Indexing.daily(context) }.collectAsStateWithLifecycle(remember { (context.applicationContext as AnteaterApp).dailyScan.let { if (it.enabled) DailyScan(it.at, it.charging) else null } })
     val snackbar = remember { SnackbarHostState() }
@@ -433,7 +433,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 kind = if (photos) ScanKind.IMAGES else ScanKind.VIDEOS,
                                 scheduled = scheduledScan,
                                 onSchedule = { at, charging -> Indexing.schedule(context, at, if (photos) ScanKind.IMAGES else ScanKind.VIDEOS, charging) },
-                                onCancelSchedule = { Indexing.cancelSchedule(context) },
+                                onCancelSchedule = { Indexing.cancelSchedule(context, it) },
                                 daily = dailyScan,
                                 onChangeDaily = { at, charging -> Indexing.scheduleDaily(context, at, charging) },
                                 onTurnOffDaily = { Indexing.turnOffDaily(context) },

@@ -537,7 +537,7 @@ val scenes: List<Scene> = listOf(
         val model = app()
         awaitHome(model)
         Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.IMAGES, charging = true)
-        await("the scheduled scan") { described(str(R.string.scan_schedule_cancel)).fetchSemanticsNodes().isNotEmpty() }
+        await("the scheduled scan") { described(str(R.string.scan_schedule_cancel_images)).fetchSemanticsNodes().isNotEmpty() }
     },
     Scene("videos-largest", "Largest videos, the list with nothing selected", "Look at the videos from the largest, with their length and size, one with a heart from the gallery and one that cannot be read. Tap a video to select it, hold one to see it full size.", Variant.full) {
         videoLibrary()
