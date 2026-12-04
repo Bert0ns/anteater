@@ -40,19 +40,48 @@ fun target(width: Int, height: Int, level: CompressionLevel): Target {
 private fun ceilDiv(a: Int, b: Int) = (a + b - 1) / b
 
 /**
- * The bytes a photo would have at [level]: its size, times the share of pixels the level keeps, times how much
+ * The bytes a photo would have at [level]: for JPEGs, uses the DQT quality curve; for WebP and PNG, uses
+ * conservative format ratios times the share of pixels the level keeps (§9).
+ */
+fun estimatedBytes(size: Long, width: Int, height: Int, info: JpegInfo, level: CompressionLevel): Long {
+    val target = target(width, height, level)
+    val pixels = target.width.toDouble() * target.height / (width.toDouble() * height)
+    return when (info.format) {
+        PhotoFormat.JPEG -> {
+            val quality = info.quality ?: return size
+            (size * pixels * ENCODER_GAP * relativeSize(level.quality) / relativeSize(quality)).toLong()
+        }
+        PhotoFormat.WEBP -> (size * pixels * WEBP_RATIO.getValue(level)).toLong()
+        PhotoFormat.PNG -> (size * pixels * PNG_TO_WEBP_RATIO.getValue(level)).toLong()
+    }
+}
+
+/** What [level] would save for [info]. A level that would not make the file smaller saves nothing. */
+fun estimatedSaving(size: Long, width: Int, height: Int, info: JpegInfo, level: CompressionLevel): Long = (size - estimatedBytes(size, width, height, info, level)).coerceAtLeast(0)
+
+/**
+ * The bytes a JPEG photo would have at [level]: its size, times the share of pixels the level keeps, times how much
  * bigger a JPEG is at the level's quality than at the [quality] the photo was saved at. A photo with no quality
  * estimate keeps its size. See [SIZE_BY_QUALITY] for the calibration.
  */
-fun estimatedBytes(size: Long, width: Int, height: Int, quality: Int?, level: CompressionLevel): Long {
-    if (quality == null) return size
-    val target = target(width, height, level)
-    val pixels = target.width.toDouble() * target.height / (width.toDouble() * height)
-    return (size * pixels * ENCODER_GAP * relativeSize(level.quality) / relativeSize(quality)).toLong()
-}
+fun estimatedBytes(size: Long, width: Int, height: Int, quality: Int?, level: CompressionLevel): Long = estimatedBytes(size, width, height, JpegInfo(JpegStatus.ELIGIBLE, quality = quality), level)
 
 /** What [level] would save. A level that would not make the file smaller saves nothing. */
 fun estimatedSaving(size: Long, width: Int, height: Int, quality: Int?, level: CompressionLevel): Long = (size - estimatedBytes(size, width, height, quality, level)).coerceAtLeast(0)
+
+/** Initial conservative size ratios for WebP re-encoding (to be calibrated on a real device, §9). */
+private val WEBP_RATIO = mapOf(
+    CompressionLevel.HIGH to 0.85,
+    CompressionLevel.BALANCED to 0.72,
+    CompressionLevel.SMALLEST to 0.60,
+)
+
+/** Initial size ratios for lossless PNG converted to lossy WebP (to be calibrated on a real device, §9). */
+private val PNG_TO_WEBP_RATIO = mapOf(
+    CompressionLevel.HIGH to 0.25,
+    CompressionLevel.BALANCED to 0.20,
+    CompressionLevel.SMALLEST to 0.16,
+)
 
 /**
  * A JPEG's size at each quality, relative to its size at 90: the median over 12 camera photos (6 of 12 MP, 3 of
@@ -75,7 +104,7 @@ private fun relativeSize(quality: Int): Double {
 
 /** A photo the compress page lists, with what its scan read. Width and height are as displayed. */
 data class CompressibleImage(val path: String, val size: Long, val width: Int, val height: Int, val info: JpegInfo) {
-    fun saving(level: CompressionLevel): Long = estimatedSaving(size, width, height, info.quality, level)
+    fun saving(level: CompressionLevel): Long = estimatedSaving(size, width, height, info, level)
 
     /** The copy at [level] is smaller in pixels, so it drops the SEF entries tied to the original's size. An unknown size counts as resized. */
     fun resizedAt(level: CompressionLevel): Boolean = width <= 0 || height <= 0 || target(width, height, level).let { it.width != width || it.height != height }

@@ -976,23 +976,23 @@ class PipelineTest {
     }
 
     @Test
-    fun `a scan reads the JPEG headers once, and again when the file changes`() {
+    fun `a scan reads the photo headers once, and again when the file changes`() {
         val jpeg = TestImage.texture(64, 48).save(File(root, "DCIM/Camera/a.jpg").apply { parentFile!!.mkdirs() }, Bitmap.CompressFormat.JPEG)
         save("DCIM/Camera/b.png")
         val reads = mutableListOf<String>()
         fun pipeline() = Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), jpegReader = {
             reads += it.name
-            readJpeg(it)
+            io.github.bert0ns.anteater.compress.readPhoto(it)
         })
 
         run(pipeline())
-        assertEquals(listOf("a.jpg"), reads)
-        assertEquals(listOf(95), runBlocking { index.compressible(34) }.map { it.info.quality })
+        assertEquals(listOf("a.jpg", "b.png"), reads.sorted())
+        assertEquals(setOf(95, null), runBlocking { index.compressible(34) }.map { it.info.quality }.toSet())
         run(pipeline())
-        assertEquals(listOf("a.jpg"), reads)
+        assertEquals(listOf("a.jpg", "b.png"), reads.sorted())
         jpeg.setLastModified(jpeg.lastModified() + 5_000)
         run(pipeline())
-        assertEquals(listOf("a.jpg", "a.jpg"), reads)
+        assertEquals(listOf("a.jpg", "a.jpg", "b.png"), reads.sorted())
     }
 
     @Test
@@ -1865,7 +1865,7 @@ class PipelineTest {
 
         runBlocking { Pipeline(index, embedder = MeanColorEmbedder()).run(source) { step, _, _ -> if (steps.lastOrNull() != step) steps += step } }
 
-        assertEquals(listOf("metadata", "detectors", "embedded_detectors", "exact_duplicate", "near_duplicate", "burst"), steps)
+        assertEquals(listOf("metadata", JPEG_STEP, "detectors", "embedded_detectors", "exact_duplicate", "near_duplicate", "burst"), steps)
     }
 
     /** [EmbeddingDetector], calling [analyzed] after each image. */
@@ -2133,7 +2133,7 @@ class PipelineTest {
         runBlocking { Pipeline(index, listOf(Probe()), emptyList(), storeBatch = 2).run(source) { step, done, total -> last[step] = done to total } }
 
         assertEquals(6 to 6, last["metadata"])
-        assertEquals(1 to 1, last[JPEG_STEP])
+        assertEquals(6 to 6, last[JPEG_STEP])
         assertEquals(6 to 6, last["detectors"])
     }
 

@@ -1135,6 +1135,7 @@ class ImageIndexTest {
     private val writes: Map<String, suspend ImageIndex.() -> Unit> = mapOf(
         "record" to { record(OTHER) },
         "recordAll" to { recordAll(listOf(OTHER)) },
+        "replaceCompressedPath" to { replaceCompressedPath(PHOTO.path, OTHER) },
         "forget" to { forget(listOf(PHOTO.path)) },
         "forgetTrashed" to { forgetTrashed(listOf(PHOTO.path)) },
         "setUnreadable" to { setUnreadable(PHOTO.path) },

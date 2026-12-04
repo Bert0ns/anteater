@@ -861,9 +861,19 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
      * added for Undo, since the trash may not hold it, and a halfway swap's original stays on the trash screen. Its row
      * is marked trashed, as the swap marks it, so the compress page does not list a missing file.
      */
-    private suspend fun swappedBefore(original: MediaRef, result: BatchResult, kind: BatchKind): BatchResult? {
+    internal suspend fun swappedBefore(original: MediaRef, result: BatchResult, kind: BatchKind): BatchResult? {
         val file = File(original.path)
+        val target = if (kind is BatchKind.Photos) targetFileForName(file) else file
         return when {
+            !file.exists() &&
+                target != file &&
+                target.exists() &&
+                target.length() < original.size &&
+                runCatching { readPhoto(target).marker != null }.getOrDefault(false) -> {
+                val copy = original.copy(path = target.path, size = target.length())
+                runCatching { index.replaceCompressedPath(original.path, copy, onlyIfPresent = true) }
+                result.compressed(original, copy, favorite = false)
+            }
             !file.exists() -> {
                 runCatching { index.setReviewState(original.path, ReviewState.TRASHED) }
                 result.refused(if (kind is BatchKind.Videos) VideoRefusal.CHANGED else Refusal.FAILED)
@@ -952,7 +962,7 @@ private fun BatchResult.compressed(original: MediaRef, smaller: MediaRef, favori
     compressed = compressed + 1,
     savedBytes = savedBytes + original.size - smaller.size,
     originals = originals + original,
-    favorites = if (favorite) favorites + original.path else favorites,
+    favorites = if (favorite) favorites + smaller.path else favorites,
 )
 
 /** [original] goes in the originals when the refusal left it in the trash. Null for a path the index does not hold. */

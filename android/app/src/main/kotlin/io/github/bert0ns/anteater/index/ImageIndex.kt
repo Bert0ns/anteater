@@ -14,6 +14,7 @@ import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.MAX_SLOW_MOTION_MODE
 import io.github.bert0ns.anteater.compress.Marker
+import io.github.bert0ns.anteater.compress.PhotoFormat
 import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.compress.Tracks
 import io.github.bert0ns.anteater.compress.VIDEO_RULES_VERSION
@@ -483,7 +484,21 @@ class ImageIndex(private val db: IndexDatabase) :
         }
     }
 
-    /** JPEGs, by the mime their header gave, whose headers were not read with the current rules (docs/design.md §9). Never a video. */
+    /**
+     * Replaces an indexed photo at [oldPath] with a compressed copy at a new path (e.g. PNG converted to WebP, §9).
+     * Carries over the original row's review state, drops both [oldPath] and any stale row at [copy.path] (such as a
+     * `TRASHED` row left by an earlier Undo), and records [copy] so the next scan analyzes it. When [onlyIfPresent] is
+     * true and [oldPath] is already gone (for example during crash recovery after the index was already updated), leaves
+     * [copy.path] untouched.
+     */
+    suspend fun replaceCompressedPath(oldPath: String, copy: MediaRef, onlyIfPresent: Boolean = false) = writeTransaction {
+        val state = dao.reviewState(oldPath)
+        if (onlyIfPresent && state == null) return@writeTransaction
+        dao.forget(listOf(oldPath, copy.path))
+        dao.insertImage(ImageRow(copy.path, copy.size, copy.mtimeNs, reviewState = state ?: ReviewState.UNREVIEWED.value, mediaType = copy.mediaType.value))
+    }
+
+    /** Photos (JPEG, WebP, PNG), by the mime their header gave, whose headers were not read with the current rules (docs/design.md §9). Never a video. */
     suspend fun jpegsToRead(): List<MediaRef> = dao.jpegsToRead(JPEG_RULES_VERSION).map(::ref)
 
     /** Stores what the scan read from a JPEG. Leaves [version] alone, as for `not_images`: it changes no ranking. */
@@ -503,7 +518,7 @@ class ImageIndex(private val db: IndexDatabase) :
             JpegRow(
                 path, JPEG_RULES_VERSION, info.status.id, info.gainMap, info.quality, info.marker != null,
                 info.marker?.version, info.marker?.level, info.marker?.compressedAt,
-                info.losses.reEdit, info.losses.depthMap, info.losses.xmp, info.losses.c2pa, width, height,
+                info.losses.reEdit, info.losses.depthMap, info.losses.xmp, info.losses.c2pa, width, height, info.format.id,
             ),
         )
     }
@@ -517,7 +532,7 @@ class ImageIndex(private val db: IndexDatabase) :
         return dao.eligibleJpegs(JPEG_RULES_VERSION).map { row ->
             val j = row.jpeg
             val marker = if (j.compressed) Marker(j.markerVersion, j.markerLevel, j.markerCompressedAt) else null
-            val info = JpegInfo(JpegStatus.of(j.status), j.gainMap, j.quality, marker, Losses(j.reEdit, j.depthMap, j.xmp, j.c2pa))
+            val info = JpegInfo(JpegStatus.of(j.status), j.gainMap, j.quality, marker, Losses(j.reEdit, j.depthMap, j.xmp, j.c2pa), PhotoFormat.of(j.format))
             CompressibleImage(j.path, row.size, row.width, row.height, info)
         }.filter { it.info.compressible(sdk) && !isExcluded(it.path, excluded) }
     }
@@ -640,7 +655,7 @@ class ImageIndex(private val db: IndexDatabase) :
     }
 
     companion object {
-        fun open(context: Context, name: String = "index.sqlite"): ImageIndex = ImageIndex(Room.databaseBuilder(context, IndexDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build())
+        fun open(context: Context, name: String = "index.sqlite"): ImageIndex = ImageIndex(Room.databaseBuilder(context, IndexDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build())
     }
 }
 

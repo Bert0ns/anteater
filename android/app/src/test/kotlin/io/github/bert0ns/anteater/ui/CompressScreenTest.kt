@@ -292,9 +292,9 @@ class CompressScreenTest {
         show(model(big))
         awaitText("1 photo, largest first")
 
-        assertEquals("Balanced, JPEG 85, up to 50 MP", stateDescription())
+        assertEquals("Balanced, Quality 85, up to 50 MP", stateDescription())
         compose.onNodeWithText("Balanced").assertExists()
-        compose.onNodeWithText("JPEG 85", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Quality 85", substring = true).assertDoesNotExist()
         assertTrue(compose.onNodeWithText("High quality").fetchSemanticsNode().boundsInRoot.left < compose.onNodeWithText("Smallest").fetchSemanticsNode().boundsInRoot.left)
     }
 
@@ -310,12 +310,12 @@ class CompressScreenTest {
 
         stop(0)
         compose.waitForIdle()
-        assertEquals("High quality, JPEG 90, full resolution", stateDescription())
+        assertEquals("High quality, Quality 90, full resolution", stateDescription())
         compose.onAllNodesWithText("High quality").assertCountEquals(2) // the level's name and the slider's end
         assertEquals(CompressionLevel.HIGH, model.state.value.level)
         stop(2)
         compose.waitForIdle()
-        assertEquals("Smallest, JPEG 80, up to 12 MP", stateDescription())
+        assertEquals("Smallest, Quality 80, up to 12 MP", stateDescription())
         compose.onAllNodesWithText("Smallest").assertCountEquals(2)
         assertEquals(CompressionLevel.SMALLEST, model.state.value.level)
     }
@@ -366,7 +366,7 @@ class CompressScreenTest {
         generation++
         awaitText("1 photo, largest first")
 
-        assertEquals("Smallest, JPEG 80, up to 12 MP", stateDescription())
+        assertEquals("Smallest, Quality 80, up to 12 MP", stateDescription())
     }
 
     @Test
@@ -422,9 +422,9 @@ class CompressScreenTest {
 
         compose.onNodeWithContentDescription("What can be compressed").performClick()
 
-        compose.onNodeWithText("• JPEG photos").assertExists()
-        compose.onNodeWithText("• Ultra HDR photos").assertExists()
-        compose.onNodeWithText("• Motion Photos, whose video would be lost").assertExists()
+        compose.onNodeWithText("• JPEG, WebP and PNG photos (PNGs are saved as WebP)").assertExists()
+        compose.onNodeWithText("• Ultra HDR JPEG photos").assertExists()
+        compose.onNodeWithText("• Motion Photos and animated images, whose video or animation would be lost").assertExists()
         compose.onNodeWithText("HDR photos, on this version", substring = true).assertDoesNotExist()
     }
 
@@ -435,7 +435,7 @@ class CompressScreenTest {
         compose.onNodeWithContentDescription("What can be compressed").performClick()
 
         compose.onNodeWithText("• HDR photos, on this version of Android").assertExists()
-        compose.onNodeWithText("• Ultra HDR photos").assertDoesNotExist()
+        compose.onNodeWithText("• Ultra HDR JPEG photos").assertDoesNotExist()
     }
 
     @Test
@@ -446,7 +446,7 @@ class CompressScreenTest {
         compose.onNodeWithContentDescription("Level").assertDoesNotExist()
         compose.onNodeWithText("photos, largest first", substring = true).assertDoesNotExist()
         compose.onNodeWithText("What can be compressed").performClick()
-        compose.onNodeWithText("• JPEG photos").assertExists()
+        compose.onNodeWithText("• JPEG, WebP and PNG photos (PNGs are saved as WebP)").assertExists()
     }
 
     @Test

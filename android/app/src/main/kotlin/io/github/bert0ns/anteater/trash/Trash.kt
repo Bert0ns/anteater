@@ -31,13 +31,13 @@ import java.util.UUID
 const val TRASH_FOLDER = ".anteater-trash"
 
 /**
- * Where to write a compressed copy of [original], a JPEG or, for a video, an MP4: next to it, so moving it into place is a
- * rename on the same volume. The scan skips `.pending-` files (§4).
+ * Where to write a compressed copy of [original], a photo (`.jpg`, `.webp`) or, for a video, an MP4: next to
+ * it, so moving it into place is a rename on the same volume. The scan skips `.pending-` files (§4).
  */
-fun copyFileFor(original: File, mediaType: MediaType = MediaType.IMAGE): File = File(original.parentFile, ".pending-anteater-${UUID.randomUUID()}.${if (mediaType == MediaType.VIDEO) "mp4" else "jpg"}")
+fun copyFileFor(original: File, mediaType: MediaType = MediaType.IMAGE, extension: String = if (mediaType == MediaType.VIDEO) "mp4" else "jpg"): File = File(original.parentFile, ".pending-anteater-${UUID.randomUUID()}.$extension")
 
 /** The names [copyFileFor] gives. */
-private val COPY_NAME = Regex("""^\.pending-anteater-[0-9a-f-]{36}\.(jpg|mp4)$""")
+private val COPY_NAME = Regex("""^\.pending-anteater-[0-9a-f-]{36}\.(jpg|webp|mp4)$""")
 
 /** What [AppTrash.replaceWithCopy] did. The copy is discarded unless it is [Swapped]. */
 sealed interface Swap {
@@ -185,10 +185,11 @@ class AppTrash(
             // Files.move copies across volumes, and a 900 MB video must come back by rename or not at all.
             if (rootOf(target)?.canonicalFile != item.file.parentFile?.parentFile?.canonicalFile) return@filter false
             val copy = item.compressedCopy
-            val copyFavorite = copy != null && target.exists() && flagged(listOf(copy.path)).isNotEmpty()
+            val copyTarget = copy?.let { File(it.path) }
+            val copyFavorite = copy != null && copyTarget!!.exists() && flagged(listOf(copy.path)).isNotEmpty()
             synchronized(deleting) {
                 if (!item.file.isFile) return@synchronized false
-                val copyFolder = if (copy != null && target.exists()) move(copy, favorite = copyFavorite) ?: return@synchronized false else null
+                val copyFolder = if (copy != null && copyTarget!!.exists()) move(copy, favorite = copyFavorite) ?: return@synchronized false else null
                 target.parentFile?.mkdirs()
                 val moved = runCatching { mover(item.file, target) }.isSuccess
                 if (moved) {
@@ -201,32 +202,33 @@ class AppTrash(
                         }
                     }
                     deleteItem(item.file.parentFile!!)
-                } else if (copyFolder != null && runCatching { mover(File(copyFolder, target.name), target) }.isSuccess) {
+                } else if (copyFolder != null && runCatching { mover(File(copyFolder, copyTarget!!.name), copyTarget) }.isSuccess) {
                     deleteItem(copyFolder)
                 }
                 moved
             }
         }
-        changed(restored.map { it.path })
+        changed(restored.flatMap { image -> listOfNotNull(image.path, byOriginal[image]?.compressedCopy?.path) }.distinct())
         tell(takenBack)
         return restored to restored.filter { byOriginal.getValue(it).favorite }.map { it.path }
     }
 
     /**
-     * Moves [original] to the trash and renames [copy], its compressed copy written by [copyFileFor], to its path.
+     * Moves [original] to the trash and renames [copy], its compressed copy written by [copyFileFor], to [target]
+     * (the original's path by default, or a new extension such as `.webp` for a compressed PNG).
      * The item records the copy, so restoring the original puts the copy in the trash in its place. The copy has the
      * original's media type, so a compressed video stays a video.
      */
-    suspend fun replaceWithCopy(original: MediaRef, copy: File): Swap = io {
-        val target = File(original.path)
-        val copyRef = runCatching { copy.toMediaRef(original.mediaType) }.getOrNull()?.let { MediaRef(original.path, it.size, it.mtimeNs, original.mediaType) }
+    suspend fun replaceWithCopy(original: MediaRef, copy: File, target: File = File(original.path)): Swap = io {
+        val originalFile = File(original.path)
+        val copyRef = runCatching { copy.toMediaRef(original.mediaType) }.getOrNull()?.let { MediaRef(target.path, it.size, it.mtimeNs, original.mediaType) }
         val favorite = flagged(listOf(original.path)).isNotEmpty()
         val now = clock.instant()
         val folder = copyRef?.let { runCatching { move(original, it, favorite, now) }.getOrNull() }
         if (folder == null || runCatching { mover(copy, target) }.isFailure) {
             discardCopy(copy)
             if (folder == null) return@io Swap.Untouched
-            if (runCatching { mover(File(folder, target.name), target) }.isFailure) {
+            if (runCatching { mover(File(folder, originalFile.name), originalFile) }.isFailure) {
                 // The copy never took the path, so purging this item frees all of it, not what the copy would have saved.
                 runCatching { File(folder, SWAP_FAILED).createNewFile() }
                 return@io Swap.LeftInTrash
@@ -234,7 +236,7 @@ class AppTrash(
             deleteItem(folder)
             return@io Swap.Untouched
         }
-        changed(listOf(original.path))
+        changed(listOf(original.path, target.path).distinct())
         val counted = synchronized(deleting) {
             if (folder.isDirectory) {
                 markCounted(folder, day(now))
@@ -413,6 +415,7 @@ class AppTrash(
         if (compressedCopy != null) {
             origin["compressed_size"] = compressedCopy.size.toString()
             origin["compressed_mtime_ns"] = compressedCopy.mtimeNs.toString()
+            if (compressedCopy.path != image.path) origin["compressed_path"] = compressedCopy.path
         }
         if (favorite) origin["favorite"] = "true"
         File(folder, ORIGIN).outputStream().use { origin.store(it, "Anteater trash: where this file came from") }
@@ -448,13 +451,14 @@ class AppTrash(
         val mediaType = MediaType.entries.firstOrNull { it.value == origin.getProperty("media_type") } ?: MediaType.IMAGE
         val compressedSize = origin.getProperty("compressed_size")?.toLongOrNull()
         val compressedMtimeNs = origin.getProperty("compressed_mtime_ns")?.toLongOrNull()
+        val compressedPath = origin.getProperty("compressed_path") ?: path
         TrashedImage(
             MediaRef(path, size, mtimeNs, mediaType),
             trashedAt,
             file,
             purgeAt,
             seenAt,
-            if (compressedSize != null && compressedMtimeNs != null) MediaRef(path, compressedSize, compressedMtimeNs, mediaType) else null,
+            if (compressedSize != null && compressedMtimeNs != null) MediaRef(compressedPath, compressedSize, compressedMtimeNs, mediaType) else null,
             origin.getProperty("favorite") == "true",
         )
     }.getOrNull()
