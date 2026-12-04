@@ -764,17 +764,17 @@
     <string name="compress_compare_tab_failed">Foto %1$d di %2$d: %3$s prima, non si può comprimere con questo livello</string>
     <string name="compress_zoom">Zoom: %1$d%% della risoluzione piena</string>
     <string name="compress_loss_title">Cosa perdi</string>
-    <string name="compress_loss_kept">La data, il luogo e i dati della fotocamera restano, le informazioni sulla modalità di scatto no.</string>
+    <string name="compress_loss_kept">La data, il luogo, i dati della fotocamera e le informazioni sulla modalità di scatto restano.</string>
     <string name="compress_loss_also">La copia compressa perde anche:</string>
     <plurals name="compress_loss_re_edit">
-        <item quantity="one">Il Ripristina originale di Samsung Gallery, per %d foto modificata</item>
-        <item quantity="other">Il Ripristina originale di Samsung Gallery, per %d foto modificate</item>
-        <item quantity="many">Il Ripristina originale di Samsung Gallery, per %d di foto modificate</item>
+        <item quantity="one">Il Ripristina originale di Samsung Gallery, per %d foto modificata che questo livello ridimensiona</item>
+        <item quantity="other">Il Ripristina originale di Samsung Gallery, per %d foto modificate che questo livello ridimensiona</item>
+        <item quantity="many">Il Ripristina originale di Samsung Gallery, per %d di foto modificate che questo livello ridimensiona</item>
     </plurals>
     <plurals name="compress_loss_depth_map">
-        <item quantity="one">La sfocatura dello sfondo di uno scatto Live focus, in %d foto</item>
-        <item quantity="other">La sfocatura dello sfondo di uno scatto Live focus, in %d foto</item>
-        <item quantity="many">La sfocatura dello sfondo di uno scatto Live focus, in %d di foto</item>
+        <item quantity="one">La sfocatura dello sfondo di uno scatto Live focus, in %d foto che questo livello ridimensiona</item>
+        <item quantity="other">La sfocatura dello sfondo di uno scatto Live focus, in %d foto che questo livello ridimensiona</item>
+        <item quantity="many">La sfocatura dello sfondo di uno scatto Live focus, in %d di foto che questo livello ridimensiona</item>
     </plurals>
     <plurals name="compress_loss_xmp">
         <item quantity="one">Le modifiche, le valutazioni, le parole chiave, le didascalie e i tag delle persone salvati da altre app, in %d foto</item>

@@ -76,4 +76,7 @@ private fun relativeSize(quality: Int): Double {
 /** A photo the compress page lists, with what its scan read. Width and height are as displayed. */
 data class CompressibleImage(val path: String, val size: Long, val width: Int, val height: Int, val info: JpegInfo) {
     fun saving(level: CompressionLevel): Long = estimatedSaving(size, width, height, info.quality, level)
+
+    /** The copy at [level] is smaller in pixels, so it drops the SEF entries tied to the original's size. An unknown size counts as resized. */
+    fun resizedAt(level: CompressionLevel): Boolean = width <= 0 || height <= 0 || target(width, height, level).let { it.width != width || it.height != height }
 }

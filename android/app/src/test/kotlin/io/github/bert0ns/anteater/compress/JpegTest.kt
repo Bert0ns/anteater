@@ -265,4 +265,79 @@ class JpegTest {
         assertEquals(JpegStatus.ELIGIBLE, readJpeg(counting).status)
         assertTrue("read $read bytes", read < 2_000)
     }
+
+    private val samsungEntries = listOf(
+        "Image_UTC_Data" to ascii("1714558830123"),
+        "PhotoEditor_Re_Edit_Data" to ByteArray(40) { it.toByte() },
+        "MCC_Data" to ascii("222"),
+        "DualShot_Meta_Info" to ByteArray(12) { 7 },
+        "DualShot_DepthMap_1" to ByteArray(300) { (it * 3).toByte() },
+        "Camera_Capture_Mode_Info" to ascii("{\"mode\":\"night\"}"),
+        "Watermark_Info" to ascii("x"),
+        "MotionPhoto_Data" to ByteArray(64) { 1 },
+    )
+
+    /** The entries of a SEF trailer that follows a plain image, as (name, payload) pairs. */
+    private fun entries(trailer: ByteArray): List<Pair<String, List<Byte>>> {
+        val file = jpeg(EXIF) + trailer
+        val bytes = file.asBytes()
+        return sef(bytes)!!.entries.map { it.name to bytes.read(it.payloadAt, it.payloadLength.toInt()).toList() }
+    }
+
+    @Test
+    fun `a copy keeps the capture info at any size, Revert and Live focus only at the same size, and nothing else`() {
+        val names = samsungEntries.map { it.first } + listOf("SingeShot_DepthMap_1", "SingleShot_Meta_Info", "Original_Path_Hash_Key")
+        assertEquals(
+            listOf("Image_UTC_Data", "PhotoEditor_Re_Edit_Data", "MCC_Data", "DualShot_Meta_Info", "DualShot_DepthMap_1", "Camera_Capture_Mode_Info", "SingeShot_DepthMap_1", "SingleShot_Meta_Info", "Original_Path_Hash_Key"),
+            names.filter { keepsSefEntry(it, sameSize = true) },
+        )
+        assertEquals(listOf("Image_UTC_Data", "MCC_Data", "Camera_Capture_Mode_Info"), names.filter { keepsSefEntry(it, sameSize = false) })
+        assertFalse(keepsSefEntry("MotionPhoto_Data", sameSize = true))
+    }
+
+    @Test
+    fun `a rebuilt SEF trailer copies the picked entries byte for byte under a new directory`() {
+        val original = withSefEntries(ultraHdr(), samsungEntries)
+        val kept = samsungEntries.filter { keepsSefEntry(it.first, sameSize = true) }
+
+        val trailer = sefTrailer(original.asBytes()) { keepsSefEntry(it, sameSize = true) }!!
+
+        assertEquals(kept.map { (name, data) -> name to data.toList() }, entries(trailer))
+        val types = sef((jpeg(EXIF) + trailer).asBytes())!!.entries.map { it.record.toList() }
+        assertEquals(samsungEntries.indices.filter { keepsSefEntry(samsungEntries[it].first, sameSize = true) }.map { listOf<Byte>(0, 0, (0x01 + it).toByte(), 0x0A) }, types)
+        assertEquals(listOf<Byte>(107, 0, 0, 0), sef((jpeg(EXIF) + trailer).asBytes())!!.version.toList())
+    }
+
+    @Test
+    fun `a scaled copy's trailer holds the capture info only, and a Motion Photo's video is never copied`() {
+        val original = withSefEntries(jpeg(EXIF), samsungEntries)
+
+        val trailer = sefTrailer(original.asBytes()) { keepsSefEntry(it, sameSize = false) }!!
+
+        assertEquals(listOf("Image_UTC_Data", "MCC_Data", "Camera_Capture_Mode_Info"), entries(trailer).map { it.first })
+        assertTrue(entries(sefTrailer(original.asBytes()) { keepsSefEntry(it, sameSize = true) }!!).none { it.first == "MotionPhoto_Data" })
+    }
+
+    @Test
+    fun `no trailer is written when there is none, none is kept or it does not parse`() {
+        assertNull(sefTrailer(jpeg(EXIF).asBytes()) { true })
+        assertNull(sefTrailer(withSef(jpeg(EXIF), "Watermark_Info").asBytes()) { keepsSefEntry(it, sameSize = true) })
+        // A block whose size, the last field of the directory, runs past the directory.
+        val broken = withSef(jpeg(EXIF), "Image_UTC_Data").also { it[it.size - 9] = 0x7F }
+        assertNull(sefTrailer(broken.asBytes()) { true })
+    }
+
+    @Test
+    fun `a copy with a rebuilt trailer after its gain map and marker reads as an eligible Ultra HDR photo with those entries`() {
+        val original = withSefEntries(ultraHdr(), samsungEntries)
+        val trailer = sefTrailer(original.asBytes()) { keepsSefEntry(it, sameSize = true) }!!
+        val copy = withMarker(ultraHdr(), markerSegment(CompressionLevel.HIGH, Instant.EPOCH)) + trailer
+
+        val info = readJpeg(copy)
+
+        assertEquals(JpegStatus.ELIGIBLE, info.status)
+        assertTrue(info.gainMap)
+        assertEquals("high", info.marker?.level)
+        assertEquals(Losses(reEdit = true, depthMap = true, xmp = true), info.losses)
+    }
 }

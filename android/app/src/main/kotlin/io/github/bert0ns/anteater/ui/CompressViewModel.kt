@@ -56,7 +56,7 @@ private fun List<CompressibleImage>.pageOf(page: Int) = drop(page * COMPRESS_PAG
 /** How many pages [size] photos take, at least one. */
 fun compressPageCount(size: Int) = maxOf(1, (size + COMPRESS_PAGE_SIZE - 1) / COMPRESS_PAGE_SIZE)
 
-/** How many of the selected photos lose each thing the copy loses (§9). */
+/** How many of the selected photos lose each thing the copy loses at the chosen level (§9). */
 data class LossCounts(val reEdit: Int = 0, val depthMap: Int = 0, val xmp: Int = 0, val c2pa: Int = 0)
 
 /** How many photos, or videos, a summary compresses for real. */
@@ -177,9 +177,11 @@ data class CompressState(
 
     fun estimatedSaving(level: CompressionLevel): Long = selectedPhotos.sumOf { it.saving(level) }
 
-    fun lossCounts(): LossCounts {
+    /** The Revert and Live focus data stay in a copy of the original's size and are lost only by a photo the level makes smaller. */
+    fun lossCounts(level: CompressionLevel): LossCounts {
+        val resized = selectedPhotos.filter { it.resizedAt(level) }.map { it.info.losses }
         val losses = selectedPhotos.map { it.info.losses }
-        return LossCounts(losses.count { it.reEdit }, losses.count { it.depthMap }, losses.count { it.xmp }, losses.count { it.c2pa })
+        return LossCounts(resized.count { it.reEdit }, resized.count { it.depthMap }, losses.count { it.xmp }, losses.count { it.c2pa })
     }
 }
 

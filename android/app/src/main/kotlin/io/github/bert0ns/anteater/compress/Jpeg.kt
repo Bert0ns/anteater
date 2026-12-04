@@ -3,6 +3,7 @@
 // last bytes and the SEF directory, never the image data. Android only: the lab has no counterpart.
 package io.github.bert0ns.anteater.compress
 
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -269,11 +270,15 @@ private fun foreignContainerItem(xmp: String): Boolean = DIRECTORY.findAll(xmp).
     semantics.any { it.trim() !in setOf("Primary", "GainMap") }
 }
 
-/** An SEF entry's name, and where its payload (what follows the name) starts and how long it is. */
-internal class SefEntry(val name: String, val payloadAt: Long, val payloadLength: Long)
+/**
+ * An SEF entry's name, and where its payload (what follows the name) starts and how long it is. Its block, from
+ * [blockAt] for [blockLength] bytes, is the payload with the type and the name before it, and [record] is the first 4
+ * bytes of its directory record, which hold its type.
+ */
+internal class SefEntry(val name: String, val payloadAt: Long, val payloadLength: Long, val blockAt: Long, val blockLength: Long, val record: ByteArray)
 
-/** Samsung's SEF data: where its first data entry starts, and its entries. */
-internal class Sef(val start: Long, val entries: List<SefEntry>) {
+/** Samsung's SEF data: where its first data entry starts, its entries, where its directory starts and the version there. */
+internal class Sef(val start: Long, val entries: List<SefEntry>, val directory: Long, val version: ByteArray) {
     val names get() = entries.map { it.name }
 }
 
@@ -303,10 +308,53 @@ internal fun sef(bytes: Bytes): Sef? {
         if (head.size < 8) return null
         val nameLength = head.le32(4).coerceAtMost(MAX_SEF_NAME)
         val name = String(bytes.read(data + 8, nameLength.toInt()), Charsets.ISO_8859_1)
-        SefEntry(name, data + 8 + nameLength, (entries.le32(i * 12 + 8) - 8 - nameLength).coerceAtLeast(0))
+        val size = entries.le32(i * 12 + 8)
+        SefEntry(name, data + 8 + nameLength, (size - 8 - nameLength).coerceAtLeast(0), data, size, entries.copyOfRange(i * 12, i * 12 + 4))
     }
-    return Sef(start, parsed)
+    return Sef(start, parsed, directory, header.copyOfRange(4, 8))
 }
+
+/**
+ * Whether a compressed copy keeps the SEF entry [name] (§9). The capture time, the country code and the shooting mode
+ * describe the shot, not its pixels, so they stay at any size. Revert's re-edit data and the Live focus entries (the
+ * depth maps, their info and the other camera's image) are tied to the original's pixel grid, so they stay only when
+ * the copy has the original's size ([sameSize]). Every other entry is dropped, since it may describe the original's
+ * pixels or encoding, and a Motion Photo's video is never copied.
+ */
+internal fun keepsSefEntry(name: String, sameSize: Boolean): Boolean = name in SEF_ANY_SIZE || (sameSize && SEF_SAME_SIZE.any { name.startsWith(it) })
+
+private val SEF_ANY_SIZE = setOf("Image_UTC_Data", "MCC_Data", "Camera_Capture_Mode_Info")
+
+/** Prefixes. `SingeShot_` is Samsung's own spelling of the single camera depth map's name. */
+private val SEF_SAME_SIZE = listOf("PhotoEditor_Re_Edit_Data", "Original_Path_Hash_Key", "DualShot_", "SingleShot_", "SingeShot_")
+
+/**
+ * A SEF trailer with the entries of [bytes]' trailer that [keep] picks, each block copied byte for byte and in the
+ * directory's order, then a new directory with each entry's type and the original version, and the tail. The offsets
+ * count back from the directory, so the trailer can follow any image. Null when there is no trailer, it does not
+ * parse, a picked block does not end before the directory, or [keep] picks none.
+ */
+internal fun sefTrailer(bytes: Bytes, keep: (String) -> Boolean): ByteArray? {
+    val sef = sef(bytes) ?: return null
+    val kept = sef.entries.filter { keep(it.name) }
+    if (kept.isEmpty() || kept.any { it.blockLength < 8 || it.blockAt + it.blockLength > sef.directory }) return null
+    val blocks = kept.map { bytes.read(it.blockAt, it.blockLength.toInt()) }
+    val starts = blocks.runningFold(0L) { at, block -> at + block.size }
+    val directoryAt = starts.last()
+    val directory = ByteBuffer.allocate(12 + 12 * kept.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+        put(SEFH).put(sef.version).putInt(kept.size)
+        kept.forEachIndexed { i, entry -> put(entry.record).putInt((directoryAt - starts[i]).toInt()).putInt(blocks[i].size) }
+    }.array()
+    val tail = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putInt(directory.size).put(SEFT).array()
+    return ByteArrayOutputStream().apply {
+        blocks.forEach(::write)
+        write(directory)
+        write(tail)
+    }.toByteArray()
+}
+
+private val SEFH = ascii("SEFH")
+private val SEFT = ascii("SEFT")
 
 private const val MAX_SEF_NAME = 256L
 

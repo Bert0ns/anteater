@@ -73,13 +73,16 @@ fun ultraHdr(iso: Boolean = false, gainMapBytes: ByteArray = jpeg(), primary: (L
 }
 
 /** A Samsung SEF trailer after [image], with an entry per name: type, name and a few bytes of data. */
-fun withSef(image: ByteArray, vararg names: String): ByteArray {
-    val blocks = names.map { name -> le(8) { putShort(0).putShort(0x0A01).putInt(name.length) } + ascii(name) + ByteArray(4) }
+fun withSef(image: ByteArray, vararg names: String): ByteArray = withSefEntries(image, names.map { it to ByteArray(4) })
+
+/** A Samsung SEF trailer after [image], with an entry per name and data, each of its own type (0x0A01 counting up). */
+fun withSefEntries(image: ByteArray, entries: List<Pair<String, ByteArray>>): ByteArray {
+    val blocks = entries.mapIndexed { i, (name, data) -> le(8) { putShort(0).putShort((0x0A01 + i).toShort()).putInt(name.length) } + ascii(name) + data }
     val starts = blocks.runningFold(image.size) { at, block -> at + block.size }
     val directoryAt = starts.last()
-    val directory = le(12 + 12 * names.size) {
-        put(ascii("SEFH")).putInt(107).putInt(names.size)
-        blocks.indices.forEach { putShort(0).putShort(0x0A01).putInt(directoryAt - starts[it]).putInt(blocks[it].size) }
+    val directory = le(12 + 12 * entries.size) {
+        put(ascii("SEFH")).putInt(107).putInt(entries.size)
+        blocks.indices.forEach { putShort(0).putShort((0x0A01 + it).toShort()).putInt(directoryAt - starts[it]).putInt(blocks[it].size) }
     }
     return concat(listOf(image) + blocks + listOf(directory, le(4) { putInt(directory.size) }, ascii("SEFT")))
 }

@@ -488,6 +488,70 @@ class CompressorTest {
         assertEquals("high", read.marker?.level)
     }
 
+    private val samsung = listOf(
+        "Image_UTC_Data" to ascii("1714558830123"),
+        "PhotoEditor_Re_Edit_Data" to ByteArray(40) { it.toByte() },
+        "MCC_Data" to ascii("222"),
+        "DualShot_DepthMap_1" to ByteArray(300) { (it * 3).toByte() },
+        "Camera_Capture_Mode_Info" to ascii("{\"mode\":\"night\"}"),
+        "Watermark_Info" to ascii("x"),
+    )
+
+    /** The SEF entries at the end of [file], as (name, payload) pairs. */
+    private fun sefEntries(file: File): List<Pair<String, List<Byte>>> = withBytes(file) { bytes ->
+        sef(bytes)?.entries.orEmpty().map { it.name to bytes.read(it.payloadAt, it.payloadLength.toInt()).toList() }
+    }
+
+    private fun expected(names: List<String>) = samsung.filter { it.first in names }.map { (name, data) -> name to data.toList() }
+
+    @Test
+    fun `a copy at the original's size keeps the Samsung entries tied to its pixels, after the marker`() {
+        val image = photo("a.jpg", withSefEntries(encodedJpeg(800, 600, 100), samsung))
+        assertEquals(samsung.map { it.first }, sefEntries(File(image.path)).map { it.first }) // the Exif save in photo() keeps the trailer
+
+        val copy = File((compress(image, CompressionLevel.HIGH) as Compression.Done).copy.path)
+
+        assertEquals(expected(listOf("Image_UTC_Data", "PhotoEditor_Re_Edit_Data", "MCC_Data", "DualShot_DepthMap_1", "Camera_Capture_Mode_Info")), sefEntries(copy))
+        val info = readJpeg(copy)
+        assertEquals(JpegStatus.ELIGIBLE, info.status)
+        assertEquals("high", info.marker?.level)
+        assertEquals(Losses(reEdit = true, depthMap = true), info.losses)
+        assertEquals(TAKEN, ExifInterface(copy).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
+        assertEquals(800, BitmapFactory.decodeFile(copy.path).width)
+    }
+
+    @Test
+    fun `a scaled copy keeps only the capture time, the country and the shooting mode`() {
+        // Just above Smallest's 12 MP, so the copy is scaled.
+        val image = photo("a.jpg", withSefEntries(encodedJpeg(4100, 3000, 95), samsung))
+
+        val copy = File((compress(image, CompressionLevel.SMALLEST) as Compression.Done).copy.path)
+
+        assertEquals(expected(listOf("Image_UTC_Data", "MCC_Data", "Camera_Capture_Mode_Info")), sefEntries(copy))
+        assertEquals(JpegStatus.ELIGIBLE, readJpeg(copy).status)
+        assertEquals(Losses(), readJpeg(copy).losses)
+    }
+
+    @Test
+    fun `a copy of a photo with no Samsung entry to keep has no trailer`() {
+        val image = photo("a.jpg", withSef(encodedJpeg(800, 600, 100), "Watermark_Info"))
+
+        val copy = File((compress(image, CompressionLevel.HIGH) as Compression.Done).copy.path)
+
+        assertEquals(null, withBytes(copy) { sef(it) })
+        assertEquals(JpegStatus.ELIGIBLE, readJpeg(copy).status)
+    }
+
+    @Test
+    fun `a preview carries the same trailer as the copy, so its size is the real one`() {
+        val image = photo("a.jpg", withSefEntries(encodedJpeg(800, 600, 100), samsung))
+        val out = copyFileFor(File(volume, "cache/x")).apply { parentFile.mkdirs() }
+
+        assertEquals(null, runBlocking { compressor.preview(File(image.path), CompressionLevel.HIGH, out) })
+
+        assertEquals(expected(listOf("Image_UTC_Data", "PhotoEditor_Re_Edit_Data", "MCC_Data", "DualShot_DepthMap_1", "Camera_Capture_Mode_Info")), sefEntries(out))
+    }
+
     @Test
     fun `a preview is a compressed copy of the photo and touches nothing else`() {
         val image = photo("a.jpg", encodedJpeg(800, 600, 100))
