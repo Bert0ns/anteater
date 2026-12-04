@@ -17,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 private val TEST_THRESHOLDS =
     mapOf(Category.BLURRY to 0.5f, Category.SCREENSHOT to 0.8f, Category.EXACT_DUPLICATE to 0.5f)
@@ -403,5 +404,35 @@ class RankerTest {
 
         assertEquals(kept.identity, stronger.identity)
         assertEquals(emptyList<Candidate>(), Ranker().rank(listOf(clip)))
+    }
+
+    @Test
+    fun `balanced is the default thresholds`() {
+        assertEquals(THRESHOLDS, Preset.BALANCED.thresholds)
+        assertEquals(VIDEO_THRESHOLDS, Preset.BALANCED.videoThresholds)
+    }
+
+    @Test
+    fun `the presets are ordered and stay on the sliders' steps`() {
+        for (table in listOf<(Preset) -> Map<Category, Float>>({ it.thresholds }, { it.videoThresholds })) {
+            val (low, middle, high) = listOf(Preset.AGGRESSIVE, Preset.BALANCED, Preset.CONSERVATIVE).map(table)
+            assertEquals(middle.keys, low.keys)
+            assertEquals(middle.keys, high.keys)
+            for ((category, value) in middle) {
+                assertTrue("$category", low.getValue(category) <= value && value <= high.getValue(category))
+                for (step in listOf(low.getValue(category), high.getValue(category))) {
+                    assertTrue("$category $step", step in 0.05f..1f && (step * 20).roundToInt() / 20f == step)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `only conservative asks a short clip for more than its length`() {
+        val clip = sized("clip.mp4", 1, Signal("short_clips", 1, Category.SHORT_CLIPS, 0.4f))
+
+        val listed = Preset.entries.associateWith { Ranker(it.thresholds, it.videoThresholds).rank(listOf(clip)).single().isCandidate }
+
+        assertEquals(mapOf(Preset.CONSERVATIVE to false, Preset.BALANCED to true, Preset.AGGRESSIVE to true), listed)
     }
 }

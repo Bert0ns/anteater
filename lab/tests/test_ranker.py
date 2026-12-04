@@ -12,7 +12,8 @@ from anteater_lab.model import (
     ReviewState,
     Signal,
 )
-from anteater_lab.ranker import Ranker
+from anteater_lab.ranker import THRESHOLDS as DEFAULT_THRESHOLDS
+from anteater_lab.ranker import VIDEO_THRESHOLDS, Preset, Ranker, preset_thresholds
 
 THRESHOLDS = {Category.BLURRY: 0.5, Category.SCREENSHOT: 0.8, Category.EXACT_DUPLICATE: 0.5}
 
@@ -399,3 +400,47 @@ def test_a_kept_short_clip_stays_kept_when_a_photo_or_a_mistake_raises_its_score
 
     assert stronger.identity == kept.identity
     assert Ranker().rank([clip]) == []  # a kept image comes back only for a new signal
+
+
+def test_balanced_is_the_default_thresholds():
+    assert preset_thresholds(Preset.BALANCED) == (DEFAULT_THRESHOLDS, VIDEO_THRESHOLDS)
+
+
+@pytest.mark.parametrize("media", [0, 1], ids=["photos", "videos"])
+def test_the_presets_are_ordered_and_stay_on_the_sliders_steps(media):
+    low, middle, high = (
+        preset_thresholds(p)[media]
+        for p in (Preset.AGGRESSIVE, Preset.BALANCED, Preset.CONSERVATIVE)
+    )
+
+    assert low.keys() == middle.keys() == high.keys()
+    for category in middle:
+        assert low[category] <= middle[category] <= high[category]
+        for value in (low[category], high[category]):
+            assert 0.05 <= value <= 1.0 and round(value * 20) / 20 == value
+
+
+def test_no_preset_moves_a_category_that_scores_only_0_or_1():
+    fixed = (Category.STICKER, Category.EXACT_DUPLICATE, Category.TAKES)
+
+    for preset in Preset:
+        photos, _ = preset_thresholds(preset)
+        assert all(photos[c] == DEFAULT_THRESHOLDS[c] for c in fixed)
+
+
+@pytest.mark.parametrize(
+    ("preset", "listed"),
+    [(Preset.CONSERVATIVE, False), (Preset.BALANCED, True), (Preset.AGGRESSIVE, True)],
+)
+def test_only_conservative_asks_a_short_clip_for_more_than_its_length(preset, listed):
+    length_alone = Signal("short_clips", 1, Category.SHORT_CLIPS, 0.4)
+    clip = IndexedMedia(
+        MediaRef(Path("clip.mp4"), 1, 0, MediaType.VIDEO),
+        ReviewState.UNREVIEWED,
+        (length_alone,),
+        frozenset(),
+    )
+
+    (candidate,) = Ranker(*preset_thresholds(preset)).rank([clip])
+
+    assert candidate.is_candidate is listed

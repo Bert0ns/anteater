@@ -3,6 +3,7 @@
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 import xxhash
@@ -42,6 +43,56 @@ VIDEO_THRESHOLDS = {
 the photos' slider, which could hide it without a word (docs/design.md, 6.1 and 8). A category
 not listed here has one threshold for both. Picked from the sweep of the video labels
 (docs/design.md, 5). Keep them equal to the app's."""
+
+CONSERVATIVE_THRESHOLDS = {
+    Category.NEAR_DUPLICATE: 0.7,
+    Category.BURST: 0.6,
+    Category.BLURRY: 0.6,
+    Category.BAD_EXPOSURE: 0.7,
+    Category.SCREENSHOT: 0.7,
+    Category.DOCUMENT: 0.5,
+    Category.FORWARDED: 0.7,
+}
+CONSERVATIVE_VIDEO_THRESHOLDS = {
+    Category.BLURRY: 0.25,
+    Category.BAD_EXPOSURE: 0.7,
+    Category.SHORT_CLIPS: 0.45,
+}
+AGGRESSIVE_THRESHOLDS = {
+    Category.NEAR_DUPLICATE: 0.3,
+    Category.BLURRY: 0.2,
+    Category.BAD_EXPOSURE: 0.1,
+    Category.DOCUMENT: 0.1,
+    Category.FORWARDED: 0.45,
+}
+AGGRESSIVE_VIDEO_THRESHOLDS = {
+    Category.BLURRY: 0.1,
+    Category.BAD_EXPOSURE: 0.1,
+    Category.SHORT_CLIPS: 0.2,
+}
+"""Where the sensitivity presets differ from the defaults: a category a preset does not list keeps
+its default, so a retuned default reaches that preset too (docs/design.md, 6.1). Keep them equal to
+the app's."""
+
+
+class Preset(StrEnum):
+    CONSERVATIVE = "conservative"
+    """A shorter review: asks for stronger evidence."""
+    BALANCED = "balanced"
+    """The default thresholds."""
+    AGGRESSIVE = "aggressive"
+    """A longer review that misses less."""
+
+
+def preset_thresholds(preset: Preset) -> tuple[dict[Category, float], dict[Category, float]]:
+    """The photos' thresholds and the videos' of a preset, as `Ranker` takes them."""
+    photos, videos = {
+        Preset.CONSERVATIVE: (CONSERVATIVE_THRESHOLDS, CONSERVATIVE_VIDEO_THRESHOLDS),
+        Preset.BALANCED: ({}, {}),
+        Preset.AGGRESSIVE: (AGGRESSIVE_THRESHOLDS, AGGRESSIVE_VIDEO_THRESHOLDS),
+    }[preset]
+    return THRESHOLDS | photos, VIDEO_THRESHOLDS | videos
+
 
 PROTECTION_WEIGHTS = {Protection.FACES: 0.5, Protection.FAVORITE: 0.8, Protection.ALBUM: 0.6}
 """How much a protection signal at score 1 lowers an image's likelihood."""

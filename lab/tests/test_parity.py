@@ -170,3 +170,26 @@ def test_the_video_thresholds_are_a_table_apart_from_the_photos():
     assert parity.mismatches(found_lab, found_android) == [
         "ranker.video.Category.BLURRY: lab 0.15, android 0.2"
     ]
+
+
+def test_each_preset_table_is_compared_apart():
+    lab = (
+        "THRESHOLDS = {\n    Category.BLURRY: 0.4,\n}\n"
+        "AGGRESSIVE_THRESHOLDS = {\n    Category.BLURRY: 0.2,\n}\n"
+        "AGGRESSIVE_VIDEO_THRESHOLDS = {\n    Category.BLURRY: 0.1,\n}\n"
+    )
+    android = (
+        "val THRESHOLDS: Map<Category, Float> = mapOf(\n    Category.BLURRY to 0.4f,\n)\n"
+        "val AGGRESSIVE_THRESHOLDS: Map<Category, Float> = mapOf(\n"
+        "    Category.BLURRY to 0.3f,\n)\n"
+    )
+
+    found_lab = parity.values(lab, parity.LAB_ID, parity.LAB_VERSION, parity.LAB_CONSTANT, "ranker")
+    found_android = parity.values(
+        android, parity.ANDROID_ID, parity.ANDROID_VERSION, parity.ANDROID_CONSTANT, "ranker"
+    )
+
+    assert parity.mismatches(found_lab, found_android) == [
+        "ranker.aggressive.Category.BLURRY: lab 0.2, android 0.3",
+        "ranker.aggressive_video.Category.BLURRY: lab 0.1, android missing",
+    ]

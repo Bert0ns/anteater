@@ -108,7 +108,7 @@ The Compress tab makes large camera JPEGs and videos smaller instead of deleting
 ### Settings and storage map
 
 - **Trash retention**, **Daily scan**, **Haptics**, and **Language** on Android 13 and newer.
-- **Detection thresholds.** A slider for each category except Exact copies, WhatsApp stickers and Takes of one moment, with live candidate counts. Blurry and Too dark or too bright have a second slider for videos, and Short clips has one for videos only.
+- **Detection thresholds.** A slider for each category except Exact copies, WhatsApp stickers and Takes of one moment, with live candidate counts. Blurry and Too dark or too bright have a second slider for videos, and Short clips has one for videos only. Three presets, Conservative, Balanced and Aggressive, set every slider at once for a shorter or a deeper review.
 - **Excluded folders.** Folders and their subfolders left out of the review and the map.
 - **Storage map.** A treemap of the photo and video space per folder. Tap a block for its size, file count and video share, open it, or exclude the folder.
 - **Scan report.** The last scan, the steps that have not covered every file and what the app takes on the phone.
@@ -250,7 +250,7 @@ python3 lab/scripts/check_parity.py
 
 ## Roadmap
 
-The next steps are in [`docs/design.md`](docs/design.md#11-future-work-and-open-questions), section 11. The main ones are learning each category's threshold from your keep and trash decisions, and a single recall setting in place of one slider per category.
+The next steps are in [`docs/design.md`](docs/design.md#11-future-work-and-open-questions), section 11. The main ones are learning each category's threshold from your keep and trash decisions, and measuring the recall of the sensitivity presets.
 
 ## License
 

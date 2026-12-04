@@ -41,6 +41,52 @@ val VIDEO_THRESHOLDS: Map<Category, Float> = mapOf(
     Category.SHORT_CLIPS to 0.3f,
 )
 
+val CONSERVATIVE_THRESHOLDS: Map<Category, Float> = mapOf(
+    Category.NEAR_DUPLICATE to 0.7f,
+    Category.BURST to 0.6f,
+    Category.BLURRY to 0.6f,
+    Category.BAD_EXPOSURE to 0.7f,
+    Category.SCREENSHOT to 0.7f,
+    Category.DOCUMENT to 0.5f,
+    Category.FORWARDED to 0.7f,
+)
+
+val CONSERVATIVE_VIDEO_THRESHOLDS: Map<Category, Float> = mapOf(
+    Category.BLURRY to 0.25f,
+    Category.BAD_EXPOSURE to 0.7f,
+    Category.SHORT_CLIPS to 0.45f,
+)
+
+val AGGRESSIVE_THRESHOLDS: Map<Category, Float> = mapOf(
+    Category.NEAR_DUPLICATE to 0.3f,
+    Category.BLURRY to 0.2f,
+    Category.BAD_EXPOSURE to 0.1f,
+    Category.DOCUMENT to 0.1f,
+    Category.FORWARDED to 0.45f,
+)
+
+val AGGRESSIVE_VIDEO_THRESHOLDS: Map<Category, Float> = mapOf(
+    Category.BLURRY to 0.1f,
+    Category.BAD_EXPOSURE to 0.1f,
+    Category.SHORT_CLIPS to 0.2f,
+)
+
+/**
+ * A sensitivity preset: a set of thresholds for the photos and the videos, whole. The tables above hold only where one differs from the
+ * defaults, so a category they do not list keeps its default and a retuned default reaches the preset too (docs/design.md §6.1). Keep
+ * them equal to the lab's.
+ */
+enum class Preset(val thresholds: Map<Category, Float>, val videoThresholds: Map<Category, Float>) {
+    /** A shorter review: asks for stronger evidence. */
+    CONSERVATIVE(THRESHOLDS + CONSERVATIVE_THRESHOLDS, VIDEO_THRESHOLDS + CONSERVATIVE_VIDEO_THRESHOLDS),
+
+    /** The default thresholds. */
+    BALANCED(THRESHOLDS, VIDEO_THRESHOLDS),
+
+    /** A longer review that misses less. */
+    AGGRESSIVE(THRESHOLDS + AGGRESSIVE_THRESHOLDS, VIDEO_THRESHOLDS + AGGRESSIVE_VIDEO_THRESHOLDS),
+}
+
 /** How much a protection signal at score 1 lowers an image's likelihood. */
 val PROTECTION_WEIGHTS: Map<Protection, Float> =
     mapOf(Protection.FACES to 0.5f, Protection.FAVORITE to 0.8f, Protection.ALBUM to 0.6f)

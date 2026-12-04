@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater.review
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.bert0ns.anteater.model.Category
+import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 
@@ -38,6 +39,12 @@ class Thresholds(private val preferences: SharedPreferences) {
         preferences.edit {
             if (value == VIDEO_THRESHOLDS[category]) remove(videoKey(category)) else putFloat(videoKey(category), value)
         }
+    }
+
+    /** Sets every slider to the [preset]'s value. What equals a default is not stored, so Balanced is [reset]. */
+    fun apply(preset: Preset) {
+        for ((category, value) in preset.thresholds) if (category !in FIXED) this[category] = value
+        for ((category, value) in preset.videoThresholds) setVideo(category, value)
     }
 
     fun reset() = preferences.edit {

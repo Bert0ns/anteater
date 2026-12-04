@@ -18,6 +18,7 @@ import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.pipeline.Coverage
 import io.github.bert0ns.anteater.pipeline.Stats
+import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.review.Decision
 import io.github.bert0ns.anteater.review.PAGE_SIZE
@@ -668,6 +669,22 @@ class ReviewViewModelTest {
 
         assertEquals(3, model.state.value.thresholdCounts[Category.BLURRY])
         assertEquals(THRESHOLDS, app.thresholds.values)
+    }
+
+    @Test
+    fun `a preset picked in settings sets both sections and counts the lists again`() {
+        blurry("/sdcard/a.jpg", 0.9f)
+        blurry("/sdcard/b.jpg", 0.45f)
+        val model = ReviewViewModel(app)
+        model.openThresholds()
+        settle(model) { it.state.value.screen == Screen.Thresholds && it.state.value.thresholdCounts.isNotEmpty() }
+
+        model.applyPreset(Preset.CONSERVATIVE)
+        settle(model) { it.state.value.thresholds == Preset.CONSERVATIVE.thresholds }
+
+        assertEquals(Preset.CONSERVATIVE.videoThresholds, model.state.value.videoThresholds)
+        assertEquals(1, model.state.value.thresholdCounts[Category.BLURRY])
+        assertEquals(2, model.state.value.defaultCounts[Category.BLURRY])
     }
 
     @Test

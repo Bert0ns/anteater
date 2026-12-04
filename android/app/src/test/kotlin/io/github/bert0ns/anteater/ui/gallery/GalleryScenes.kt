@@ -957,7 +957,7 @@ val scenes: List<Scene> = listOf(
         click(str(R.string.settings_delete_embeddings))
         awaitText(str(R.string.settings_delete_embeddings_confirm))
     },
-    Scene("thresholds", "Detection thresholds", "Move a slider to list more or fewer images in a category, read how many that adds or removes, or reset to the defaults.", Variant.full) {
+    Scene("thresholds", "Detection thresholds", "Pick a sensitivity preset, move a slider to list more or fewer images in a category, read how many that adds or removes, or reset to the defaults.", Variant.full) {
         world.library()
         world.commit()
         val model = app()
