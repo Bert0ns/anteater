@@ -14,6 +14,7 @@ import io.github.bert0ns.anteater.pipeline.Coverage
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.pipeline.coverage
+import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 import io.github.bert0ns.anteater.review.CategorySummary
@@ -435,6 +436,12 @@ class ReviewViewModel @JvmOverloads constructor(
     /** The same for a video's threshold, which only the categories with a graded video score have. */
     fun setVideoThreshold(category: Category, value: Float) = load {
         app.thresholds.setVideo(category, value)
+        it.withThresholds()
+    }
+
+    /** Sets every slider of both sections to the preset's value. */
+    fun applyPreset(preset: Preset) = load {
+        app.thresholds.apply(preset)
         it.withThresholds()
     }
 

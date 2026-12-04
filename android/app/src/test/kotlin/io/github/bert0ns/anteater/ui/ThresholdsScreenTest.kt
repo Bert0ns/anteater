@@ -5,6 +5,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import io.github.bert0ns.anteater.model.Category
+import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -166,5 +169,41 @@ class ThresholdsScreenTest {
         compose.onNodeWithText("1 video to review").assertExists()
         compose.onNodeWithText("1 video more than at the default").assertExists()
         compose.onAllNodes(hasText("3 images", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `the preset the sliders match is selected, and picking another reports it with a tick`() {
+        val picked = mutableListOf<Preset>()
+        val feedback = RecordingHaptics()
+        compose.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides feedback) {
+                ThresholdsScreen(THRESHOLDS, emptyMap(), emptyMap(), { _, _ -> }, {}, onPreset = { picked += it })
+            }
+        }
+
+        compose.onNodeWithText("Balanced").assertIsSelected()
+        compose.onNodeWithText("Balanced: the default thresholds.").assertIsDisplayed()
+        compose.onNodeWithText("Conservative").assertIsNotSelected()
+        compose.onNodeWithText("Aggressive").assertIsNotSelected().performClick()
+
+        assertEquals(listOf(Preset.AGGRESSIVE), picked)
+        assertEquals(listOf(Haptic.TICK.type), feedback.types)
+    }
+
+    @Test
+    fun `a video's slider off its preset makes the whole configuration custom`() {
+        compose.setContent {
+            ThresholdsScreen(
+                Preset.AGGRESSIVE.thresholds,
+                emptyMap(),
+                emptyMap(),
+                { _, _ -> },
+                {},
+                videoThresholds = Preset.AGGRESSIVE.videoThresholds + (Category.BLURRY to 0.55f),
+            )
+        }
+
+        compose.onNodeWithText("Custom: your own slider values.").assertIsDisplayed()
+        for (preset in listOf("Conservative", "Balanced", "Aggressive")) compose.onNodeWithText(preset).assertIsNotSelected()
     }
 }

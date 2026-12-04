@@ -1,11 +1,15 @@
 package io.github.bert0ns.anteater.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,6 +35,7 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.DETECTOR_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.VIDEO_ONLY_CATEGORIES
+import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 import io.github.bert0ns.anteater.review.Thresholds
@@ -53,12 +58,20 @@ fun ThresholdsScreen(
     videoCounts: Map<Category, Int> = emptyMap(),
     videoDefaultCounts: Map<Category, Int> = emptyMap(),
     onChangeVideo: (Category, Float) -> Unit = { _, _ -> },
+    onPreset: (Preset) -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     LazyColumn(modifier.fillMaxSize()) {
         item {
             // The direction, which the sliders do not show, in one line. The counts under each slider show the effect.
             Text(stringResource(R.string.thresholds_direction), Modifier.padding(16.dp))
+        }
+        item {
+            // One choice for both sections: the preset the sliders match, if any.
+            Presets(Preset.entries.firstOrNull { it.thresholds == thresholds && it.videoThresholds == videoThresholds }, {
+                haptics.performHapticFeedback(Haptic.TICK.type)
+                onPreset(it)
+            })
         }
         item { SectionHeader(stringResource(R.string.tab_photos)) }
         items(Category.entries.filter { it in DETECTOR_CATEGORIES && it !in Thresholds.FIXED && it !in VIDEO_ONLY_CATEGORIES }, key = { it }) { category ->
@@ -76,6 +89,31 @@ fun ThresholdsScreen(
         }
     }
 }
+
+/** The sensitivity presets above the sliders, with what the current one does. [selected] is null when the sliders match none (§8). */
+@Composable
+private fun Presets(selected: Preset?, onPick: (Preset) -> Unit) {
+    SectionHeader(stringResource(R.string.thresholds_sensitivity))
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (preset in Preset.entries) FilterChip(preset == selected, { onPick(preset) }, { Text(stringResource(preset.label)) })
+    }
+    val note = selected?.note ?: R.string.preset_custom_note
+    Text(stringResource(note), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private val Preset.label: Int
+    get() = when (this) {
+        Preset.CONSERVATIVE -> R.string.preset_conservative
+        Preset.BALANCED -> R.string.preset_balanced
+        Preset.AGGRESSIVE -> R.string.preset_aggressive
+    }
+
+private val Preset.note: Int
+    get() = when (this) {
+        Preset.CONSERVATIVE -> R.string.preset_conservative_note
+        Preset.BALANCED -> R.string.preset_balanced_note
+        Preset.AGGRESSIVE -> R.string.preset_aggressive_note
+    }
 
 @Composable
 private fun SectionHeader(title: String) {

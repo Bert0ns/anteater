@@ -3,9 +3,11 @@ package io.github.bert0ns.anteater.review
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.model.Category
+import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -122,5 +124,27 @@ class ThresholdsTest {
     @Test(expected = IllegalArgumentException::class)
     fun `a category with no graded video score has no video threshold to set`() {
         Thresholds(preferences).setVideo(Category.FORWARDED, 0.5f)
+    }
+
+    @Test
+    fun `a preset sets the sliders of photos and videos, which stay editable, and stores no default`() {
+        Thresholds(preferences).apply(Preset.AGGRESSIVE)
+
+        assertEquals(Preset.AGGRESSIVE.thresholds, Thresholds(preferences).values)
+        assertEquals(Preset.AGGRESSIVE.videoThresholds, Thresholds(preferences).videoValues)
+        // Screenshots keep their default under this preset, so nothing is stored for them.
+        assertFalse(preferences.contains("threshold_SCREENSHOT"))
+        Thresholds(preferences)[Category.BLURRY] = 0.75f
+        assertEquals(0.75f, Thresholds(preferences).values.getValue(Category.BLURRY))
+    }
+
+    @Test
+    fun `balanced replaces every override with the defaults`() {
+        Thresholds(preferences).apply(Preset.CONSERVATIVE)
+        Thresholds(preferences)[Category.BLURRY] = 0.75f
+
+        Thresholds(preferences).apply(Preset.BALANCED)
+
+        assertEquals(emptyMap<String, Any>(), preferences.all)
     }
 }

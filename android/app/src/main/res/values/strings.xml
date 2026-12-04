@@ -365,6 +365,15 @@
     <string name="settings_language">Language</string>
     <string name="settings_thresholds">Detection thresholds</string>
     <string name="thresholds_direction">Move a slider left to see more images or videos, right to see fewer.</string>
+    <string name="thresholds_sensitivity">Sensitivity</string>
+    <string name="preset_conservative">Conservative</string>
+    <string name="preset_balanced">Balanced</string>
+    <string name="preset_aggressive">Aggressive</string>
+    <string name="preset_conservative_note">Conservative: a shorter review that misses more.</string>
+    <string name="preset_balanced_note">Balanced: the default thresholds.</string>
+    <string name="preset_aggressive_note">Aggressive: a longer review that misses less.</string>
+    <!-- Shown when the sliders match none of the three presets. -->
+    <string name="preset_custom_note">Custom: your own slider values.</string>
     <plurals name="thresholds_more">
         <item quantity="one">%d image more than at the default</item>
         <item quantity="other">%d images more than at the default</item>

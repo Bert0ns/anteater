@@ -17,7 +17,7 @@ import numpy as np
 from anteater_lab.folders import is_camera_folder, is_messaging_folder, is_sticker_folder
 from anteater_lab.labels import Decision, Label, Stratum
 from anteater_lab.model import Category, IndexedMedia, ReviewState
-from anteater_lab.ranker import THRESHOLDS, Ranker
+from anteater_lab.ranker import THRESHOLDS, Preset, Ranker, preset_thresholds
 
 SAMPLING_THRESHOLDS = {
     Category.EXACT_DUPLICATE: 0.5,
@@ -83,6 +83,17 @@ class CurvePoint:
 
 
 @dataclass
+class PresetResult:
+    """What a sensitivity preset catches and costs, all categories together."""
+
+    preset: Preset
+    caught: int
+    false_positives: int
+    candidates: int
+    weighted_recall: float | None
+
+
+@dataclass
 class Report:
     labeled: int
     unmatched: int
@@ -96,6 +107,8 @@ class Report:
     images: int
     categories: list[CategoryResult]
     curve: list[CurvePoint]
+    presets: list[PresetResult]
+    """At the preset's own thresholds, whatever the report's are."""
     weighted_recall: float | None
     """Recall for the whole library: every label counts for as many images as its stratum has
     in the index per label in the sample, since the sample takes half of its images from the
@@ -171,6 +184,7 @@ def evaluate(
             for j, category in enumerate(categories)
         ],
         curve=[_curve_point(scores, deletable, kept, weights, target) for target in targets],
+        presets=[_preset_result(preset, images, deletable, kept, weights) for preset in Preset],
         weighted_recall=_weighted_recall(flagged, deletable, weights),
         derived_strata=derived,
         missed=[images[i].ref.path for i in missed],
@@ -212,6 +226,25 @@ def _weighted_recall(
 ) -> float | None:
     total = weights[deletable].sum()
     return float(weights[deletable][flagged[deletable]].sum() / total) if total else None
+
+
+def _preset_result(
+    preset: Preset,
+    images: Sequence[IndexedMedia],
+    deletable: np.ndarray,
+    kept: np.ndarray,
+    weights: np.ndarray,
+) -> PresetResult:
+    ranked = Ranker(*preset_thresholds(preset)).rank(images)
+    candidates = {c.image.ref.path for c in ranked if c.is_candidate}
+    flagged = np.array([image.ref.path in candidates for image in images], bool)
+    return PresetResult(
+        preset,
+        caught=int(flagged[deletable].sum()),
+        false_positives=int(flagged[kept].sum()),
+        candidates=int(flagged.sum()),
+        weighted_recall=_weighted_recall(flagged, deletable, weights),
+    )
 
 
 def _curve_point(
@@ -343,6 +376,19 @@ def format_report(report: Report) -> str:
             f"{_percent(point.weighted_recall):>7}  "
             f"{f'{point.caught}/{report.deletable}':7} {point.false_positives:5} "
             f"{point.candidates:10}  {lowered}"
+        )
+    lines += [
+        "",
+        "sensitivity presets, each at its own thresholds:",
+        f"{'preset':12} {'recall':>6} {'library':>7}  {'caught':7} {'keeps':>5} {'candidates':>10}",
+    ]
+    for result in report.presets:
+        recall = result.caught / report.deletable if report.deletable else None
+        lines.append(
+            f"{result.preset.value:12} {_percent(recall):>6} "
+            f"{_percent(result.weighted_recall):>7}  "
+            f"{f'{result.caught}/{report.deletable}':7} {result.false_positives:5} "
+            f"{result.candidates:10}"
         )
     for result in report.categories:
         where = "" if result.category is Category.STICKER else ", outside sticker folders"

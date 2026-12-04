@@ -98,7 +98,7 @@ With `--clusters`, similar images in the sample (by MobileCLIP embedding) come f
 uv run anteater-lab evaluate            # --out data/report.txt to keep a copy
 ```
 
-Prints the recall on the labeled images with the current thresholds, and the number of candidates it costs over the whole index. Per category, it counts the images labeled delete and keep that the category flags. A sticker runs neither blur nor exposure, so the `blurry` and `bad_exposure` rows count no sticker (`docs/design.md` §5). Then it suggests a threshold for every category, chosen together so that all categories at once reach 80% recall with as few candidates as it can find: copy them into `THRESHOLDS` in `anteater_lab/ranker.py`. It ends with the images labeled delete that no detector flagged. When videos have labels, the same report follows for them alone, after a `videos` line. The report lists paths of personal images, so keep it under `lab/data/`.
+Prints the recall on the labeled images with the current thresholds, and the number of candidates it costs over the whole index. Per category, it counts the images labeled delete and keep that the category flags. A sticker runs neither blur nor exposure, so the `blurry` and `bad_exposure` rows count no sticker (`docs/design.md` §5). Then it suggests a threshold for every category, chosen together so that all categories at once reach 80% recall with as few candidates as it can find: copy them into `THRESHOLDS` in `anteater_lab/ranker.py`. A table of the sensitivity presets shows the recall, the keeps flagged and the candidates of each at its own thresholds (`docs/design.md` §6.1). It ends with the images labeled delete that no detector flagged. When videos have labels, the same report follows for them alone, after a `videos` line. The report lists paths of personal images, so keep it under `lab/data/`.
 
 ## Layout
 
@@ -125,4 +125,4 @@ Prints the recall on the labeled images with the current thresholds, and the num
 | `anteater_lab.labeling` | Sampling and the local labeling web page |
 | `anteater_lab.evaluation` | Recall per category, threshold sweep and missed images |
 | `anteater_lab.comparison` | What a scan option that changes outputs does to the candidates, the recall and each category's order |
-| `anteater_lab.ranker` | `Ranker`: per-category thresholds, candidates and the review order |
+| `anteater_lab.ranker` | `Ranker`: per-category thresholds, sensitivity presets, candidates and the review order |

@@ -5,6 +5,7 @@ import pytest
 from anteater_lab.evaluation import evaluate, format_report
 from anteater_lab.labels import Decision, Label, Stratum
 from anteater_lab.model import Category, IndexedMedia, MediaRef, ReviewState, Signal
+from anteater_lab.ranker import Preset
 
 THRESHOLDS = {Category.BLURRY: 0.5, Category.SCREENSHOT: 0.5}
 
@@ -273,3 +274,22 @@ def test_sweep_counts_what_a_threshold_adds_to_the_candidates_the_others_make():
     # "both" is a candidate for its screenshot score anyway
     assert (low.added_caught, low.added_false_positives, low.added_candidates) == (1, 1, 2)
     assert (high.added_caught, high.added_false_positives, high.added_candidates) == (1, 0, 1)
+
+
+def test_the_report_prices_each_preset():
+    images = [image("faint", blur=0.25), image("clear", blur=0.45), image("strong", blur=0.9)]
+    labels = [
+        label("faint", Decision.DELETE),
+        label("clear", Decision.KEEP),
+        label("strong", Decision.DELETE),
+    ]
+
+    report = evaluate(images, labels)
+
+    found = {p.preset: (p.caught, p.false_positives, p.candidates) for p in report.presets}
+    assert found == {
+        Preset.CONSERVATIVE: (1, 0, 1),
+        Preset.BALANCED: (1, 1, 2),
+        Preset.AGGRESSIVE: (2, 1, 3),
+    }
+    assert "aggressive" in format_report(report)

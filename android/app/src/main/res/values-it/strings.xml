@@ -416,6 +416,14 @@
     <string name="settings_language">Lingua</string>
     <string name="settings_thresholds">Soglie di rilevamento</string>
     <string name="thresholds_direction">Sposta a sinistra per vedere più immagini o video, a destra per vederne meno.</string>
+    <string name="thresholds_sensitivity">Sensibilità</string>
+    <string name="preset_conservative">Prudente</string>
+    <string name="preset_balanced">Equilibrata</string>
+    <string name="preset_aggressive">Aggressiva</string>
+    <string name="preset_conservative_note">Prudente: meno da controllare, ma ti sfugge di più.</string>
+    <string name="preset_balanced_note">Equilibrata: le soglie predefinite.</string>
+    <string name="preset_aggressive_note">Aggressiva: più da controllare, e ti sfugge di meno.</string>
+    <string name="preset_custom_note">Personalizzata: i valori scelti con i cursori.</string>
     <plurals name="thresholds_more">
         <item quantity="one">%d immagine in più rispetto al valore predefinito</item>
         <item quantity="other">%d immagini in più rispetto al valore predefinito</item>
