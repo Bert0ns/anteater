@@ -579,7 +579,7 @@
         {
           "id": "compress-loses",
           "term": "Cosa perde la copia di una foto",
-          "desc": "Le informazioni sulla modalità di scatto, il Ripristina originale di Samsung Gallery per una foto modificata, la sfocatura dello sfondo di uno scatto Live focus, le modifiche, le valutazioni, le parole chiave, le didascalie e i tag delle persone salvati da altre app, e le credenziali dei contenuti (C2PA), come l'etichetta «modificata con IA». Il riepilogo elenca quelle che valgono per te prima che tu confermi. Tutto questo torna solo ripristinando l'originale dal cestino."
+          "desc": "Il Ripristina originale di Samsung Gallery per una foto modificata e la sfocatura dello sfondo di uno scatto Live focus, ma solo quando il livello ridimensiona la foto, le modifiche, le valutazioni, le parole chiave, le didascalie e i tag delle persone salvati da altre app, e le credenziali dei contenuti (C2PA), come l'etichetta «modificata con IA». Il riepilogo elenca quelle che valgono per te prima che tu confermi. Tutto questo torna solo ripristinando l'originale dal cestino."
         },
         {
           "id": "compress-videos",
@@ -799,7 +799,7 @@
           {
             "id": "compress-loss",
             "q": "La compressione fa perdere qualcosa?",
-            "a": "Un poco. La data e il luogo restano, ma alcuni extra si perdono, come le informazioni sulla modalità di scatto e il Ripristina originale di Samsung Gallery per una foto, o la modifica dello slow motion di Samsung per un video. Il riepilogo li elenca prima che tu confermi, e l'originale aspetta nel cestino.",
+            "a": "Un poco. La data, il luogo e le informazioni sulla modalità di scatto restano, ma alcuni extra si perdono, come il Ripristina originale di Samsung Gallery per una foto che il livello ridimensiona, o la modifica dello slow motion di Samsung per un video. Il riepilogo li elenca prima che tu confermi, e l'originale aspetta nel cestino.",
             "link": {
               "label": "Cosa perde la copia",
               "to": "features#compress-loses"

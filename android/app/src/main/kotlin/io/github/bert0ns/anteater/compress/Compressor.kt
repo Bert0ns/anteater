@@ -123,6 +123,7 @@ class Compressor(
                         } else {
                             ensureActive()
                             copyExif(original, out, encoded.width, encoded.height)
+                            appendSef(original, out, encoded.sameSize)
                             Refusal.NOT_SMALLER.takeIf { out.length() >= original.length() }
                         }
                     } catch (e: CancellationException) {
@@ -147,12 +148,13 @@ class Compressor(
         if (encoded.refusal != null) return encoded.refusal
         copyExif(original, copy, encoded.width, encoded.height)
         copy.writeBytes(withMarker(copy.readBytes(), markerSegment(level, clock.instant())))
+        appendSef(original, copy, encoded.sameSize)
         Files.setLastModifiedTime(copy.toPath(), FileTime.from(image.mtimeNs, TimeUnit.NANOSECONDS))
         return null
     }
 
-    /** What [encode] wrote: its size, or the reason it did not. */
-    private class Encoded(val width: Int = 0, val height: Int = 0, val refusal: Refusal? = null)
+    /** What [encode] wrote: its size and whether it is the original's, or the reason it did not. */
+    private class Encoded(val width: Int = 0, val height: Int = 0, val sameSize: Boolean = false, val refusal: Refusal? = null)
 
     /** Decodes [original] at [level]'s size and writes the JPEG to [copy], with the gain map checks. No EXIF yet. */
     private fun encode(original: File, copy: File, level: CompressionLevel, checkActive: () -> Unit = {}): Encoded {
@@ -186,7 +188,7 @@ class Compressor(
             bitmap.recycle()
         }
         if (gainMap && !readJpeg(copy).gainMap) return Encoded(refusal = Refusal.GAIN_MAP_LOST)
-        return Encoded(width, height)
+        return Encoded(width, height, sameSize = width == bounds.outWidth && height == bounds.outHeight)
     }
 
     companion object {
@@ -198,6 +200,14 @@ class Compressor(
             })
         }
     }
+}
+
+/**
+ * Appends to [copy] the SEF entries of [original] that it keeps (§9), last, after the marker and any gain map: the
+ * trailer's offsets count from its own directory, and MPF's from its own segment, so neither moves the other.
+ */
+private fun appendSef(original: File, copy: File, sameSize: Boolean) {
+    withBytes(original) { bytes -> sefTrailer(bytes) { keepsSefEntry(it, sameSize) } }?.let(copy::appendBytes)
 }
 
 /**

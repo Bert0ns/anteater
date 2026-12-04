@@ -998,7 +998,7 @@ private fun SummaryDialog(summary: Summary, state: CompressState, busy: Boolean,
                     }
                     if (busy && summary.samples.any { it.preview == SampleResult.Loading }) PreviewsWait()
                     BeforeAfter(summary)
-                    LossWarning(state, state.lossCounts())
+                    LossWarning(state, state.lossCounts(state.level))
                 }
                 Buttons(Modifier.readableWidth().padding(16.dp)) {
                     Button({
@@ -1075,8 +1075,8 @@ private fun BeforeAfter(summary: Summary) {
 internal fun zoomLabel(zoom: Zoom) = stringResource(R.string.compress_zoom, (zoom.share * 100).roundToInt())
 
 /**
- * What the copy loses (§9), with how many of the selected photos each loss touches. Every copy loses the shooting mode
- * info, which matters to almost nobody, so the box is neutral, and red with a warning only when a real loss is listed.
+ * What the copy loses at the chosen level (§9), with how many of the selected photos each loss touches. The box is
+ * neutral, and red with a warning only when a loss is listed.
  */
 @Composable
 private fun LossWarning(state: CompressState, counts: LossCounts) {

@@ -465,7 +465,7 @@ class CompressScreenTest {
         compose.onNodeWithText("Continue with 1 photo").performClick()
 
         awaitText("Compress 1 photo?")
-        compose.onNodeWithText("The date, the place and the camera details are kept, the shooting mode info is not.").assertExists()
+        compose.onNodeWithText("The date, the place, the camera details and the shooting mode info are kept.").assertExists()
         compose.onNodeWithText("The compressed copy also loses:").assertDoesNotExist()
         compose.onAllNodesWithText("Revert", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("other apps saved", substring = true).assertCountEquals(0)
@@ -481,9 +481,9 @@ class CompressScreenTest {
         compose.onNodeWithText("Continue with 2 photos").performClick()
 
         awaitText("Compress 2 photos?")
-        compose.onNodeWithText("The date, the place and the camera details are kept, the shooting mode info is not.").assertExists()
+        compose.onNodeWithText("The date, the place, the camera details and the shooting mode info are kept.").assertExists()
         compose.onNodeWithText("The compressed copy also loses:").assertExists()
-        compose.onNodeWithText("• Samsung Gallery's Revert, for 1 edited photo").assertExists()
+        compose.onNodeWithText("• Samsung Gallery's Revert, for 1 edited photo this level scales down").assertExists()
         compose.onNodeWithText("• The edits, ratings, keywords, captions and people tags that other apps saved, in 1 photo").assertExists()
         compose.onAllNodesWithText("Re-blurring", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Content credentials", substring = true).assertCountEquals(0)

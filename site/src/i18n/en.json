@@ -579,7 +579,7 @@
         {
           "id": "compress-loses",
           "term": "What a photo copy loses",
-          "desc": "The shooting mode info, Samsung Gallery's Revert for an edited photo, the background re-blur of a Live focus shot, the edits, ratings, keywords, captions and people tags that other apps saved, and content credentials (C2PA) such as an edited with AI label. The summary lists the ones that apply before you confirm. All of it comes back only by restoring the original from the trash."
+          "desc": "Samsung Gallery's Revert for an edited photo and the background re-blur of a Live focus shot, but only when the level scales the photo down, the edits, ratings, keywords, captions and people tags that other apps saved, and content credentials (C2PA) such as an edited with AI label. The summary lists the ones that apply before you confirm. All of it comes back only by restoring the original from the trash."
         },
         {
           "id": "compress-videos",
@@ -799,7 +799,7 @@
           {
             "id": "compress-loss",
             "q": "Does compression lose anything?",
-            "a": "A little. The date and the place stay, but some extras are lost, such as a photo's shooting mode info and Samsung Gallery's Revert, or Samsung's slow motion editing on a video. The summary lists them before you confirm, and the original waits in the trash.",
+            "a": "A little. The date, the place and the shooting mode info stay, but some extras are lost, such as Samsung Gallery's Revert on a photo the level scales down, or Samsung's slow motion editing on a video. The summary lists them before you confirm, and the original waits in the trash.",
             "link": {
               "label": "What the copy loses",
               "to": "features#compress-loses"

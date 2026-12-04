@@ -680,15 +680,15 @@
     <string name="compress_compare_tab_failed">Photo %1$d of %2$d: %3$s before, cannot be compressed at this level</string>
     <string name="compress_zoom">Zoom: %1$d%% of full resolution</string>
     <string name="compress_loss_title">What you lose</string>
-    <string name="compress_loss_kept">The date, the place and the camera details are kept, the shooting mode info is not.</string>
+    <string name="compress_loss_kept">The date, the place, the camera details and the shooting mode info are kept.</string>
     <string name="compress_loss_also">The compressed copy also loses:</string>
     <plurals name="compress_loss_re_edit">
-        <item quantity="one">Samsung Gallery\'s Revert, for %d edited photo</item>
-        <item quantity="other">Samsung Gallery\'s Revert, for %d edited photos</item>
+        <item quantity="one">Samsung Gallery\'s Revert, for %d edited photo this level scales down</item>
+        <item quantity="other">Samsung Gallery\'s Revert, for %d edited photos this level scales down</item>
     </plurals>
     <plurals name="compress_loss_depth_map">
-        <item quantity="one">Re-blurring the background of a Live focus shot, in %d photo</item>
-        <item quantity="other">Re-blurring the background of a Live focus shot, in %d photos</item>
+        <item quantity="one">Re-blurring the background of a Live focus shot, in %d photo this level scales down</item>
+        <item quantity="other">Re-blurring the background of a Live focus shot, in %d photos this level scales down</item>
     </plurals>
     <plurals name="compress_loss_xmp">
         <item quantity="one">The edits, ratings, keywords, captions and people tags that other apps saved, in %d photo</item>

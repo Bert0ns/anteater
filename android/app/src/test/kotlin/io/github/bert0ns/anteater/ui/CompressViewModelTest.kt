@@ -141,9 +141,25 @@ class CompressViewModelTest {
         model.toggle(a.path)
         model.toggle(b.path)
 
-        assertEquals(LossCounts(c2pa = 2, depthMap = 1), model.state.value.lossCounts())
+        assertEquals(LossCounts(c2pa = 2), model.state.value.lossCounts(CompressionLevel.SMALLEST))
         assertEquals(a.saving(CompressionLevel.SMALLEST) + b.saving(CompressionLevel.SMALLEST), model.state.value.estimatedSaving(CompressionLevel.SMALLEST))
         assertTrue(model.state.value.estimatedSaving(CompressionLevel.SMALLEST) > 0)
+    }
+
+    @Test
+    fun `the Revert and Live focus losses count only the photos the level scales down`() {
+        val losses = Losses(reEdit = true, depthMap = true, xmp = true)
+        val large = CompressibleImage("/p/large.jpg", 20_000_000, 8000, 6000, JpegInfo(JpegStatus.ELIGIBLE, quality = 92, losses = losses))
+        val small = CompressibleImage("/p/small.jpg", 5_000_000, 4000, 3000, JpegInfo(JpegStatus.ELIGIBLE, quality = 92, losses = losses))
+        listed = listOf(large, small)
+        val model = loaded()
+        model.toggle(large.path)
+        model.toggle(small.path)
+
+        val state = model.state.value
+        assertEquals(LossCounts(xmp = 2), state.lossCounts(CompressionLevel.HIGH))
+        assertEquals(LossCounts(xmp = 2), state.lossCounts(CompressionLevel.BALANCED))
+        assertEquals(LossCounts(reEdit = 1, depthMap = 1, xmp = 2), state.lossCounts(CompressionLevel.SMALLEST))
     }
 
     @Test
