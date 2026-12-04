@@ -167,6 +167,14 @@ class AccessibilityTest {
     }
 
     @Test
+    fun `the licenses screen has targets of 48 dp`() {
+        compose.setContent { LicensesScreen() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("MobileCLIP2-S0").fetchSemanticsNodes().isNotEmpty() }
+
+        assertTouchTargets("licenses")
+    }
+
+    @Test
     fun `the trash has targets of 48 dp`() {
         val at = Instant.now() - Duration.ofDays(3)
         val trashed = listOf(TrashedImage(images[0], at, File("/sdcard/.anteater-trash/x/img1.jpg"), at + Duration.ofDays(30)))
@@ -230,6 +238,18 @@ class AccessibilityTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Reset to defaults"))
         compose.onNodeWithText("Reset to defaults").assertIsDisplayed().performClick()
         assertEquals(1, reset)
+    }
+
+    @Test
+    fun `the licenses screen still works at twice the font size`() {
+        RuntimeEnvironment.setFontScale(2f)
+        compose.setContent { LicensesScreen() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("YuNet").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("YuNet"))
+        compose.onNodeWithText("YuNet").assertIsDisplayed().performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Permission is hereby granted", substring = true))
+        compose.onNodeWithText("Permission is hereby granted", substring = true).assertIsDisplayed()
     }
 
     @Test

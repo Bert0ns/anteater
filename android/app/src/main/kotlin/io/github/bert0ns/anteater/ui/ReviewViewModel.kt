@@ -63,6 +63,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object StorageMap : Screen
     data object Thresholds : Screen
+    data object Licenses : Screen
 
     /** The history of freed space (docs/design.md §8), opened from Settings. */
     data object SpaceFreed : Screen
@@ -77,11 +78,11 @@ val Screen.destination: Destination
         Screen.Home, is Screen.Category, Screen.Videos -> Destination.Clean
         is Screen.Trash -> from
         Screen.Compress -> Destination.Compress
-        Screen.Settings, Screen.Thresholds, Screen.StorageMap, Screen.SpaceFreed -> Destination.Settings
+        Screen.Settings, Screen.Thresholds, Screen.StorageMap, Screen.SpaceFreed, Screen.Licenses -> Destination.Settings
     }
 
 /** A full screen view covers the navigation bar. */
-val Screen.coversNavigation: Boolean get() = this is Screen.Category || this == Screen.Videos || this is Screen.Trash || this == Screen.Thresholds || this == Screen.StorageMap || this == Screen.SpaceFreed
+val Screen.coversNavigation: Boolean get() = this is Screen.Category || this == Screen.Videos || this is Screen.Trash || this == Screen.Thresholds || this == Screen.StorageMap || this == Screen.SpaceFreed || this == Screen.Licenses
 
 /** What the "Free now" dialog deletes: the trash items [decision] made that are still in the trash. */
 data class FreeNow(val decision: Decision, val items: List<TrashedImage>)
@@ -415,6 +416,8 @@ class ReviewViewModel @JvmOverloads constructor(
     /** Reads counts for the defaults and current thresholds; reloaded when opened and when a scan progresses. */
     fun openThresholds() = showThresholds(onlyIfOpen = false)
 
+    fun openLicenses() = queue { it.copy(screen = Screen.Licenses) }
+
     /** Reads the counts again after a scan changed something. Does nothing once the user has left the screen, even if this was queued before. */
     fun reloadThresholds() = showThresholds(onlyIfOpen = true)
 
@@ -492,8 +495,8 @@ class ReviewViewModel @JvmOverloads constructor(
             when {
                 state.screen == Screen.StorageMap && state.storageMap.size > 1 ->
                     state.copy(storageMap = state.storageMap.dropLast(1))
-                // The map, the thresholds and the freed space open from Settings, and go back to it.
-                state.screen == Screen.Thresholds || state.screen == Screen.StorageMap || state.screen == Screen.SpaceFreed -> state.copy(screen = Screen.Settings)
+                // The map, the thresholds, the freed space and the licenses open from Settings, and go back to it.
+                state.screen == Screen.Thresholds || state.screen == Screen.StorageMap || state.screen == Screen.SpaceFreed || state.screen == Screen.Licenses -> state.copy(screen = Screen.Settings)
                 // The trash opens from the top bar of every destination, and goes back to it.
                 state.screen == Screen.Trash(Destination.Compress) -> state.copy(screen = Screen.Compress)
                 state.screen == Screen.Trash(Destination.Settings) -> state.copy(screen = Screen.Settings)
@@ -501,7 +504,7 @@ class ReviewViewModel @JvmOverloads constructor(
             }
         }
         // Settings comes back read again, as when it opens: a scan, an exclusion or a purge may have changed it meanwhile.
-        val toSettings = from.screen == Screen.Thresholds || from.screen == Screen.SpaceFreed || (from.screen == Screen.StorageMap && from.storageMap.size <= 1) || from.screen == Screen.Trash(Destination.Settings)
+        val toSettings = from.screen == Screen.Thresholds || from.screen == Screen.SpaceFreed || (from.screen == Screen.StorageMap && from.storageMap.size <= 1) || from.screen == Screen.Licenses || from.screen == Screen.Trash(Destination.Settings)
         if (toSettings) showSettings(onlyIfOpen = true)
     }
 

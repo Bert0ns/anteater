@@ -82,6 +82,7 @@ import io.github.bert0ns.anteater.ui.FreeNowDialog
 import io.github.bert0ns.anteater.ui.FreeNowVisuals
 import io.github.bert0ns.anteater.ui.Haptic
 import io.github.bert0ns.anteater.ui.HomeReloads
+import io.github.bert0ns.anteater.ui.LicensesScreen
 import io.github.bert0ns.anteater.ui.LocalCanFavorite
 import io.github.bert0ns.anteater.ui.LocalFileDetails
 import io.github.bert0ns.anteater.ui.ReviewOrderMenu
@@ -394,6 +395,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 Screen.StorageMap -> state.storageMap.takeIf { it.size > 1 }?.last()?.name ?: stringResource(R.string.storage_map)
                                 Screen.Thresholds -> stringResource(R.string.settings_thresholds)
                                 Screen.SpaceFreed -> stringResource(R.string.space_freed)
+                                Screen.Licenses -> stringResource(R.string.settings_licenses)
                             },
                             // A folder's name is the user's, and can be long.
                             maxLines = 1,
@@ -500,6 +502,7 @@ private fun AppContent(model: ReviewViewModel) {
                             onOpenThresholds = model::openThresholds,
                             onOpenSpaceFreed = model::openSpaceFreed,
                             spaceFreed = state.spaceFreed?.totalBytes(),
+                            onOpenLicenses = model::openLicenses,
                             retentionDays = state.retentionDays,
                             onRetentionChange = model::chooseRetention,
                             pendingRetention = state.pendingRetention,
@@ -543,6 +546,7 @@ private fun AppContent(model: ReviewViewModel) {
                             atRoot = state.storageMap.size <= 1,
                         )
                         Screen.SpaceFreed -> SpaceFreedScreen(state.spaceFreed, Modifier.readableWidth())
+                        Screen.Licenses -> LicensesScreen(Modifier.readableWidth())
                         Screen.Compress -> CompressScreen(compressModel, progress)
                     }
                 }

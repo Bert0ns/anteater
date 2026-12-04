@@ -1,5 +1,7 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import java.net.URI
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
@@ -267,6 +269,229 @@ val downloadPpocr = tasks.register<DownloadModel>("downloadPpocr") {
     outputDirectory.set(layout.buildDirectory.dir("generated/ppocr"))
 }
 
+/**
+ * Generates the bundled open-source notice asset (`licenses.json`) for all runtime dependencies and
+ * ML models, plus `ppocr/LICENSE` alongside the PP-OCRv4 binary (docs/design.md §5, §8).
+ */
+@CacheableTask
+abstract class GenerateLicenses : DefaultTask() {
+    @get:Input
+    abstract val components: ListProperty<String>
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val mobileClipLicense: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val yunetLicense: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val apache2License: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val mitLicense: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val xxHashLicense: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val onnxRuntimeJar: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val resourcesDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val apacheText = apache2License.get().asFile.readText().trim()
+        val apacheTerms = apacheText.substringBefore("APPENDIX: How to apply").trim()
+        val mitBody = mitLicense.get().asFile.readText().trim()
+        val yunetText = yunetLicense.get().asFile.readText().trim()
+        val xxHashText = xxHashLicense.get().asFile.readText().trim()
+        val mobileClipText = buildString {
+            appendLine("Apple Machine Learning Research Model is licensed under the Apple Machine Learning Research Model License Agreement.")
+            appendLine()
+            appendLine("Derivative notice: Anteater bundles an ONNX conversion of the MobileCLIP2-S0 image encoder prepared by plhery (plhery/mobileclip2-onnx).")
+            appendLine()
+            append(mobileClipLicense.get().asFile.readText().trim())
+        }
+        val ppocrText = buildString {
+            appendLine("Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.")
+            appendLine("ONNX conversion by RapidOCR, Copyright (c) 2021 RapidOCR Authors. All rights reserved.")
+            appendLine()
+            append(apacheTerms)
+        }
+        val cryptohashText = buildString {
+            appendLine("Copyright 2021-2024 Appmattus Limited")
+            appendLine()
+            appendLine(apacheTerms)
+            appendLine()
+            appendLine("---")
+            appendLine()
+            append(xxHashText)
+        }
+        val onnxThirdPartyText = ZipFile(onnxRuntimeJar.get().asFile).use { zip ->
+            val entry = checkNotNull(zip.getEntry("ThirdPartyNotices.txt")) {
+                "ThirdPartyNotices.txt missing from ${onnxRuntimeJar.get().asFile}"
+            }
+            zip.getInputStream(entry).bufferedReader().use { it.readText() }
+                .replace("\r\n", "\n")
+                .trim()
+        }
+
+        val licenses = linkedMapOf(
+            "apache-2.0" to ("Apache License 2.0" to apacheText),
+            "ppocr-apache-2.0" to ("Apache License 2.0" to ppocrText),
+            "cryptohash" to ("Apache License 2.0 & BSD 2-Clause" to cryptohashText),
+            "onnxruntime-mit" to ("MIT License" to "Copyright (c) Microsoft Corporation.\n\n$mitBody"),
+            "onnxruntime-third-party" to ("Third-Party Notices" to onnxThirdPartyText),
+            "checker-qual-mit" to ("MIT License" to "Copyright 2004-present by the Checker Framework developers.\n\n$mitBody"),
+            "yunet-mit" to ("MIT License" to yunetText),
+            "apple-ml-research" to ("Apple Machine Learning Research Model License Agreement" to mobileClipText),
+        )
+
+        val entries = mutableListOf<Map<String, String>>()
+        entries += mapOf(
+            "id" to "mobileclip2-s0",
+            "name" to "MobileCLIP2-S0",
+            "detail" to "Apple (ONNX image encoder conversion by plhery)",
+            "kind" to "model",
+            "license" to "apple-ml-research",
+        )
+        entries += mapOf(
+            "id" to "ppocr-v4",
+            "name" to "PaddleOCR (PP-OCRv4)",
+            "detail" to "Baidu / RapidOCR",
+            "kind" to "model",
+            "license" to "ppocr-apache-2.0",
+        )
+        entries += mapOf(
+            "id" to "yunet",
+            "name" to "YuNet",
+            "detail" to "OpenCV Zoo / Shiqi Yu",
+            "kind" to "model",
+            "license" to "yunet-mit",
+        )
+
+        val parsed = components.get().map { coord ->
+            val parts = coord.split(":")
+            check(parts.size == 3) { "Unexpected component coordinate: $coord" }
+            Triple(parts[0], parts[1], parts[2])
+        }
+        val coordSet = parsed.toSet()
+
+        for ((group, module, version) in parsed) {
+            if (module.endsWith("-bom") || version.contains("empty-to-avoid-conflict")) continue
+            if (module.endsWith("-android") || module.endsWith("-jvm") || module.endsWith("-common")) {
+                val base = module.substringBeforeLast('-')
+                if (Triple(group, base, version) in coordSet) continue
+            }
+            val licenseKey = licenseKeyFor(group, module, version)
+            entries += mapOf(
+                "id" to "$group:$module",
+                "name" to "$group:$module",
+                "detail" to version,
+                "kind" to "library",
+                "license" to licenseKey,
+            )
+            if (group == "com.microsoft.onnxruntime" && module == "onnxruntime-android") {
+                entries += mapOf(
+                    "id" to "com.microsoft.onnxruntime:onnxruntime-third-party",
+                    "name" to "ONNX Runtime third-party notices",
+                    "detail" to version,
+                    "kind" to "library",
+                    "license" to "onnxruntime-third-party",
+                )
+            }
+        }
+
+        val json = buildString {
+            append("{\n  \"licenses\": {\n")
+            licenses.entries.forEachIndexed { idx, (key, pair) ->
+                val comma = if (idx + 1 < licenses.size) "," else ""
+                append("    ").append(jsonString(key)).append(": {\"name\": ")
+                append(jsonString(pair.first)).append(", \"text\": ")
+                append(jsonString(pair.second)).append("}").append(comma).append('\n')
+            }
+            append("  },\n  \"entries\": [\n")
+            entries.forEachIndexed { idx, entry ->
+                val comma = if (idx + 1 < entries.size) "," else ""
+                append("    {")
+                entry.entries.forEachIndexed { fIdx, (k, v) ->
+                    if (fIdx > 0) append(", ")
+                    append(jsonString(k)).append(": ").append(jsonString(v))
+                }
+                append("}").append(comma).append('\n')
+            }
+            append("  ]\n}\n")
+        }
+
+        val assetOut = outputDirectory.file("licenses.json").get().asFile
+        assetOut.parentFile.mkdirs()
+        assetOut.writeText(json)
+
+        val ppocrLicenseOut = resourcesDirectory.file("ppocr/LICENSE").get().asFile
+        ppocrLicenseOut.parentFile.mkdirs()
+        ppocrLicenseOut.writeText("$ppocrText\n")
+    }
+
+    private fun licenseKeyFor(group: String, module: String, version: String): String = when {
+        group == "com.microsoft.onnxruntime" -> "onnxruntime-mit"
+        group == "org.checkerframework" -> "checker-qual-mit"
+        group == "androidx" || group.startsWith("androidx.") -> "apache-2.0"
+        group == "org.jetbrains" || group.startsWith("org.jetbrains.") -> "apache-2.0"
+        group == "io.coil-kt.coil3" -> "apache-2.0"
+        group == "com.appmattus.crypto" -> "cryptohash"
+        group == "com.squareup.okio" -> "apache-2.0"
+        group == "com.google.accompanist" -> "apache-2.0"
+        group == "com.google.guava" -> "apache-2.0"
+        group == "com.google.errorprone" -> "apache-2.0"
+        group == "com.google.j2objc" -> "apache-2.0"
+        group == "com.google.code.findbugs" && module == "jsr305" -> "apache-2.0"
+        group == "org.jspecify" -> "apache-2.0"
+        else -> error("Unknown license for runtime dependency $group:$module:$version; add it to GenerateLicenses in android/app/build.gradle.kts")
+    }
+
+    private fun jsonString(value: String): String = buildString(value.length + 16) {
+        append('"')
+        for (ch in value) {
+            when (ch) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (ch < ' ') append("\\u%04x".format(ch.code)) else append(ch)
+            }
+        }
+        append('"')
+    }
+}
+
+val onnxRuntimeNotices = configurations.create("onnxRuntimeNotices") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+val generateLicenses = tasks.register<GenerateLicenses>("generateLicenses") {
+    mobileClipLicense.set(downloadMobileClip.flatMap { it.outputDirectory.file("mobileclip2_s0/LICENSE") })
+    yunetLicense.set(rootProject.layout.projectDirectory.file("../lab/src/anteater_lab/assets/LICENSE.yunet"))
+    apache2License.set(layout.projectDirectory.file("licenses/Apache-2.0.txt"))
+    mitLicense.set(layout.projectDirectory.file("licenses/MIT.txt"))
+    xxHashLicense.set(layout.projectDirectory.file("licenses/xxHash-BSD-2-Clause.txt"))
+    onnxRuntimeJar.set(layout.file(onnxRuntimeNotices.elements.map { it.single().asFile }))
+    outputDirectory.set(layout.buildDirectory.dir("generated/licenses/assets"))
+    resourcesDirectory.set(layout.buildDirectory.dir("generated/licenses/resources"))
+}
+
 androidComponents {
     onVariants { variant ->
         if (!explicitVersionName.isPresent && (variant.name in setOf("release", "benchmark") || (variant.name == "debug" && useGitVersionOnDebug))) {
@@ -276,8 +501,23 @@ androidComponents {
         if (variant.name !in setOf("debug", "release", "benchmark")) variant.applicationId.set("io.github.bert0ns.anteater.profile")
         // The plugin points the source set of its build type at release's manifest, so this one has to be added here.
         if (variant.name == "nonMinifiedRelease") variant.sources.manifests.addStaticManifestFile("src/nonMinifiedRelease/AndroidManifest.xml")
+        if (variant.name == "release") {
+            generateLicenses.configure {
+                components.set(
+                    provider {
+                        variant.runtimeConfiguration.incoming.resolutionResult.allComponents
+                            .mapNotNull { it.id as? ModuleComponentIdentifier }
+                            .map { "${it.group}:${it.module}:${it.version}" }
+                            .distinct()
+                            .sorted()
+                    },
+                )
+            }
+        }
         variant.sources.assets?.addGeneratedSourceDirectory(downloadMobileClip, DownloadModel::outputDirectory)
+        variant.sources.assets?.addGeneratedSourceDirectory(generateLicenses, GenerateLicenses::outputDirectory)
         variant.sources.resources?.addGeneratedSourceDirectory(downloadPpocr, DownloadModel::outputDirectory)
+        variant.sources.resources?.addGeneratedSourceDirectory(generateLicenses, GenerateLicenses::resourcesDirectory)
         variant.sources.resources?.addGeneratedSourceDirectory(copyPromptEmbeddings, CopyFiles::outputDirectory)
         variant.sources.resources?.addGeneratedSourceDirectory(copyYuNet, CopyFiles::outputDirectory)
     }
@@ -312,6 +552,7 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     implementation(libs.onnxruntime.android)
+    onnxRuntimeNotices(libs.onnxruntime.jvm)
     implementation(libs.tracing)
     implementation(libs.profileinstaller)
     baselineProfile(project(":baselineprofile"))
