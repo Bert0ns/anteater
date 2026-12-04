@@ -979,7 +979,7 @@ class PipelineTest {
     fun `a scan reads the photo headers once, and again when the file changes`() {
         val jpeg = TestImage.texture(64, 48).save(File(root, "DCIM/Camera/a.jpg").apply { parentFile!!.mkdirs() }, Bitmap.CompressFormat.JPEG)
         save("DCIM/Camera/b.png")
-        val reads = mutableListOf<String>()
+        val reads = java.util.Collections.synchronizedList(mutableListOf<String>())
         fun pipeline() = Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), jpegReader = {
             reads += it.name
             io.github.bert0ns.anteater.compress.readPhoto(it)
