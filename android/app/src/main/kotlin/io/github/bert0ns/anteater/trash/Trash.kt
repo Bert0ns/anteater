@@ -146,7 +146,7 @@ class AppTrash(
     /** Told about every path that appeared or disappeared, so MediaStore can catch up. */
     private val changed: (List<String>) -> Unit = {},
 ) : Trash {
-    /** Held while an item is deleted, so two purges that read the same item count it once. */
+    /** Held while an item is deleted, restored, or marked counted, so concurrent purges and restores count each item once. */
     private val deleting = Any()
 
     internal var recordWriter: (File, MediaRef, Instant, Instant, MediaRef?, Boolean) -> Unit = ::writeOrigin
@@ -185,21 +185,27 @@ class AppTrash(
             // Files.move copies across volumes, and a 900 MB video must come back by rename or not at all.
             if (rootOf(target)?.canonicalFile != item.file.parentFile?.parentFile?.canonicalFile) return@filter false
             val copy = item.compressedCopy
-            val copyFolder = if (copy != null && target.exists()) move(copy, favorite = flagged(listOf(copy.path)).isNotEmpty()) ?: return@filter false else null
-            target.parentFile?.mkdirs()
-            val moved = runCatching { mover(item.file, target) }.isSuccess
-            if (moved) {
-                val countedOn = countedOn(item)
-                if (copy != null) {
-                    if (countedOn != null) takenBack += Freed(countedOn, FreedKind.compressed(image.mediaType), -saving(image, copy))
-                    // The copy in the trash, sent there now or before, frees nothing: the user has the original again.
-                    (copyFolder ?: byOriginal[copy]?.file?.parentFile)?.let { markCounted(it, day(clock.instant())) }
+            val copyFavorite = copy != null && target.exists() && flagged(listOf(copy.path)).isNotEmpty()
+            synchronized(deleting) {
+                if (!item.file.isFile) return@synchronized false
+                val copyFolder = if (copy != null && target.exists()) move(copy, favorite = copyFavorite) ?: return@synchronized false else null
+                target.parentFile?.mkdirs()
+                val moved = runCatching { mover(item.file, target) }.isSuccess
+                if (moved) {
+                    val countedOn = countedOn(item)
+                    if (copy != null) {
+                        if (countedOn != null) takenBack += Freed(countedOn, FreedKind.compressed(image.mediaType), -saving(image, copy))
+                        // The copy in the trash, sent there now or before, frees nothing: the user has the original again.
+                        (copyFolder ?: byOriginal[copy]?.file?.parentFile)?.let {
+                            if (it.isDirectory) markCounted(it, day(clock.instant()))
+                        }
+                    }
+                    deleteItem(item.file.parentFile!!)
+                } else if (copyFolder != null && runCatching { mover(File(copyFolder, target.name), target) }.isSuccess) {
+                    deleteItem(copyFolder)
                 }
-                deleteItem(item.file.parentFile!!)
-            } else if (copyFolder != null && runCatching { mover(File(copyFolder, target.name), target) }.isSuccess) {
-                deleteItem(copyFolder)
+                moved
             }
-            moved
         }
         changed(restored.map { it.path })
         tell(takenBack)
@@ -229,8 +235,15 @@ class AppTrash(
             return@io Swap.Untouched
         }
         changed(listOf(original.path))
-        markCounted(folder, day(now))
-        tell(listOf(Freed(day(now), FreedKind.compressed(original.mediaType), saving(original, copyRef))))
+        val counted = synchronized(deleting) {
+            if (folder.isDirectory) {
+                markCounted(folder, day(now))
+                true
+            } else {
+                false
+            }
+        }
+        if (counted) tell(listOf(Freed(day(now), FreedKind.compressed(original.mediaType), saving(original, copyRef))))
         Swap.Swapped(runCatching { target.toMediaRef(original.mediaType) }.getOrDefault(copyRef), favorite)
     }
 

@@ -3,8 +3,11 @@ package io.github.bert0ns.anteater.trash
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.toMediaRef
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -20,6 +23,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** What the trash tells the history of freed space (docs/design.md §9). */
 @RunWith(RobolectricTestRunner::class)
@@ -215,5 +220,30 @@ class TrashFreedSpaceTest {
         broken.moveToTrash(listOf(photo))
 
         assertEquals(listOf(photo), broken.purge(listOf(photo)))
+    }
+
+    @Test
+    fun `a purge racing with a restore does not count the restored file`() = runBlocking {
+        val photo = file("a.jpg", 100)
+        trash.moveToTrash(listOf(photo))
+        val moving = CountDownLatch(1)
+        val allowFinish = CountDownLatch(1)
+        val realMover = trash.mover
+        trash.mover = { from, to ->
+            realMover(from, to)
+            moving.countDown()
+            assertTrue(allowFinish.await(5, TimeUnit.SECONDS))
+        }
+
+        val restoring = async(Dispatchers.Default) { trash.restore(listOf(photo)) }
+        assertTrue(moving.await(5, TimeUnit.SECONDS))
+        val purging = async(Dispatchers.Default) { trash.purge(listOf(photo)) }
+        // Let purge reach the lock while restore still holds it after moving the file back.
+        Thread.sleep(50)
+        allowFinish.countDown()
+
+        assertEquals(listOf(photo), restoring.await())
+        purging.await()
+        assertEquals(emptyList<Freed>(), told)
     }
 }
