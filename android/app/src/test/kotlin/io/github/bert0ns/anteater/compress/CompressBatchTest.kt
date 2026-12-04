@@ -32,7 +32,11 @@ import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.pipeline.ScheduledScan
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.trash.AppTrash
+import io.github.bert0ns.anteater.trash.FreedKind
+import io.github.bert0ns.anteater.trash.SpaceFreed
+import io.github.bert0ns.anteater.trash.bytesByKind
 import io.github.bert0ns.anteater.trash.copyFileFor
+import io.github.bert0ns.anteater.trash.totalBytes
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.HeatLevel
 import kotlinx.coroutines.CompletableDeferred
@@ -87,7 +91,8 @@ class CompressBatchTest {
     private val camera by lazy { File(volume, "DCIM/Camera").apply { mkdirs() } }
     private val index = memoryIndex()
     private var flagged = emptySet<String>()
-    private val trash by lazy { AppTrash({ listOf(volume) }, favorites = { it intersect flagged }) }
+    private val history by lazy { SpaceFreed.forDevice(app) }
+    private val trash by lazy { AppTrash({ listOf(volume) }, favorites = { it intersect flagged }, freed = history::add) }
 
     /** What the worker asked the activity to mark again, and the callback that tells the batch the answer. */
     private val asked: MutableList<List<String>> = Collections.synchronizedList(mutableListOf())
@@ -975,6 +980,26 @@ class CompressBatchTest {
         assertEquals(images.map { it.path }.toSet(), items.map { it.original.path }.toSet())
         assertTrue(items.none { it.original in images })
         assertNull(current())
+    }
+
+    @Test
+    fun `a batch adds what it saved to the history of freed space, and undo takes it back`() {
+        val images = listOf(photo("a.jpg"), photo("b.jpg"))
+        val clip = video("c.mp4")
+        start(*images.toTypedArray())
+        val photos = finished()
+        CompressBatch.dismiss(id())
+        startVideos(clip)
+        val videos = finished()
+
+        val saved = history.records().bytesByKind()
+        assertEquals(photos.savedBytes, saved[FreedKind.COMPRESSED_PHOTOS])
+        assertEquals(videos.savedBytes, saved[FreedKind.COMPRESSED_VIDEOS])
+        assertEquals(photos.savedBytes + videos.savedBytes, history.records().totalBytes())
+
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), photos) })
+
+        assertEquals(videos.savedBytes, history.records().totalBytes())
     }
 
     /** The photos the compress page lists, with the level a marker names, as the scan would leave them. */

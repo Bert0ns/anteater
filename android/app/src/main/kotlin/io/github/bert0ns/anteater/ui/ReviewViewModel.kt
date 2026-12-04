@@ -28,6 +28,7 @@ import io.github.bert0ns.anteater.sources.FavoriteRequests
 import io.github.bert0ns.anteater.sources.FavoriteResult
 import io.github.bert0ns.anteater.sources.favoritePaths
 import io.github.bert0ns.anteater.tracing.traceSuspend
+import io.github.bert0ns.anteater.trash.Freed
 import io.github.bert0ns.anteater.trash.TrashRetention
 import io.github.bert0ns.anteater.trash.TrashedImage
 import io.github.bert0ns.anteater.trash.awayFromItsVolume
@@ -63,6 +64,9 @@ sealed interface Screen {
     data object StorageMap : Screen
     data object Thresholds : Screen
 
+    /** The history of freed space (docs/design.md §8), opened from Settings. */
+    data object SpaceFreed : Screen
+
     /** "Largest videos" (docs/design.md §6.5, §8), opened from the Videos tab of Clean. */
     data object Videos : Screen
 }
@@ -73,11 +77,11 @@ val Screen.destination: Destination
         Screen.Home, is Screen.Category, Screen.Videos -> Destination.Clean
         is Screen.Trash -> from
         Screen.Compress -> Destination.Compress
-        Screen.Settings, Screen.Thresholds, Screen.StorageMap -> Destination.Settings
+        Screen.Settings, Screen.Thresholds, Screen.StorageMap, Screen.SpaceFreed -> Destination.Settings
     }
 
 /** A full screen view covers the navigation bar. */
-val Screen.coversNavigation: Boolean get() = this is Screen.Category || this == Screen.Videos || this is Screen.Trash || this == Screen.Thresholds || this == Screen.StorageMap
+val Screen.coversNavigation: Boolean get() = this is Screen.Category || this == Screen.Videos || this is Screen.Trash || this == Screen.Thresholds || this == Screen.StorageMap || this == Screen.SpaceFreed
 
 /** What the "Free now" dialog deletes: the trash items [decision] made that are still in the trash. */
 data class FreeNow(val decision: Decision, val items: List<TrashedImage>)
@@ -137,6 +141,8 @@ data class ReviewState(
     val embeddingCount: Int = 0,
     /** What Anteater takes on the phone, shown in settings. */
     val storage: StorageUse? = null,
+    /** The history of freed space, read for Settings and its own screen. Null until read. */
+    val spaceFreed: List<Freed>? = null,
     /** What each detector analysed out of the images that need it, and the last finished scan, shown in settings. */
     val coverage: List<Coverage>? = null,
     val lastScan: ScanReport? = null,
@@ -305,12 +311,18 @@ class ReviewViewModel @JvmOverloads constructor(
                 screen = Screen.Settings,
                 excludedFolders = app.index.excludedFolders(),
                 embeddingCount = app.index.embeddingCount(),
+                spaceFreed = readSpaceFreed(),
                 storage = if (it.screen == Screen.Settings) it.storage else null, // a scan re-opens it: keep the old sizes meanwhile
             )
         }
         refreshStorage()
         refreshScanStatus()
     }
+
+    /** Read again each time: the trash and the compression write it in the background. */
+    fun openSpaceFreed() = load { it.copy(screen = Screen.SpaceFreed, spaceFreed = readSpaceFreed()) }
+
+    private suspend fun readSpaceFreed() = withContext(Dispatchers.IO) { app.spaceFreed.records() }
 
     /** Counts outside the lock of [load] too, and under the same rule as [refreshStorage]. */
     private fun refreshScanStatus() {
@@ -480,8 +492,8 @@ class ReviewViewModel @JvmOverloads constructor(
             when {
                 state.screen == Screen.StorageMap && state.storageMap.size > 1 ->
                     state.copy(storageMap = state.storageMap.dropLast(1))
-                // The map and the thresholds open from Settings, and go back to it.
-                state.screen == Screen.Thresholds || state.screen == Screen.StorageMap -> state.copy(screen = Screen.Settings)
+                // The map, the thresholds and the freed space open from Settings, and go back to it.
+                state.screen == Screen.Thresholds || state.screen == Screen.StorageMap || state.screen == Screen.SpaceFreed -> state.copy(screen = Screen.Settings)
                 // The trash opens from the top bar of every destination, and goes back to it.
                 state.screen == Screen.Trash(Destination.Compress) -> state.copy(screen = Screen.Compress)
                 state.screen == Screen.Trash(Destination.Settings) -> state.copy(screen = Screen.Settings)
@@ -489,7 +501,7 @@ class ReviewViewModel @JvmOverloads constructor(
             }
         }
         // Settings comes back read again, as when it opens: a scan, an exclusion or a purge may have changed it meanwhile.
-        val toSettings = from.screen == Screen.Thresholds || (from.screen == Screen.StorageMap && from.storageMap.size <= 1) || from.screen == Screen.Trash(Destination.Settings)
+        val toSettings = from.screen == Screen.Thresholds || from.screen == Screen.SpaceFreed || (from.screen == Screen.StorageMap && from.storageMap.size <= 1) || from.screen == Screen.Trash(Destination.Settings)
         if (toSettings) showSettings(onlyIfOpen = true)
     }
 

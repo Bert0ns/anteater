@@ -12,6 +12,7 @@ import io.github.bert0ns.anteater.pipeline.VideoScanSetting
 import io.github.bert0ns.anteater.review.ReviewOrderSetting
 import io.github.bert0ns.anteater.review.Thresholds
 import io.github.bert0ns.anteater.trash.AppTrash
+import io.github.bert0ns.anteater.trash.SpaceFreed
 import io.github.bert0ns.anteater.trash.TrashRetention
 import io.github.bert0ns.anteater.ui.CleanTabSetting
 import io.github.bert0ns.anteater.ui.HapticsSetting
@@ -42,6 +43,9 @@ class AnteaterApp : Application() {
     val notificationPreferences: NotificationPreferences by lazy {
         NotificationPreferences(getSharedPreferences("settings", MODE_PRIVATE))
     }
+
+    /** What the trash writes to as it frees space (docs/design.md §9). */
+    val spaceFreed: SpaceFreed by lazy { SpaceFreed.forDevice(this) }
     val trash: AppTrash by lazy { AppTrash.forDevice(this, retention = { trashRetention.duration }) }
 
     override fun onCreate() {

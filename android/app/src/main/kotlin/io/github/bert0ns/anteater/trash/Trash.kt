@@ -4,6 +4,7 @@ package io.github.bert0ns.anteater.trash
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.storage.StorageManager
+import android.util.Log
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.toMediaRef
@@ -21,6 +22,8 @@ import java.nio.file.Files
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Properties
 import java.util.UUID
 
@@ -136,9 +139,15 @@ class AppTrash(
     private val favorites: (Collection<String>) -> Set<String> = { emptySet() },
     /** Told the paths of the restored images that were favourites, so the mark can be asked for again. Must return at once: a restore waits for it. */
     private val restoredFavorites: (List<String>) -> Unit = {},
+    /** Told what a purge or a swap freed, and what a restore took back, for the history (docs/design.md §9). A throw is logged. */
+    private val freed: (List<Freed>) -> Unit = {},
+    /** The zone whose days the history counts in. */
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
     /** Told about every path that appeared or disappeared, so MediaStore can catch up. */
     private val changed: (List<String>) -> Unit = {},
 ) : Trash {
+    /** Held while an item is deleted, restored, or marked counted, so concurrent purges and restores count each item once. */
+    private val deleting = Any()
 
     internal var recordWriter: (File, MediaRef, Instant, Instant, MediaRef?, Boolean) -> Unit = ::writeOrigin
 
@@ -169,23 +178,37 @@ class AppTrash(
     /** The images put back, and the paths among them that were favourites. */
     private suspend fun restoreFiles(images: List<MediaRef>): Pair<List<MediaRef>, List<String>> {
         val byOriginal = items().associateBy { it.original }
+        val takenBack = mutableListOf<Freed>()
         val restored = images.filter { image ->
             val item = byOriginal[image] ?: return@filter false
             val target = File(image.path)
             // Files.move copies across volumes, and a 900 MB video must come back by rename or not at all.
             if (rootOf(target)?.canonicalFile != item.file.parentFile?.parentFile?.canonicalFile) return@filter false
             val copy = item.compressedCopy
-            val copyFolder = if (copy != null && target.exists()) move(copy, favorite = flagged(listOf(copy.path)).isNotEmpty()) ?: return@filter false else null
-            target.parentFile?.mkdirs()
-            val moved = runCatching { mover(item.file, target) }.isSuccess
-            if (moved) {
-                deleteItem(item.file.parentFile!!)
-            } else if (copyFolder != null && runCatching { mover(File(copyFolder, target.name), target) }.isSuccess) {
-                deleteItem(copyFolder)
+            val copyFavorite = copy != null && target.exists() && flagged(listOf(copy.path)).isNotEmpty()
+            synchronized(deleting) {
+                if (!item.file.isFile) return@synchronized false
+                val copyFolder = if (copy != null && target.exists()) move(copy, favorite = copyFavorite) ?: return@synchronized false else null
+                target.parentFile?.mkdirs()
+                val moved = runCatching { mover(item.file, target) }.isSuccess
+                if (moved) {
+                    val countedOn = countedOn(item)
+                    if (copy != null) {
+                        if (countedOn != null) takenBack += Freed(countedOn, FreedKind.compressed(image.mediaType), -saving(image, copy))
+                        // The copy in the trash, sent there now or before, frees nothing: the user has the original again.
+                        (copyFolder ?: byOriginal[copy]?.file?.parentFile)?.let {
+                            if (it.isDirectory) markCounted(it, day(clock.instant()))
+                        }
+                    }
+                    deleteItem(item.file.parentFile!!)
+                } else if (copyFolder != null && runCatching { mover(File(copyFolder, target.name), target) }.isSuccess) {
+                    deleteItem(copyFolder)
+                }
+                moved
             }
-            moved
         }
         changed(restored.map { it.path })
+        tell(takenBack)
         return restored to restored.filter { byOriginal.getValue(it).favorite }.map { it.path }
     }
 
@@ -198,15 +221,29 @@ class AppTrash(
         val target = File(original.path)
         val copyRef = runCatching { copy.toMediaRef(original.mediaType) }.getOrNull()?.let { MediaRef(original.path, it.size, it.mtimeNs, original.mediaType) }
         val favorite = flagged(listOf(original.path)).isNotEmpty()
-        val folder = copyRef?.let { runCatching { move(original, it, favorite) }.getOrNull() }
+        val now = clock.instant()
+        val folder = copyRef?.let { runCatching { move(original, it, favorite, now) }.getOrNull() }
         if (folder == null || runCatching { mover(copy, target) }.isFailure) {
             discardCopy(copy)
             if (folder == null) return@io Swap.Untouched
-            if (runCatching { mover(File(folder, target.name), target) }.isFailure) return@io Swap.LeftInTrash
+            if (runCatching { mover(File(folder, target.name), target) }.isFailure) {
+                // The copy never took the path, so purging this item frees all of it, not what the copy would have saved.
+                runCatching { File(folder, SWAP_FAILED).createNewFile() }
+                return@io Swap.LeftInTrash
+            }
             deleteItem(folder)
             return@io Swap.Untouched
         }
         changed(listOf(original.path))
+        val counted = synchronized(deleting) {
+            if (folder.isDirectory) {
+                markCounted(folder, day(now))
+                true
+            } else {
+                false
+            }
+        }
+        if (counted) tell(listOf(Freed(day(now), FreedKind.compressed(original.mediaType), saving(original, copyRef))))
         Swap.Swapped(runCatching { target.toMediaRef(original.mediaType) }.getOrDefault(copyRef), favorite)
     }
 
@@ -233,21 +270,26 @@ class AppTrash(
 
     override suspend fun purge(images: List<MediaRef>): List<MediaRef> = io {
         val wanted = images.groupingBy { it }.eachCount().toMutableMap()
-        items().filter { item ->
-            val left = wanted[item.original] ?: 0
-            left > 0 && deleteItem(item.file.parentFile!!).also { if (it) wanted[item.original] = left - 1 }
-        }.map { it.original }
+        val items = items()
+        counting { count ->
+            items.filter { item ->
+                val left = wanted[item.original] ?: 0
+                left > 0 && purgeItem(item, count).also { if (it) wanted[item.original] = left - 1 }
+            }.map { it.original }
+        }
     }
 
     override suspend fun purgeItems(files: Collection<File>): List<MediaRef> = io {
         // Compared canonically, as restore does: only an item folder directly inside a volume's own trash goes. A bad entry is skipped.
         val roots = volumes().map { File(it, TRASH_FOLDER).canonicalFile }
-        files.mapNotNull { file ->
-            runCatching {
-                val folder = file.parentFile?.takeIf { it.canonicalFile.parentFile in roots } ?: return@runCatching null
-                val item = readItem(folder)?.takeIf { it.file == file } ?: return@runCatching null
-                item.original.takeIf { deleteItem(folder) }
-            }.getOrNull()
+        counting { count ->
+            files.mapNotNull { file ->
+                runCatching {
+                    val folder = file.parentFile?.takeIf { it.canonicalFile.parentFile in roots } ?: return@runCatching null
+                    val item = readItem(folder)?.takeIf { it.file == file } ?: return@runCatching null
+                    item.original.takeIf { purgeItem(item, count) }
+                }.getOrNull()
+            }
         }
     }
 
@@ -255,14 +297,72 @@ class AppTrash(
         val now = clock.instant()
         val expired = mutableListOf<MediaRef>()
         val held = HashSet<String>()
-        for (volume in volumes()) {
-            val trashFolder = File(volume, TRASH_FOLDER)
-            for (folder in trashFolder.listFiles().orEmpty()) {
-                val item = readItem(folder, syncSeenAt = true) ?: continue
-                if (item.purgeAt <= now && deleteItem(folder)) expired += item.original else held += item.original.path
+        counting { count ->
+            for (volume in volumes()) {
+                val trashFolder = File(volume, TRASH_FOLDER)
+                for (folder in trashFolder.listFiles().orEmpty()) {
+                    val item = readItem(folder, syncSeenAt = true) ?: continue
+                    if (item.purgeAt <= now && purgeItem(item, count)) expired += item.original else held += item.original.path
+                }
             }
         }
         ExpiredPurge(expired, held)
+    }
+
+    /** Runs [purge], then tells the history in one go what it counted, also when it throws halfway. */
+    private inline fun <T> counting(purge: (count: (Freed) -> Unit) -> T): T {
+        val counted = mutableListOf<Freed>()
+        try {
+            return purge { counted += it }
+        } finally {
+            tell(counted)
+        }
+    }
+
+    /**
+     * Deletes [item] for good and counts what that freed: the file's size, or nothing for one the history holds already.
+     * A compressed original swapped before the history existed frees what its copy saved. Returns what [deleteItem] does.
+     */
+    private fun purgeItem(item: TrashedImage, count: (Freed) -> Unit): Boolean = synchronized(deleting) {
+        // Gone already when another purge deleted it after this one read it.
+        val there = item.file.isFile
+        val bytes = item.file.length()
+        val counted = countedOn(item) != null
+        val swapFailed = File(item.file.parentFile, SWAP_FAILED).isFile
+        deleteItem(item.file.parentFile!!).also { deleted ->
+            if (!deleted || !there || counted) return@also
+            val copy = item.compressedCopy?.takeUnless { swapFailed }
+            val type = item.original.mediaType
+            count(
+                if (copy == null) {
+                    Freed(day(clock.instant()), FreedKind.deleted(type), bytes)
+                } else {
+                    Freed(day(item.trashedAt), FreedKind.compressed(type), saving(item.original, copy))
+                },
+            )
+        }
+    }
+
+    private fun day(instant: Instant): LocalDate = instant.atZone(zone()).toLocalDate()
+
+    /**
+     * Marks the item in [folder] as one the history holds already, with the [day] it counted it on. A file of its own, so a
+     * write that fails cannot damage where the item came from.
+     */
+    private fun markCounted(folder: File, day: LocalDate) {
+        runCatching { File(folder, COUNTED).writeText(day.toString()) }.onFailure { Log.w(TAG, "Could not mark a trash item as counted", it) }
+    }
+
+    /** The day [markCounted] gave [item], or null for an item the history does not hold. */
+    private fun countedOn(item: TrashedImage): LocalDate? {
+        val mark = File(item.file.parentFile, COUNTED)
+        if (!mark.isFile) return null
+        return runCatching { LocalDate.parse(mark.readText()) }.getOrDefault(day(item.trashedAt))
+    }
+
+    private fun tell(changes: List<Freed>) {
+        if (changes.isEmpty()) return
+        runCatching { freed(changes) }.onFailure { Log.w(TAG, "Could not keep the history of freed space", it) }
     }
 
     /** Returns the item folder the file went to, or null if it stayed where it was. */
@@ -367,7 +467,12 @@ class AppTrash(
     }
 
     companion object {
+        private const val TAG = "trash"
         private const val ORIGIN = "origin.properties"
+
+        /** The marks of an item folder. No media file has these names, having no extension. */
+        private const val COUNTED = "space-counted"
+        private const val SWAP_FAILED = "swap-failed"
 
         /** Item reads at once: enough for the file system to serve several, few enough to leave IO threads to the tiles. */
         private const val READS = 6
@@ -388,10 +493,14 @@ class AppTrash(
                 changed = { paths ->
                     if (paths.isNotEmpty()) MediaScannerConnection.scanFile(context, paths.toTypedArray(), null, null)
                 },
+                freed = SpaceFreed.forDevice(context)::add,
             )
         }
     }
 }
+
+/** What a compressed copy takes less than its original. */
+private fun saving(original: MediaRef, copy: MediaRef): Long = (original.size - copy.size).coerceAtLeast(0)
 
 private fun Properties.parsedSeenAt(): Instant? = getProperty("seen_at")?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
