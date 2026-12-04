@@ -17,6 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -43,7 +45,7 @@ fun LicensesScreen(
         }
     }
     val items = notices ?: loaded ?: emptyList()
-    var expanded by remember { mutableStateOf(emptySet<String>()) }
+    var expanded by rememberSaveable(stateSaver = setSaver) { mutableStateOf(emptySet<String>()) }
     val models = remember(items) { items.filter { it.kind == NoticeKind.MODEL } }
     val libraries = remember(items) { items.filter { it.kind == NoticeKind.LIBRARY } }
 
@@ -100,14 +102,43 @@ private fun LazyListScope.licenseRows(
             )
         }
         if (isExpanded) {
-            item(key = "${notice.id}:text") {
-                Text(
-                    text = notice.licenseText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                )
+            val chunks = chunkLicenseText(notice.licenseText)
+            chunks.forEachIndexed { idx, chunk ->
+                item(key = "${notice.id}:text:$idx") {
+                    Text(
+                        text = chunk,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            bottom = if (idx == chunks.lastIndex) 16.dp else 8.dp,
+                        ),
+                    )
+                }
             }
         }
     }
+}
+
+private val setSaver = listSaver<Set<String>, String>(
+    save = { it.toList() },
+    restore = { it.toSet() },
+)
+
+/** Splits long notice files (such as ONNX Runtime's ThirdPartyNotices.txt) into lazy chunks for smooth scrolling. */
+private fun chunkLicenseText(text: String, maxChars: Int = 2000): List<String> {
+    if (text.length <= maxChars) return listOf(text)
+    val chunks = mutableListOf<String>()
+    val current = StringBuilder()
+    for (paragraph in text.split("\n\n")) {
+        if (current.isNotEmpty() && current.length + paragraph.length + 2 > maxChars) {
+            chunks += current.toString()
+            current.clear()
+        }
+        if (current.isNotEmpty()) current.append("\n\n")
+        current.append(paragraph)
+    }
+    if (current.isNotEmpty()) chunks += current.toString()
+    return chunks
 }

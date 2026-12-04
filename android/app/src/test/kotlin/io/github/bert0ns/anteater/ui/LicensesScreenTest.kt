@@ -51,19 +51,27 @@ class LicensesScreenTest {
 
         val mobileClip = byId.getValue("mobileclip2-s0")
         assertEquals(NoticeKind.MODEL, mobileClip.kind)
+        assertTrue(mobileClip.detail.contains("ONNX"))
         assertTrue(mobileClip.licenseName.contains("Apple Machine Learning Research Model"))
-        assertTrue(mobileClip.licenseText.contains("Apple Machine Learning Research Model"))
+        assertTrue(
+            mobileClip.licenseText.startsWith(
+                "Apple Machine Learning Research Model is licensed under the Apple Machine Learning Research Model License Agreement.",
+            ),
+        )
+        assertTrue(mobileClip.licenseText.contains("Derivative notice"))
         assertTrue(mobileClip.licenseText.contains("Research Purposes"))
 
         val ppocr = byId.getValue("ppocr-v4")
         assertEquals(NoticeKind.MODEL, ppocr.kind)
         assertEquals("Apache License 2.0", ppocr.licenseName)
-        assertTrue(ppocr.licenseText.contains("Apache License"))
+        assertTrue(ppocr.licenseText.contains("Copyright (c) 2016 PaddlePaddle Authors"))
+        assertTrue(ppocr.licenseText.contains("RapidOCR"))
         assertTrue(ppocr.licenseText.contains("Version 2.0, January 2004"))
 
         val ppocrResource = LicensesScreenTest::class.java.getResourceAsStream("/ppocr/LICENSE")
         assertNotNull("ppocr/LICENSE resource missing", ppocrResource)
         val ppocrResourceText = ppocrResource!!.bufferedReader().use { it.readText() }
+        assertTrue(ppocrResourceText.contains("Copyright (c) 2016 PaddlePaddle Authors"))
         assertTrue(ppocrResourceText.contains("Version 2.0, January 2004"))
 
         val yunet = byId.getValue("yunet")
@@ -102,6 +110,17 @@ class LicensesScreenTest {
         val onnx = byId.getValue("com.microsoft.onnxruntime:onnxruntime-android")
         assertEquals("MIT License", onnx.licenseName)
         assertTrue(onnx.licenseText.contains("Microsoft Corporation"))
+
+        val onnxThirdParty = byId.getValue("com.microsoft.onnxruntime:onnxruntime-third-party")
+        assertEquals(NoticeKind.LIBRARY, onnxThirdParty.kind)
+        assertTrue(onnxThirdParty.licenseText.contains("THIRD PARTY SOFTWARE NOTICES"))
+        assertTrue(onnxThirdParty.licenseText.contains("protobuf", ignoreCase = true))
+
+        val cryptohash = byId.getValue("com.appmattus.crypto:cryptohash")
+        assertEquals("Apache License 2.0 & BSD 2-Clause", cryptohash.licenseName)
+        assertTrue(cryptohash.licenseText.contains("Appmattus Limited"))
+        assertTrue(cryptohash.licenseText.contains("Yann Collet"))
+        assertTrue(cryptohash.licenseText.contains("BSD 2-Clause"))
     }
 
     @Test(expected = IllegalStateException::class)

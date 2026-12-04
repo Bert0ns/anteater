@@ -1,6 +1,7 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import java.net.URI
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
@@ -293,6 +294,14 @@ abstract class GenerateLicenses : DefaultTask() {
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val mitLicense: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val xxHashLicense: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val onnxRuntimeJar: RegularFileProperty
+
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
 
@@ -302,13 +311,47 @@ abstract class GenerateLicenses : DefaultTask() {
     @TaskAction
     fun generate() {
         val apacheText = apache2License.get().asFile.readText().trim()
+        val apacheTerms = apacheText.substringBefore("APPENDIX: How to apply").trim()
         val mitBody = mitLicense.get().asFile.readText().trim()
         val yunetText = yunetLicense.get().asFile.readText().trim()
-        val mobileClipText = mobileClipLicense.get().asFile.readText().trim()
+        val xxHashText = xxHashLicense.get().asFile.readText().trim()
+        val mobileClipText = buildString {
+            appendLine("Apple Machine Learning Research Model is licensed under the Apple Machine Learning Research Model License Agreement.")
+            appendLine()
+            appendLine("Derivative notice: Anteater bundles an ONNX conversion of the MobileCLIP2-S0 image encoder prepared by plhery (plhery/mobileclip2-onnx).")
+            appendLine()
+            append(mobileClipLicense.get().asFile.readText().trim())
+        }
+        val ppocrText = buildString {
+            appendLine("Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.")
+            appendLine("ONNX conversion by RapidOCR, Copyright (c) 2021 RapidOCR Authors. All rights reserved.")
+            appendLine()
+            append(apacheTerms)
+        }
+        val cryptohashText = buildString {
+            appendLine("Copyright 2021-2024 Appmattus Limited")
+            appendLine()
+            appendLine(apacheTerms)
+            appendLine()
+            appendLine("---")
+            appendLine()
+            append(xxHashText)
+        }
+        val onnxThirdPartyText = ZipFile(onnxRuntimeJar.get().asFile).use { zip ->
+            val entry = checkNotNull(zip.getEntry("ThirdPartyNotices.txt")) {
+                "ThirdPartyNotices.txt missing from ${onnxRuntimeJar.get().asFile}"
+            }
+            zip.getInputStream(entry).bufferedReader().use { it.readText() }
+                .replace("\r\n", "\n")
+                .trim()
+        }
 
         val licenses = linkedMapOf(
             "apache-2.0" to ("Apache License 2.0" to apacheText),
+            "ppocr-apache-2.0" to ("Apache License 2.0" to ppocrText),
+            "cryptohash" to ("Apache License 2.0 & BSD 2-Clause" to cryptohashText),
             "onnxruntime-mit" to ("MIT License" to "Copyright (c) Microsoft Corporation.\n\n$mitBody"),
+            "onnxruntime-third-party" to ("Third-Party Notices" to onnxThirdPartyText),
             "checker-qual-mit" to ("MIT License" to "Copyright 2004-present by the Checker Framework developers.\n\n$mitBody"),
             "yunet-mit" to ("MIT License" to yunetText),
             "apple-ml-research" to ("Apple Machine Learning Research Model License Agreement" to mobileClipText),
@@ -318,7 +361,7 @@ abstract class GenerateLicenses : DefaultTask() {
         entries += mapOf(
             "id" to "mobileclip2-s0",
             "name" to "MobileCLIP2-S0",
-            "detail" to "Apple / plhery/mobileclip2-onnx",
+            "detail" to "Apple (ONNX image encoder conversion by plhery)",
             "kind" to "model",
             "license" to "apple-ml-research",
         )
@@ -327,7 +370,7 @@ abstract class GenerateLicenses : DefaultTask() {
             "name" to "PaddleOCR (PP-OCRv4)",
             "detail" to "Baidu / RapidOCR",
             "kind" to "model",
-            "license" to "apache-2.0",
+            "license" to "ppocr-apache-2.0",
         )
         entries += mapOf(
             "id" to "yunet",
@@ -358,6 +401,15 @@ abstract class GenerateLicenses : DefaultTask() {
                 "kind" to "library",
                 "license" to licenseKey,
             )
+            if (group == "com.microsoft.onnxruntime" && module == "onnxruntime-android") {
+                entries += mapOf(
+                    "id" to "com.microsoft.onnxruntime:onnxruntime-third-party",
+                    "name" to "ONNX Runtime third-party notices",
+                    "detail" to version,
+                    "kind" to "library",
+                    "license" to "onnxruntime-third-party",
+                )
+            }
         }
 
         val json = buildString {
@@ -387,7 +439,7 @@ abstract class GenerateLicenses : DefaultTask() {
 
         val ppocrLicenseOut = resourcesDirectory.file("ppocr/LICENSE").get().asFile
         ppocrLicenseOut.parentFile.mkdirs()
-        ppocrLicenseOut.writeText("$apacheText\n")
+        ppocrLicenseOut.writeText("$ppocrText\n")
     }
 
     private fun licenseKeyFor(group: String, module: String, version: String): String = when {
@@ -396,13 +448,13 @@ abstract class GenerateLicenses : DefaultTask() {
         group == "androidx" || group.startsWith("androidx.") -> "apache-2.0"
         group == "org.jetbrains" || group.startsWith("org.jetbrains.") -> "apache-2.0"
         group == "io.coil-kt.coil3" -> "apache-2.0"
-        group == "com.appmattus.crypto" -> "apache-2.0"
+        group == "com.appmattus.crypto" -> "cryptohash"
         group == "com.squareup.okio" -> "apache-2.0"
         group == "com.google.accompanist" -> "apache-2.0"
         group == "com.google.guava" -> "apache-2.0"
         group == "com.google.errorprone" -> "apache-2.0"
         group == "com.google.j2objc" -> "apache-2.0"
-        group == "com.google.code.findbugs" -> "apache-2.0"
+        group == "com.google.code.findbugs" && module == "jsr305" -> "apache-2.0"
         group == "org.jspecify" -> "apache-2.0"
         else -> error("Unknown license for runtime dependency $group:$module:$version; add it to GenerateLicenses in android/app/build.gradle.kts")
     }
@@ -423,11 +475,19 @@ abstract class GenerateLicenses : DefaultTask() {
     }
 }
 
+val onnxRuntimeNotices = configurations.create("onnxRuntimeNotices") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
 val generateLicenses = tasks.register<GenerateLicenses>("generateLicenses") {
     mobileClipLicense.set(downloadMobileClip.flatMap { it.outputDirectory.file("mobileclip2_s0/LICENSE") })
     yunetLicense.set(rootProject.layout.projectDirectory.file("../lab/src/anteater_lab/assets/LICENSE.yunet"))
     apache2License.set(layout.projectDirectory.file("licenses/Apache-2.0.txt"))
     mitLicense.set(layout.projectDirectory.file("licenses/MIT.txt"))
+    xxHashLicense.set(layout.projectDirectory.file("licenses/xxHash-BSD-2-Clause.txt"))
+    onnxRuntimeJar.set(layout.file(onnxRuntimeNotices.elements.map { it.single().asFile }))
     outputDirectory.set(layout.buildDirectory.dir("generated/licenses/assets"))
     resourcesDirectory.set(layout.buildDirectory.dir("generated/licenses/resources"))
 }
@@ -492,6 +552,7 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     implementation(libs.onnxruntime.android)
+    onnxRuntimeNotices(libs.onnxruntime.jvm)
     implementation(libs.tracing)
     implementation(libs.profileinstaller)
     baselineProfile(project(":baselineprofile"))
