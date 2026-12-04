@@ -9,7 +9,7 @@ import androidx.tracing.trace
 import com.appmattus.crypto.Algorithm
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.VideoInfo
-import io.github.bert0ns.anteater.compress.readJpeg
+import io.github.bert0ns.anteater.compress.readPhoto
 import io.github.bert0ns.anteater.compress.readVideo
 import io.github.bert0ns.anteater.detectors.AnalysisContext
 import io.github.bert0ns.anteater.detectors.BlurDetector
@@ -219,7 +219,7 @@ class Pipeline(
     /** Lists what the trash holds, to reconcile TRASHED rows with it. Without one, TRASHED rows are left alone. */
     private val trash: Trash? = null,
     private val metadataReader: (File) -> ImageMetadata = ::readMetadata,
-    private val jpegReader: (File) -> JpegInfo = ::readJpeg,
+    private val jpegReader: (File) -> JpegInfo = ::readPhoto,
     private val videoReader: (File) -> VideoInfo = ::readVideo,
     private val videoMetadataReader: (File) -> VideoMetadata = { readVideoMetadata(it) },
     /** A video's frames at these times in milliseconds, by time, each preprocessed as [preprocessing] does an image, with its measures. */

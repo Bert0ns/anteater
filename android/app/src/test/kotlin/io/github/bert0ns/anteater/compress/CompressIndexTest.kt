@@ -65,16 +65,30 @@ class CompressIndexTest {
     }
 
     @Test
-    fun `only JPEGs not read yet are to read, and a changed file is read again`() = test {
+    fun `only supported photo formats not read yet are to read, and a changed file is read again`() = test {
         photo("/p/read.jpg", 10)
         photo("/p/new.jpg", 10, info = null)
         photo("/p/a.png", 10, info = null, mime = "image/png")
+        photo("/p/b.webp", 10, info = null, mime = "image/webp")
+        photo("/p/c.heic", 10, info = null, mime = "image/heic")
+        photo("/p/d.gif", 10, info = null, mime = "image/gif")
 
-        assertEquals(listOf("/p/new.jpg"), index.jpegsToRead().map { it.path })
+        assertEquals(listOf("/p/a.png", "/p/b.webp", "/p/new.jpg"), index.jpegsToRead().map { it.path })
         index.record(MediaRef("/p/read.jpg", 11, 2))
         index.setMetadata("/p/read.jpg", ImageMetadata(4000, 3000, "image/jpeg"))
-        assertEquals(listOf("/p/new.jpg", "/p/read.jpg"), index.jpegsToRead().map { it.path })
+        assertEquals(listOf("/p/a.png", "/p/b.webp", "/p/new.jpg", "/p/read.jpg"), index.jpegsToRead().map { it.path })
         assertEquals(emptyList<String>(), listed())
+    }
+
+    @Test
+    fun `non-JPEG photos with gain maps stay excluded even on API 34+`() = test {
+        photo("/p/hdr.jpg", 50, JpegInfo(JpegStatus.ELIGIBLE, gainMap = true, quality = 95, format = PhotoFormat.JPEG))
+        photo("/p/hdr.webp", 60, JpegInfo(JpegStatus.ELIGIBLE, gainMap = true, format = PhotoFormat.WEBP), mime = "image/webp")
+        photo("/p/sdr.webp", 30, JpegInfo(JpegStatus.ELIGIBLE, format = PhotoFormat.WEBP), mime = "image/webp")
+        photo("/p/sdr.png", 20, JpegInfo(JpegStatus.ELIGIBLE, format = PhotoFormat.PNG), mime = "image/png")
+
+        assertEquals(listOf("/p/hdr.jpg", "/p/sdr.webp", "/p/sdr.png"), listed(sdk = 34))
+        assertEquals(listOf("/p/sdr.webp", "/p/sdr.png"), listed(sdk = 33))
     }
 
     @Test

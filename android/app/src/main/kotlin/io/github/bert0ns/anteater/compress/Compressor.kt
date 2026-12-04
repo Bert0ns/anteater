@@ -1,4 +1,4 @@
-// Recompresses a JPEG the user keeps and swaps it in through the trash (docs/design.md §9).
+// Recompresses a JPEG, WebP, or PNG photo the user keeps and swaps it in through the trash (docs/design.md §9).
 package io.github.bert0ns.anteater.compress
 
 import android.app.ActivityManager
@@ -49,7 +49,7 @@ enum class Refusal : CompressRefusal {
 }
 
 sealed interface Compression {
-    /** The compressed copy, now at the original's path. The original is in the trash. [favorite]: the original was marked in the gallery, the copy is not. */
+    /** The compressed copy, now at the target path. The original is in the trash. [favorite]: the original was marked in the gallery, the copy is not. */
     data class Done(val copy: MediaRef, val favorite: Boolean = false) : Compression
 
     data class Refused(val reason: Refusal) : Compression
@@ -66,15 +66,23 @@ class Compressor(
     internal var bitmapKeepsGainMap: (Bitmap) -> Boolean = { it.keepsGainMap() }
 
     /**
-     * Writes a compressed copy of [image] next to it, then moves the original to the trash and the copy to its path.
-     * The copy is a new [MediaRef] at the same path: the index keeps the row's review state and drops its signals, so
-     * the next scan analyzes the copy again. Not cancellable, so the files and the index always change together.
+     * Writes a compressed copy of [image] next to it, then moves the original to the trash and the copy to its target
+     * path (the original's path for JPEG and WebP, or `.webp` in the same folder for PNG).
+     * The index keeps the row's review state and drops its signals, so the next scan analyzes the copy again.
+     * Not cancellable, so the files and the index always change together.
      */
     suspend fun compress(image: MediaRef, level: CompressionLevel): Compression = withContext(Dispatchers.IO + NonCancellable) {
         val original = File(image.path)
-        val copy = copyFileFor(original)
+        val info = runCatching { readPhoto(original) }.getOrNull() ?: return@withContext Compression.Refused(Refusal.FAILED)
+        if (info.status != JpegStatus.ELIGIBLE) return@withContext Compression.Refused(Refusal.FAILED)
+        if (info.gainMap && info.format != PhotoFormat.JPEG) return@withContext Compression.Refused(Refusal.GAIN_MAP_LOST)
+
+        val target = targetFileFor(original, info.format)
+        if (target != original && target.exists()) return@withContext Compression.Refused(Refusal.FAILED)
+
+        val copy = copyFileFor(original, extension = outputExtension(info.format))
         val refusal = try {
-            write(original, image, copy, level) ?: Refusal.NOT_SMALLER.takeIf { copy.length() >= image.size }
+            write(original, image, info, copy, level) ?: Refusal.NOT_SMALLER.takeIf { copy.length() >= image.size }
         } catch (_: OutOfMemoryError) {
             Refusal.LOW_MEMORY
         } catch (_: Exception) {
@@ -84,7 +92,7 @@ class Compressor(
             trash.discardCopy(copy)
             return@withContext Compression.Refused(refusal)
         }
-        when (val swap = trash.replaceWithCopy(image, copy)) {
+        when (val swap = trash.replaceWithCopy(image, copy, target)) {
             Swap.Untouched -> Compression.Refused(Refusal.FAILED)
             Swap.LeftInTrash -> {
                 // Like any trashed image, so the next scan does not forget the row of a file it no longer finds.
@@ -94,7 +102,11 @@ class Compressor(
             is Swap.Swapped -> {
                 // The files are swapped already. If the index cannot follow, the next scan records the copy.
                 runCatching {
-                    index.record(swap.copy)
+                    if (swap.copy.path == image.path) {
+                        index.record(swap.copy)
+                    } else {
+                        index.replaceCompressedPath(image.path, swap.copy)
+                    }
                     showBeforeScan(index, swap.copy.path)
                 }
                 Compression.Done(swap.copy, swap.favorite)
@@ -103,8 +115,8 @@ class Compressor(
     }
 
     /**
-     * Compresses [original] at [level] into [out] the way [compress] would, with the EXIF but no marker, and
-     * touches nothing else: the original, the trash and the index stay as they are. For the compress summary's
+     * Compresses [original] at [level] into [out] the way [compress] would, with the EXIF and SEF trailer but no marker,
+     * and touches nothing else: the original, the trash and the index stay as they are. For the compress summary's
      * before and after. One at a time, like a compression. Cancellable between the decode, the scale and the
      * encode, since the bitmap calls themselves cannot be interrupted. [out] is deleted, through the trash, when
      * the preview refuses, fails or is cancelled, so it must be named by [copyFileFor].
@@ -117,14 +129,21 @@ class Compressor(
                 var refusal: Refusal? = Refusal.FAILED
                 try {
                     refusal = try {
-                        val encoded = encode(original, out, level) { ensureActive() }
-                        if (encoded.refusal != null) {
-                            encoded.refusal
+                        val info = readPhoto(original)
+                        if (info.status != JpegStatus.ELIGIBLE) {
+                            Refusal.FAILED
+                        } else if (info.gainMap && info.format != PhotoFormat.JPEG) {
+                            Refusal.GAIN_MAP_LOST
                         } else {
-                            ensureActive()
-                            copyExif(original, out, encoded.width, encoded.height)
-                            appendSef(original, out, encoded.sameSize)
-                            Refusal.NOT_SMALLER.takeIf { out.length() >= original.length() }
+                            val encoded = encode(original, info, out, level) { ensureActive() }
+                            if (encoded.refusal != null) {
+                                encoded.refusal
+                            } else {
+                                ensureActive()
+                                copyExif(original, out, encoded.width, encoded.height, strict = info.format == PhotoFormat.JPEG)
+                                if (info.format == PhotoFormat.JPEG) appendSef(original, out, encoded.sameSize)
+                                Refusal.NOT_SMALLER.takeIf { out.length() >= original.length() }
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -143,12 +162,27 @@ class Compressor(
 
     private val previews = Mutex()
 
-    private fun write(original: File, image: MediaRef, copy: File, level: CompressionLevel): Refusal? {
-        val encoded = encode(original, copy, level)
+    private fun write(original: File, image: MediaRef, info: JpegInfo, copy: File, level: CompressionLevel): Refusal? {
+        val encoded = encode(original, info, copy, level)
         if (encoded.refusal != null) return encoded.refusal
-        copyExif(original, copy, encoded.width, encoded.height)
-        copy.writeBytes(withMarker(copy.readBytes(), markerSegment(level, clock.instant())))
-        appendSef(original, copy, encoded.sameSize)
+        when (info.format) {
+            PhotoFormat.JPEG -> {
+                copyExif(original, copy, encoded.width, encoded.height, strict = true)
+                copy.writeBytes(withMarker(copy.readBytes(), markerSegment(level, clock.instant())))
+                appendSef(original, copy, encoded.sameSize)
+                if (!decodeBoundsOk(copy, encoded.width, encoded.height)) return Refusal.FAILED
+                val written = readPhoto(copy)
+                if (written.status != JpegStatus.ELIGIBLE || written.marker == null) return Refusal.FAILED
+                if (info.gainMap && !written.gainMap) return Refusal.GAIN_MAP_LOST
+            }
+            PhotoFormat.WEBP, PhotoFormat.PNG -> {
+                copyExif(original, copy, encoded.width, encoded.height, strict = false)
+                copy.writeBytes(withWebpMarker(copy.readBytes(), level, clock.instant(), encoded.width, encoded.height))
+                if (!decodeBoundsOk(copy, encoded.width, encoded.height)) return Refusal.FAILED
+                val written = readPhoto(copy)
+                if (written.status != JpegStatus.ELIGIBLE || written.marker == null) return Refusal.FAILED
+            }
+        }
         Files.setLastModifiedTime(copy.toPath(), FileTime.from(image.mtimeNs, TimeUnit.NANOSECONDS))
         return null
     }
@@ -156,9 +190,9 @@ class Compressor(
     /** What [encode] wrote: its size and whether it is the original's, or the reason it did not. */
     private class Encoded(val width: Int = 0, val height: Int = 0, val sameSize: Boolean = false, val refusal: Refusal? = null)
 
-    /** Decodes [original] at [level]'s size and writes the JPEG to [copy], with the gain map checks. No EXIF yet. */
-    private fun encode(original: File, copy: File, level: CompressionLevel, checkActive: () -> Unit = {}): Encoded {
-        val gainMap = readJpeg(original).gainMap
+    /** Decodes [original] at [level]'s size and writes the encoded image to [copy], with gain map checks. */
+    private fun encode(original: File, info: JpegInfo, copy: File, level: CompressionLevel, checkActive: () -> Unit = {}): Encoded {
+        val gainMap = info.gainMap
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(original.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return Encoded(refusal = Refusal.FAILED)
@@ -183,11 +217,12 @@ class Compressor(
             width = bitmap.width
             height = bitmap.height
             checkActive()
-            if (!copy.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, level.quality, it) }) return Encoded(refusal = Refusal.FAILED)
+            val compressFormat = if (info.format == PhotoFormat.JPEG) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.WEBP_LOSSY
+            if (!copy.outputStream().use { bitmap.compress(compressFormat, level.quality, it) }) return Encoded(refusal = Refusal.FAILED)
         } finally {
             bitmap.recycle()
         }
-        if (gainMap && !readJpeg(copy).gainMap) return Encoded(refusal = Refusal.GAIN_MAP_LOST)
+        if (gainMap && !readPhoto(copy).gainMap) return Encoded(refusal = Refusal.GAIN_MAP_LOST)
         return Encoded(width, height, sameSize = width == bounds.outWidth && height == bounds.outHeight)
     }
 
@@ -202,6 +237,17 @@ class Compressor(
     }
 }
 
+private fun outputExtension(format: PhotoFormat): String = when (format) {
+    PhotoFormat.JPEG -> "jpg"
+    PhotoFormat.WEBP, PhotoFormat.PNG -> "webp"
+}
+
+internal fun decodeBoundsOk(file: File, expectedWidth: Int, expectedHeight: Int): Boolean {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    return bounds.outWidth == expectedWidth && bounds.outHeight == expectedHeight
+}
+
 /**
  * Appends to [copy] the SEF entries of [original] that it keeps (§9), last, after the marker and any gain map: the
  * trailer's offsets count from its own directory, and MPF's from its own segment, so neither moves the other.
@@ -212,13 +258,13 @@ private fun appendSef(original: File, copy: File, sameSize: Boolean) {
 
 /**
  * Reads the headers and the resolution of the file the app has just put at [path], a compressed copy or a restored
- * original, so the compress page lists it before a scan reads it (docs/design.md §9). Only an eligible JPEG gets a row,
- * since the page lists no other. The next scan still reads the file as a changed one.
+ * original, so the compress page lists it before a scan reads it (docs/design.md §9). Only an eligible photo gets a
+ * row, since the page lists no other. The next scan still reads the file as a changed one.
  */
 suspend fun showBeforeScan(index: ImageIndex, path: String) {
     val file = File(path)
     val (info, metadata) = withContext(Dispatchers.IO) {
-        val info = readJpeg(file)
+        val info = readPhoto(file)
         if (info.status == JpegStatus.ELIGIBLE) info to readMetadata(file) else null
     } ?: return
     index.setJpegBeforeScan(path, info, metadata.width, metadata.height)
@@ -227,17 +273,27 @@ suspend fun showBeforeScan(index: ImageIndex, path: String) {
 /**
  * Copies every tag ExifInterface knows from [from] to [to], except the structural ones and the XMP, then sets the
  * pixel size tags the original has to the new size. [to] keeps the XMP `Bitmap.compress` wrote, which describes
- * the new gain map of an Ultra HDR photo.
+ * the new gain map of an Ultra HDR photo. When [strict] is true (JPEG), a broken source EXIF throws; when false
+ * (WebP/PNG, where EXIF is optional), a missing/unreadable source EXIF is skipped. Returns true when any tag was written.
  */
-internal fun copyExif(from: File, to: File, width: Int, height: Int) {
+internal fun copyExif(from: File, to: File, width: Int, height: Int, strict: Boolean = true): Boolean {
     // Release builds keep the TAG_ fields with a rule in proguard-rules.pro. Without them no tag would be copied.
     check(COPIED_TAGS.size > 100) { "ExifInterface tags not found: ${COPIED_TAGS.size}" }
-    val source = ExifInterface(from)
+    val source = if (strict) ExifInterface(from) else runCatching { ExifInterface(from) }.getOrNull() ?: return false
     val target = ExifInterface(to)
-    for (tag in COPIED_TAGS) source.getAttribute(tag)?.let { target.setAttribute(tag, it) }
+    var copied = false
+    for (tag in COPIED_TAGS) {
+        source.getAttribute(tag)?.let {
+            target.setAttribute(tag, it)
+            copied = true
+        }
+    }
     // ExifInterface drops this tag when the camera stored it in another TIFF format, and without it a depth reads as a height.
     if (source.getAttribute(ExifInterface.TAG_GPS_ALTITUDE_REF) == null) {
-        rawGpsAltitudeRef(from)?.let { target.setAttribute(ExifInterface.TAG_GPS_ALTITUDE_REF, it.toString()) }
+        rawGpsAltitudeRef(from)?.let {
+            target.setAttribute(ExifInterface.TAG_GPS_ALTITUDE_REF, it.toString())
+            copied = true
+        }
     }
     for ((tag, value) in listOf(
         ExifInterface.TAG_IMAGE_WIDTH to width,
@@ -245,9 +301,13 @@ internal fun copyExif(from: File, to: File, width: Int, height: Int) {
         ExifInterface.TAG_PIXEL_X_DIMENSION to width,
         ExifInterface.TAG_PIXEL_Y_DIMENSION to height,
     )) {
-        if (source.getAttribute(tag) != null) target.setAttribute(tag, value.toString())
+        if (source.getAttribute(tag) != null) {
+            target.setAttribute(tag, value.toString())
+            copied = true
+        }
     }
-    target.saveAttributes()
+    if (copied) target.saveAttributes()
+    return copied
 }
 
 /** The pixel size, the thumbnail (with the Compression tag, which in a JPEG's Exif describes it) and the strips, and the XMP. */

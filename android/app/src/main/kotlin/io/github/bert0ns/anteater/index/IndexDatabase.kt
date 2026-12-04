@@ -205,6 +205,8 @@ data class JpegRow(
     /** The resolution the compress page shows until the scan reads the file's metadata. Null on a row the scan wrote. */
     @ColumnInfo(name = "page_width") val pageWidth: Int? = null,
     @ColumnInfo(name = "page_height") val pageHeight: Int? = null,
+    /** Photo format (`jpeg`, `webp` or `png`), added in version 12 (#588). */
+    @ColumnInfo(defaultValue = "'jpeg'") val format: String = "jpeg",
 )
 
 data class StoredJpeg(
@@ -666,7 +668,8 @@ interface IndexDao {
 
     @Query(
         """SELECT i.path, i.size, i.mtime_ns, i.media_type FROM images i LEFT JOIN jpegs j ON j.path = i.path
-           WHERE i.mime = 'image/jpeg' AND i.media_type = 'image' AND NOT i.unreadable AND i.review_state != 'trashed'
+           WHERE i.mime IN ('image/jpeg', 'image/webp', 'image/png')
+           AND i.media_type = 'image' AND NOT i.unreadable AND i.review_state != 'trashed'
            AND (j.path IS NULL OR j.version != :version OR j.page_width IS NOT NULL) ORDER BY i.path""",
     )
     suspend fun jpegsToRead(version: Int): List<StoredRef>
@@ -738,7 +741,7 @@ interface IndexDao {
         ImageRow::class, AnalysisRow::class, SignalRow::class, KeptSignalRow::class, KeptDetectorRow::class, EmbeddingRow::class,
         FrameEmbeddingRow::class, FrameMeasuresRow::class, GroupRunRow::class, ExcludedFolderRow::class, NotImageRow::class, JpegRow::class, VideoRow::class,
     ],
-    version = 11,
+    version = 12,
 )
 abstract class IndexDatabase : RoomDatabase() {
     abstract fun dao(): IndexDao
@@ -861,5 +864,15 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
                 "`slow_start_ms` INTEGER, `slow_end_ms` INTEGER, `slow_mode` INTEGER, PRIMARY KEY(`path`), " +
                 "FOREIGN KEY(`path`) REFERENCES `images`(`path`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         )
+    }
+}
+
+/**
+ * Version 11 inspected JPEGs only, so `jpegs` had no `format` column. Existing rows stay valid JPEGs, while WebP and
+ * PNG photos have no row yet and are inspected on the next scan (docs/design.md §9, #588).
+ */
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `jpegs` ADD COLUMN `format` TEXT NOT NULL DEFAULT 'jpeg'")
     }
 }

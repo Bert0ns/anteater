@@ -398,14 +398,22 @@ class Review(
      * signals of the original it still holds (docs/design.md §9).
      */
     suspend fun restore(images: List<MediaRef>): List<MediaRef> = withContext(NonCancellable) {
+        val copies = runCatching { trash.trashed().associate { it.original to it.compressedCopy } }.getOrDefault(emptyMap())
         val before = images.associate { it.path to runCatching { index.reviewState(it.path) }.getOrNull() }
+        val copyBefore = images.mapNotNull { copies[it]?.takeIf { c -> c.path != it.path } }
+            .associate { it.path to runCatching { index.reviewState(it.path) }.getOrNull() }
         val restored = trash.restore(images)
         restored.forEach {
+            val copy = copies[it]?.takeIf { c -> c.path != it.path }
+            if (copy != null) runCatching { index.setReviewState(copy.path, ReviewState.TRASHED) }
             val fresh = index.record(it)
             // The row lost what the scan read from the file that was there, such as a compressed copy: the compress page lists the original again at once.
             if (fresh) runCatching { showBeforeScan(index, it.path) }
-            val state = before[it.path]
-            if (fresh && state != null && state != ReviewState.TRASHED) return@forEach
+            val state = before[it.path] ?: copy?.let { c -> copyBefore[c.path] }
+            if (fresh && state != null && state != ReviewState.TRASHED) {
+                if (before[it.path] == null) index.setReviewState(it.path, state)
+                return@forEach
+            }
             index.setReviewState(it.path, if (fresh) ReviewState.UNREVIEWED else ReviewState.KEPT)
         }
         restored

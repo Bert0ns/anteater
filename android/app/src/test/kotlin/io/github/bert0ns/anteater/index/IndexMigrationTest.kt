@@ -96,14 +96,15 @@ class IndexMigrationTest {
     }
 
     @Test
-    fun `version 4 opens with no JPEG read, so the next scan reads every JPEG`() {
+    fun `version 4 opens with no photo read, so the next scan reads every supported photo`() {
         createDatabase(context, 4).use {
             it.execSQL("INSERT INTO images (path, size, mtime_ns, width, height, mime) VALUES ('/photos/a.jpg', 100, 1, 4000, 3000, 'image/jpeg')")
             it.execSQL("INSERT INTO images (path, size, mtime_ns, width, height, mime) VALUES ('/photos/b.png', 100, 1, 40, 30, 'image/png')")
+            it.execSQL("INSERT INTO images (path, size, mtime_ns, width, height, mime) VALUES ('/photos/c.gif', 100, 1, 40, 30, 'image/gif')")
         }
 
         ImageIndex.open(context, NAME).use {
-            assertEquals(listOf(MediaRef("/photos/a.jpg", 100, 1)), runBlocking { it.jpegsToRead() })
+            assertEquals(listOf(MediaRef("/photos/a.jpg", 100, 1), MediaRef("/photos/b.png", 100, 1)), runBlocking { it.jpegsToRead() })
             runBlocking { it.setJpeg("/photos/a.jpg", JpegInfo(JpegStatus.ELIGIBLE, quality = 95)) }
             assertEquals(listOf("/photos/a.jpg"), runBlocking { it.compressible(34) }.map { image -> image.path })
             runBlocking { it.forget(listOf("/photos/a.jpg")) }
@@ -205,6 +206,24 @@ class IndexMigrationTest {
         ImageIndex.open(context, NAME).use {
             assertEquals(listOf("/videos/clip.mp4"), runBlocking { it.videosToRead() }.map { video -> video.path })
             assertNull(runBlocking { it.video("/videos/clip.mp4") })
+        }
+    }
+
+    @Test
+    fun `version 11 opens with format defaulting to jpeg, keeps existing JPEGs, and queues WebP and PNG photos`() {
+        createDatabase(context, 11).use {
+            it.execSQL("INSERT INTO images (path, size, mtime_ns, width, height, mime) VALUES ('/photos/a.jpg', 100, 1, 4000, 3000, 'image/jpeg')")
+            it.execSQL("INSERT INTO images (path, size, mtime_ns, width, height, mime) VALUES ('/photos/b.webp', 200, 1, 4000, 3000, 'image/webp')")
+            it.execSQL("INSERT INTO images (path, size, mtime_ns, width, height, mime) VALUES ('/photos/c.png', 300, 1, 4000, 3000, 'image/png')")
+            it.execSQL(
+                "INSERT INTO jpegs (path, version, status, gain_map, quality, compressed, re_edit, depth_map, xmp, c2pa) " +
+                    "VALUES ('/photos/a.jpg', $JPEG_RULES_VERSION, 'eligible', 0, 95, 0, 0, 0, 0, 0)",
+            )
+        }
+
+        ImageIndex.open(context, NAME).use {
+            assertEquals(listOf("/photos/b.webp", "/photos/c.png"), runBlocking { it.jpegsToRead() }.map { img -> img.path })
+            assertEquals(listOf("/photos/a.jpg"), runBlocking { it.compressible(34) }.map { img -> img.path })
         }
     }
 }

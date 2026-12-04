@@ -11,15 +11,30 @@ import java.nio.ByteOrder
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-/** Bump when the rules below change what they read from a file, so the next scan reads every JPEG again. */
+/** Bump when the rules below change what they read from a file, so the next scan reads every photo again. */
 const val JPEG_RULES_VERSION = 1
 
-/** Why a JPEG is or is not compressible, the first rule it fails in the order of §9. */
+/** Image formats the photo compression pipeline can inspect and re-encode (§9). */
+enum class PhotoFormat(val id: String) {
+    JPEG("jpeg"),
+    WEBP("webp"),
+    PNG("png"),
+    ;
+
+    companion object {
+        fun of(id: String): PhotoFormat = entries.first { it.id == id }
+    }
+}
+
+/** Why a photo is or is not compressible, the first rule it fails in the order of §9. */
 enum class JpegStatus(val id: String) {
     ELIGIBLE("eligible"),
 
-    /** Not an 8-bit SOF0, SOF1 or SOF2 JPEG. */
+    /** Not an 8-bit SDR still image the compressor can safely re-encode (e.g. 12-bit JPEG, 16-bit or HDR PNG, malformed header). */
     UNSUPPORTED("unsupported"),
+
+    /** Animated WebP or animated PNG (APNG). */
+    ANIMATED("animated"),
 
     /** The XMP sets `MotionPhoto` or `MicroVideo` to 1. */
     MOTION_PHOTO("motion_photo"),
@@ -47,15 +62,16 @@ data class Marker(val version: Int?, val level: String?, val compressedAt: Strin
 
 data class JpegInfo(
     val status: JpegStatus,
-    /** The `hdrgm` XMP or the ISO 21496-1 APP2, with an MPF APP2: an Ultra HDR photo. */
+    /** The `hdrgm` XMP or the ISO 21496-1 APP2, with an MPF APP2: an Ultra HDR photo (or a WebP/PNG gain map). */
     val gainMap: Boolean = false,
     /** The quality it was saved at, estimated from its quantization tables as ImageMagick's `identify` does. */
     val quality: Int? = null,
     val marker: Marker? = null,
     val losses: Losses = Losses(),
+    val format: PhotoFormat = PhotoFormat.JPEG,
 ) {
-    /** Ultra HDR needs API 34, where `Bitmap` has the gain map API. */
-    fun compressible(sdk: Int): Boolean = status == JpegStatus.ELIGIBLE && (!gainMap || sdk >= GAIN_MAP_SDK)
+    /** Ultra HDR JPEGs need API 34, where `Bitmap` has the gain map API. Other formats with a gain map are not yet supported. */
+    fun compressible(sdk: Int): Boolean = status == JpegStatus.ELIGIBLE && (!gainMap || (format == PhotoFormat.JPEG && sdk >= GAIN_MAP_SDK))
 }
 
 const val GAIN_MAP_SDK = 34
@@ -122,12 +138,20 @@ fun readJpeg(bytes: Bytes): JpegInfo {
 }
 
 /**
+ * The raw marker payload (§9): `anteater\0`, then ASCII `key=value` lines, each ending in `\n`, with
+ * no comment or date line. [compressedAt] is written in UTC to the second.
+ */
+internal fun markerPayload(level: CompressionLevel, compressedAt: Instant): ByteArray {
+    val text = "version=1\nlevel=${level.id}\ncompressed_at=${compressedAt.truncatedTo(ChronoUnit.SECONDS)}\n"
+    return MARKER_ID + text.toByteArray(Charsets.US_ASCII)
+}
+
+/**
  * The marker segment (§9): APP15, `anteater\0`, then ASCII `key=value` lines, each ending in `\n`, with
  * no comment or date line. [compressedAt] is written in UTC to the second.
  */
 fun markerSegment(level: CompressionLevel, compressedAt: Instant): ByteArray {
-    val text = "version=1\nlevel=${level.id}\ncompressed_at=${compressedAt.truncatedTo(ChronoUnit.SECONDS)}\n"
-    val payload = MARKER_ID + text.toByteArray(Charsets.US_ASCII)
+    val payload = markerPayload(level, compressedAt)
     return byteArrayOf(0xFF.toByte(), APP15.toByte(), ((payload.size + 2) shr 8).toByte(), (payload.size + 2).toByte()) + payload
 }
 
@@ -158,7 +182,7 @@ private class Segment(val marker: Int, val offset: Long, val length: Int, val pa
     fun startsWith(prefix: ByteArray) = payload != null && payload.startsWith(prefix)
 }
 
-private fun ByteArray.startsWith(prefix: ByteArray) = size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
+internal fun ByteArray.startsWith(prefix: ByteArray) = size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
 
 private const val SOI = 0xD8
 private const val EOI = 0xD9
@@ -188,7 +212,7 @@ private val MARKER_ID = ascii("anteater\u0000")
 
 /** The marker of photos compressed before the rename. Reading accepts it, and nothing writes it. */
 private val OLD_MARKER_ID = ascii("cribrum\u0000")
-private const val HDRGM = "http://ns.adobe.com/hdr-gain-map/1.0/"
+internal const val HDRGM = "http://ns.adobe.com/hdr-gain-map/1.0/"
 
 /**
  * The segments from SOI up to SOS, SOS included, with the payload of those [keep] picks, or null when the bytes do
@@ -233,7 +257,7 @@ private fun payload(bytes: Bytes, at: Long, length: Int): ByteArray {
 
 private const val SKIM = 32
 
-private fun ByteArray.u8(i: Int) = this[i].toInt() and 0xFF
+internal fun ByteArray.u8(i: Int) = this[i].toInt() and 0xFF
 
 /** The walk reached SOS, and the first SOF before it is SOF0, SOF1 or SOF2 with 8-bit samples. */
 private fun supported(segments: List<Segment>): Boolean {
@@ -264,8 +288,10 @@ private val DIRECTORY = Regex("""<(?:[\w.-]+:)?Directory[\s>].*?</(?:[\w.-]+:)?D
 private val SEMANTIC_ATTRIBUTE = Regex("""(?<![\w.-])(?:[\w.-]+:)?Semantic\s*=\s*(["'])(.*?)\1""")
 private val SEMANTIC_ELEMENT = Regex("""<(?:[\w.-]+:)?Semantic(?:\s[^>]*)?>\s*([^<]*?)\s*</""")
 
+internal fun hasMotionXmp(xmp: String): Boolean = MOTION_ATTRIBUTE.containsMatchIn(xmp) || MOTION_ELEMENT.containsMatchIn(xmp)
+
 /** A `Container:Directory` item whose semantic is neither `Primary` nor `GainMap`, under any prefix. */
-private fun foreignContainerItem(xmp: String): Boolean = DIRECTORY.findAll(xmp).any { directory ->
+internal fun foreignContainerItem(xmp: String): Boolean = DIRECTORY.findAll(xmp).any { directory ->
     val semantics = SEMANTIC_ATTRIBUTE.findAll(directory.value).map { it.groupValues[2] } + SEMANTIC_ELEMENT.findAll(directory.value).map { it.groupValues[1] }
     semantics.any { it.trim() !in setOf("Primary", "GainMap") }
 }
@@ -361,7 +387,7 @@ private const val MAX_SEF_NAME = 256L
 /** Camera files hold a handful of entries; more is a malformed trailer, and reading it would cost a read each. */
 private const val MAX_SEF_ENTRIES = 1024
 
-private fun ByteArray.le32(i: Int): Long = ByteBuffer.wrap(this, i, 4).order(ByteOrder.LITTLE_ENDIAN).int.toUInt().toLong()
+internal fun ByteArray.le32(i: Int): Long = ByteBuffer.wrap(this, i, 4).order(ByteOrder.LITTLE_ENDIAN).int.toUInt().toLong()
 
 /**
  * The bytes up to [end] (the file, with any SEF trailer cut off) end in EOI, and when MPF lists secondary images,
@@ -408,6 +434,8 @@ private fun mpfImages(mpf: Segment): List<Pair<Long, Long>>? {
 }
 
 private const val MP_ENTRY = 0xB002
+
+internal fun parseMarker(payload: ByteArray): Marker? = if (payload.startsWith(MARKER_ID) || payload.startsWith(OLD_MARKER_ID)) marker(payload) else null
 
 private fun Segment.isMarker() = marker == APP15 && (startsWith(MARKER_ID) || startsWith(OLD_MARKER_ID))
 
