@@ -335,6 +335,12 @@
     <string name="settings_website_url" translatable="false">https://anteater.bertons.me</string>
     <string name="settings_source">Source code</string>
     <string name="settings_source_url" translatable="false">https://github.com/Bert0ns/anteater</string>
+    <string name="settings_licenses">Open-source licenses</string>
+    <string name="licenses_models">Models</string>
+    <string name="licenses_libraries">Libraries</string>
+    <string name="licenses_toggle">Show or hide the license text</string>
+    <string name="licenses_shown">License text shown</string>
+    <string name="licenses_hidden">License text hidden</string>
     <string name="settings_trash_retention">Keep trashed files for</string>
     <plurals name="settings_trash_days">
         <item quantity="one">%d day</item>

@@ -383,6 +383,12 @@
     <string name="settings_version">Versione %1$s</string>
     <string name="settings_website">Sito web</string>
     <string name="settings_source">Codice sorgente</string>
+    <string name="settings_licenses">Licenze open source</string>
+    <string name="licenses_models">Modelli</string>
+    <string name="licenses_libraries">Librerie</string>
+    <string name="licenses_toggle">Mostra o nascondi il testo della licenza</string>
+    <string name="licenses_shown">Testo della licenza mostrato</string>
+    <string name="licenses_hidden">Testo della licenza nascosto</string>
     <string name="settings_trash_retention">Tieni nel cestino i file per</string>
     <plurals name="settings_trash_days">
         <item quantity="one">%d giorno</item>

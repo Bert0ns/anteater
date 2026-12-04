@@ -166,4 +166,23 @@ class LanguageTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("L'ultimo tentativo di scansione non è riuscito."))
         compose.onNodeWithText("L'ultimo tentativo di scansione non è riuscito.").assertExists()
     }
+
+    @Test
+    @Config(qualifiers = "it")
+    fun `settings and licenses read in Italian`() {
+        val sample = listOf(
+            LicenseNotice("yunet", "YuNet", "OpenCV Zoo / Shiqi Yu", NoticeKind.MODEL, "MIT License", "MIT"),
+            LicenseNotice("lib", "androidx.core:core", "1.18.0", NoticeKind.LIBRARY, "Apache License 2.0", "Apache"),
+        )
+        var showLicenses by mutableStateOf(false)
+        compose.setContent {
+            if (showLicenses) LicensesScreen(notices = sample) else SettingsScreen()
+        }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Licenze open source"))
+        compose.onNodeWithText("Licenze open source").assertExists()
+
+        showLicenses = true
+        compose.onNodeWithText("Modelli").assertExists()
+        compose.onNodeWithText("Librerie").assertExists()
+    }
 }

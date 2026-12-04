@@ -129,6 +129,17 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun `settings screen opens open-source licenses`() {
+        var opened = 0
+        compose.setContent { SettingsScreen(onOpenLicenses = { opened++ }) }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Open-source licenses"))
+        compose.onNodeWithText("Open-source licenses").performClick()
+
+        assertEquals(1, opened)
+    }
+
+    @Test
     fun `the haptic switch is on as set and reports a change`() {
         var enabled = true
         compose.setContent {
