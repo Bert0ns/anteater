@@ -18,10 +18,12 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,8 @@ import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
 import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.review.VideoItem
+import io.github.bert0ns.anteater.trash.Freed
+import io.github.bert0ns.anteater.trash.FreedKind
 import io.github.bert0ns.anteater.trash.TrashedImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,6 +59,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 
 /** Touch targets and large font scale (docs/design.md §8). */
 @RunWith(RobolectricTestRunner::class)
@@ -125,10 +130,33 @@ class AccessibilityTest {
         compose.setContent { SettingsScreen(excludedFolders = listOf("/sdcard/Download"), embeddingCount = 3) }
 
         assertTouchTargets("settings")
-        for (item in listOf("Detection thresholds", "Storage map", "Delete the analysis data")) {
+        for (item in listOf("Detection thresholds", "Storage map", "Space freed", "Delete the analysis data")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(item))
             assertTouchTargets("settings, at $item")
         }
+    }
+
+    private val freed = listOf(Freed(LocalDate.of(2026, 12, 1), FreedKind.DELETED_PHOTOS, 40_000_000))
+
+    @Test
+    fun `the space freed screen has targets of 48 dp`() {
+        compose.setContent { SpaceFreedScreen(freed, today = LocalDate.of(2026, 12, 4)) }
+
+        assertTouchTargets("space freed")
+    }
+
+    @Test
+    fun `the space freed screen still works at twice the font size, in Italian`() {
+        RuntimeEnvironment.setQualifiers("+it")
+        RuntimeEnvironment.setFontScale(2f)
+        compose.setContent { SpaceFreedScreen(freed, today = LocalDate.of(2026, 12, 4)) }
+
+        for (period in listOf("7 giorni", "30 giorni", "Da sempre")) {
+            compose.onAllNodesWithText(period)[0].assertExists()
+        }
+        compose.onNode(hasText("30 giorni")).performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("negli ultimi 30 giorni", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Video compressi").performScrollTo().assertIsDisplayed()
     }
 
     @Test

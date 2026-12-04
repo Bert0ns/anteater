@@ -65,6 +65,7 @@ import io.github.bert0ns.anteater.ranker.GROUP_CATEGORIES
 import io.github.bert0ns.anteater.review.Decision
 import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.sources.isInGallery
+import io.github.bert0ns.anteater.trash.totalBytes
 import io.github.bert0ns.anteater.ui.AllFilesAccess
 import io.github.bert0ns.anteater.ui.AnteaterTheme
 import io.github.bert0ns.anteater.ui.AppSnackbarHost
@@ -88,6 +89,7 @@ import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.ScanStatus
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.SettingsScreen
+import io.github.bert0ns.anteater.ui.SpaceFreedScreen
 import io.github.bert0ns.anteater.ui.StorageMapScreen
 import io.github.bert0ns.anteater.ui.ThresholdsScreen
 import io.github.bert0ns.anteater.ui.TrashScreen
@@ -391,6 +393,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 // Zoomed in, the folder's name, so Back has a visible target.
                                 Screen.StorageMap -> state.storageMap.takeIf { it.size > 1 }?.last()?.name ?: stringResource(R.string.storage_map)
                                 Screen.Thresholds -> stringResource(R.string.settings_thresholds)
+                                Screen.SpaceFreed -> stringResource(R.string.space_freed)
                             },
                             // A folder's name is the user's, and can be long.
                             maxLines = 1,
@@ -495,6 +498,8 @@ private fun AppContent(model: ReviewViewModel) {
                             modifier = Modifier.readableWidth(),
                             onOpenStorageMap = model::openStorageMap,
                             onOpenThresholds = model::openThresholds,
+                            onOpenSpaceFreed = model::openSpaceFreed,
+                            spaceFreed = state.spaceFreed?.totalBytes(),
                             retentionDays = state.retentionDays,
                             onRetentionChange = model::chooseRetention,
                             pendingRetention = state.pendingRetention,
@@ -537,6 +542,7 @@ private fun AppContent(model: ReviewViewModel) {
                             onExclude = { model.excludeFolder(it.path) },
                             atRoot = state.storageMap.size <= 1,
                         )
+                        Screen.SpaceFreed -> SpaceFreedScreen(state.spaceFreed, Modifier.readableWidth())
                         Screen.Compress -> CompressScreen(compressModel, progress)
                     }
                 }

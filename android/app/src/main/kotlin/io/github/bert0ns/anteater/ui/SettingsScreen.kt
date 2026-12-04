@@ -52,6 +52,9 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenStorageMap: () -> Unit = {},
     onOpenThresholds: () -> Unit = {},
+    onOpenSpaceFreed: () -> Unit = {},
+    /** All the space freed so far, null until the history is read. */
+    spaceFreed: Long? = null,
     retentionDays: Int = TrashRetention.DEFAULT_DAYS,
     onRetentionChange: (Int) -> Unit = {},
     pendingRetention: RetentionChange? = null,
@@ -235,6 +238,13 @@ fun SettingsScreen(
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         // One heading for what the app reports about itself: the scans, the space it takes and the data it keeps.
         item { SectionTitle(R.string.settings_details) }
+        item {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.space_freed)) },
+                supportingContent = spaceFreed?.let { { Text(if (it > 0) stringResource(R.string.settings_space_freed_total, size(it)) else stringResource(R.string.space_freed_none)) } },
+                modifier = Modifier.clickable { onOpenSpaceFreed() },
+            )
+        }
         if (coverage != null) scanStatusSection(coverage, lastScan, lastScanFailed, showingFailedFiles) { showingFailedFiles = !showingFailedFiles }
         // Next to the steps, which say how much of it the scan has made.
         item {

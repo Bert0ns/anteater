@@ -43,6 +43,8 @@ import io.github.bert0ns.anteater.pipeline.ScanProgress
 import io.github.bert0ns.anteater.pipeline.Stats
 import io.github.bert0ns.anteater.pipeline.VIDEO_METADATA_STEP
 import io.github.bert0ns.anteater.review.ReviewOrder
+import io.github.bert0ns.anteater.trash.Freed
+import io.github.bert0ns.anteater.trash.FreedKind
 import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.trash.TrashedImage
 import io.github.bert0ns.anteater.ui.ReviewViewModel
@@ -51,6 +53,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalTime
 
 /** Read before the list: what a reviewer needs to know about how the images were made. */
@@ -89,6 +92,13 @@ private fun Gallery.openMap(model: ReviewViewModel, ready: (ReviewViewModel) -> 
     scrollTo(str(R.string.storage_map))
     click(str(R.string.storage_map))
     awaitModel(model, "the map", ready)
+}
+
+private fun Gallery.openSpaceFreed(model: ReviewViewModel) {
+    goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings }
+    scrollTo(str(R.string.space_freed))
+    click(str(R.string.space_freed))
+    awaitModel(model, "the space freed") { it.state.value.screen == Screen.SpaceFreed }
 }
 
 /** A library of videos for "Largest videos": from 1.8 GB down, one that cannot be read and one the gallery has hearted. Returns the one hearted and the unreadable one. */
@@ -904,6 +914,16 @@ val scenes: List<Scene> = listOf(
         val model = app()
         openMap(model) { it.state.value.screen == Screen.StorageMap }
         awaitText(str(R.string.storage_map_empty))
+    },
+    // Space freed
+    Scene("space-freed", "Space freed, opened from Settings: the all-time total, the chart and each source", "Read how much space was freed in all, switch the chart between 7 days, 30 days and all time, or read how much deleting and compressing photos and videos gave.", Variant.full) {
+        val today = LocalDate.now()
+        val days = listOf(0L to 210_000_000L, 1L to 40_000_000L, 3L to 1_300_000_000L, 5L to 380_000_000L, 12L to 900_000_000L, 40L to 2_100_000_000L, 95L to 650_000_000L)
+        app.spaceFreed.add(days.mapIndexed { index, (ago, bytes) -> Freed(today.minusDays(ago), FreedKind.entries[index % FreedKind.entries.size], bytes) })
+        openSpaceFreed(app())
+    },
+    Scene("space-freed-empty", "Space freed, nothing recorded yet", "Read that no space was freed yet and what would show here, or go back to Settings.", Variant.base) {
+        openSpaceFreed(app())
     },
     // Settings
     Scene("settings-top", "Settings, the top: what the user changes", "Choose how long the trash keeps images, remove an excluded folder, open the storage map or the detection thresholds, turn the haptics off, or keep videos out of the night scan.", Variant.full) {
