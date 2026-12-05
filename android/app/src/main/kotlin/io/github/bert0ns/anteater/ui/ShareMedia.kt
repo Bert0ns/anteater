@@ -4,6 +4,7 @@ package io.github.bert0ns.anteater.ui
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import android.util.Log
 import android.widget.Toast
@@ -32,25 +33,28 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The share sheet's intent for the MediaStore item at [uri]. The file is not copied: the receiving app reads it through the grant. */
-internal fun shareIntent(uri: Uri, mimeType: String?): Intent {
+/**
+ * The share sheet's intent for the MediaStore item at [uri]. The file is not copied: the receiving app reads it through the grant.
+ * The sheet calls [onChosen] once the user picks an app.
+ */
+internal fun shareIntent(uri: Uri, mimeType: String?, onChosen: IntentSender? = null): Intent {
     val send = Intent(Intent.ACTION_SEND)
         .setType(mimeType ?: "*/*")
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     // The chooser reads the grant and the preview from this clip.
     send.clipData = ClipData.newRawUri(null, uri)
-    return Intent.createChooser(send, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    return Intent.createChooser(send, null, onChosen).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 }
 
 /** Opens the share sheet for the image or video at [path]. False when MediaStore has no row for it or cannot be read, or the sheet could not open. */
-internal suspend fun shareMedia(context: Context, path: String): Boolean {
+internal suspend fun shareMedia(context: Context, path: String, onChosen: IntentSender? = null): Boolean {
     val resolver = context.contentResolver
     return try {
         val (uri, type) = withContext(Dispatchers.IO) {
             mediaUri(resolver, path)?.let { it to resolver.getType(it) }
         } ?: return false
-        context.startActivity(shareIntent(uri, type))
+        context.startActivity(shareIntent(uri, type, onChosen))
         true
     } catch (e: CancellationException) {
         throw e
@@ -61,10 +65,14 @@ internal suspend fun shareMedia(context: Context, path: String): Boolean {
     }
 }
 
-/** The button that shares the photo or video at [path]. A toast says so when it cannot be shared. A tap while a share is being prepared does nothing. */
+/**
+ * The button that shares the photo or video at [path]. A toast says so when it cannot be shared. A tap while a share is being
+ * prepared does nothing. With [thenTrash] the file goes to the trash once the user picked an app and came back ([ShareThenTrash]).
+ */
 @Composable
-internal fun ShareButton(path: String, modifier: Modifier = Modifier) {
+internal fun ShareButton(path: String, modifier: Modifier = Modifier, thenTrash: Boolean = false) {
     val context = LocalContext.current
+    val shareThenTrash = LocalShareThenTrash.current
     val scope = rememberCoroutineScope()
     var sharing by remember { mutableStateOf(false) }
     val label = stringResource(R.string.share)
@@ -75,7 +83,13 @@ internal fun ShareButton(path: String, modifier: Modifier = Modifier) {
                 sharing = true
                 scope.launch {
                     try {
-                        if (!shareMedia(context, path)) Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
+                        // Any new share forgets the one that waited, such as one whose sheet the user dismissed.
+                        shareThenTrash?.disarm()
+                        val onChosen = if (thenTrash) shareThenTrash?.arm(path) else null
+                        if (!shareMedia(context, path, onChosen)) {
+                            shareThenTrash?.disarm()
+                            Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
+                        }
                     } finally {
                         sharing = false
                     }

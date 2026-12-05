@@ -39,8 +39,11 @@ private const val TICK_MILLIS = 250L
 /** "1 GB" as the app shows sizes: Android's formatter counts in powers of 1000. */
 private const val FREE_NOW_BYTES = 1_000_000_000L
 
-/** What [decision] trashed, in bytes, when it is more than 1 GB, or null when the snackbar offers only Undo. */
-internal fun freeNowBytes(decision: Decision): Long? = decision.trashed.sumOf { it.size }.takeIf { it > FREE_NOW_BYTES }
+/**
+ * What [decision] trashed, in bytes, when it is more than 1 GB, or null when the snackbar offers only Undo, as it always
+ * does after a share: the other app may still be uploading, so nothing offers to delete the file for good (#399).
+ */
+internal fun freeNowBytes(decision: Decision): Long? = decision.trashed.sumOf { it.size }.takeIf { it > FREE_NOW_BYTES && !decision.afterShare }
 
 /**
  * The snackbar of a page that trashed more than 1 GB: Undo, and [freeNow], which asks before deleting those files for good.

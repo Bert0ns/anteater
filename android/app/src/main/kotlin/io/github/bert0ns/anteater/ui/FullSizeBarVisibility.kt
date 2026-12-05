@@ -34,6 +34,12 @@ internal class FullSizeBarState {
     /** Whether the sheet with the details of the page's file is open. */
     var details by mutableStateOf(false)
 
+    /** The switch "Move to trash after sharing" of the bar (#399). Off each time the view opens. */
+    var trashAfterShare by mutableStateOf(false)
+
+    /** Whether the view offers that switch: the app can honour it and the view shares. The view tells it. */
+    var offersTrashAfterShare by mutableStateOf(false)
+
     /** Whether a touch exploration service such as TalkBack is on, which keeps the bar on screen: the view tells it. */
     var screenReader by mutableStateOf(false)
 

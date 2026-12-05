@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.bert0ns.anteater.compress.busy
@@ -85,11 +86,13 @@ import io.github.bert0ns.anteater.ui.HomeReloads
 import io.github.bert0ns.anteater.ui.LicensesScreen
 import io.github.bert0ns.anteater.ui.LocalCanFavorite
 import io.github.bert0ns.anteater.ui.LocalFileDetails
+import io.github.bert0ns.anteater.ui.LocalShareThenTrash
 import io.github.bert0ns.anteater.ui.ReviewOrderMenu
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.ScanStatus
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.SettingsScreen
+import io.github.bert0ns.anteater.ui.SharedFavoriteDialog
 import io.github.bert0ns.anteater.ui.SpaceFreedScreen
 import io.github.bert0ns.anteater.ui.StorageMapScreen
 import io.github.bert0ns.anteater.ui.ThresholdsScreen
@@ -217,7 +220,7 @@ fun App(model: ReviewViewModel = viewModel()) {
         // What the sheet of a file's details reads (#568).
         val context = LocalContext.current.applicationContext
         val details = remember(context, resolver) { suspend { file: String, original: String -> readFileDetails(file, original, (context as AnteaterApp).index, resolver) } }
-        CompositionLocalProvider(LocalCanFavorite provides canFavorite, LocalFileDetails provides details) {
+        CompositionLocalProvider(LocalCanFavorite provides canFavorite, LocalFileDetails provides details, LocalShareThenTrash provides model.shareThenTrash) {
             AppContent(model = model)
         }
     }
@@ -231,6 +234,8 @@ fun App(model: ReviewViewModel = viewModel()) {
 internal fun appliedMessage(context: Context, decision: Decision): String {
     val resources = context.resources
     val size = Formatter.formatShortFileSize(context, decision.trashed.sumOf { it.size }).replace(' ', '\u00A0')
+    // The other app may not be done, so the message points at the way back.
+    if (decision.afterShare && decision.trashed.isNotEmpty()) return resources.getString(R.string.shared_trashed_snackbar, size)
     // "File" once a video is among them: "image" would be wrong.
     val files = (decision.trashed + decision.kept + decision.failed).any { it.mediaType == MediaType.VIDEO }
     return listOfNotNull(
@@ -273,6 +278,14 @@ private fun AppContent(model: ReviewViewModel) {
     val scope = rememberCoroutineScope()
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     FavoriteRequestHost()
+    // "Move to trash after sharing" waits for the user to come back from the other app.
+    LifecycleResumeEffect(model) {
+        model.shareThenTrash.resumed()
+        onPauseOrDispose { model.shareThenTrash.paused() }
+    }
+    state.sharedFavorite?.let { SharedFavoriteDialog(it, state.retentionDays, model::confirmSharedFavorite, model::cancelSharedFavorite) }
+    // The Compress page reads its list on its own: a file trashed after a share, or put back, changes it.
+    LaunchedEffect(state.shareChanges) { if (state.shareChanges > 0 && state.screen == Screen.Compress) compressModel.refresh() }
     val app = context.applicationContext as AnteaterApp
     // Opening the app starts no scan: the daily one and "Scan now" do (design §4).
     LaunchedEffect(Unit) {

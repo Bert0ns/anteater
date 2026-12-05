@@ -571,6 +571,15 @@
     <string name="close">Chiudi</string>
     <string name="share">Condividi</string>
     <string name="share_failed">Impossibile condividere questo file</string>
+    <string name="trash_after_share">Sposta nel cestino dopo la condivisione</string>
+    <string name="shared_trashed_snackbar">File condiviso spostato nel cestino, %1$s</string>
+    <string name="shared_favorite_title">Cestinare la foto preferita condivisa?</string>
+    <string name="shared_favorite_title_video">Cestinare il video preferito condiviso?</string>
+    <plurals name="shared_favorite_body">
+        <item quantity="one">È tra i preferiti della galleria. Assicurati che l\'altra app abbia finito di usarlo. Resta nel cestino per %d giorno.</item>
+        <item quantity="many">È tra i preferiti della galleria. Assicurati che l\'altra app abbia finito di usarlo. Resta nel cestino per %d giorni.</item>
+        <item quantity="other">È tra i preferiti della galleria. Assicurati che l\'altra app abbia finito di usarlo. Resta nel cestino per %d giorni.</item>
+    </plurals>
     <string name="file_details">Dettagli del file</string>
     <string name="details_name">Nome</string>
     <string name="details_folder">Cartella</string>

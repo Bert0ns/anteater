@@ -512,6 +512,15 @@
     <string name="close">Close</string>
     <string name="share">Share</string>
     <string name="share_failed">Can\'t share this file</string>
+    <!-- A switch of the full size view: after the user picks an app in the share sheet and comes back, the file goes to Anteater's trash. -->
+    <string name="trash_after_share">Move to trash after sharing</string>
+    <string name="shared_trashed_snackbar">Shared file moved to the trash, %1$s</string>
+    <string name="shared_favorite_title">Trash the shared favourite photo?</string>
+    <string name="shared_favorite_title_video">Trash the shared favourite video?</string>
+    <plurals name="shared_favorite_body">
+        <item quantity="one">It is a favourite in your gallery. Make sure the other app has finished with it. It stays in the trash for %d day.</item>
+        <item quantity="other">It is a favourite in your gallery. Make sure the other app has finished with it. It stays in the trash for %d days.</item>
+    </plurals>
     <string name="file_details">File details</string>
     <string name="details_name">Name</string>
     <string name="details_folder">Folder</string>

@@ -65,6 +65,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -569,6 +570,7 @@ private fun FullSize(
  * has its own. [overlay] draws over it what is specific to the screen, for the page the pager is on. [onPage] hears each page
  * the pager comes to rest on, so a video that plays can stop; a drag that comes back to the same page tells it nothing. A page learns from [LocalPageSettled] that the pager came to rest on it.
  * A share button next to the close one sends the page's file to the system share sheet (#474), unless [shareable] is off.
+ * The bar's switch moves that file to the trash once the share is done with (#399, [ShareThenTrash]).
  * The sheet of the file's details (#568) names the file and its folder after [original], where the page's file is not where it
  * was, as in the trash.
  */
@@ -589,7 +591,13 @@ internal fun FullSizeViewer(
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { pageChanged(it) } }
     val bar = remember { FullSizeBarState() }
     val touchExploration = rememberTouchExploration()
-    SideEffect { bar.screenReader = touchExploration }
+    val shareThenTrash = LocalShareThenTrash.current
+    SideEffect {
+        bar.screenReader = touchExploration
+        bar.offersTrashAfterShare = shareable && shareThenTrash != null
+    }
+    val close by rememberUpdatedState(onClose)
+    LaunchedEffect(shareThenTrash) { shareThenTrash?.closeViewer?.collect { close() } }
     // Each page starts with its bar: the one a swipe hid or a video's playing hid is not the next page's.
     LaunchedEffect(pager.currentPage, touchExploration) {
         bar.hidden = false
@@ -607,7 +615,7 @@ internal fun FullSizeViewer(
                     IconButton(onClose, Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
                         Icon(Icons.Default.Close, stringResource(R.string.close), tint = Color.White)
                     }
-                    if (shareable) paths.getOrNull(pager.currentPage)?.let { ShareButton(it) }
+                    if (shareable) paths.getOrNull(pager.currentPage)?.let { ShareButton(it, thenTrash = bar.trashAfterShare) }
                 }
                 if (bar.details) paths.getOrNull(pager.currentPage)?.let { FileDetailsSheet(it, original(pager.currentPage)) { bar.details = false } }
             }
@@ -659,7 +667,24 @@ internal fun BoxScope.FullSizeBar(path: String, favorite: Boolean, heart: @Compo
                 heart()
             }
             content()
+            if (bar.offersTrashAfterShare) TrashAfterShareSwitch(bar)
         }
+    }
+}
+
+/** A tap anywhere on the row flips the switch, and starts the bar's wait to fade out again. */
+@Composable
+private fun TrashAfterShareSwitch(bar: FullSizeBarState) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(bar.trashAfterShare, role = Role.Switch) {
+            bar.trashAfterShare = it
+            bar.touched()
+        }.heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.trash_after_share), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        Switch(bar.trashAfterShare, onCheckedChange = null)
     }
 }
 
