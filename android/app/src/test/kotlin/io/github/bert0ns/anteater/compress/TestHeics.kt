@@ -10,6 +10,8 @@ internal data class HeicSpec(
     /** The `irot` angle in quarter turns counterclockwise, or null for no `irot`. */
     val irot: Int? = null,
     val grid: Boolean = false,
+    /** The primary item's type when it is not a grid, such as `av01` for an AVIF. */
+    val primaryType: String = "hvc1",
     val chromaFormat: Int = 1,
     val lumaBits: Int = 8,
     val tileLumaBits: Int = lumaBits,
@@ -21,6 +23,14 @@ internal data class HeicSpec(
     val exifPrefix: Boolean = true,
     val exifInIdat: Boolean = false,
     val xmp: String? = null,
+    /** The XMP item's `content_encoding`, such as `gzip`, or null for none. */
+    val xmpEncoding: String? = null,
+    /** Whether `iloc` says where the XMP item is. */
+    val xmpLocated: Boolean = true,
+    /** More `infe` boxes, as they are. */
+    val extraInfes: List<ByteArray> = emptyList(),
+    /** An `iloc` box to use instead of the one built from the items. */
+    val iloc: ByteArray? = null,
     val thumbnail: Boolean = false,
     /** An auxiliary image of the primary with this `auxC` type. */
     val aux: String? = null,
@@ -72,9 +82,9 @@ private fun hvcC(lumaBits: Int, chromaFormat: Int): ByteArray {
 
 private fun ispe(width: Int, height: Int) = fullBox("ispe", 0, 0, u32(width), u32(height))
 
-private fun infe(id: Int, type: String, contentType: String? = null): ByteArray {
+private fun infe(id: Int, type: String, contentType: String? = null, contentEncoding: String? = null): ByteArray {
     val name = byteArrayOf(0)
-    val extra = contentType?.let { it.toByteArray(Charsets.US_ASCII) + byteArrayOf(0) } ?: ByteArray(0)
+    val extra = listOfNotNull(contentType, contentEncoding).fold(ByteArray(0)) { acc, it -> acc + it.toByteArray(Charsets.US_ASCII) + byteArrayOf(0) }
     return fullBox("infe", 2, 0, u16(id), u16(0), type.toByteArray(Charsets.ISO_8859_1), name, extra)
 }
 
@@ -110,14 +120,15 @@ internal fun buildHeic(spec: HeicSpec): ByteArray {
     }
 
     fun meta(payloadAt: Int, dataAt: Int): ByteArray {
-        val infes = mutableListOf(infe(ITEM_PRIMARY, if (spec.grid) "grid" else "hvc1"))
+        val infes = mutableListOf(infe(ITEM_PRIMARY, if (spec.grid) "grid" else spec.primaryType))
         if (spec.grid) infes += listOf(infe(ITEM_TILE_1, "hvc1"), infe(ITEM_TILE_2, "hvc1"))
         if (exifData != null) infes += infe(ITEM_EXIF, "Exif")
-        if (xmpData != null) infes += infe(ITEM_XMP, "mime", "application/rdf+xml")
+        if (xmpData != null) infes += infe(ITEM_XMP, "mime", "application/rdf+xml", spec.xmpEncoding)
         if (spec.thumbnail) infes += infe(ITEM_THUMBNAIL, "hvc1")
         if (spec.aux != null) infes += infe(ITEM_AUX, "hvc1")
         if (spec.tmap) infes += listOf(infe(ITEM_TMAP, "tmap"), infe(ITEM_GAIN_MAP, "hvc1"))
         if (spec.extraImage) infes += infe(ITEM_EXTRA, "hvc1")
+        infes += spec.extraInfes
         val iinf = fullBox("iinf", 0, 0, u16(infes.size), *infes.toTypedArray())
 
         // iloc version 1: offset, length and base offset of 4 bytes, no index.
@@ -128,8 +139,8 @@ internal fun buildHeic(spec: HeicSpec): ByteArray {
             locations += if (spec.exifInIdat) Triple(ITEM_EXIF, 1, 0 to it.size) else Triple(ITEM_EXIF, 0, dataAt to it.size)
             if (!spec.exifInIdat) dataPos += it.size
         }
-        xmpData?.let { locations += Triple(ITEM_XMP, 0, dataAt + dataPos to it.size) }
-        val iloc = fullBox(
+        xmpData?.takeIf { spec.xmpLocated }?.let { locations += Triple(ITEM_XMP, 0, dataAt + dataPos to it.size) }
+        val iloc = spec.iloc ?: fullBox(
             "iloc",
             1,
             0,

@@ -47,10 +47,15 @@ private class FakeHeicCodec : HeicCodec {
     var invertColors = false
     var dropRotation = false
     var dropExif = false
+
+    /** A decoder that cannot read the file once the marker is appended. */
+    var failMarked = false
     var encodes = 0
 
     override fun decode(file: File, sampleSize: Int): Bitmap? {
-        val payload = firstMdat(file.readBytes())
+        val bytes = file.readBytes()
+        if (failMarked && readHeif(bytes.asBytes()).info.marker != null) return null
+        val payload = firstMdat(bytes)
         return BitmapFactory.decodeByteArray(payload, 0, payload.size, BitmapFactory.Options().apply { inSampleSize = sampleSize })
     }
 
@@ -216,6 +221,20 @@ class HeicCompressorTest {
             assertTrue(trash.trashed().isEmpty())
             assertEquals(emptyList<File>(), pending())
         }
+    }
+
+    @Test
+    fun `a copy that no longer decodes once the marker is appended is refused and nothing moves`() = runBlocking {
+        codec.failMarked = true
+        val original = writeHeic("marked.heic", exif = tiff(mapOf(ExifInterface.TAG_DATETIME_ORIGINAL to TAKEN)))
+        val bytes = File(original.path).readBytes()
+
+        assertEquals(Compression.Refused(Refusal.FAILED), compressor.compress(original, CompressionLevel.HIGH))
+        assertEquals(1, codec.encodes)
+        assertArrayEquals(bytes, File(original.path).readBytes())
+        assertEquals(MTIME_NS, File(original.path).toMediaRef().mtimeNs)
+        assertTrue(trash.trashed().isEmpty())
+        assertEquals(emptyList<File>(), pending())
     }
 
     @Test

@@ -144,6 +144,8 @@ class Compressor(
                             val encoded = encode(original, info, out, level) { ensureActive() }
                             if (encoded.refusal != null) {
                                 encoded.refusal
+                            } else if (info.format == PhotoFormat.HEIC && !looksAlike(out, encoded)) {
+                                Refusal.FAILED
                             } else {
                                 ensureActive()
                                 // A HEIC's Exif goes in with the encode, since ExifInterface cannot save a HEIC.
@@ -190,10 +192,12 @@ class Compressor(
                 if (written.status != JpegStatus.ELIGIBLE || written.marker == null) return Refusal.FAILED
             }
             PhotoFormat.HEIC -> {
-                // encodeHeic wrote the Exif and checked the decode, the size and the rotation.
-                copy.writeBytes(withHeifMarker(copy.readBytes(), level, clock.instant()))
+                // encodeHeic wrote the Exif and checked the size and the rotation. The decode is checked on the
+                // file as it will take the path, marker included.
+                copy.appendBytes(withBytes(copy) { heifMarkerBox(it, level, clock.instant()) })
                 val written = readPhoto(copy)
                 if (written.status != JpegStatus.ELIGIBLE || written.marker == null) return Refusal.FAILED
+                if (!looksAlike(copy, encoded)) return Refusal.FAILED
             }
         }
         Files.setLastModifiedTime(copy.toPath(), FileTime.from(image.mtimeNs, TimeUnit.NANOSECONDS))
@@ -201,7 +205,7 @@ class Compressor(
     }
 
     /** What [encode] wrote: its size and whether it is the original's, or the reason it did not. */
-    private class Encoded(val width: Int = 0, val height: Int = 0, val sameSize: Boolean = false, val refusal: Refusal? = null)
+    private class Encoded(val width: Int = 0, val height: Int = 0, val sameSize: Boolean = false, val refusal: Refusal? = null, val colors: FloatArray? = null)
 
     /** Decodes [original] at [level]'s size and writes the encoded image to [copy], with gain map checks. */
     private fun encode(original: File, info: JpegInfo, copy: File, level: CompressionLevel, checkActive: () -> Unit = {}): Encoded {
@@ -243,8 +247,7 @@ class Compressor(
     /**
      * Decodes the HEIC [original]'s coded pixels at [level]'s size and writes them to [copy] as a HEIC with the
      * original's `irot` rotation and Exif (§9). Refuses unless the copy reads back as an eligible HEIC of that size
-     * and rotation, keeps an Exif the original had, and its pixels decode to the colours of the bitmap it was written
-     * from, which catches an encoder that turns, shifts or garbles them.
+     * and rotation and keeps the Exif it was given. Returns the [colorGrid] of the bitmap it encoded, for [looksAlike].
      */
     private fun encodeHeic(original: File, copy: File, level: CompressionLevel, checkActive: () -> Unit): Encoded {
         val codec = heicCodec
@@ -261,6 +264,7 @@ class Compressor(
 
         var bitmap = codec.decode(original, sample) ?: return Encoded(refusal = Refusal.FAILED)
         val colors: FloatArray
+        val exif: ByteArray?
         try {
             checkActive()
             // A decoder that applied the irot would turn the copy twice; one that kept a wide gamut would lose it.
@@ -274,7 +278,7 @@ class Compressor(
             }
             checkActive()
             colors = colorGrid(bitmap)
-            val exif = heif.exif?.let { heicExif(it, copy, width, height) }
+            exif = heif.exif?.let { heicExif(it, copy, width, height) }
             checkActive()
             codec.encode(bitmap, copy, level.quality, heif.rotation, exif)
         } finally {
@@ -282,10 +286,8 @@ class Compressor(
         }
         val written = withBytes(copy) { readHeif(it) }
         if (written.info.status != JpegStatus.ELIGIBLE || written.width != width || written.height != height || written.rotation != heif.rotation) return Encoded(refusal = Refusal.FAILED)
-        if (heif.exif != null && written.exif == null) return Encoded(refusal = Refusal.FAILED)
-        checkActive()
-        if (!looksAlike(copy, width, height, colors)) return Encoded(refusal = Refusal.FAILED)
-        return Encoded(width, height, sameSize = width == heif.width && height == heif.height)
+        if (exif != null && written.exif == null) return Encoded(refusal = Refusal.FAILED)
+        return Encoded(width, height, sameSize = width == heif.width && height == heif.height, colors = colors)
     }
 
     /**
@@ -307,10 +309,14 @@ class Compressor(
         }
     }
 
-    /** Decodes [copy] small and compares its colours with [expected], the [colorGrid] of the bitmap it was written from. */
-    private fun looksAlike(copy: File, width: Int, height: Int, expected: FloatArray): Boolean {
+    /**
+     * Decodes the HEIC [copy] small and compares its colours with those of the bitmap [encoded] was written from,
+     * which catches an encoder that turns, shifts or garbles them, and a copy that does not decode at all.
+     */
+    private fun looksAlike(copy: File, encoded: Encoded): Boolean {
+        val expected = encoded.colors ?: return false
         var sample = 1
-        while (minOf(width, height) / (sample * 2) >= CHECK_SIDE) sample *= 2
+        while (minOf(encoded.width, encoded.height) / (sample * 2) >= CHECK_SIDE) sample *= 2
         val decoded = heicCodec.decode(copy, sample) ?: return false
         try {
             if (decoded.width < 1 || decoded.height < 1) return false

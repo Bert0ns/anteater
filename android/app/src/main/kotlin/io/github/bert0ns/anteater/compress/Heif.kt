@@ -27,25 +27,21 @@ fun readHeif(bytes: Bytes): Heif = HeifReader(bytes).read()
 internal val ANTEATER_UUID: UUID = UUID.fromString("a7e3c1f0-5d2b-4e8a-9c61-616e74656174")
 
 /**
- * [heic] with the Anteater marker appended as a top-level `uuid` box (§9). Readers skip a `uuid` box they do not know,
+ * The Anteater marker as a top-level `uuid` box (§9), to append to [heic]. Readers skip a `uuid` box they do not know,
  * and `iloc` offsets count from the start of the file, so appending moves nothing. Refuses a file that already has a
  * marker or whose last box runs to the end of the file (size 0), which a box after it would cut.
  */
-fun withHeifMarker(heic: ByteArray, level: CompressionLevel, compressedAt: Instant): ByteArray {
-    val boxes = requireNotNull(topLevelBoxes(heic.asBytes())) { "not an ISOBMFF file" }
+fun heifMarkerBox(heic: Bytes, level: CompressionLevel, compressedAt: Instant): ByteArray {
+    val boxes = requireNotNull(topLevelBoxes(heic)) { "not an ISOBMFF file" }
     require(boxes.firstOrNull()?.type == "ftyp") { "not a HEIF file" }
-    require(boxes.none { it.type == "uuid" && uuidMarker(heic.asBytes(), it) != null }) { "the file already has a marker" }
-    require(heic.be32(boxes.last().start.toInt()) != 0L) { "the last box has no size" }
+    require(boxes.none { it.type == "uuid" && uuidMarker(heic, it) != null }) { "the file already has a marker" }
+    require(heic.read(boxes.last().start, 4).be32(0) != 0L) { "the last box has no size" }
     val payload = markerPayload(level, compressedAt)
-    val box = ByteBuffer.allocate(8 + 16 + payload.size).order(ByteOrder.BIG_ENDIAN)
+    return ByteBuffer.allocate(8 + 16 + payload.size).order(ByteOrder.BIG_ENDIAN)
         .putInt(8 + 16 + payload.size).put("uuid".toByteArray(Charsets.US_ASCII))
         .putLong(ANTEATER_UUID.mostSignificantBits).putLong(ANTEATER_UUID.leastSignificantBits)
         .put(payload).array()
-    return heic + box
 }
-
-/** The `Exif\0\0` APP1 payload HeifWriter's `addExifData` takes, around the TIFF data of an Exif item. */
-internal fun exifBlock(tiff: ByteArray): ByteArray = "Exif\u0000\u0000".toByteArray(Charsets.ISO_8859_1) + tiff
 
 private class IsoBox(val type: String, val start: Long, val headerSize: Int, val end: Long) {
     val dataStart get() = start + headerSize
@@ -93,8 +89,8 @@ private fun uuidMarker(bytes: Bytes, box: IsoBox): Marker? {
     return parseMarker(data.copyOfRange(16, data.size))
 }
 
-/** An item of the `iinf` box. */
-private class Item(val id: Long, val type: String, val contentType: String?)
+/** An item of the `iinf` box. [contentEncoding] is the `mime` item's, such as `gzip`, or empty. */
+private class Item(val id: Long, val type: String, val contentType: String?, val contentEncoding: String = "")
 
 /** Where an item's bytes are: in the file (`construction_method` 0) or in `idat` (1), as extents. */
 private class Location(val method: Int, val extents: List<Pair<Long, Long>>)
@@ -104,7 +100,14 @@ private class HeifReader(private val bytes: Bytes) {
     private var container = false
     private var gainMap = false
 
-    fun read(): Heif {
+    /** Any table this does not expect to be malformed in a way the guards below miss reads as unsupported, never a crash. */
+    fun read(): Heif = try {
+        readBoxes()
+    } catch (_: RuntimeException) {
+        unsupportedHeif()
+    }
+
+    private fun readBoxes(): Heif {
         // Boxes that stop before the end of the file leave other bytes after the image, such as a SEF trailer.
         val (parsed, complete) = isoWalk(bytes, 0, bytes.size)
         if (parsed.isEmpty() || parsed.first().type != "ftyp") return unsupportedHeif()
@@ -150,9 +153,12 @@ private class HeifReader(private val bytes: Bytes) {
 
     private fun unsupportedHeif() = Heif(JpegInfo(JpegStatus.UNSUPPORTED, format = PhotoFormat.HEIC))
 
+    /** The data of [box] (after its header, within its end), or null when it is longer than [limit]. */
+    private fun data(box: IsoBox, limit: Long): ByteArray? = if (box.dataSize > limit) null else bytes.read(box.dataStart, box.dataSize.toInt())
+
     private fun brands(ftyp: IsoBox): List<String> {
-        if (ftyp.dataSize < 8 || ftyp.dataSize > 1024) return emptyList()
-        val data = bytes.read(ftyp.dataStart, ftyp.dataSize.toInt())
+        val data = data(ftyp, 1024) ?: return emptyList()
+        if (data.size < 8) return emptyList()
         return listOf(String(data, 0, 4, Charsets.ISO_8859_1)) + (8..data.size - 4 step 4).map { String(data, it, 4, Charsets.ISO_8859_1) }
     }
 
@@ -162,8 +168,9 @@ private class HeifReader(private val bytes: Bytes) {
         if (meta.dataSize < 4 || meta.dataSize > MAX_META_BYTES) return null
         val children = isoBoxes(bytes, meta.dataStart + 4, meta.end) ?: return null
         fun child(type: String) = children.filter { it.type == type }.let { if (it.size > 1) return null else it.firstOrNull() }
-        val hdlr = child("hdlr") ?: return null
-        if (String(bytes.read(hdlr.dataStart + 8, 4), Charsets.ISO_8859_1) != "pict") return null
+        val hdlr = data(child("hdlr") ?: return null, 4096) ?: return null
+        // version and flags, pre_defined, then handler_type
+        if (hdlr.size < 12 || String(hdlr, 8, 4, Charsets.ISO_8859_1) != "pict") return null
         val primary = pitm(child("pitm") ?: return null) ?: return null
         val items = iinf(child("iinf") ?: return null) ?: return null
         val locations = child("iloc")?.let { iloc(it) ?: return null } ?: emptyMap()
@@ -176,7 +183,10 @@ private class HeifReader(private val bytes: Bytes) {
         val first = byId[primary] ?: return null
         fun refsFrom(type: String, from: Long) = refs.filter { it.first == type && it.second == from }.flatMap { it.third }
         fun refsTo(type: String, to: Long) = refs.filter { it.first == type && to in it.third }.map { it.second }
-        fun propertiesOf(id: Long) = associations[id].orEmpty().mapNotNull { (index, essential) -> properties.getOrNull(index - 1)?.let { it to essential } }
+        fun propertiesOf(id: Long) = associations[id].orEmpty().mapNotNull { (index, essential) ->
+            // An association to a property that is not there cannot be honoured.
+            properties.getOrNull(index - 1)?.let { it to essential } ?: null.also { unsupported = true }
+        }
 
         // The primary image: one hvc1 item, or a grid of hvc1 tiles.
         val tiles = when (first.type) {
@@ -193,11 +203,19 @@ private class HeifReader(private val bytes: Bytes) {
         var rotation = 0
         for ((box, essential) in propertiesOf(primary)) {
             when (box.type) {
-                "ispe" -> bytes.read(box.dataStart + 4, 8).takeIf { it.size == 8 }?.let {
-                    width = it.be32(0).toInt()
-                    height = it.be32(4).toInt()
+                "ispe" -> {
+                    val ispe = data(box, 64)
+                    if (ispe == null || ispe.size < 12) {
+                        unsupported = true
+                    } else {
+                        width = ispe.be32(4).toInt()
+                        height = ispe.be32(8).toInt()
+                    }
                 }
-                "irot" -> rotation = (4 - (bytes.read(box.dataStart, 1).u8(0) and 3)) % 4 * 90
+                "irot" -> {
+                    val irot = data(box, 64)
+                    if (irot == null || irot.isEmpty()) unsupported = true else rotation = (4 - (irot.u8(0) and 3)) % 4 * 90
+                }
                 "colr" -> colour(box)
                 "pixi" -> pixi(box)
                 "hvcC" -> hvcC(box)
@@ -243,38 +261,45 @@ private class HeifReader(private val bytes: Bytes) {
 
         val exif = exifItems.firstOrNull { primary in refsFrom("cdsc", it.id) } ?: exifItems.firstOrNull()
         val exifTiff = exif?.let { item -> locations[item.id]?.let { read(it, idat, MAX_EXIF_BYTES) }?.let(::tiffOf) ?: return null }
-        val xmp = xmpItems.mapNotNull { item -> locations[item.id]?.let { read(it, idat, MAX_XMP_BYTES) }?.toString(Charsets.UTF_8) }.joinToString("")
+        // An XMP item that cannot be read as plain text could hide a Motion Photo, a gain map or a container.
+        val xmp = xmpItems.joinToString("") { item ->
+            val text = locations[item.id]?.takeIf { item.contentEncoding.isEmpty() }?.let { read(it, idat, MAX_XMP_BYTES) }
+            if (text == null) unsupported = true
+            text?.toString(Charsets.UTF_8).orEmpty()
+        }
         return Meta(width, height, rotation, exifTiff, xmp, xmpItems.isNotEmpty())
     }
 
     /** SDR colour only: an `nclx` with sRGB-like primaries and an SDR transfer, or an ICC profile with sRGB primaries. */
     private fun colour(box: IsoBox) {
-        val head = bytes.read(box.dataStart, 4)
-        if (head.size < 4) return run { unsupported = true }
-        when (String(head, Charsets.ISO_8859_1)) {
+        val data = data(box, 4 + MAX_ICC_BYTES)
+        if (data == null || data.size < 4) return run { unsupported = true }
+        when (String(data, 0, 4, Charsets.ISO_8859_1)) {
             "nclx" -> {
-                val nclx = bytes.read(box.dataStart + 4, 6)
-                if (nclx.size < 6) return run { unsupported = true }
-                val primaries = (nclx.u8(0) shl 8) or nclx.u8(1)
-                val transfer = (nclx.u8(2) shl 8) or nclx.u8(3)
+                // colour_primaries, transfer_characteristics, matrix_coefficients (2 bytes each), full_range_flag
+                if (data.size < 11) return run { unsupported = true }
+                val primaries = (data.u8(4) shl 8) or data.u8(5)
+                val transfer = (data.u8(6) shl 8) or data.u8(7)
                 if (primaries !in SDR_PRIMARIES || transfer !in SDR_TRANSFERS) unsupported = true
             }
-            "prof", "rICC" -> if (box.dataSize - 4 > MAX_ICC_BYTES || !srgbIcc(bytes.read(box.dataStart + 4, (box.dataSize - 4).toInt()))) unsupported = true
+            "prof", "rICC" -> if (!srgbIcc(data.copyOfRange(4, data.size))) unsupported = true
             else -> unsupported = true
         }
     }
 
+    /** A full box: version and flags, then the channel count and the bits of each channel. */
     private fun pixi(box: IsoBox) {
-        val data = bytes.read(box.dataStart + 4, 1 + 16)
-        if (data.isEmpty()) return run { unsupported = true }
-        val channels = data.u8(0)
-        if (data.size < 1 + channels || (1..channels).any { data.u8(it) != 8 }) unsupported = true
+        val data = data(box, 64)
+        if (data == null || data.size < 5) return run { unsupported = true }
+        val channels = data.u8(4)
+        if (channels == 0 || data.size < 5 + channels || (0 until channels).any { data.u8(5 + it) != 8 }) unsupported = true
     }
 
     /** 8-bit 4:2:0 HEVC only: the encoder writes nothing else, and a 10-bit image would come out 8-bit. */
     private fun hvcC(box: IsoBox) {
-        val data = bytes.read(box.dataStart, 19)
-        if (data.size < 19) return run { unsupported = true }
+        val data = data(box, MAX_META_BYTES)
+        // The fixed part of HEVCDecoderConfigurationRecord is 23 bytes.
+        if (data == null || data.size < 23) return run { unsupported = true }
         val chroma = data.u8(16) and 0x03
         val luma = data.u8(17) and 0x07
         val chromaDepth = data.u8(18) and 0x07
@@ -289,59 +314,69 @@ private class HeifReader(private val bytes: Bytes) {
     }
 
     private fun pitm(box: IsoBox): Long? {
-        val data = bytes.read(box.dataStart, 8)
+        val data = data(box, 64) ?: return null
         if (data.size < 6) return null
-        return if (data.u8(0) == 0) data.be16(4) else data.be32(4).takeIf { data.size >= 8 }
+        if (data.u8(0) == 0) return data.be16(4)
+        return if (data.size >= 8) data.be32(4) else null
     }
 
     private fun iinf(box: IsoBox): List<Item>? {
         if (box.dataSize > MAX_META_BYTES) return null
-        val head = bytes.read(box.dataStart, 8)
+        val head = data(box, MAX_META_BYTES) ?: return null
         if (head.size < 6) return null
         val countSize = if (head.u8(0) == 0) 2 else 4
+        if (head.size < 4 + countSize) return null
         val children = isoBoxes(bytes, box.dataStart + 4 + countSize, box.end) ?: return null
-        return children.filter { it.type == "infe" }.map { infe ->
-            if (infe.dataSize > 4096) return null
-            val data = bytes.read(infe.dataStart, infe.dataSize.toInt())
+        val items = children.filter { it.type == "infe" }.map { infe ->
+            val data = data(infe, 4096) ?: return null
+            // version and flags, item_ID (2 or 4 bytes), item_protection_index, item_type
+            if (data.size < 12) return null
             val version = data.u8(0)
-            if (version < 2 || data.size < 12) return null
+            if (version !in 2..3) return null
             val idSize = if (version == 2) 2 else 4
-            val id = if (idSize == 2) data.be16(4) else data.be32(4)
             val typeAt = 4 + idSize + 2
             if (data.size < typeAt + 4) return null
+            val id = if (idSize == 2) data.be16(4) else data.be32(4)
+            // A protected item cannot be read, and so cannot be copied.
+            if (data.be16(4 + idSize) != 0L) return null
             val type = String(data, typeAt, 4, Charsets.ISO_8859_1)
-            val contentType = if (type == "mime") {
-                // item_name\0, then content_type\0
-                val nameEnd = (typeAt + 4 until data.size).firstOrNull { data[it] == 0.toByte() } ?: return null
-                val typeEnd = (nameEnd + 1 until data.size).firstOrNull { data[it] == 0.toByte() } ?: data.size
-                String(data, nameEnd + 1, typeEnd - nameEnd - 1, Charsets.UTF_8)
-            } else {
-                null
-            }
-            Item(id, type, contentType)
+            if (type != "mime") return@map Item(id, type, null)
+            // item_name, content_type, then an optional content_encoding, each ending in NUL.
+            val strings = String(data, typeAt + 4, data.size - typeAt - 4, Charsets.UTF_8).split('\u0000')
+            if (strings.size < 2) return null
+            Item(id, type, strings[1], strings.getOrNull(2).orEmpty())
         }
+        return items.takeIf { list -> list.distinctBy { it.id }.size == list.size }
     }
 
     private fun iloc(box: IsoBox): Map<Long, Location>? {
-        if (box.dataSize > MAX_META_BYTES) return null
-        val data = ByteBuffer.wrap(bytes.read(box.dataStart, box.dataSize.toInt())).order(ByteOrder.BIG_ENDIAN)
+        val data = ByteBuffer.wrap(data(box, MAX_META_BYTES) ?: return null).order(ByteOrder.BIG_ENDIAN)
         return try {
             val version = data.get().toInt() and 0xFF
+            if (version > 2) return null
             data.position(4)
             val sizes = data.short.toInt() and 0xFFFF
             val offsetSize = sizes shr 12 and 0xF
             val lengthSize = sizes shr 8 and 0xF
             val baseSize = sizes shr 4 and 0xF
             val indexSize = if (version == 1 || version == 2) sizes and 0xF else 0
+            // An extent with no length runs to the end of the file, which no item this reads uses, and 0-byte extents
+            // would let a small table list billions of them.
+            if (lengthSize == 0) return null
             val count = if (version < 2) data.short.toLong() and 0xFFFF else data.int.toLong() and 0xFFFFFFFF
             if (count > MAX_ITEMS) return null
-            (0 until count).associate {
+            var extentsLeft = MAX_EXTENTS
+            val locations = mutableMapOf<Long, Location>()
+            repeat(count.toInt()) {
                 val id = if (version < 2) data.short.toLong() and 0xFFFF else data.int.toLong() and 0xFFFFFFFF
                 val method = if (version == 1 || version == 2) data.short.toInt() and 0xF else 0
-                data.short // data_reference_index
+                // Anything but 0 is data in another file, named by `dinf`.
+                if (data.short.toInt() != 0) return null
                 val base = sized(data, baseSize)
                 val extents = data.short.toInt() and 0xFFFF
-                id to Location(
+                extentsLeft -= extents
+                if (extentsLeft < 0 || locations.containsKey(id)) return null
+                locations[id] = Location(
                     method,
                     (0 until extents).map {
                         sized(data, indexSize)
@@ -350,6 +385,7 @@ private class HeifReader(private val bytes: Bytes) {
                     },
                 )
             }
+            locations
         } catch (_: RuntimeException) {
             null
         }
@@ -364,9 +400,10 @@ private class HeifReader(private val bytes: Bytes) {
 
     /** Each reference as (type, from item, to items). */
     private fun iref(box: IsoBox): List<Triple<String, Long, List<Long>>>? {
-        val head = bytes.read(box.dataStart, 4)
-        if (head.size < 4) return null
-        val wide = head.u8(0) != 0
+        if (box.dataSize < 4) return null
+        val version = bytes.read(box.dataStart, 1).u8(0)
+        if (version > 1) return null
+        val wide = version == 1
         val children = isoBoxes(bytes, box.dataStart + 4, box.end) ?: return null
         return children.map { ref ->
             if (ref.dataSize > MAX_META_BYTES) return null
@@ -492,6 +529,9 @@ private val SEQUENCE_BRANDS = setOf("msf1", "hevc", "hevx", "hevs", "avis")
 
 private const val MAX_BOXES = 4096
 private const val MAX_ITEMS = 65_536L
+
+/** Extents of all items together: a camera HEIC has a few hundred (a 200 MP grid has about 800 tiles). */
+private const val MAX_EXTENTS = 65_536
 private const val MAX_META_BYTES = 4L * 1024 * 1024
 private const val MAX_EXIF_BYTES = 1024 * 1024
 private const val MAX_XMP_BYTES = 262_144

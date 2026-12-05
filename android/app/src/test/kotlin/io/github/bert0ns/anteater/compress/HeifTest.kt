@@ -23,6 +23,14 @@ class HeifTest {
 
     private fun status(spec: HeicSpec) = read(spec).info.status
 
+    private fun withHeifMarker(heic: ByteArray, level: CompressionLevel, at: Instant) = heic + heifMarkerBox(heic.asBytes(), level, at)
+
+    /** [heic] with the byte [delta] bytes after the start of its `iloc` box set to [value]. */
+    private fun patchIloc(heic: ByteArray, delta: Int, value: Int): ByteArray {
+        val at = String(heic, Charsets.ISO_8859_1).indexOf("iloc") - 4
+        return heic.copyOf().also { it[at + delta] = value.toByte() }
+    }
+
     @Test
     fun `a still 8-bit HEIC is eligible, with its coded size and no rotation`() {
         val heif = read(HeicSpec(width = 4000, height = 3000))
@@ -101,6 +109,67 @@ class HeifTest {
     fun `an image sequence is animated`() {
         assertEquals(JpegStatus.ANIMATED, status(HeicSpec(brands = listOf("msf1", "msf1", "heic", "hevc"))))
         assertEquals(JpegStatus.ANIMATED, status(HeicSpec(after = listOf(box("moov", ByteArray(8))))))
+    }
+
+    @Test
+    fun `an AVIF with an av01 primary item is unsupported whatever its brands`() {
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(brands = listOf("avif", "avif", "mif1", "miaf"), primaryType = "av01")))
+    }
+
+    @Test
+    fun `boxes too short for their fields are unsupported, never read past their end`() {
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(extraInfes = listOf(box("infe")))))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(primaryProperties = listOf(box("irot") to true))))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(primaryProperties = listOf(fullBox("pixi", 0, 0, byteArrayOf(0)) to false))))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(primaryProperties = listOf(fullBox("pixi", 0, 0, byteArrayOf(3, 8)) to false))))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(primaryProperties = listOf(fullBox("ispe", 0, 0, u32(640)) to false))))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(primaryProperties = listOf(box("hvcC", ByteArray(19)) to true))))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(colr = box("colr", "nclx".toByteArray(), u16(1), u16(13), u16(6)))))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(colr = box("colr", "nc".toByteArray()))))
+    }
+
+    @Test
+    fun `a file cut inside its item properties is unsupported`() {
+        val heic = buildHeic(HeicSpec(irot = 1))
+        for (type in listOf("irot", "ispe", "hvcC")) {
+            val cut = heic.copyOf(String(heic, Charsets.ISO_8859_1).indexOf(type) + 4)
+            assertEquals(type, JpegStatus.UNSUPPORTED, readPhoto(cut).status)
+        }
+    }
+
+    @Test
+    fun `infe versions other than 2 and 3, protected items and duplicate ids are unsupported`() {
+        val v1 = fullBox("infe", 1, 0, u16(20), u16(0), "abc\u0000".toByteArray(), ByteArray(4))
+        val protected = fullBox("infe", 2, 0, u16(20), u16(1), "hvc1".toByteArray(), byteArrayOf(0))
+        val duplicate = fullBox("infe", 2, 0, u16(1), u16(0), "hvc1".toByteArray(), byteArrayOf(0))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(extraInfes = listOf(v1))))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(extraInfes = listOf(protected))))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(extraInfes = listOf(duplicate))))
+    }
+
+    @Test(timeout = 5_000)
+    fun `an iloc of zero-sized extents is refused before it lists them`() {
+        // 65,535 items of 65,535 extents whose fields take no bytes: 4 billion extents in 400 kB.
+        val items = (1..65_535).map { u16(it) + u16(0) + u16(0xFFFF) }.reduce { a, b -> a + b }
+        val iloc = fullBox("iloc", 0, 0, u16(0x0000), u16(65_535), items)
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(iloc = iloc)))
+    }
+
+    @Test
+    fun `an iloc pointing into another file, or of an unknown version, is unsupported`() {
+        val heic = buildHeic(HeicSpec())
+        assertEquals(JpegStatus.ELIGIBLE, readPhoto(heic).status)
+        // box header (8), version and flags (4), sizes (2), item count (2), item_ID (2), construction_method (2), then data_reference_index
+        assertEquals(JpegStatus.UNSUPPORTED, readPhoto(patchIloc(heic, 21, 1)).status)
+        assertEquals(JpegStatus.UNSUPPORTED, readPhoto(patchIloc(heic, 8, 3)).status)
+    }
+
+    @Test
+    fun `an XMP item that cannot be read as plain text is unsupported`() {
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(xmp = "<x/>", xmpLocated = false)))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(xmp = "<x/>", xmpEncoding = "gzip")))
+        assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(xmp = "<x/>" + " ".repeat(300_000))))
+        assertEquals(JpegStatus.ELIGIBLE, status(HeicSpec(xmp = "<x/>", xmpEncoding = "")))
     }
 
     @Test
