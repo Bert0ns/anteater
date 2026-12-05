@@ -167,6 +167,10 @@ data class ReviewState(
     val changeFailed: Boolean = false,
     /** An apply showed the page again because an image on it became a favourite meanwhile, until the snackbar goes. */
     val favoriteAppeared: Boolean = false,
+    /** A favourite shared with "Move to trash after sharing" on, while its dialog asks. */
+    val sharedFavorite: MediaRef? = null,
+    /** Counts the trashes after a share and their undos, which change files the Compress page lists. */
+    val shareChanges: Int = 0,
 )
 
 class ReviewViewModel @JvmOverloads constructor(
@@ -198,6 +202,11 @@ class ReviewViewModel @JvmOverloads constructor(
     private val mutableState = MutableStateFlow(ReviewState())
     private val changes = Mutex()
     val state: StateFlow<ReviewState> = mutableState.asStateFlow()
+
+    /** "Move to trash after sharing". Here, so a recreation of the activity behind the other app does not lose the share. */
+    val shareThenTrash = ShareThenTrash(application, { app.index.media(it) }, ::sharedAndBack)
+
+    override fun onCleared() = shareThenTrash.release()
 
     init {
         // The first read of the preferences can block, so it stays off the main thread.
@@ -592,12 +601,48 @@ class ReviewViewModel @JvmOverloads constructor(
         state.showing(pageFor(category, state, skipped)).copy(skipped = skipped)
     }
 
+    /** The user is back from sharing [image] with "Move to trash after sharing" on. A favourite asks first (D6). */
+    private fun sharedAndBack(image: MediaRef) {
+        load { state ->
+            if (review.favoritesAmong(listOf(image)).isNotEmpty()) state.copy(sharedFavorite = image) else state.trashingShared(image)
+        }
+    }
+
+    fun confirmSharedFavorite() = load { state -> state.sharedFavorite?.let { state.copy(sharedFavorite = null).trashingShared(it) } ?: state }
+
+    fun cancelSharedFavorite() = queue { it.copy(sharedFavorite = null) }
+
+    private suspend fun ReviewState.trashingShared(image: MediaRef): ReviewState {
+        shareThenTrash.close()
+        return copy(lastDecision = review.trashShared(image)).afterShareChange()
+    }
+
+    /**
+     * The screen read again after a file was trashed after a share, or put back: the user's marks stay, except in a group
+     * whose best copy is in the trash, where nothing is preselected and an old mark could take the last good copy.
+     */
+    private suspend fun ReviewState.afterShareChange(): ReviewState {
+        val changed = copy(shareChanges = shareChanges + 1)
+        return when (val screen = screen) {
+            is Screen.Category -> {
+                val next = changed.showing(pageFor(screen.category, this), keepMarksOf = copy(page = page.filterNot { it.hasTrashedBestCopy }))
+                val orphans = next.page.filter { it.hasTrashedBestCopy }.flatMap { group -> group.images.map { it.image.path } }
+                next.copy(marked = next.marked - orphans.toSet())
+            }
+            Screen.Videos -> changed.withVideos()
+            Screen.Home -> changed.withOverviews(review.overviews()).withVideos()
+            is Screen.Trash -> changed.copy(trashed = review.trashed())
+            else -> changed
+        }
+    }
+
     /** Undoes [decision], the one the snackbar shows, and only while it is still the last one: an older Undo must not undo a newer page. */
     fun undo(decision: Decision) = load { state ->
         if (state.lastDecision != decision) return@load state
         val stayed = review.undo(decision)
         val elsewhere = elsewhere(decision.items, stayed)
         val undone = state.copy(lastDecision = null, stayedInTrash = stayed, stayedElsewhere = elsewhere)
+        if (decision.afterShare) return@load undone.afterShareChange()
         if (state.screen == Screen.Videos) return@load undone.withVideos()
         val category = (state.screen as? Screen.Category)?.category ?: return@load undone
         undone.showing(pageFor(category, state))

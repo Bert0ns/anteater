@@ -134,7 +134,8 @@ data class PreviousReview(val state: ReviewState, val kept: Set<SignalIdentity>,
 
 /**
  * What applying a page did, so it can be undone. [previous] holds what each image in [kept] had before, and [items] the
- * trash items the page made, which name exactly what "Free now" may delete (docs/design.md §9).
+ * trash items the page made, which name exactly what "Free now" may delete (docs/design.md §9). [afterShare]: no page, but
+ * one file trashed after a share ([Review.trashShared]), whose [previous] entry is the trashed file's.
  */
 data class Decision(
     val trashed: List<MediaRef>,
@@ -142,6 +143,7 @@ data class Decision(
     val failed: List<MediaRef>,
     val previous: Map<String, PreviousReview> = emptyMap(),
     val items: List<TrashedImage> = emptyList(),
+    val afterShare: Boolean = false,
 )
 
 /** One ranking and the index it came from, valid while the index is at [version]. */
@@ -347,6 +349,12 @@ class Review(
         Decision(moved, toKeep, toTrash - moved.toSet(), previous, items)
     }
 
+    /** Trashes one file the user shared, wherever it was listed. Unlike a page's, its [undo] puts back the review it had. */
+    suspend fun trashShared(image: MediaRef): Decision = withContext(NonCancellable) {
+        val before = PreviousReview(index.reviewState(image.path), index.keptSignals(image.path), index.keptDetectors(image.path))
+        apply(listOf(image), emptyList()).copy(previous = mapOf(image.path to before), afterShare = true)
+    }
+
     /**
      * Trashes the marked images of the page, keeps the unselected members that are not candidates
      * elsewhere, and leaves candidates in other categories unreviewed so they can be marked on
@@ -362,8 +370,8 @@ class Review(
     }
 
     /**
-     * Puts every image of a decision back as it was before: trashed ones in their folder and unreviewed,
-     * kept ones in the state and with the kept signals they had, so a keep made for a new signal is undone
+     * Puts every image of a decision back as it was before: trashed ones in their folder and unreviewed (one trashed after
+     * a share in the state it had), kept ones in the state and with the kept signals they had, so a keep made for a new signal is undone
      * for that signal too. A kept image the index no longer has is left out: the scan forgot it or changed
      * it, and writing the old size back would reset it. Returns the images that stayed in the trash because
      * their path is taken.
@@ -372,7 +380,8 @@ class Review(
         val restored = trash.restore(decision.trashed)
         restored.forEach {
             index.record(it)
-            index.setReviewState(it.path, ReviewState.UNREVIEWED)
+            val before = decision.previous[it.path]
+            if (before == null) index.setReviewState(it.path, ReviewState.UNREVIEWED) else index.restoreReviewState(it.path, before.state, before.kept, before.detectors)
         }
         decision.kept.forEach {
             val before = decision.previous[it.path] ?: PreviousReview(ReviewState.UNREVIEWED, emptySet(), emptySet())
