@@ -15,6 +15,7 @@ import io.github.bert0ns.anteater.compress.CompressionLevel
 import io.github.bert0ns.anteater.compress.Compressor
 import io.github.bert0ns.anteater.compress.FrameRateCap
 import io.github.bert0ns.anteater.compress.HdrTransfer
+import io.github.bert0ns.anteater.compress.PlatformHeicCodec
 import io.github.bert0ns.anteater.compress.Refusal
 import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.TransformerCodec
@@ -188,7 +189,7 @@ data class CompressState(
 class CompressViewModel @JvmOverloads constructor(
     application: Application,
     val batches: CompressBatches = DeviceBatches(application),
-    private val photos: suspend () -> List<CompressibleImage> = { (application as AnteaterApp).index.compressible(Build.VERSION.SDK_INT) },
+    private val photos: suspend () -> List<CompressibleImage> = { (application as AnteaterApp).index.compressible(Build.VERSION.SDK_INT, PlatformHeicCodec.available) },
     private val favorites: suspend () -> Set<String> = { favoritePaths(application.contentResolver) },
     /** The listable videos, or null before a video scan. */
     private val videos: suspend () -> List<CompressibleVideo>? = { (application as AnteaterApp).index.compressibleVideos() },

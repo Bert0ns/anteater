@@ -526,14 +526,14 @@
     <string name="compress_formats_open">What can be compressed</string>
     <string name="compress_sheet_title">What Anteater compresses</string>
     <string name="compress_sheet_supported">Compressed</string>
-    <string name="compress_sheet_jpeg">JPEG, WebP and PNG photos (PNGs are saved as WebP)</string>
+    <string name="compress_sheet_jpeg">JPEG, WebP, PNG and HEIC photos (PNGs are saved as WebP, HEIC photos stay HEIC)</string>
     <string name="compress_sheet_hdr_yes">Ultra HDR JPEG photos</string>
     <string name="compress_sheet_again">Photos compressed before, if you pick them again</string>
     <string name="compress_sheet_unsupported">Not compressed</string>
     <string name="compress_sheet_motion">Motion Photos and animated images, whose video or animation would be lost</string>
     <string name="compress_sheet_hdr">HDR photos, on this version of Android</string>
     <string name="compress_sheet_extra">Photos with extra data, such as depth maps or multi-image containers</string>
-    <string name="compress_sheet_other">HEIC, RAW, AVIF, 12-bit JPEGs, and 16-bit or HDR PNGs</string>
+    <string name="compress_sheet_other">RAW, AVIF, 12-bit JPEGs, 16-bit or HDR PNGs, 10-bit or wide colour HEIC, and HEIC on phones that cannot save it</string>
     <string name="compress_level_heading">Level</string>
     <string name="compress_level_high">High quality</string>
     <string name="compress_level_balanced">Balanced</string>

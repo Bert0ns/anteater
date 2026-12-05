@@ -19,6 +19,7 @@ enum class PhotoFormat(val id: String) {
     JPEG("jpeg"),
     WEBP("webp"),
     PNG("png"),
+    HEIC("heic"),
     ;
 
     companion object {
@@ -30,10 +31,10 @@ enum class PhotoFormat(val id: String) {
 enum class JpegStatus(val id: String) {
     ELIGIBLE("eligible"),
 
-    /** Not an 8-bit SDR still image the compressor can safely re-encode (e.g. 12-bit JPEG, 16-bit or HDR PNG, malformed header). */
+    /** Not an 8-bit SDR still image the compressor can safely re-encode (e.g. 12-bit JPEG, 16-bit or HDR PNG, 10-bit or wide gamut HEIC, malformed header). */
     UNSUPPORTED("unsupported"),
 
-    /** Animated WebP or animated PNG (APNG). */
+    /** Animated WebP, animated PNG (APNG) or a HEIF image sequence. */
     ANIMATED("animated"),
 
     /** The XMP sets `MotionPhoto` or `MicroVideo` to 1. */
@@ -70,8 +71,13 @@ data class JpegInfo(
     val losses: Losses = Losses(),
     val format: PhotoFormat = PhotoFormat.JPEG,
 ) {
-    /** Ultra HDR JPEGs need API 34, where `Bitmap` has the gain map API. Other formats with a gain map are not yet supported. */
-    fun compressible(sdk: Int): Boolean = status == JpegStatus.ELIGIBLE && (!gainMap || (format == PhotoFormat.JPEG && sdk >= GAIN_MAP_SDK))
+    /**
+     * Ultra HDR JPEGs need API 34, where `Bitmap` has the gain map API. Other formats with a gain map are not yet
+     * supported. A HEIC needs a phone that can encode HEVC ([heicEncoder]).
+     */
+    fun compressible(sdk: Int, heicEncoder: Boolean = false): Boolean = status == JpegStatus.ELIGIBLE &&
+        (!gainMap || (format == PhotoFormat.JPEG && sdk >= GAIN_MAP_SDK)) &&
+        (format != PhotoFormat.HEIC || heicEncoder)
 }
 
 const val GAIN_MAP_SDK = 34
@@ -174,6 +180,20 @@ fun withMarker(jpeg: ByteArray, marker: ByteArray): ByteArray {
     val mpf = segments.firstOrNull { it.marker == APP2 && it.startsWith(MPF) }
     require(mpf == null || mpf.offset >= at) { "the marker would follow the MPF APP2" }
     return jpeg.copyOfRange(0, at.toInt()) + marker + jpeg.copyOfRange(at.toInt(), jpeg.size)
+}
+
+/** The whole payload of [jpeg]'s first Exif APP1 (`Exif\0\0`, then the TIFF data), or null when it has none. */
+internal fun exifApp1(jpeg: Bytes): ByteArray? {
+    val exif = segments(jpeg, keep = { it == APP1 })?.firstOrNull { it.marker == APP1 && it.startsWith(EXIF) } ?: return null
+    return jpeg.read(exif.offset + 4, exif.length - 2)
+}
+
+/** [jpeg] with an Exif APP1 holding [tiff] directly after SOI. Throws when [tiff] does not fit in one segment. */
+internal fun withExifApp1(jpeg: ByteArray, tiff: ByteArray): ByteArray {
+    val length = 2 + EXIF.size + tiff.size
+    require(length <= 0xFFFF) { "the Exif does not fit in an APP1 segment" }
+    val header = byteArrayOf(0xFF.toByte(), APP1.toByte(), (length shr 8).toByte(), length.toByte())
+    return jpeg.copyOfRange(0, 2) + header + EXIF + tiff + jpeg.copyOfRange(2, jpeg.size)
 }
 
 private class Segment(val marker: Int, val offset: Long, val length: Int, val payload: ByteArray?) {

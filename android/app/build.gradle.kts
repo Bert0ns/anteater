@@ -540,6 +540,7 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.exifinterface)
+    implementation(libs.heifwriter)
     implementation(libs.cryptohash)
     implementation(libs.work.runtime)
     implementation(libs.lifecycle.runtime.compose)
@@ -568,5 +569,4 @@ dependencies {
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)
-    androidTestImplementation(libs.heifwriter)
 }

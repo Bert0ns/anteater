@@ -31,13 +31,13 @@ import java.util.UUID
 const val TRASH_FOLDER = ".anteater-trash"
 
 /**
- * Where to write a compressed copy of [original], a photo (`.jpg`, `.webp`) or, for a video, an MP4: next to
+ * Where to write a compressed copy of [original], a photo (`.jpg`, `.webp`, `.heic`) or, for a video, an MP4: next to
  * it, so moving it into place is a rename on the same volume. The scan skips `.pending-` files (§4).
  */
 fun copyFileFor(original: File, mediaType: MediaType = MediaType.IMAGE, extension: String = if (mediaType == MediaType.VIDEO) "mp4" else "jpg"): File = File(original.parentFile, ".pending-anteater-${UUID.randomUUID()}.$extension")
 
 /** The names [copyFileFor] gives. */
-private val COPY_NAME = Regex("""^\.pending-anteater-[0-9a-f-]{36}\.(jpg|webp|mp4)$""")
+private val COPY_NAME = Regex("""^\.pending-anteater-[0-9a-f-]{36}\.(jpg|webp|heic|mp4)$""")
 
 /** What [AppTrash.replaceWithCopy] did. The copy is discarded unless it is [Swapped]. */
 sealed interface Swap {

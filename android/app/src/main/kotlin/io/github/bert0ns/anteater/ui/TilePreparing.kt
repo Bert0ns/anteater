@@ -22,6 +22,7 @@ import coil3.size.Scale
 import coil3.size.Size
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.compress.CompressBatch
+import io.github.bert0ns.anteater.compress.PlatformHeicCodec
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.IndexWorker
 import io.github.bert0ns.anteater.review.Review
@@ -103,7 +104,7 @@ open class TilePrepareWorker(context: Context, parameters: WorkerParameters) : C
     protected open fun tileSize(): Size? = TileCache.get(applicationContext).compressTileSize
 
     /** The photos of the Compress list, largest first, as the page lists them. */
-    protected open suspend fun photos(): List<File> = (applicationContext as AnteaterApp).index.compressible(Build.VERSION.SDK_INT)
+    protected open suspend fun photos(): List<File> = (applicationContext as AnteaterApp).index.compressible(Build.VERSION.SDK_INT, PlatformHeicCodec.available)
         .filter { it.info.marker == null }
         .map { File(it.path) }
 
