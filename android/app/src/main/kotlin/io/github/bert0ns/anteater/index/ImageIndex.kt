@@ -498,7 +498,7 @@ class ImageIndex(private val db: IndexDatabase) :
         dao.insertImage(ImageRow(copy.path, copy.size, copy.mtimeNs, reviewState = state ?: ReviewState.UNREVIEWED.value, mediaType = copy.mediaType.value))
     }
 
-    /** Photos (JPEG, WebP, PNG), by the mime their header gave, whose headers were not read with the current rules (docs/design.md §9). Never a video. */
+    /** Photos (JPEG, WebP, PNG, HEIC), by the mime their header gave, whose headers were not read with the current rules (docs/design.md §9). Never a video. */
     suspend fun jpegsToRead(): List<MediaRef> = dao.jpegsToRead(JPEG_RULES_VERSION).map(::ref)
 
     /** Stores what the scan read from a JPEG. Leaves [version] alone, as for `not_images`: it changes no ranking. */
@@ -524,17 +524,17 @@ class ImageIndex(private val db: IndexDatabase) :
     }
 
     /**
-     * The photos the compress page lists (docs/design.md §9): compressible on [sdk], not trashed and in no excluded
-     * folder, largest first. Those with the marker are among them, for the page to show apart.
+     * The photos the compress page lists (docs/design.md §9): compressible on [sdk] (HEIC only with a [heicEncoder]),
+     * not trashed and in no excluded folder, largest first. Those with the marker are among them, for the page to show apart.
      */
-    suspend fun compressible(sdk: Int): List<CompressibleImage> {
+    suspend fun compressible(sdk: Int, heicEncoder: Boolean = false): List<CompressibleImage> {
         val excluded = dao.excludedFolders()
         return dao.eligibleJpegs(JPEG_RULES_VERSION).map { row ->
             val j = row.jpeg
             val marker = if (j.compressed) Marker(j.markerVersion, j.markerLevel, j.markerCompressedAt) else null
             val info = JpegInfo(JpegStatus.of(j.status), j.gainMap, j.quality, marker, Losses(j.reEdit, j.depthMap, j.xmp, j.c2pa), PhotoFormat.of(j.format))
             CompressibleImage(j.path, row.size, row.width, row.height, info)
-        }.filter { it.info.compressible(sdk) && !isExcluded(it.path, excluded) }
+        }.filter { it.info.compressible(sdk, heicEncoder) && !isExcluded(it.path, excluded) }
     }
 
     /** How many JPEGs each status has, with and without a gain map, for the log a scan writes. */

@@ -40,7 +40,7 @@ fun target(width: Int, height: Int, level: CompressionLevel): Target {
 private fun ceilDiv(a: Int, b: Int) = (a + b - 1) / b
 
 /**
- * The bytes a photo would have at [level]: for JPEGs, uses the DQT quality curve; for WebP and PNG, uses
+ * The bytes a photo would have at [level]: for JPEGs, uses the DQT quality curve; for WebP, PNG and HEIC, uses
  * conservative format ratios times the share of pixels the level keeps (§9).
  */
 fun estimatedBytes(size: Long, width: Int, height: Int, info: JpegInfo, level: CompressionLevel): Long {
@@ -51,7 +51,7 @@ fun estimatedBytes(size: Long, width: Int, height: Int, info: JpegInfo, level: C
             val quality = info.quality ?: return size
             (size * pixels * ENCODER_GAP * relativeSize(level.quality) / relativeSize(quality)).toLong()
         }
-        PhotoFormat.WEBP -> (size * pixels * WEBP_RATIO.getValue(level)).toLong()
+        PhotoFormat.WEBP, PhotoFormat.HEIC -> (size * pixels * LOSSY_RATIO.getValue(level)).toLong()
         PhotoFormat.PNG -> (size * pixels * PNG_TO_WEBP_RATIO.getValue(level)).toLong()
     }
 }
@@ -69,8 +69,8 @@ fun estimatedBytes(size: Long, width: Int, height: Int, quality: Int?, level: Co
 /** What [level] would save. A level that would not make the file smaller saves nothing. */
 fun estimatedSaving(size: Long, width: Int, height: Int, quality: Int?, level: CompressionLevel): Long = (size - estimatedBytes(size, width, height, quality, level)).coerceAtLeast(0)
 
-/** Initial conservative size ratios for WebP re-encoding (to be calibrated on a real device, §9). */
-private val WEBP_RATIO = mapOf(
+/** Initial conservative size ratios for re-encoding a lossy WebP or HEIC in its own format (to be calibrated on a real device, §9). */
+private val LOSSY_RATIO = mapOf(
     CompressionLevel.HIGH to 0.85,
     CompressionLevel.BALANCED to 0.72,
     CompressionLevel.SMALLEST to 0.60,

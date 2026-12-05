@@ -71,12 +71,14 @@ class CompressIndexTest {
         photo("/p/a.png", 10, info = null, mime = "image/png")
         photo("/p/b.webp", 10, info = null, mime = "image/webp")
         photo("/p/c.heic", 10, info = null, mime = "image/heic")
+        photo("/p/c2.heic", 10, info = null, mime = "image/heif")
         photo("/p/d.gif", 10, info = null, mime = "image/gif")
+        photo("/p/e.avif", 10, info = null, mime = "image/avif")
 
-        assertEquals(listOf("/p/a.png", "/p/b.webp", "/p/new.jpg"), index.jpegsToRead().map { it.path })
+        assertEquals(listOf("/p/a.png", "/p/b.webp", "/p/c.heic", "/p/c2.heic", "/p/new.jpg"), index.jpegsToRead().map { it.path })
         index.record(MediaRef("/p/read.jpg", 11, 2))
         index.setMetadata("/p/read.jpg", ImageMetadata(4000, 3000, "image/jpeg"))
-        assertEquals(listOf("/p/a.png", "/p/b.webp", "/p/new.jpg", "/p/read.jpg"), index.jpegsToRead().map { it.path })
+        assertEquals(listOf("/p/a.png", "/p/b.webp", "/p/c.heic", "/p/c2.heic", "/p/new.jpg", "/p/read.jpg"), index.jpegsToRead().map { it.path })
         assertEquals(emptyList<String>(), listed())
     }
 
@@ -89,6 +91,17 @@ class CompressIndexTest {
 
         assertEquals(listOf("/p/hdr.jpg", "/p/sdr.webp", "/p/sdr.png"), listed(sdk = 34))
         assertEquals(listOf("/p/sdr.webp", "/p/sdr.png"), listed(sdk = 33))
+    }
+
+    @Test
+    fun `HEIC photos are listed only when the phone has a HEIC encoder, and never with a gain map`() = test {
+        photo("/p/a.heic", 30, JpegInfo(JpegStatus.ELIGIBLE, format = PhotoFormat.HEIC), mime = "image/heif")
+        photo("/p/hdr.heic", 40, JpegInfo(JpegStatus.ELIGIBLE, gainMap = true, format = PhotoFormat.HEIC), mime = "image/heif")
+        photo("/p/b.jpg", 20)
+
+        assertEquals(listOf("/p/b.jpg"), listed(sdk = 36))
+        assertEquals(listOf("/p/a.heic", "/p/b.jpg"), index.compressible(36, heicEncoder = true).map { it.path })
+        assertEquals(PhotoFormat.HEIC, index.compressible(36, heicEncoder = true).first().info.format)
     }
 
     @Test

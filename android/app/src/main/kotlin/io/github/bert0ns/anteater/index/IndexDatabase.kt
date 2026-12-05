@@ -205,7 +205,7 @@ data class JpegRow(
     /** The resolution the compress page shows until the scan reads the file's metadata. Null on a row the scan wrote. */
     @ColumnInfo(name = "page_width") val pageWidth: Int? = null,
     @ColumnInfo(name = "page_height") val pageHeight: Int? = null,
-    /** Photo format (`jpeg`, `webp` or `png`), added in version 12 (#588). */
+    /** Photo format (`jpeg`, `webp`, `png` or `heic`), added in version 12 (#588). */
     @ColumnInfo(defaultValue = "'jpeg'") val format: String = "jpeg",
 )
 
@@ -668,7 +668,7 @@ interface IndexDao {
 
     @Query(
         """SELECT i.path, i.size, i.mtime_ns, i.media_type FROM images i LEFT JOIN jpegs j ON j.path = i.path
-           WHERE i.mime IN ('image/jpeg', 'image/webp', 'image/png')
+           WHERE i.mime IN ('image/jpeg', 'image/webp', 'image/png', 'image/heif', 'image/heic')
            AND i.media_type = 'image' AND NOT i.unreadable AND i.review_state != 'trashed'
            AND (j.path IS NULL OR j.version != :version OR j.page_width IS NOT NULL) ORDER BY i.path""",
     )

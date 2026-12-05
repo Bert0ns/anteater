@@ -1,4 +1,4 @@
-// Header inspection and Anteater marker read/write for WebP and PNG photos (docs/design.md §9).
+// Header inspection and Anteater marker read/write for WebP and PNG photos (docs/design.md §9). HEIC is in Heif.kt.
 // Reads only container headers and metadata chunks, never pixel data. Android only.
 package io.github.bert0ns.anteater.compress
 
@@ -14,7 +14,7 @@ private const val MAX_XMP_BYTES = 262_144
 
 private val PNG_MAGIC = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
-/** Inspects a JPEG, WebP, or PNG file's headers for the photo compression pipeline (§9). */
+/** Inspects a JPEG, WebP, PNG or HEIC file's headers for the photo compression pipeline (§9). */
 fun readPhoto(file: File): JpegInfo = withBytes(file) { readPhoto(it) }
 
 fun readPhoto(bytes: ByteArray): JpegInfo = readPhoto(bytes.asBytes())
@@ -25,12 +25,13 @@ fun readPhoto(bytes: Bytes): JpegInfo {
         head.size >= 2 && head.u8(0) == 0xFF && head.u8(1) == 0xD8 -> readJpeg(bytes)
         head.startsWith(PNG_MAGIC) -> readPng(bytes)
         head.size >= 12 && ascii(head, 0, 4) == "RIFF" && ascii(head, 8, 4) == "WEBP" -> readWebp(bytes)
+        head.size >= 8 && ascii(head, 4, 4) == "ftyp" -> readHeif(bytes).info
         else -> JpegInfo(JpegStatus.UNSUPPORTED)
     }
 }
 
 /**
- * Target path for a compressed photo: JPEG and WebP keep their original path; PNG is re-encoded as lossy WebP
+ * Target path for a compressed photo: JPEG, WebP and HEIC keep their original path; PNG is re-encoded as lossy WebP
  * in the same folder with a `.webp` extension (§9).
  */
 fun targetFileFor(original: File, format: PhotoFormat): File {

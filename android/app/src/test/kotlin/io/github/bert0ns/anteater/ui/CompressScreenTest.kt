@@ -422,7 +422,7 @@ class CompressScreenTest {
 
         compose.onNodeWithContentDescription("What can be compressed").performClick()
 
-        compose.onNodeWithText("• JPEG, WebP and PNG photos (PNGs are saved as WebP)").assertExists()
+        compose.onNodeWithText("• JPEG, WebP, PNG and HEIC photos (PNGs are saved as WebP, HEIC photos stay HEIC)").assertExists()
         compose.onNodeWithText("• Ultra HDR JPEG photos").assertExists()
         compose.onNodeWithText("• Motion Photos and animated images, whose video or animation would be lost").assertExists()
         compose.onNodeWithText("HDR photos, on this version", substring = true).assertDoesNotExist()
@@ -446,7 +446,7 @@ class CompressScreenTest {
         compose.onNodeWithContentDescription("Level").assertDoesNotExist()
         compose.onNodeWithText("photos, largest first", substring = true).assertDoesNotExist()
         compose.onNodeWithText("What can be compressed").performClick()
-        compose.onNodeWithText("• JPEG, WebP and PNG photos (PNGs are saved as WebP)").assertExists()
+        compose.onNodeWithText("• JPEG, WebP, PNG and HEIC photos (PNGs are saved as WebP, HEIC photos stay HEIC)").assertExists()
     }
 
     @Test
