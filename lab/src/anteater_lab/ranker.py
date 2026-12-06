@@ -8,7 +8,7 @@ from pathlib import Path
 
 import xxhash
 
-from anteater_lab.folders import is_excluded
+from anteater_lab.folders import is_excluded, is_hidden
 from anteater_lab.model import (
     Category,
     IndexedMedia,
@@ -132,7 +132,11 @@ class Ranker:
         self.video_thresholds = {**thresholds, **video_thresholds}
 
     def rank(
-        self, images: Sequence[IndexedMedia], excluded_folders: Iterable[Path] = ()
+        self,
+        images: Sequence[IndexedMedia],
+        excluded_folders: Iterable[Path] = (),
+        roots: Iterable[Path] = (),
+        shown_hidden: Iterable[str] = (),
     ) -> list[Candidate]:
         """The "review everything" order: every unreviewed image, most likely deletable first.
 
@@ -142,12 +146,21 @@ class Ranker:
         it, such as a new duplicate group or a new role in its group. A newer detector
         version or a higher score is not new. The index counts a detector's first result after
         the keep as seen, so it is not new either. Trashed images are never listed, nor are
-        those in an excluded folder.
+        those in an excluded folder or a file in a hidden app folder.
         """
         excluded = list(excluded_folders)
+        root_paths = list(roots)
+        shown = set(shown_hidden)
         ranked = []
         for image in images:
-            if image.review_state is ReviewState.TRASHED or is_excluded(image.ref.path, excluded):
+            if (
+                image.review_state is ReviewState.TRASHED
+                or is_excluded(image.ref.path, excluded)
+                or (
+                    image.ref.media_type is MediaType.FILE
+                    and is_hidden(image.ref.path, root_paths, shown)
+                )
+            ):
                 continue
             limits = self._limits(image)
             reasons = [s for s in image.signals if _passes(s, limits)]
