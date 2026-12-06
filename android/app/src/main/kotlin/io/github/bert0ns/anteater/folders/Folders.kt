@@ -25,3 +25,47 @@ fun isStickerFolder(path: String): Boolean = isMessagingFolder(path) && folders(
 
 /** Whether [path] is in a folder the user excluded, or in one of its subfolders (docs/design.md §6.3). [excluded] holds folder paths. */
 fun isExcluded(path: String, excluded: Collection<String>): Boolean = excluded.any { path.startsWith("$it/") }
+
+/**
+ * The preset rules that hide a file from the file lists and counts, by id (docs/design.md §4). Settings has a switch for each.
+ * Mirrors lab/src/anteater_lab/folders.py.
+ */
+internal val HIDDEN_RULES = listOf("whatsapp_databases", "whatsapp_backups", "dot_folders")
+
+/** WhatsApp's and WhatsApp Business's folders, lowercase, relative to a volume's root: the Android 11+ location and the legacy one. */
+internal val WHATSAPP_FOLDERS = listOf(
+    "android/media/com.whatsapp/whatsapp",
+    "android/media/com.whatsapp.w4b/whatsapp business",
+    "whatsapp",
+    "whatsapp business",
+)
+
+/** The folder a WhatsApp rule hides, directly under one of the WhatsApp folders. */
+internal val WHATSAPP_RULE_FOLDERS = mapOf("whatsapp_databases" to "databases", "whatsapp_backups" to "backups")
+
+/**
+ * The ids of the preset rules that match [path], in the order of [HIDDEN_RULES]. [roots] are the volumes' root folders. A rule matches
+ * the path relative to the root of its volume, on whole folder names, ignoring case, and covers the subfolders. No rule matches by
+ * package name (docs/design.md §4).
+ */
+fun hiddenRules(path: String, roots: Collection<String>): List<String> {
+    val root = roots.filter { path.startsWith("${it.trimEnd('/')}/") }.maxByOrNull { it.trimEnd('/').length } ?: return emptyList()
+    val folders = path.substring(root.trimEnd('/').length + 1).lowercase().split('/').dropLast(1)
+    return HIDDEN_RULES.filter { rule ->
+        if (rule == "dot_folders") {
+            folders.any { it.startsWith(".") }
+        } else {
+            val wanted = WHATSAPP_RULE_FOLDERS.getValue(rule)
+            WHATSAPP_FOLDERS.any { base ->
+                val parts = base.split('/')
+                folders.size > parts.size && folders.take(parts.size) == parts && folders[parts.size] == wanted
+            }
+        }
+    }
+}
+
+/**
+ * A preset rule hides [path] and the user has not turned it off. [shown] holds the ids of the rules the user turned off; an id that is
+ * no rule is ignored.
+ */
+fun isHidden(path: String, roots: Collection<String>, shown: Set<String>): Boolean = hiddenRules(path, roots).any { it !in shown }
