@@ -392,6 +392,10 @@ interface IndexDao {
     @Query("DELETE FROM images WHERE path IN (:paths) AND review_state = 'trashed'")
     suspend fun forgetTrashed(paths: List<String>): Int
 
+    /** The media types of the rows [forgetTrashed] removes. */
+    @Query("SELECT media_type FROM images WHERE path IN (:paths) AND review_state = 'trashed'")
+    suspend fun trashedMediaTypes(paths: List<String>): List<String>
+
     @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE media_type = :mediaType AND width IS NULL AND NOT unreadable ORDER BY path")
     suspend fun withoutMetadata(mediaType: String): List<StoredRef>
 
@@ -542,6 +546,13 @@ interface IndexDao {
 
     @Query("DELETE FROM analyses WHERE path IN (:paths) AND detector_id IN (:detectorIds)")
     suspend fun forgetAnalyses(paths: List<String>, detectorIds: List<String>): Int
+
+    /** The media types of the images whose analyses [forgetAnalyses] removes. */
+    @Query(
+        """SELECT DISTINCT images.media_type FROM images JOIN analyses ON analyses.path = images.path
+           WHERE analyses.path IN (:paths) AND analyses.detector_id IN (:detectorIds)""",
+    )
+    suspend fun analyzedMediaTypes(paths: List<String>, detectorIds: List<String>): List<String>
 
     @Query("SELECT * FROM embeddings WHERE model = :model AND model_version = :modelVersion")
     suspend fun embeddings(model: String, modelVersion: Int): List<EmbeddingRow>

@@ -1190,6 +1190,21 @@ class ImageIndexTest {
     }
 
     @Test
+    fun `a delete moves the versions of the rows it removes, not of every path it was given`() = test {
+        recordAll(listOf(PHOTO, NOTES))
+        setSignals(NOTES.path, "blur", 1, listOf(BLUR))
+        setReviewState(NOTES.path, ReviewState.TRASHED)
+        val before = version
+        val filesBefore = filesVersion
+
+        forgetAnalyses(listOf(PHOTO.path, NOTES.path), listOf("blur")) // only the file has an analysis
+        forgetTrashed(listOf(PHOTO.path, NOTES.path)) // only the file is trashed
+
+        assertEquals(before, version)
+        assertEquals(filesBefore + 2, filesVersion)
+    }
+
+    @Test
     fun `a write to a photo and a file row moves both versions`() = test {
         recordAll(listOf(PHOTO, NOTES))
         val before = version

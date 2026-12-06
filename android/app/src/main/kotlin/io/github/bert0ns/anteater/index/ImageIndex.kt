@@ -230,7 +230,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
                 }
             }
         } finally {
-            // As [delete], with the file rows apart: a block that threw bumps both.
+            // As [deleteOn]: only when a row went, by its media type, and both when the block threw.
             if (files > 0 || removed < 0) fileWrites.incrementAndGet()
             if (removed != 0 && removed != files) writes.incrementAndGet()
         }
@@ -240,7 +240,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      * [forget] for the trash's purge: only rows still TRASHED go. A new file at the path of a purged image has a row
      * of its own, with a state the user chose, and it stays.
      */
-    suspend fun forgetTrashed(paths: Collection<String>) = deleteOn(paths) {
+    suspend fun forgetTrashed(paths: Collection<String>) = deleteOn({ paths.chunked(SQL_VARIABLES).flatMap { dao.trashedMediaTypes(it) } }) {
         paths.chunked(SQL_VARIABLES).sumOf { dao.forgetTrashed(it) }
     }
 
@@ -365,7 +365,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     }
 
     /** Drops what these detectors stored for these images, signals included, so a run analyzes them again. */
-    suspend fun forgetAnalyses(paths: Collection<String>, detectorIds: Collection<String>) = deleteOn(paths) {
+    suspend fun forgetAnalyses(paths: Collection<String>, detectorIds: Collection<String>) = deleteOn({ paths.chunked(SQL_VARIABLES).flatMap { dao.analyzedMediaTypes(it, detectorIds.toList()) } }) {
         paths.chunked(SQL_VARIABLES).sumOf { dao.forgetAnalyses(it, detectorIds.toList()) }
     }
 
@@ -742,20 +742,6 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     private suspend fun <T> writeTransaction(block: suspend () -> T): T = write { db.withTransaction(block) }
 
     /**
-     * Runs the deletes of [block], which returns how many rows they removed, in one transaction. Unlike [write] it bumps
-     * the version only when a row went, or the block threw: every scan runs these, mostly on rows that are not there, and
-     * a bump drops the review's ranking (docs/design.md §4).
-     */
-    private suspend fun delete(block: suspend () -> Int) {
-        var removed = -1
-        try {
-            removed = db.withTransaction(block)
-        } finally {
-            if (removed != 0) writes.incrementAndGet()
-        }
-    }
-
-    /**
      * [writeTransaction] for a write to the rows at [paths]: it moves the version of the rows it touches, [version] for a photo
      * or a video and [filesVersion] for a file. A block that throws moves both.
      */
@@ -771,13 +757,18 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
         }
     }
 
-    /** [delete] for the rows at [paths], which moves their versions as [writeOn] does, and only when a row went. */
-    private suspend fun deleteOn(paths: Collection<String>, block: suspend () -> Int) {
+    /**
+     * Runs the deletes of [block], which returns how many rows they removed, in one transaction, after [mediaTypes] has read
+     * the media type of each row they remove. It moves the version of each media type it read, and only when a row went:
+     * every scan runs these, mostly on rows that are not there, and a bump drops the review's ranking (docs/design.md §4).
+     * A block that throws moves both.
+     */
+    private suspend fun deleteOn(mediaTypes: suspend () -> List<String>, block: suspend () -> Int) {
         var removed = -1
         var touched = Touched(media = true, files = true)
         try {
             removed = db.withTransaction {
-                val rows = touchedBy(paths)
+                val rows = Touched().apply { mediaTypes().forEach(::note) }
                 block().also { touched = rows }
             }
         } finally {
