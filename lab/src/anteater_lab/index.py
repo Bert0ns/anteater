@@ -242,10 +242,11 @@ class ImageIndex:
     def images(self, media_types: Iterable[MediaType] = tuple(MediaType)) -> list[MediaRef]:
         """Every indexed file, or only those of `media_types`: a photo or video step never loads
         the file rows."""
+        values = [t.value for t in media_types]
         rows = self._db.execute(
             f"""SELECT path, size, mtime_ns, media_type FROM images
-                WHERE media_type IN ({_marks(media_types)}) ORDER BY path""",
-            [t.value for t in media_types],
+                WHERE media_type IN ({_marks(values)}) ORDER BY path""",
+            values,
         )
         return [_ref(*row) for row in rows]
 
@@ -261,11 +262,12 @@ class ImageIndex:
         kind of every file row from its path, which reads no file."""
         if self._meta(_FILE_KINDS) >= FILE_KINDS_VERSION:
             return
+        rows = self._db.execute("SELECT path, file_kind FROM images WHERE media_type = 'file'")
+        kinds = [(file_kind(Path(path)).value, path, kind) for path, kind in rows.fetchall()]
         with self._db:
-            rows = self._db.execute("SELECT path FROM images WHERE media_type = 'file'")
             self._db.executemany(
                 "UPDATE images SET file_kind = ? WHERE path = ?",
-                [(file_kind(Path(path)).value, path) for (path,) in rows.fetchall()],
+                [(new, path) for new, path, old in kinds if new != old],
             )
             self._set_meta(_FILE_KINDS, FILE_KINDS_VERSION)
 
@@ -277,10 +279,16 @@ class ImageIndex:
             return self.images()
         return self.images(PHOTOS_AND_VIDEOS)
 
-    def set_head_rules_walked(self) -> None:
-        """Stores HEAD_RULES_VERSION, once a walk that listed every root sniffed the files."""
-        with self._db:
-            self._set_meta(_HEAD_RULES, HEAD_RULES_VERSION)
+    def set_head_rules_walked(self, walked: list[Path]) -> None:
+        """Stores HEAD_RULES_VERSION after a walk that listed the roots in `walked` in full, when
+        every file row lies under one of them: the walk read the head of each with these rules.
+        A file row elsewhere, such as on a card that is not mounted, keeps the version back."""
+        if not walked or self._meta(_HEAD_RULES) >= HEAD_RULES_VERSION:
+            return
+        rows = self._db.execute("SELECT path FROM images WHERE media_type = 'file'")
+        if all(any(Path(p).is_relative_to(root) for root in walked) for (p,) in rows):
+            with self._db:
+                self._set_meta(_HEAD_RULES, HEAD_RULES_VERSION)
 
     def _meta(self, key: str) -> int:
         row = self._db.execute("SELECT value FROM index_meta WHERE key = ?", (key,)).fetchone()

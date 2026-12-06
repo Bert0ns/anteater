@@ -262,6 +262,9 @@ data class StoredSignalId(val path: String, val id: Long)
 
 data class StoredRef(val path: String, val size: Long, @ColumnInfo(name = "mtime_ns") val mtimeNs: Long, @ColumnInfo(name = "media_type") val mediaType: String)
 
+/** A file row's path and the kind it was recorded with. */
+data class StoredKind(val path: String, @ColumnInfo(name = "file_kind") val fileKind: String?)
+
 data class StoredFrameTime(val path: String, @ColumnInfo(name = "time_ms") val timeMs: Long)
 
 data class StoredVideo(
@@ -350,8 +353,11 @@ interface IndexDao {
     @Query("SELECT path FROM images WHERE media_type = 'file'")
     suspend fun filePaths(): List<String>
 
-    @Query("UPDATE images SET file_kind = :fileKind WHERE path = :path AND file_kind IS NOT :fileKind")
-    suspend fun setFileKind(path: String, fileKind: String): Int
+    @Query("SELECT path, file_kind FROM images WHERE media_type = 'file'")
+    suspend fun fileKinds(): List<StoredKind>
+
+    @Query("UPDATE images SET file_kind = :fileKind WHERE path = :path")
+    suspend fun setFileKind(path: String, fileKind: String)
 
     @Query("SELECT value FROM index_meta WHERE `key` = :key")
     suspend fun meta(key: String): Int?

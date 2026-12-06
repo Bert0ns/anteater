@@ -266,8 +266,10 @@ class Pipeline(
         val before = index.reviewStates()
         phase("walk", stats) {
             val batch = ArrayList<MediaRef>(recordBatch)
+            val changed = HashSet<String>() // by path: a photo MediaStore lists over a file the walk found counts once
             suspend fun flush() {
-                stats.newOrChanged += index.recordAll(batch)
+                changed += index.recordChanged(batch)
+                stats.newOrChanged = changed.size
                 batch.clear()
             }
             source.scan().collect { image ->
@@ -279,8 +281,8 @@ class Pipeline(
             flush()
         }
         source.counts.forEach { (name, count) -> stats.counts["walk $name"] = count }
-        // Every file the walk found had its head read with these rules, so the file rows need not be sniffed again.
-        if (source.walkedRoots.containsAll(source.roots)) index.setHeadRulesWalked()
+        // The file rows the walk listed had their head read with these rules, so they need not be sniffed again.
+        index.setHeadRulesWalked(source.walkedRoots)
         // A trash that cannot be listed is a failure of this step. No missing file leaves the index until a scan can read it.
         val items = try {
             trash?.trashed()

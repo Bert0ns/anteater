@@ -37,6 +37,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.lang.reflect.Modifier
 import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
@@ -49,7 +50,7 @@ private val NOTES = MediaRef("/photos/notes.pdf", 7, 1, MediaType.FILE)
 private val OTHER = MediaRef("/photos/b.jpg", 5, 5)
 
 /** The walk's memory of non-images: it never reaches the review, so it is neither in `reads` nor in `writes`. */
-private val FILE_ROWS_METHODS = setOf("updateFileKinds", "setHeadRulesWalked")
+private val FILE_ROWS_METHODS = setOf("updateFileKinds", "setHeadRulesWalked", "recordChanged")
 
 /** What the scan read from JPEG headers for the compress page: it never reaches the review either. */
 private val JPEG_METHODS = setOf("jpegsToRead", "setJpeg", "setJpegBeforeScan", "compressible", "jpegCounts")
@@ -922,7 +923,7 @@ class ImageIndexTest {
 
                 statements = 0
                 index.setSignalsOfMany("near_duplicate", 1, signals)
-                assertEquals(4 * 1000 + 200, statements)
+                assertEquals(4 * 1000 + 200 + 2, statements) // and the media types of the paths, 999 at a time
 
                 statements = 0
                 index.setGroupSignals("near_duplicate", 1, signals)
@@ -1091,16 +1092,23 @@ class ImageIndexTest {
 
     @Test
     fun `the kinds are recomputed once for their version, which moves only the files version`() = test {
-        record(NOTES)
+        recordAll(listOf(PHOTO, NOTES))
+        // As a table where `pdf` was an archive left it.
+        database.openHelper.writableDatabase.execSQL("UPDATE images SET file_kind = 'archive' WHERE path = ?", arrayOf(NOTES.path))
         val before = version
-        updateFileKinds() // a new index holds no version, so this one is newer
-        val filesAfterFirst = filesVersion
+        val filesBefore = filesVersion
 
-        updateFileKinds()
+        updateFileKinds() // a new index holds no version, so this one is newer
 
         assertEquals(FileKind.DOCUMENT, fileKind(NOTES.path))
-        assertEquals(filesAfterFirst, filesVersion)
+        assertTrue(filesVersion > filesBefore)
         assertEquals(before, version)
+
+        val filesAfterFirst = filesVersion
+        database.openHelper.writableDatabase.execSQL("UPDATE images SET file_kind = 'archive' WHERE path = ?", arrayOf(NOTES.path))
+        updateFileKinds() // the stored version is the current one: nothing to do
+        assertEquals(FileKind.ARCHIVE, fileKind(NOTES.path))
+        assertEquals(filesAfterFirst, filesVersion)
     }
 
     @Test
@@ -1110,11 +1118,87 @@ class ImageIndexTest {
         val before = version
         val filesBefore = filesVersion
 
-        setHeadRulesWalked()
+        setHeadRulesWalked(listOf(File("/photos"), File("/videos")))
 
         assertEquals(listOf(PHOTO, NOTES, VIDEO), indexedForWalk())
         assertEquals(before, version)
         assertEquals(filesBefore, filesVersion)
+    }
+
+    @Test
+    fun `the head rules are not saved while a file row lies outside the walked roots`() = test {
+        recordAll(listOf(PHOTO, NOTES))
+
+        setHeadRulesWalked(emptyList()) // no root listed in full
+        setHeadRulesWalked(listOf(File("/videos"))) // a card that is not mounted holds the file
+
+        assertEquals(listOf(PHOTO), indexedForWalk())
+    }
+
+    @Test
+    fun `the head rules are written once`() {
+        val statements = mutableListOf<String>()
+        val counted = ImageIndex(
+            Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), IndexDatabase::class.java)
+                .setQueryCallback({ sql, _ -> statements += sql }, Runnable::run)
+                .build(),
+        )
+        counted.use {
+            runBlocking {
+                counted.record(NOTES)
+                counted.setHeadRulesWalked(listOf(File("/photos")))
+                statements.clear()
+
+                counted.setHeadRulesWalked(listOf(File("/photos")))
+            }
+        }
+
+        assertEquals(emptyList<String>(), statements.filter { "index_meta" in it && !it.trimStart().startsWith("SELECT") })
+    }
+
+    /** Every write that can touch a file row, each run once on an index holding [PHOTO] and [NOTES]: [NOTES] alone. */
+    private val fileRowWrites: Map<String, suspend ImageIndex.() -> Unit> = mapOf(
+        "forgetTrashed" to { forgetTrashed(listOf(NOTES.path)) },
+        "setUnreadable" to { setUnreadable(NOTES.path) },
+        "setContentHash" to { setContentHash(NOTES.path, "abc") },
+        "forgetAnalyses" to { forgetAnalyses(listOf(NOTES.path), listOf("blur")) },
+        "setSignals" to { setSignals(NOTES.path, "blur", 1, listOf(BLUR)) },
+        "setSignalsOfMany" to { setSignalsOfMany("blur", 1, mapOf(NOTES.path to listOf(BLUR))) },
+        "setGroupSignals" to { setGroupSignals("exact_duplicate", 1, mapOf(NOTES.path to listOf(BLUR))) },
+        "setReviewState" to { setReviewState(NOTES.path, ReviewState.KEPT) },
+        "restoreReviewState" to { restoreReviewState(NOTES.path, ReviewState.KEPT, emptySet(), emptySet()) },
+    )
+
+    @Test
+    fun `a write to a file row moves only the files version`() {
+        for ((name, write) in fileRowWrites) {
+            memoryIndex().use { index ->
+                runBlocking {
+                    index.recordAll(listOf(PHOTO, NOTES))
+                    index.setSignals(NOTES.path, "blur", 1, listOf(BLUR))
+                    if (name == "forgetTrashed") index.setReviewState(NOTES.path, ReviewState.TRASHED)
+                    val before = index.version
+                    val filesBefore = index.filesVersion
+
+                    index.write()
+
+                    assertEquals(name, before, index.version)
+                    assertTrue(name, index.filesVersion > filesBefore)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a write to a photo and a file row moves both versions`() = test {
+        recordAll(listOf(PHOTO, NOTES))
+        val before = version
+        val filesBefore = filesVersion
+
+        setSignalsOfMany("blur", 1, mapOf(PHOTO.path to listOf(BLUR), NOTES.path to listOf(BLUR)))
+
+        assertTrue(version > before)
+        assertTrue(filesVersion > filesBefore)
     }
 
     @Test

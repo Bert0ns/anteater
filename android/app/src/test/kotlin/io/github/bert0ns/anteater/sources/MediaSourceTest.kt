@@ -371,7 +371,6 @@ class MediaSourceTest {
         runBlocking { source.scan().toList() }
 
         assertEquals(listOf(root), source.walkedRoots)
-        assertEquals(listOf(root), source.roots)
     }
 
     @Test
@@ -390,7 +389,6 @@ class MediaSourceTest {
 
         assertEquals(listOf(File(root, "c.jpg").path), found.map { it.path })
         assertEquals(emptyList<File>(), source.walkedRoots)
-        assertEquals(listOf(root), source.roots)
     }
 
     @Test
@@ -412,7 +410,6 @@ class MediaSourceTest {
         runBlocking { merged.scan().toList() }
 
         assertEquals(listOf(File(root, "a")), merged.walkedRoots)
-        assertEquals(listOf(File(root, "a"), File(root, "card")), merged.roots)
     }
 
     @Test

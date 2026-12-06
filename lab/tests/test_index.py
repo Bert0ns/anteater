@@ -607,19 +607,55 @@ def test_a_higher_file_kinds_version_recomputes_the_kind_of_every_file_row(index
     assert index.file_kind(PHOTO.path) is None
 
 
+def test_a_higher_file_kinds_version_rewrites_only_the_kinds_that_change(index, monkeypatch):
+    archive = MediaRef(Path("/photos/b.zip"), 7, 1, MediaType.FILE)
+    monkeypatch.setattr(index_module, "file_kind", lambda path: FileKind.ARCHIVE)
+    index.record_all([NOTES, archive])
+    monkeypatch.undo()
+    monkeypatch.setattr(index_module, "FILE_KINDS_VERSION", FILE_KINDS_VERSION + 1)
+    statements = []
+    index._db.set_trace_callback(statements.append)
+
+    index.update_file_kinds()
+
+    assert [s for s in statements if s.startswith("UPDATE")] == [
+        "UPDATE images SET file_kind = 'document' WHERE path = '/photos/notes.pdf'"
+    ]
+
+
 def test_the_walk_sniffs_the_file_rows_again_until_a_walk_with_the_head_rules_is_saved(index):
     index.record_all([PHOTO, VIDEO, NOTES])
 
     assert index.indexed_for_walk() == [PHOTO, VIDEO]
 
-    index.set_head_rules_walked()
+    index.set_head_rules_walked([Path("/photos"), Path("/videos")])
 
     assert index.indexed_for_walk() == [PHOTO, NOTES, VIDEO]
 
 
+def test_the_head_rules_are_not_saved_while_a_file_row_lies_outside_the_walked_roots(index):
+    index.record_all([PHOTO, NOTES])
+
+    index.set_head_rules_walked([])  # no root listed in full
+    index.set_head_rules_walked([Path("/videos")])  # a card that is not mounted holds the file
+
+    assert index.indexed_for_walk() == [PHOTO]
+
+
+def test_the_head_rules_are_written_once(index):
+    index.record_all([PHOTO, NOTES])
+    index.set_head_rules_walked([Path("/photos")])
+    statements = []
+    index._db.set_trace_callback(statements.append)
+
+    index.set_head_rules_walked([Path("/photos")])
+
+    assert [s for s in statements if "index_meta" in s and not s.startswith("SELECT")] == []
+
+
 def test_a_higher_head_rules_version_sniffs_the_file_rows_again(index, monkeypatch):
     index.record_all([PHOTO, NOTES])
-    index.set_head_rules_walked()
+    index.set_head_rules_walked([Path("/photos")])
 
     monkeypatch.setattr(index_module, "HEAD_RULES_VERSION", HEAD_RULES_VERSION + 1)
 

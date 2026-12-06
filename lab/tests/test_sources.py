@@ -299,7 +299,7 @@ def test_reports_its_root_as_walked_once_the_whole_tree_is_listed(tmp_path):
 
     list(source.scan())
 
-    assert source.walked_roots == source.roots == [tmp_path]
+    assert source.walked_roots == [tmp_path]
 
 
 def test_reports_no_walked_root_when_a_folder_cannot_be_listed(tmp_path):
@@ -318,7 +318,6 @@ def test_reports_no_walked_root_when_a_folder_cannot_be_listed(tmp_path):
 
     assert found == [tmp_path / "c.jpg"]
     assert source.walked_roots == []
-    assert source.roots == [tmp_path]
 
 
 def test_reports_no_walked_root_when_the_root_is_missing(tmp_path):

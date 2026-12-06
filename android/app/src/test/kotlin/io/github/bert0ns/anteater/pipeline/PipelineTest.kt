@@ -1119,6 +1119,57 @@ class PipelineTest {
     }
 
     @Test
+    fun `the head rules are not saved while a card that is not mounted holds file rows`() {
+        photos()
+        val cardRoot = File(folder.root, "card")
+        val onCard = File(cardRoot, "notes.txt").apply { parentFile!!.mkdirs() }.apply { writeText("not an image") }
+        val pipeline = Pipeline(index, detectors = emptyList(), groupDetectors = emptyList())
+        val walkOf = { roots: List<File> -> MergedMediaSource(roots.map { FilesystemMediaSource(it) { index.indexedForWalk() } }) }
+        runBlocking { pipeline.run(walkOf(listOf(root, cardRoot))) }
+        assertTrue(onCard.path in runBlocking { index.indexedForWalk() }.map { it.path })
+
+        index.database.openHelper.writableDatabase.execSQL("DELETE FROM index_meta") // as after a bump of the head rules
+        runBlocking { pipeline.run(walkOf(listOf(root))) } // the card is out: Android lists no volume for it
+
+        assertFalse(onCard.path in runBlocking { index.indexedForWalk() }.map { it.path })
+    }
+
+    @Test
+    fun `the head rules are not saved by a scan that listed no root`() {
+        val notes = File(root, "notes.txt").apply { parentFile!!.mkdirs() }.apply { writeText("not an image") }
+        runBlocking { index.record(notes.toMediaRef(MediaType.FILE)) }
+        val nothingWalked = object : MediaSource {
+            override val walkedRoots = emptyList<File>()
+
+            override fun scan() = flow<MediaRef> {}
+        }
+
+        runBlocking { Pipeline(index, detectors = emptyList(), groupDetectors = emptyList()).run(nothingWalked) }
+
+        assertFalse(notes.path in runBlocking { index.indexedForWalk() }.map { it.path })
+    }
+
+    @Test
+    fun `a photo MediaStore lists over a file the walk found counts once among the new files`() {
+        val dng = File(root, "DCIM/Camera/raw.dng").apply { parentFile!!.mkdirs() }.apply { writeText("II*") }
+        val both = object : MediaSource {
+            override val walkedRoots = listOf(root)
+
+            override fun scan() = flow {
+                emit(dng.toMediaRef(MediaType.FILE)) // the walk: the head is a TIFF's
+                emit(dng.toMediaRef(MediaType.IMAGE)) // MediaStore, through MergedMediaSource
+            }
+        }
+
+        for (recordBatch in listOf(300, 1)) {
+            runBlocking { index.forget(listOf(dng.path)) }
+            val stats = runBlocking { Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), recordBatch = recordBatch).run(both) }
+            assertEquals("batches of $recordBatch", 1, stats.newOrChanged)
+        }
+        assertEquals(listOf(dng.toMediaRef(MediaType.IMAGE)), runBlocking { index.images() })
+    }
+
+    @Test
     fun `removed image leaves the index`() {
         photos()
         run()

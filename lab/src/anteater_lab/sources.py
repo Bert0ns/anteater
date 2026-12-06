@@ -39,11 +39,6 @@ class MediaSource(Protocol):
     def scan(self) -> Iterator[MediaRef]: ...
 
     @property
-    def roots(self) -> list[Path]:
-        """The roots `scan` walks."""
-        ...
-
-    @property
     def walked_roots(self) -> list[Path]:
         """The roots the last `scan` listed in full.
 
@@ -75,7 +70,6 @@ class FilesystemMediaSource:
 
     def __init__(self, root: Path, indexed: Callable[[], Iterable[MediaRef]] = list) -> None:
         self.root = root
-        self.roots = [root]
         self._indexed = indexed
         self.walked_roots: list[Path] = []
         """The root once the walk listed every folder; a folder that cannot be listed, or a

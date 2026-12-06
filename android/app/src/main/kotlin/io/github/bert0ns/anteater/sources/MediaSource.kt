@@ -36,9 +36,6 @@ interface MediaSource {
      */
     fun scan(known: Map<String, MediaRef>): Flow<MediaRef> = scan()
 
-    /** The roots [scan] walks. */
-    val roots: List<File> get() = emptyList()
-
     /**
      * The roots the last [scan] listed in full. A file under one of them that [scan] did not
      * yield is gone; under any other root the scan could not look, so it says nothing.
@@ -71,8 +68,6 @@ class FilesystemMediaSource(
     /** Read once per scan, before the walk. Last, so a test can pass it as a trailing lambda. */
     private val indexed: suspend () -> Collection<MediaRef> = { emptyList() },
 ) : MediaSource {
-    override val roots: List<File> = listOf(root)
-
     /** The root once the walk listed every folder; a folder that cannot be listed, or a missing root, leaves it out. */
     @Volatile // written on the IO thread of the flow, read by the collector
     override var walkedRoots: List<File> = emptyList()
@@ -227,8 +222,6 @@ class MediaStoreSource(private val resolver: ContentResolver, private val volume
  * the same file has the same path, size and mtime whichever source finds it.
  */
 class MergedMediaSource(private val sources: List<MediaSource>) : MediaSource {
-    override val roots: List<File> get() = sources.flatMap { it.roots }
-
     override val walkedRoots: List<File> get() = sources.flatMap { it.walkedRoots }
 
     @Volatile

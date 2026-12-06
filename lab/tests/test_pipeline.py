@@ -250,6 +250,21 @@ def test_the_head_rules_are_saved_only_after_a_walk_that_listed_every_folder(pho
     assert notes in {ref.path for ref in index.indexed_for_walk()}
 
 
+def test_the_head_rules_are_not_saved_while_another_root_holds_file_rows(photos, index, tmp_path):
+    card = tmp_path / "card"
+    card.mkdir()
+    notes = (card / "notes.txt").resolve()
+    notes.write_bytes(b"not an image")
+    pipeline.run(card, index, detectors=[], group_detectors=[])
+    assert notes in {ref.path for ref in index.indexed_for_walk()}
+    (photos / "notes.txt").write_bytes(b"not an image either")
+
+    index._db.execute("DELETE FROM index_meta")  # as after a bump of the head rules
+    pipeline.run(photos, index, detectors=[], group_detectors=[])  # the card is not mounted
+
+    assert notes not in {ref.path for ref in index.indexed_for_walk()}
+
+
 def test_a_run_recomputes_the_kinds_when_their_version_goes_up(photos, index, monkeypatch):
     notes = photos.resolve() / "notes.txt"
     notes.write_bytes(b"not an image")

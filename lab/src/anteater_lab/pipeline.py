@@ -178,8 +178,7 @@ def run(
         progress("scan", len(found), 0)
     stats.new_or_changed += index.record_all(batch)
     walked = source.walked_roots
-    if walked == source.roots:  # every file the walk found had its head read with these rules
-        index.set_head_rules_walked()
+    index.set_head_rules_walked(walked)
     stats.unknown_brands = dict(source.unknown_brands)
     gone = [
         p
