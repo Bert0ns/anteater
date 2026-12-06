@@ -35,6 +35,7 @@ import io.github.bert0ns.anteater.compress.CompressionLevel
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Marker
+import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -127,10 +128,14 @@ class AccessibilityTest {
 
     @Test
     fun `settings has targets of 48 dp`() {
-        compose.setContent { SettingsScreen(excludedFolders = listOf("/sdcard/Download"), embeddingCount = 3) }
+        val rules = listOf(
+            HiddenFolderSummary("whatsapp_databases", 15, 620_000_000L),
+            HiddenFolderSummary("dot_folders", 58, 1_400_000L),
+        )
+        compose.setContent { SettingsScreen(excludedFolders = listOf("/sdcard/Download"), hiddenFolders = rules, embeddingCount = 3) }
 
         assertTouchTargets("settings")
-        for (item in listOf("Detection thresholds", "Storage map", "Space freed", "Delete the analysis data")) {
+        for (item in listOf("Hidden app folders", "Detection thresholds", "Storage map", "Space freed", "Delete the analysis data")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(item))
             assertTouchTargets("settings, at $item")
         }

@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.pipeline.Coverage
 import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.trash.TrashRetention
@@ -63,6 +64,9 @@ fun SettingsScreen(
     onCancelRetention: () -> Unit = {},
     excludedFolders: List<String> = emptyList(),
     onRemoveExcludedFolder: (String) -> Unit = {},
+    hiddenFolders: List<HiddenFolderSummary> = emptyList(),
+    shownHiddenFolders: Set<String> = emptySet(),
+    onHiddenFolderChange: (String, Boolean) -> Unit = { _, _ -> },
     embeddingCount: Int = 0,
     storage: StorageUse? = null,
     /** A scan writes embeddings as it goes: deleting them under it would leave the images it already did without results. */
@@ -185,6 +189,28 @@ fun SettingsScreen(
                 modifier = Modifier.clickable { onOpenStorageMap() },
             )
         }
+        if (hiddenFolders.isNotEmpty()) {
+            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+            item { SectionTitle(R.string.settings_hidden_folders) }
+            item {
+                Text(
+                    stringResource(R.string.settings_hidden_folders_hint),
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            items(hiddenFolders, key = { it.id }) { rule ->
+                val label = hiddenRuleName(rule.id) ?: return@items
+                val hidden = rule.id !in shownHiddenFolders
+                ListItem(
+                    headlineContent = { Text(stringResource(label)) },
+                    supportingContent = { Text(mediaTotal(R.plurals.files_count, MediaTotal(rule.count, rule.bytes))) },
+                    trailingContent = { Switch(hidden, null) },
+                    modifier = Modifier.toggleable(hidden, role = Role.Switch) { onHiddenFolderChange(rule.id, it) },
+                )
+            }
+        }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item {
             ListItem(
@@ -300,6 +326,13 @@ fun SettingsScreen(
             )
         }
     }
+}
+
+private fun hiddenRuleName(id: String): Int? = when (id) {
+    "whatsapp_databases" -> R.string.hidden_rule_whatsapp_databases
+    "whatsapp_backups" -> R.string.hidden_rule_whatsapp_backups
+    "dot_folders" -> R.string.hidden_rule_dot_folders
+    else -> null
 }
 
 @Composable

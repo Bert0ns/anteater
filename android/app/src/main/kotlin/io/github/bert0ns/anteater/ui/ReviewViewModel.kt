@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -28,6 +29,7 @@ import io.github.bert0ns.anteater.review.VideoItem
 import io.github.bert0ns.anteater.sources.FavoriteRequests
 import io.github.bert0ns.anteater.sources.FavoriteResult
 import io.github.bert0ns.anteater.sources.favoritePaths
+import io.github.bert0ns.anteater.storageRoots
 import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.trash.Freed
 import io.github.bert0ns.anteater.trash.TrashRetention
@@ -139,6 +141,10 @@ data class ReviewState(
     val reviewOrder: ReviewOrder = ReviewOrder.OFF,
     /** Folders the user asked never to be suggested again, shown in settings. */
     val excludedFolders: List<String> = emptyList(),
+    /** Preset hidden-folder rules that match files on the phone, shown in settings under excluded folders. */
+    val hiddenFolders: List<HiddenFolderSummary> = emptyList(),
+    /** Hidden-folder rule ids the user turned off, so their files show. */
+    val shownHiddenFolders: Set<String> = emptySet(),
     /** Embeddings stored in the index, shown in settings. */
     val embeddingCount: Int = 0,
     /** What Anteater takes on the phone, shown in settings. */
@@ -184,6 +190,8 @@ class ReviewViewModel @JvmOverloads constructor(
             favorites = { favoritePaths(it.contentResolver) },
             // The locale the screen formats its date labels with (LocalConfiguration), so a week and its label agree.
             firstDayOfWeek = { WeekFields.of(it.resources.configuration.locales[0]).firstDayOfWeek },
+            roots = { storageRoots(it) },
+            shownHidden = { it.hiddenFolders.shown },
         )
     },
     /**
@@ -211,7 +219,16 @@ class ReviewViewModel @JvmOverloads constructor(
     init {
         // The first read of the preferences can block, so it stays off the main thread.
         load {
-            withContext(Dispatchers.IO) { it.copy(retentionDays = app.trashRetention.days, hapticsEnabled = app.haptics.enabled, imagesAtNight = app.imageScans.atNight, videosAtNight = app.videoScans.atNight, cleanTab = app.cleanTab.tab) }
+            withContext(Dispatchers.IO) {
+                it.copy(
+                    retentionDays = app.trashRetention.days,
+                    hapticsEnabled = app.haptics.enabled,
+                    imagesAtNight = app.imageScans.atNight,
+                    videosAtNight = app.videoScans.atNight,
+                    cleanTab = app.cleanTab.tab,
+                    shownHiddenFolders = app.hiddenFolders.shown,
+                )
+            }
         }
         // With the daily scan off, the app start empties the expired trash (docs/design.md §4). Here, not in the activity,
         // so a rotation does not start it again.
@@ -324,11 +341,23 @@ class ReviewViewModel @JvmOverloads constructor(
                 embeddingCount = app.index.embeddingCount(),
                 spaceFreed = readSpaceFreed(),
                 storage = if (it.screen == Screen.Settings) it.storage else null, // a scan re-opens it: keep the old sizes meanwhile
+                shownHiddenFolders = withContext(Dispatchers.IO) { app.hiddenFolders.shown },
             )
         }
         refreshStorage()
+        refreshHiddenFolders()
         refreshScanStatus()
     }
+
+    private fun refreshHiddenFolders() {
+        hiddenFoldersJob?.cancel()
+        hiddenFoldersJob = viewModelScope.launch {
+            val summaries = withContext(Dispatchers.Default) { review.hiddenFolderSummaries() }
+            load { if (it.screen == Screen.Settings) it.copy(hiddenFolders = summaries) else it }
+        }
+    }
+
+    private var hiddenFoldersJob: Job? = null
 
     /** Read again each time: the trash and the compression write it in the background. */
     fun openSpaceFreed() = load { it.copy(screen = Screen.SpaceFreed, spaceFreed = readSpaceFreed()) }
@@ -414,6 +443,11 @@ class ReviewViewModel @JvmOverloads constructor(
     fun setVideosAtNight(enabled: Boolean) {
         app.videoScans.atNight = enabled
         queue { it.copy(videosAtNight = enabled) }
+    }
+
+    fun setHiddenFolder(rule: String, hidden: Boolean) {
+        app.hiddenFolders.setShown(rule, !hidden)
+        queue { it.copy(shownHiddenFolders = app.hiddenFolders.shown) }
     }
 
     fun cancelRetention() = queue { it.copy(pendingRetention = null) }

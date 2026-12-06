@@ -452,6 +452,16 @@
     <string name="thresholds_slider_videos">%1$s, video</string>
     <string name="settings_excluded_folders">Cartelle escluse</string>
     <string name="settings_no_excluded_folders">Nessuna cartella è esclusa. Escludine una dalla mappa dell\'archiviazione o da un\'immagine o un video a schermo intero.</string>
+    <string name="settings_hidden_folders">Cartelle nascoste delle app</string>
+    <string name="settings_hidden_folders_hint">I file in queste cartelle restano fuori dalle liste dei file a meno che non disattivi l\'opzione. Foto e video vengono comunque scansionati.</string>
+    <string name="hidden_rule_whatsapp_databases">Database di WhatsApp (backup delle chat)</string>
+    <string name="hidden_rule_whatsapp_backups">Backup di WhatsApp</string>
+    <string name="hidden_rule_dot_folders">Cartelle che iniziano con un punto</string>
+    <plurals name="files_count">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d file</item>
+        <item quantity="many">%d di file</item>
+    </plurals>
     <string name="settings_storage_app">App</string>
     <string name="settings_storage_index">Dati della scansione</string>
     <string name="settings_storage_index_size">%s, senza i dati dell\'analisi</string>

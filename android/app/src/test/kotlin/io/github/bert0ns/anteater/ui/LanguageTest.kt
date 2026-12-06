@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -118,6 +119,22 @@ class LanguageTest {
         for (text in listOf("Tocca per mostrare o nascondere i nomi dei file.", "Illeggibile: foto.heic", "Metadati: b.jpg")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
             compose.onNodeWithText(text).assertExists()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "it")
+    fun `the hidden app folders block speaks Italian`() {
+        val rules = listOf(
+            HiddenFolderSummary("whatsapp_databases", 15, 620_000_000L),
+            HiddenFolderSummary("whatsapp_backups", 1, 70_000L),
+            HiddenFolderSummary("dot_folders", 58, 1_400_000L),
+        )
+        compose.setContent { SettingsScreen(hiddenFolders = rules) }
+
+        for (text in listOf("Cartelle nascoste delle app", "Database di WhatsApp (backup delle chat)", "Backup di WhatsApp", "Cartelle che iniziano con un punto", "15 file", "1 file", "58 file")) {
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText(text, substring = true))
+            compose.onNodeWithText(text, substring = true).assertExists()
         }
     }
 

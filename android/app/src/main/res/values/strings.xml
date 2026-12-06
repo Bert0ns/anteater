@@ -399,6 +399,15 @@
     <string name="thresholds_slider_videos">%1$s, videos</string>
     <string name="settings_excluded_folders">Excluded folders</string>
     <string name="settings_no_excluded_folders">No folders are excluded. Exclude one from the storage map, or from an image or video at full size.</string>
+    <string name="settings_hidden_folders">Hidden app folders</string>
+    <string name="settings_hidden_folders_hint">Files in these folders stay out of the file lists unless you turn a switch off. Photos and videos are still scanned.</string>
+    <string name="hidden_rule_whatsapp_databases">WhatsApp Databases (chat backups)</string>
+    <string name="hidden_rule_whatsapp_backups">WhatsApp Backups</string>
+    <string name="hidden_rule_dot_folders">Folders starting with a dot</string>
+    <plurals name="files_count">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
     <string name="settings_storage_app">App</string>
     <string name="settings_storage_index">Scan data</string>
     <string name="settings_storage_index_size">%s, without the analysis data</string>
