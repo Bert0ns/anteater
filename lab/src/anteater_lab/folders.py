@@ -38,3 +38,61 @@ def is_sticker_folder(path: Path) -> bool:
 def is_excluded(path: Path, excluded: Iterable[Path]) -> bool:
     """The user excluded a folder of the path (docs/design.md, section 6.3): subfolders count."""
     return any(path.is_relative_to(folder) for folder in excluded)
+
+
+HIDDEN_RULES = ("whatsapp_databases", "whatsapp_backups", "dot_folders")
+"""The preset rules that hide a file from the file lists and counts, by id (docs/design.md, section
+4). The app's Settings has a switch for each."""
+
+_WHATSAPP_FOLDERS = (
+    "android/media/com.whatsapp/whatsapp",
+    "android/media/com.whatsapp.w4b/whatsapp business",
+    "whatsapp",
+    "whatsapp business",
+)
+"""WhatsApp's and WhatsApp Business's folders, lowercase, relative to a volume's root: the
+Android 11+ location and the legacy one."""
+
+_WHATSAPP_RULE_FOLDERS = {"whatsapp_databases": "databases", "whatsapp_backups": "backups"}
+"""The folder a WhatsApp rule hides, directly under one of the WhatsApp folders."""
+
+
+def _folders_under_root(path: Path, roots: Iterable[Path]) -> list[str] | None:
+    """The lowercase names of the folders between the deepest root that holds the path and the file,
+    or None when no root holds it."""
+    holding = [root for root in roots if path.is_relative_to(root)]
+    if not holding:
+        return None
+    root = max(holding, key=lambda root: len(root.parts))
+    return [part.lower() for part in path.relative_to(root).parts[:-1]]
+
+
+def hidden_rules(path: Path, roots: Iterable[Path]) -> list[str]:
+    """The ids of the preset rules that match the path, in the order of HIDDEN_RULES.
+
+    A rule matches the path relative to the root of its volume, on whole folder names, ignoring
+    case, and covers the subfolders. No rule matches by package name (docs/design.md, section 4).
+    """
+    folders = _folders_under_root(path, roots)
+    if folders is None:
+        return []
+    matched = []
+    for rule in HIDDEN_RULES:
+        if rule == "dot_folders":
+            hit = any(folder.startswith(".") for folder in folders)
+        else:
+            wanted = _WHATSAPP_RULE_FOLDERS[rule]
+            hit = any(
+                folders[: len(base)] == base and folders[len(base) : len(base) + 1] == [wanted]
+                for base in (folder.split("/") for folder in _WHATSAPP_FOLDERS)
+            )
+        if hit:
+            matched.append(rule)
+    return matched
+
+
+def is_hidden(path: Path, roots: Iterable[Path], shown: Iterable[str] = ()) -> bool:
+    """A preset rule hides the path and the user has not turned it off. `shown` holds the ids of the
+    rules the user turned off; an id that is no rule is ignored."""
+    shown = set(shown)
+    return any(rule not in shown for rule in hidden_rules(path, roots))
