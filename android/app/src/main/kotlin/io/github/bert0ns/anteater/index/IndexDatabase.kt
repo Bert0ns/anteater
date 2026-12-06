@@ -584,10 +584,11 @@ interface IndexDao {
     suspend fun signals(path: String): List<SignalRow>
 
     /**
-     * The signals of the photos and videos. Blocking, as [ImageIndex.indexedMedia] needs: its read-only transaction belongs
-     * to the thread. The `+` keeps SQLite reading the table in order instead of once per path.
+     * Blocking, as [ImageIndex.indexedMedia] needs: its read-only transaction belongs to the thread. Every row, a file's
+     * too: [ImageIndex.indexedMedia] keeps only those of the photos and videos [statesNow] gives, and a filter on the media
+     * type here made the home's reload a quarter slower on the phone (docs/design.md §4).
      */
-    @Query("SELECT * FROM signals WHERE +path IN (SELECT path FROM images WHERE media_type IN ('image', 'video')) ORDER BY id")
+    @Query("SELECT * FROM signals ORDER BY id")
     fun allSignals(): List<SignalRow>
 
     @Query("SELECT fingerprint FROM group_runs WHERE detector_id = :detectorId AND detector_version = :version")
@@ -608,8 +609,8 @@ interface IndexDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertKeptSignals(signals: List<KeptSignalRow>)
 
-    /** The kept signals of the photos and videos. Blocking, as [allSignals]. */
-    @Query("SELECT * FROM kept_signals WHERE +path IN (SELECT path FROM images WHERE media_type IN ('image', 'video'))")
+    /** Blocking, and every row, as [allSignals]. */
+    @Query("SELECT * FROM kept_signals")
     fun allKeptSignals(): List<KeptSignalRow>
 
     @Query("SELECT * FROM kept_signals WHERE path = :path")
