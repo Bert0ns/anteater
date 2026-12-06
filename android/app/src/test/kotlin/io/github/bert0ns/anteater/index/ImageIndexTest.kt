@@ -121,6 +121,18 @@ class ImageIndexTest {
     }
 
     @Test
+    fun `notTrashedFiles returns non-trashed files only, leaving out photos, videos and trashed files`() = test {
+        val trashedFile = MediaRef("/docs/old.pdf", 12, 2, MediaType.FILE)
+        record(PHOTO)
+        record(VIDEO)
+        record(NOTES)
+        record(trashedFile)
+        setReviewState(trashedFile.path, ReviewState.TRASHED)
+
+        assertEquals(listOf(NOTES), notTrashedFiles())
+    }
+
+    @Test
     fun `notTrashedMedia holds the videos as well, and leaves out the trashed ones`() = test {
         recordAll(listOf(PHOTO, VIDEO))
         assertEquals(listOf(PHOTO, VIDEO), notTrashedMedia())
@@ -1383,6 +1395,7 @@ class ImageIndexTest {
         "excludedFolders" to { excludedFolders() },
         "notTrashed" to { notTrashed() },
         "notTrashedMedia" to { notTrashedMedia() },
+        "notTrashedFiles" to { notTrashedFiles() },
         "unreviewedVideos" to { unreviewedVideos() },
         "hasVideos" to { hasVideos() },
         "hasVideosAbove" to { hasVideosAbove(1920L * 1080) },

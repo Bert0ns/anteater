@@ -5,12 +5,14 @@ import android.text.format.Formatter
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.App
+import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -343,6 +346,48 @@ class SettingsScreenTest {
         compose.onNodeWithText("Scan data").assertExists()
         compose.onNodeWithText("App").assertDoesNotExist()
         compose.onNodeWithText("Cache").assertDoesNotExist()
+    }
+
+    @Test
+    fun `settings hides the hidden app folders block when no rule matches`() {
+        compose.setContent { SettingsScreen() }
+
+        compose.onAllNodesWithText("Hidden app folders").assertCountEquals(0)
+    }
+
+    @Test
+    fun `settings lists hidden app folders with counts, sizes and switches that start on`() {
+        val rules = listOf(
+            HiddenFolderSummary("whatsapp_databases", 15, 620_000_000L),
+            HiddenFolderSummary("whatsapp_backups", 1, 70_000L),
+            HiddenFolderSummary("dot_folders", 58, 1_400_000L),
+        )
+        compose.setContent {
+            var shown by remember { mutableStateOf(emptySet<String>()) }
+            SettingsScreen(
+                hiddenFolders = rules,
+                shownHiddenFolders = shown,
+                onHiddenFolderChange = { rule, hidden -> shown = if (hidden) shown - rule else shown + rule },
+            )
+        }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Hidden app folders"))
+        compose.onNodeWithText("Hidden app folders").assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("WhatsApp Databases (chat backups)"))
+        compose.onNodeWithText("WhatsApp Databases (chat backups)").assertIsOn()
+        compose.onNodeWithText("15 files · ${Formatter.formatShortFileSize(context, 620_000_000L)}").assertExists()
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("WhatsApp Backups"))
+        compose.onNodeWithText("WhatsApp Backups").assertIsOn()
+        compose.onNodeWithText("1 file · ${Formatter.formatShortFileSize(context, 70_000L)}").assertExists()
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Folders starting with a dot"))
+        compose.onNodeWithText("Folders starting with a dot").assertIsOn()
+        compose.onNodeWithText("58 files · ${Formatter.formatShortFileSize(context, 1_400_000L)}").assertExists()
+
+        compose.onNodeWithText("WhatsApp Databases (chat backups)").performClick()
+        compose.onNodeWithText("WhatsApp Databases (chat backups)").assertIsOff()
+        compose.onNodeWithText("WhatsApp Backups").assertIsOn()
     }
 }
 

@@ -6,6 +6,7 @@ import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
+import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
@@ -2144,6 +2145,42 @@ class ReviewViewModelTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(Screen.Trash(Destination.Settings), model.state.value.screen)
+    }
+
+    @Test
+    fun `opening settings counts hidden app folder files and toggling a switch saves it without a scan`() {
+        val root = folder.newFolder("storage").path
+        runBlocking {
+            app.index.recordAll(
+                listOf(
+                    MediaRef("$root/WhatsApp/Databases/msgstore.db.crypt14", 600, 1L, MediaType.FILE),
+                    MediaRef("$root/WhatsApp/Databases/.old/older.crypt14", 400, 1L, MediaType.FILE),
+                    MediaRef("$root/Pictures/.thumbnails/pic.jpg", 999, 1L, MediaType.IMAGE),
+                ),
+            )
+        }
+        val review = Review(app.index, AppTrash({ listOf(File(root)) }), roots = { listOf(root) }, shownHidden = { app.hiddenFolders.shown })
+        val model = ReviewViewModel(app, review)
+
+        model.openSettings()
+        settle(model) { it.state.value.screen == Screen.Settings && it.state.value.hiddenFolders.isNotEmpty() }
+
+        assertEquals(
+            listOf(
+                HiddenFolderSummary("whatsapp_databases", 2, 1_000L),
+                HiddenFolderSummary("dot_folders", 1, 400L),
+            ),
+            model.state.value.hiddenFolders,
+        )
+        assertEquals(emptySet<String>(), model.state.value.shownHiddenFolders)
+
+        model.setHiddenFolder("whatsapp_databases", hidden = false)
+        settle(model) { "whatsapp_databases" in it.state.value.shownHiddenFolders }
+        assertEquals(setOf("whatsapp_databases"), app.hiddenFolders.shown)
+
+        model.setHiddenFolder("whatsapp_databases", hidden = true)
+        settle(model) { it.state.value.shownHiddenFolders.isEmpty() }
+        assertEquals(emptySet<String>(), app.hiddenFolders.shown)
     }
 }
 

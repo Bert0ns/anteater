@@ -1,5 +1,6 @@
 package io.github.bert0ns.anteater.review
 
+import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.index.ExcludedFolderRow
 import io.github.bert0ns.anteater.index.memoryIndex
 import io.github.bert0ns.anteater.metadata.VideoMetadata
@@ -48,7 +49,8 @@ class ReviewTest {
     private var thresholds: Map<Category, Float> = THRESHOLDS
     private var videoThresholds: Map<Category, Float> = VIDEO_THRESHOLDS
     private var favorites: Set<String> = emptySet()
-    private val review by lazy { Review(index, AppTrash({ listOf(volume) }), thresholds = { thresholds }, videoThresholds = { videoThresholds }, favorites = { favorites }) }
+    private var shownHidden: Set<String> = emptySet()
+    private val review by lazy { Review(index, AppTrash({ listOf(volume) }), thresholds = { thresholds }, videoThresholds = { videoThresholds }, favorites = { favorites }, roots = { listOf(volume.path) }, shownHidden = { shownHidden }) }
 
     @After
     fun close() = index.close()
@@ -1519,5 +1521,71 @@ class ReviewTest {
 
         assertEquals(listOf(big, middle, small), largestVideos().map { it.video })
         assertTrue(File(big.path).exists())
+    }
+
+    @Test
+    fun `hidden app folders leave out files from counts and lists until shown, without touching photos or videos`() = test {
+        fun recordFile(rel: String, size: Int, type: MediaType = MediaType.FILE) = File(volume, rel).run {
+            parentFile!!.mkdirs()
+            writeBytes(ByteArray(size))
+            toMediaRef(type)
+        }
+        val db = recordFile("WhatsApp/Databases/msgstore.db.crypt14", 300)
+        val dotDb = recordFile("WhatsApp/Databases/.old/older.crypt14", 200)
+        val dotFile = recordFile("Pictures/.thumbnails/cache.bin", 50)
+        val doc = recordFile("Download/report.pdf", 100)
+        val trashedDot = recordFile("Pictures/.thumbnails/trashed.bin", 999)
+        val photo = image("Pictures/.thumbnails/pic.jpg", blurry(0.9f))
+        val clip = recordFile("WhatsApp/Backups/clip.mp4", 400, MediaType.VIDEO)
+        index.recordAll(listOf(db, dotDb, dotFile, doc, trashedDot, clip))
+        index.setReviewState(trashedDot.path, ReviewState.TRASHED)
+
+        // Photos and videos in hidden folders are never hidden.
+        assertEquals(setOf(photo, clip), notTrashedMedia().toSet())
+        assertEquals(listOf(doc), notTrashedFiles())
+        assertEquals(
+            listOf(
+                HiddenFolderSummary("whatsapp_databases", count = 2, bytes = 500),
+                HiddenFolderSummary("dot_folders", count = 2, bytes = 250),
+            ),
+            hiddenFolderSummaries(),
+        )
+
+        // Turning a rule off shows its files at once, while a doubly-matched file waits for both.
+        shownHidden = setOf("whatsapp_databases")
+        assertEquals(setOf(db, doc), notTrashedFiles().toSet())
+
+        shownHidden = setOf("whatsapp_databases", "dot_folders")
+        assertEquals(setOf(db, dotDb, dotFile, doc), notTrashedFiles().toSet())
+    }
+
+    @Test
+    fun `toggling a hidden app folder updates ranked file counts at once with no scan`() = test {
+        val backup = io.github.bert0ns.anteater.model.IndexedMedia(
+            MediaRef("${volume.path}/WhatsApp/Backups/a.bin", 100, 1, MediaType.FILE),
+            ReviewState.UNREVIEWED,
+            listOf(Signal("empty_temp", 1, Category.EXACT_DUPLICATE, 1f)),
+            emptySet(),
+        )
+        val visible = io.github.bert0ns.anteater.model.IndexedMedia(
+            MediaRef("${volume.path}/Download/a.bin", 100, 1, MediaType.FILE),
+            ReviewState.UNREVIEWED,
+            listOf(Signal("empty_temp", 1, Category.EXACT_DUPLICATE, 1f)),
+            emptySet(),
+        )
+        val photo = io.github.bert0ns.anteater.model.IndexedMedia(
+            MediaRef("${volume.path}/WhatsApp/Backups/pic.jpg", 100, 1, MediaType.IMAGE),
+            ReviewState.UNREVIEWED,
+            listOf(blurry(0.9f)),
+            emptySet(),
+        )
+        readImages = { listOf(backup, visible, photo) }
+
+        assertEquals(1, counts(mediaType = MediaType.FILE)[Category.EXACT_DUPLICATE])
+        assertEquals(1, counts(mediaType = MediaType.IMAGE)[Category.BLURRY])
+
+        shownHidden = setOf("whatsapp_backups")
+        assertEquals(2, counts(mediaType = MediaType.FILE)[Category.EXACT_DUPLICATE])
+        assertEquals(1, counts(mediaType = MediaType.IMAGE)[Category.BLURRY])
     }
 }

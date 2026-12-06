@@ -4,6 +4,7 @@ package io.github.bert0ns.anteater.ranker
 
 import io.github.bert0ns.anteater.detectors.pathDigest
 import io.github.bert0ns.anteater.folders.isExcluded
+import io.github.bert0ns.anteater.folders.isHidden
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.IndexedMedia
 import io.github.bert0ns.anteater.model.MediaRef
@@ -122,12 +123,23 @@ class Ranker(private val thresholds: Map<Category, Float> = THRESHOLDS, videoThr
      * its part of the order but never move a candidate behind a non-candidate. A kept image is
      * listed again only for a signal it did not have when the user kept it, such as a new
      * duplicate group or a new role in its group. A newer detector version or a higher score is
-     * not new. The index counts a detector's first result after the keep as seen, so it is not new either. Trashed images are never listed, nor are those in an excluded folder.
+     * not new. The index counts a detector's first result after the keep as seen, so it is not new either. Trashed images are never listed, nor are those in an excluded folder or files in a hidden app folder.
      */
-    fun rank(images: List<IndexedMedia>, excludedFolders: Collection<String> = emptyList()): List<Candidate> {
+    fun rank(
+        images: List<IndexedMedia>,
+        excludedFolders: Collection<String> = emptyList(),
+        roots: Collection<String> = emptyList(),
+        shownHidden: Set<String> = emptySet(),
+    ): List<Candidate> {
         val ranked = mutableListOf<Candidate>()
         for (image in images) {
-            if (image.reviewState == ReviewState.TRASHED || isExcluded(image.ref.path, excludedFolders)) continue
+            if (
+                image.reviewState == ReviewState.TRASHED ||
+                isExcluded(image.ref.path, excludedFolders) ||
+                (image.ref.mediaType == MediaType.FILE && isHidden(image.ref.path, roots, shownHidden))
+            ) {
+                continue
+            }
             val limits = if (image.ref.mediaType == MediaType.VIDEO) limitsOfVideos else thresholds
             var reasons = image.signals.filter { passes(it, limits) }
             if (image.reviewState == ReviewState.KEPT) {

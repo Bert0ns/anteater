@@ -10,12 +10,14 @@ must exist on both sides, except what LAB_ONLY (detectors not ported yet) and ON
 (implementation details) list.
 It also compares the ids of the detectors a sticker skips, SKIPPED_ON_STICKERS in each pipeline,
 the constants of the frames sampled from a video (frames.py and frames/Frames.kt), those of the
-walk, HEAD_RULES_VERSION among them (sources.py and sources/MediaSource.kt), and the extension table
-of the file kinds with its FILE_KINDS_VERSION (files.py and files/FileKinds.kt).
+walk, HEAD_RULES_VERSION among them (sources.py and sources/MediaSource.kt), the extension table
+of the file kinds with its FILE_KINDS_VERSION (files.py and files/FileKinds.kt), and the hidden
+app folder rules (folders.py and folders/Folders.kt): their ids and the folders they match.
 """
 
 import re
 import sys
+from itertools import accumulate
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -134,6 +136,32 @@ def file_kinds(source: str, constant_re) -> dict[str, str]:
     return kinds | prefixed("files", source, constant_re)
 
 
+HIDDEN_FOLDER_LISTS = ("HIDDEN_RULES", "WHATSAPP_FOLDERS", "WHATSAPP_RULE_FOLDERS")
+HIDDEN_FOLDER_LIST = re.compile(
+    rf"^(?:internal )?(?:val )?_?({'|'.join(HIDDEN_FOLDER_LISTS)})\b[^=\n]*=", re.M
+)
+OPENING = {"(": ")", "{": "}"}
+
+
+def hidden_folder_values(source: str) -> dict[str, str]:
+    """The strings of each hidden app folder list, in order, as "hidden_folders.<name>".
+
+    A list is a tuple, set, list or map from its first opening bracket to the one that closes it.
+    """
+    found = {}
+    for match in HIDDEN_FOLDER_LIST.finditer(source):
+        rest = source[match.end() :]
+        start = min((i for i in map(rest.find, OPENING) if i >= 0), default=-1)
+        if start < 0:
+            continue
+        depths = accumulate((char in OPENING) - (char in OPENING.values()) for char in rest[start:])
+        end = start + next(i for i, depth in enumerate(depths) if depth == 0)
+        found[f"hidden_folders.{match.group(1)}"] = ",".join(
+            re.findall(r'"([^"\n]*)"', rest[start : end + 1])
+        )
+    return found
+
+
 def main() -> int:
     lab_files = [*sorted((LAB / "detectors").glob("*.py")), LAB / "ranker.py"]
     android_files = [*sorted((ANDROID / "detectors").glob("*.kt")), ANDROID / "ranker/Ranker.kt"]
@@ -147,6 +175,8 @@ def main() -> int:
     )
     lab |= file_kinds((LAB / "files.py").read_text(), LAB_CONSTANT)
     android |= file_kinds((ANDROID / "files/FileKinds.kt").read_text(), ANDROID_CONSTANT)
+    lab |= hidden_folder_values((LAB / "folders.py").read_text())
+    android |= hidden_folder_values((ANDROID / "folders/Folders.kt").read_text())
     if not lab or not android:
         print("parity: no detectors found, so the paths or patterns in this script are stale")
         return 1

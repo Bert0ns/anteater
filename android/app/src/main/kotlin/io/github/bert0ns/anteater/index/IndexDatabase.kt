@@ -371,6 +371,9 @@ interface IndexDao {
     @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE review_state != 'trashed' AND media_type IN ('image', 'video') ORDER BY path")
     suspend fun notTrashedMedia(): List<StoredRef>
 
+    @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE review_state != 'trashed' AND media_type = 'file' ORDER BY path")
+    suspend fun notTrashedFiles(): List<StoredRef>
+
     @Query("SELECT path, size, mtime_ns, media_type, unreadable, duration_ms, width * height AS pixels FROM images WHERE media_type = 'video' AND review_state = 'unreviewed' ORDER BY size DESC, path")
     suspend fun unreviewedVideos(): List<StoredVideo>
 

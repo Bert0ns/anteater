@@ -444,3 +444,42 @@ def test_only_conservative_asks_a_short_clip_for_more_than_its_length(preset, li
     (candidate,) = Ranker(*preset_thresholds(preset)).rank([clip])
 
     assert candidate.is_candidate is listed
+
+
+def test_hidden_app_folders_leave_out_files_only_until_every_matching_rule_is_shown():
+    root = Path("/storage/emulated/0")
+
+    def other_file(rel: str, *signals: Signal) -> IndexedMedia:
+        return IndexedMedia(MediaRef(root / rel, 100, 0, MediaType.FILE), signals=signals)
+
+    backup = other_file("Android/media/com.whatsapp/WhatsApp/Databases/backup.crypt14")
+    dot_backup = other_file("WhatsApp/Databases/.old/dot_backup.crypt14")
+    thumb = other_file("Pictures/.thumbnails/cache.bin")
+    doc = other_file("Download/report.pdf")
+    photo = IndexedMedia(
+        MediaRef(root / "Pictures/.thumbnails/pic.jpg", 100, 0, MediaType.IMAGE),
+        signals=(blur(0.9),),
+    )
+    clip = IndexedMedia(
+        MediaRef(root / "WhatsApp/Backups/clip.mp4", 100, 0, MediaType.VIDEO),
+        signals=(blur(0.9),),
+    )
+    items = [backup, dot_backup, thumb, doc, photo, clip]
+
+    # By default every hidden rule hides its files, while photos and videos are untouched.
+    assert set(names(Ranker().rank(items, roots=[root]))) == {"report.pdf", "pic.jpg", "clip.mp4"}
+
+    # Showing only one of two matching rules keeps a doubly-matched file hidden.
+    assert set(names(Ranker().rank(items, roots=[root], shown_hidden={"whatsapp_databases"}))) == {
+        "backup.crypt14",
+        "report.pdf",
+        "pic.jpg",
+        "clip.mp4",
+    }
+
+    # Showing both brings dot_backup and thumb back.
+    assert set(
+        names(
+            Ranker().rank(items, roots=[root], shown_hidden={"whatsapp_databases", "dot_folders"})
+        )
+    ) == {item.ref.path.name for item in items}

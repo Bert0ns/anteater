@@ -435,4 +435,31 @@ class RankerTest {
 
         assertEquals(mapOf(Preset.CONSERVATIVE to false, Preset.BALANCED to true, Preset.AGGRESSIVE to true), listed)
     }
+
+    @Test
+    fun `hidden app folders leave out files only until every matching rule is shown`() {
+        val root = "/storage/emulated/0"
+        fun file(rel: String) = IndexedMedia(MediaRef("$root/$rel", 100, 0, MediaType.FILE), ReviewState.UNREVIEWED, emptyList(), emptySet())
+
+        val backup = file("Android/media/com.whatsapp/WhatsApp/Databases/backup.crypt14")
+        val dotBackup = file("WhatsApp/Databases/.old/dot_backup.crypt14")
+        val thumb = file("Pictures/.thumbnails/cache.bin")
+        val doc = file("Download/report.pdf")
+        val photo = image("$root/Pictures/.thumbnails/pic.jpg", blur(0.9f))
+        val clip = sized("$root/WhatsApp/Backups/clip.mp4", 100, blur(0.9f))
+        val items = listOf(backup, dotBackup, thumb, doc, photo, clip)
+
+        assertEquals(
+            setOf(doc.ref.path, photo.ref.path, clip.ref.path),
+            names(Ranker().rank(items, roots = listOf(root))).toSet(),
+        )
+        assertEquals(
+            setOf(backup.ref.path, doc.ref.path, photo.ref.path, clip.ref.path),
+            names(Ranker().rank(items, roots = listOf(root), shownHidden = setOf("whatsapp_databases"))).toSet(),
+        )
+        assertEquals(
+            items.map { it.ref.path }.toSet(),
+            names(Ranker().rank(items, roots = listOf(root), shownHidden = setOf("whatsapp_databases", "dot_folders"))).toSet(),
+        )
+    }
 }

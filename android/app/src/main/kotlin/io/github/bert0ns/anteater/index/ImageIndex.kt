@@ -570,6 +570,9 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     /** Every indexed image and video not in the trash, files left out, for the storage map and the figures in Settings, which apply the exclusions or not as they need (#386). */
     suspend fun notTrashedMedia(): List<MediaRef> = dao.notTrashedMedia().map(::ref)
 
+    /** Every indexed file not in the trash, photos and videos left out. */
+    suspend fun notTrashedFiles(): List<MediaRef> = dao.notTrashedFiles().map(::ref)
+
     /**
      * Every video the user has not reviewed, largest first: not in the trash and not kept. The excluded folders are the
      * caller's to apply. [IndexedVideo.durationMs] is null until the video steps have read the file (docs/design.md §6.5).

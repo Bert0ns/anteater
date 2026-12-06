@@ -1,9 +1,12 @@
 package io.github.bert0ns.anteater
 
 import android.app.Application
+import android.content.Context
 import android.content.SharedPreferences
+import android.os.storage.StorageManager
 import androidx.core.content.edit
 import io.github.bert0ns.anteater.compress.CompressBatch
+import io.github.bert0ns.anteater.folders.HiddenFolderSetting
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.pipeline.DailyScanSetting
 import io.github.bert0ns.anteater.pipeline.ImageScanSetting
@@ -40,6 +43,7 @@ class AnteaterApp : Application() {
     val imageScans: ImageScanSetting by lazy { ImageScanSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
     val videoScans: VideoScanSetting by lazy { VideoScanSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
     val dailyScan: DailyScanSetting by lazy { DailyScanSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
+    val hiddenFolders: HiddenFolderSetting by lazy { HiddenFolderSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
     val notificationPreferences: NotificationPreferences by lazy {
         NotificationPreferences(getSharedPreferences("settings", MODE_PRIVATE))
     }
@@ -54,3 +58,6 @@ class AnteaterApp : Application() {
         CompressBatch.restore(this)
     }
 }
+
+/** Root directories of the mounted storage volumes (docs/design.md §4). */
+fun storageRoots(context: Context): List<String> = context.getSystemService(StorageManager::class.java)?.storageVolumes.orEmpty().mapNotNull { it.directory?.path }
