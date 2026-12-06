@@ -25,6 +25,7 @@ import io.github.bert0ns.anteater.detectors.MissingEmbedding
 import io.github.bert0ns.anteater.detectors.NearDuplicateDetector
 import io.github.bert0ns.anteater.detectors.ShortClipsDetector
 import io.github.bert0ns.anteater.detectors.TakesDetector
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.isStickerFolder
 import io.github.bert0ns.anteater.frames.FRAMES_VERSION
 import io.github.bert0ns.anteater.frames.SampledFrame
@@ -735,7 +736,7 @@ class PipelineTest {
         assertEquals(emptyList<Pair<String, String>>(), seen.toList())
         assertEquals(clipMeta, runBlocking { index.videoMetadata(clip.path) })
         assertEquals(3 to 3, stats.images to stats.videos)
-        assertEquals("the images wait for a normal scan", 3, runBlocking { index.withoutMetadata() }.size)
+        assertEquals("the images wait for a normal scan", 3, runBlocking { index.withoutMetadata(MediaType.IMAGE) }.size)
         assertEquals(listOf("walk", "videoMetadata", "videoBoxes", "videoGroups"), stats.phaseMs.keys.toList())
     }
 
@@ -863,7 +864,7 @@ class PipelineTest {
         val reader = { file: File ->
             if (reads.incrementAndGet() == 6) {
                 // One reader and batches of two: the first four are stored, and the fifth waits in the batch this read would fill.
-                runBlocking { withTimeout(10_000) { while (index.withoutMetadata().size > 3) delay(10) } }
+                runBlocking { withTimeout(10_000) { while (index.withoutMetadata(MediaType.VIDEO).size > 3) delay(10) } }
                 scan.cancel()
             }
             clipMeta
@@ -875,12 +876,12 @@ class PipelineTest {
             scan.join()
         }
 
-        assertEquals(3, runBlocking { index.withoutMetadata() }.size)
+        assertEquals(3, runBlocking { index.withoutMetadata(MediaType.VIDEO) }.size)
         val read = ConcurrentLinkedQueue<File>()
         val stats = runBlocking { videoScan { clipMeta.also { _ -> read += it } }.run(source, images = false, videos = true) }
         assertEquals(emptyList<Failure>(), stats.failures)
         assertEquals("only what the stop left", 3, read.size)
-        assertEquals(emptyList<MediaRef>(), runBlocking { index.withoutMetadata() })
+        assertEquals(emptyList<MediaRef>(), runBlocking { index.withoutMetadata(MediaType.VIDEO) })
     }
 
     @Test
@@ -893,7 +894,7 @@ class PipelineTest {
 
         assertEquals(listOf(broken.path, videos.getValue("prores").path).sorted(), stats.unreadablePaths.sorted())
         assertEquals(emptyList<Failure>(), stats.failures)
-        assertEquals(emptyList<MediaRef>(), runBlocking { index.withoutMetadata() })
+        assertEquals(emptyList<MediaRef>(), runBlocking { index.withoutMetadata(MediaType.VIDEO) })
     }
 
     @Test
@@ -919,7 +920,7 @@ class PipelineTest {
     @Test
     fun `a video whose track the phone does not see keeps its row through the next scan`() {
         val prores = videos().getValue("prores") // the reader marks it unreadable, as the retriever does a codec it lacks
-        val walk = FilesystemMediaSource(root, notImages = index) { index.images() }
+        val walk = FilesystemMediaSource(root) { index.indexedForWalk() }
         val pipeline = Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), videoMetadataReader = ::readVideo)
 
         val stats = runBlocking { pipeline.run(walk, videos = true) }
@@ -928,7 +929,6 @@ class PipelineTest {
         assertEquals(0, stats.forgotten)
         assertEquals(prores.toMediaRef(MediaType.VIDEO), runBlocking { index.images() }.single { it.path == prores.path })
         assertTrue(prores.path in runBlocking { index.unreadable() })
-        assertEquals(emptyList<MediaRef>(), runBlocking { index.notImages() }.toList())
     }
 
     @Test
@@ -1060,6 +1060,113 @@ class PipelineTest {
         assertEquals(1, stats.newOrChanged)
         assertEquals(DETECTORS.size + 2 + imageGroupDetectors, stats.detectorRuns) // + hash, embedding
         assertFalse(Category.EXACT_DUPLICATE in kinds("WhatsApp/Media/a-copy.png"))
+    }
+
+    @Test
+    fun `a scan records the other files with their kind and forgets the ones that are gone`() {
+        photos()
+        val notes = File(root, "notes.txt").apply { writeText("not an image") }
+        File(root, ".nomedia").writeText("")
+
+        val stats = run()
+
+        assertEquals(Triple(3, 0, 1), Triple(stats.images, stats.videos, stats.files))
+        assertEquals(listOf(notes.toMediaRef(MediaType.FILE)), runBlocking { index.images(setOf(MediaType.FILE)) })
+        assertEquals(FileKind.DOCUMENT, runBlocking { index.fileKind(notes.path) })
+        assertFalse("no photo step reads a file", runBlocking { index.isAnalyzed(notes.path, "blur", 1) })
+
+        notes.delete()
+        assertEquals(1, run().forgotten)
+        assertEquals(emptyList<MediaRef>(), runBlocking { index.images(setOf(MediaType.FILE)) })
+    }
+
+    @Test
+    fun `a file row the head rules now take becomes a photo and keeps its review state`() {
+        val notes = save("notes.txt") // a PNG under a name the extension table does not know
+        runBlocking {
+            index.record(notes.toMediaRef(MediaType.FILE)) // as a scan with older head rules recorded it
+            index.setReviewState(notes.path, ReviewState.KEPT)
+        }
+        val walk = FilesystemMediaSource(root) { index.indexedForWalk() }
+        val pipeline = Pipeline(index, detectors = emptyList(), groupDetectors = emptyList())
+
+        assertEquals(1, runBlocking { pipeline.run(walk) }.newOrChanged)
+
+        assertEquals(listOf(notes.toMediaRef(MediaType.IMAGE)), runBlocking { index.images() })
+        assertEquals(ReviewState.KEPT, runBlocking { index.reviewState(notes.path) })
+        assertEquals(0, runBlocking { pipeline.run(walk) }.newOrChanged)
+    }
+
+    @Test
+    fun `the head rules are saved only after a walk that listed every folder`() {
+        photos()
+        val notes = File(root, "DCIM/Camera/notes.txt").apply { writeText("not an image") }
+        val walk = FilesystemMediaSource(root) { index.indexedForWalk() }
+        val pipeline = Pipeline(index, detectors = emptyList(), groupDetectors = emptyList())
+        val locked = File(root, "Pictures")
+        locked.setReadable(false)
+        try {
+            assumeTrue("the folder is still listable (running as root?)", locked.list() == null)
+            runBlocking { pipeline.run(walk) }
+        } finally {
+            locked.setReadable(true)
+        }
+        assertFalse(notes.path in runBlocking { index.indexedForWalk() }.map { it.path })
+
+        runBlocking { pipeline.run(walk) }
+
+        assertTrue(notes.path in runBlocking { index.indexedForWalk() }.map { it.path })
+    }
+
+    @Test
+    fun `the head rules are not saved while a card that is not mounted holds file rows`() {
+        photos()
+        val cardRoot = File(folder.root, "card")
+        val onCard = File(cardRoot, "notes.txt").apply { parentFile!!.mkdirs() }.apply { writeText("not an image") }
+        val pipeline = Pipeline(index, detectors = emptyList(), groupDetectors = emptyList())
+        val walkOf = { roots: List<File> -> MergedMediaSource(roots.map { FilesystemMediaSource(it) { index.indexedForWalk() } }) }
+        runBlocking { pipeline.run(walkOf(listOf(root, cardRoot))) }
+        assertTrue(onCard.path in runBlocking { index.indexedForWalk() }.map { it.path })
+
+        index.database.openHelper.writableDatabase.execSQL("DELETE FROM index_meta") // as after a bump of the head rules
+        runBlocking { pipeline.run(walkOf(listOf(root))) } // the card is out: Android lists no volume for it
+
+        assertFalse(onCard.path in runBlocking { index.indexedForWalk() }.map { it.path })
+    }
+
+    @Test
+    fun `the head rules are not saved by a scan that listed no root`() {
+        val notes = File(root, "notes.txt").apply { parentFile!!.mkdirs() }.apply { writeText("not an image") }
+        runBlocking { index.record(notes.toMediaRef(MediaType.FILE)) }
+        val nothingWalked = object : MediaSource {
+            override val walkedRoots = emptyList<File>()
+
+            override fun scan() = flow<MediaRef> {}
+        }
+
+        runBlocking { Pipeline(index, detectors = emptyList(), groupDetectors = emptyList()).run(nothingWalked) }
+
+        assertFalse(notes.path in runBlocking { index.indexedForWalk() }.map { it.path })
+    }
+
+    @Test
+    fun `a photo MediaStore lists over a file the walk found counts once among the new files`() {
+        val dng = File(root, "DCIM/Camera/raw.dng").apply { parentFile!!.mkdirs() }.apply { writeText("II*") }
+        val both = object : MediaSource {
+            override val walkedRoots = listOf(root)
+
+            override fun scan() = flow {
+                emit(dng.toMediaRef(MediaType.FILE)) // the walk: the head is a TIFF's
+                emit(dng.toMediaRef(MediaType.IMAGE)) // MediaStore, through MergedMediaSource
+            }
+        }
+
+        for (recordBatch in listOf(300, 1)) {
+            runBlocking { index.forget(listOf(dng.path)) }
+            val stats = runBlocking { Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), recordBatch = recordBatch).run(both) }
+            assertEquals("batches of $recordBatch", 1, stats.newOrChanged)
+        }
+        assertEquals(listOf(dng.toMediaRef(MediaType.IMAGE)), runBlocking { index.images() })
     }
 
     @Test
@@ -2158,7 +2265,7 @@ class PipelineTest {
         val reader = { file: File ->
             if (reads.incrementAndGet() == 6) {
                 // One reader and batches of two: the first four are stored, and the fifth waits in the batch this read would fill.
-                runBlocking { withTimeout(10_000) { while (index.withoutMetadata().size > 3) delay(10) } }
+                runBlocking { withTimeout(10_000) { while (index.withoutMetadata(MediaType.IMAGE).size > 3) delay(10) } }
                 scan.cancel()
             }
             readMetadata(file)
@@ -2169,10 +2276,10 @@ class PipelineTest {
             scan.join()
         }
 
-        assertEquals(3, runBlocking { index.withoutMetadata() }.size)
+        assertEquals(3, runBlocking { index.withoutMetadata(MediaType.IMAGE) }.size)
         val stats = run(Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), storeBatch = 2))
         assertEquals(emptyList<Failure>(), stats.failures)
-        assertEquals(emptyList<MediaRef>(), runBlocking { index.withoutMetadata() })
+        assertEquals(emptyList<MediaRef>(), runBlocking { index.withoutMetadata(MediaType.IMAGE) })
     }
 
     @Test

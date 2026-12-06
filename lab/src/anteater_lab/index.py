@@ -15,8 +15,10 @@ from typing import Self
 
 import numpy as np
 
+from anteater_lab.files import FILE_KINDS_VERSION, FileKind, file_kind
 from anteater_lab.metadata import ImageMetadata, VideoMetadata
 from anteater_lab.model import (
+    PHOTOS_AND_VIDEOS,
     FrameMeasures,
     IndexedMedia,
     MediaRef,
@@ -25,6 +27,7 @@ from anteater_lab.model import (
     Signal,
     kind,
 )
+from anteater_lab.sources import HEAD_RULES_VERSION
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS images (
@@ -53,8 +56,12 @@ CREATE TABLE IF NOT EXISTS images (
     captured_instant INTEGER,
     -- The frame version at which a video's frames did not read: not tried again until the file or
     -- the version changes (docs/design.md, section 4).
-    frames_unreadable INTEGER
+    frames_unreadable INTEGER,
+    -- A file's kind (files.FileKind), from its extension; empty on photos and videos.
+    file_kind TEXT
 );
+-- Every photo or video step reads its media type only, never the file rows.
+CREATE INDEX IF NOT EXISTS images_by_media_type ON images (media_type, path);
 -- Which detector version last analyzed an image, even if it emitted no signal.
 CREATE TABLE IF NOT EXISTS analyses (
     path TEXT NOT NULL REFERENCES images ON DELETE CASCADE,
@@ -129,14 +136,14 @@ CREATE TABLE IF NOT EXISTS group_runs (
 CREATE TABLE IF NOT EXISTS excluded_folders (
     path TEXT PRIMARY KEY
 );
--- Files the walk sniffed and found to be neither images nor videos (docs/design.md, section 4).
-CREATE TABLE IF NOT EXISTS not_images (
-    path TEXT PRIMARY KEY,
-    size INTEGER NOT NULL,
-    mtime_ns INTEGER NOT NULL
+-- The versions of the rules the file rows were recorded with: FILE_KINDS_VERSION and
+-- HEAD_RULES_VERSION (docs/design.md, section 4).
+CREATE TABLE IF NOT EXISTS index_meta (
+    key TEXT PRIMARY KEY,
+    value INTEGER NOT NULL
 );
 """
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 """Bump on every schema change: an index from another version is refused, not misread."""
 
 
@@ -145,6 +152,11 @@ _CAMERA_PHOTOS = """media_type = 'image' AND captured_at IS NOT NULL
 """The camera photos SHORT_CLIPS looks at: a photo with a capture time in a camera folder, but not
 the screenshots a Samsung saves to DCIM. LIKE ignores the case of ASCII letters, as the folder
 checks do."""
+
+
+_FILE_KINDS = "file_kinds_version"
+_HEAD_RULES = "head_rules_version"
+"""The keys of `index_meta`."""
 
 
 class IndexVersionError(Exception):
@@ -199,14 +211,17 @@ class ImageIndex:
     def _record(self, image: MediaRef) -> bool:
         path = str(image.path)
         row = self._db.execute(
-            "SELECT size, mtime_ns FROM images WHERE path = ?", (path,)
+            "SELECT size, mtime_ns, media_type FROM images WHERE path = ?", (path,)
         ).fetchone()
-        if row == (image.size, image.mtime_ns):
+        # A file whose head now says otherwise changed too, with the same size and mtime.
+        if row == (image.size, image.mtime_ns, image.media_type.value):
             return False
+        kind = _file_kind(image)
         if row is None:
             self._db.execute(
-                "INSERT INTO images (path, size, mtime_ns, media_type) VALUES (?, ?, ?, ?)",
-                (path, image.size, image.mtime_ns, image.media_type.value),
+                """INSERT INTO images (path, size, mtime_ns, media_type, file_kind)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (path, image.size, image.mtime_ns, image.media_type.value, kind),
             )
         else:
             self._db.execute(
@@ -214,9 +229,9 @@ class ImageIndex:
                    mime = NULL, camera_make = NULL, camera_model = NULL, captured_at = NULL,
                    unreadable = 0, content_hash = NULL, perceptual_hash = NULL, media_type = ?,
                    duration_ms = NULL, frame_rate = NULL, bitrate = NULL, has_audio = NULL,
-                   video_codec = NULL, hdr = NULL, captured_instant = NULL, frames_unreadable = NULL
-                   WHERE path = ?""",
-                (image.size, image.mtime_ns, image.media_type.value, path),
+                   video_codec = NULL, hdr = NULL, captured_instant = NULL,
+                   frames_unreadable = NULL, file_kind = ? WHERE path = ?""",
+                (image.size, image.mtime_ns, image.media_type.value, kind, path),
             )
             self._db.execute("DELETE FROM analyses WHERE path = ?", (path,))
             self._db.execute("DELETE FROM embeddings WHERE path = ?", (path,))
@@ -224,39 +239,76 @@ class ImageIndex:
             self._db.execute("DELETE FROM frame_measures WHERE path = ?", (path,))
         return True
 
-    def images(self) -> list[MediaRef]:
-        """Every indexed file, videos included."""
-        rows = self._db.execute("SELECT path, size, mtime_ns, media_type FROM images ORDER BY path")
+    def images(self, media_types: Iterable[MediaType] = tuple(MediaType)) -> list[MediaRef]:
+        """Every indexed file, or only those of `media_types`: a photo or video step never loads
+        the file rows."""
+        values = [t.value for t in media_types]
+        rows = self._db.execute(
+            f"""SELECT path, size, mtime_ns, media_type FROM images
+                WHERE media_type IN ({_marks(values)}) ORDER BY path""",
+            values,
+        )
         return [_ref(*row) for row in rows]
+
+    def file_kind(self, path: Path) -> FileKind | None:
+        """The kind a file row was recorded with, None for a photo or a video."""
+        row = self._db.execute("SELECT file_kind FROM images WHERE path = ?", (str(path),))
+        found = row.fetchone()
+        _require(found, path)
+        return None if found[0] is None else FileKind(found[0])
+
+    def update_file_kinds(self) -> None:
+        """When FILE_KINDS_VERSION is above the one the rows were recorded with, recomputes the
+        kind of every file row from its path, which reads no file."""
+        if self._meta(_FILE_KINDS) >= FILE_KINDS_VERSION:
+            return
+        rows = self._db.execute("SELECT path, file_kind FROM images WHERE media_type = 'file'")
+        kinds = [(file_kind(Path(path)).value, path, kind) for path, kind in rows.fetchall()]
+        with self._db:
+            self._db.executemany(
+                "UPDATE images SET file_kind = ? WHERE path = ?",
+                [(new, path) for new, path, old in kinds if new != old],
+            )
+            self._set_meta(_FILE_KINDS, FILE_KINDS_VERSION)
+
+    def indexed_for_walk(self) -> list[MediaRef]:
+        """What the walk need not sniff again: every row, but only the photos and videos while
+        HEAD_RULES_VERSION is above the one the file rows were sniffed with, so the walk reads
+        the head of every file again."""
+        if self._meta(_HEAD_RULES) >= HEAD_RULES_VERSION:
+            return self.images()
+        return self.images(PHOTOS_AND_VIDEOS)
+
+    def set_head_rules_walked(self, walked: list[Path]) -> None:
+        """Stores HEAD_RULES_VERSION after a walk that listed the roots in `walked` in full, when
+        every file row lies under one of them: the walk read the head of each with these rules.
+        A file row elsewhere, such as on a card that is not mounted, keeps the version back."""
+        if not walked or self._meta(_HEAD_RULES) >= HEAD_RULES_VERSION:
+            return
+        rows = self._db.execute("SELECT path FROM images WHERE media_type = 'file'")
+        if all(any(Path(p).is_relative_to(root) for root in walked) for (p,) in rows):
+            with self._db:
+                self._set_meta(_HEAD_RULES, HEAD_RULES_VERSION)
+
+    def _meta(self, key: str) -> int:
+        row = self._db.execute("SELECT value FROM index_meta WHERE key = ?", (key,)).fetchone()
+        return 0 if row is None else row[0]
+
+    def _set_meta(self, key: str, value: int) -> None:
+        self._db.execute("INSERT OR REPLACE INTO index_meta VALUES (?, ?)", (key, value))
 
     def forget(self, paths: Iterable[Path]) -> None:
         """Removes images from the index, with everything stored about them. Files are untouched."""
         with self._db:
             self._db.executemany("DELETE FROM images WHERE path = ?", [(str(p),) for p in paths])
 
-    def not_images(self) -> list[MediaRef]:
-        rows = self._db.execute("SELECT path, size, mtime_ns FROM not_images")
-        return [MediaRef(Path(path), size, mtime_ns) for path, size, mtime_ns in rows]
-
-    def add_not_images(self, files: Iterable[MediaRef]) -> None:
-        """Stores the files; one already stored with the same path is replaced."""
-        with self._db:
-            self._db.executemany(
-                "INSERT OR REPLACE INTO not_images (path, size, mtime_ns) VALUES (?, ?, ?)",
-                [(str(f.path), f.size, f.mtime_ns) for f in files],
-            )
-
-    def forget_not_images(self, paths: Iterable[Path]) -> None:
-        with self._db:
-            self._db.executemany(
-                "DELETE FROM not_images WHERE path = ?", [(str(p),) for p in paths]
-            )
-
-    def without_metadata(self) -> list[MediaRef]:
-        """Files whose metadata was never read, videos included, leaving out the unreadable ones."""
+    def without_metadata(self, media_type: MediaType) -> list[MediaRef]:
+        """The photos or the videos whose metadata was never read, leaving out the unreadable
+        ones. Every file row has no metadata, so the media type is filtered here."""
         rows = self._db.execute(
             """SELECT path, size, mtime_ns, media_type FROM images
-               WHERE width IS NULL AND NOT unreadable ORDER BY path"""
+               WHERE media_type = ? AND width IS NULL AND NOT unreadable ORDER BY path""",
+            (media_type.value,),
         )
         return [_ref(*row) for row in rows]
 
@@ -720,7 +772,7 @@ class ImageIndex:
     def indexed_media(self, media_type: MediaType | None = None) -> list[IndexedMedia]:
         """Every image and video with its review state and signals, as the ranker takes them and
         as the app's `indexedMedia` gives them, or only those of `media_type`. The lab's report,
-        labeling and evaluation are about images, and ask for those."""
+        labeling and evaluation are about images, and ask for those. Never a file."""
         signals = defaultdict(list)
         for path, *fields, evidence in self._db.execute(
             """SELECT path, detector_id, detector_version, category, score, evidence
@@ -735,7 +787,8 @@ class ImageIndex:
             seen[path].add((kind(category), group, role))
         rows = self._db.execute(
             """SELECT path, size, mtime_ns, review_state, media_type FROM images
-               WHERE :type IS NULL OR media_type = :type ORDER BY path""",
+               WHERE media_type IN ('image', 'video') AND (:type IS NULL OR media_type = :type)
+               ORDER BY path""",
             {"type": media_type.value if media_type else None},
         )
         return [
@@ -764,6 +817,14 @@ def _video_metadata(row: Sequence) -> VideoMetadata:
 
 def _ref(path: str, size: int, mtime_ns: int, media_type: str) -> MediaRef:
     return MediaRef(Path(path), size, mtime_ns, MediaType(media_type))
+
+
+def _file_kind(ref: MediaRef) -> str | None:
+    return file_kind(ref.path).value if ref.media_type is MediaType.FILE else None
+
+
+def _marks(values: Iterable[object]) -> str:
+    return ",".join("?" * len(list(values)))
 
 
 def _require(found: object, path: Path) -> None:

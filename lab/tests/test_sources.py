@@ -36,7 +36,12 @@ def write(path: Path, content: bytes) -> Path:
 
 
 def scanned_paths(root: Path) -> set[Path]:
-    return {ref.path.relative_to(root) for ref in FilesystemMediaSource(root).scan()}
+    """The photos and videos the walk finds, without the other files it yields too."""
+    return {
+        ref.path.relative_to(root)
+        for ref in FilesystemMediaSource(root).scan()
+        if ref.media_type is not MediaType.FILE
+    }
 
 
 def test_finds_every_supported_format(tmp_path):
@@ -226,9 +231,11 @@ def test_sniffs_a_known_file_again_when_its_size_or_mtime_changed(tmp_path):
     os.utime(touched, ns=(1, touched.stat().st_mtime_ns + 5_000_000_000))
     edited.write_bytes(JPEG + b"\x00")
 
-    found = {ref.path for ref in FilesystemMediaSource(tmp_path, lambda: before).scan()}
+    found = {
+        ref.path: ref.media_type for ref in FilesystemMediaSource(tmp_path, lambda: before).scan()
+    }
 
-    assert found == {edited}
+    assert found == {sized: MediaType.FILE, touched: MediaType.FILE, edited: MediaType.IMAGE}
 
 
 def test_reads_the_known_files_once_per_scan_not_once_per_file(tmp_path):
@@ -242,29 +249,6 @@ def test_reads_the_known_files_once_per_scan_not_once_per_file(tmp_path):
     assert len(reads) == 1
 
 
-class MemoryNotImages:
-    def __init__(self, *initial: MediaRef) -> None:
-        self.stored = {ref.path: ref for ref in initial}
-        self.reads = 0
-        self.batches: list[int] = []
-
-    def not_images(self) -> list[MediaRef]:
-        self.reads += 1
-        return list(self.stored.values())
-
-    def add_not_images(self, files: list[MediaRef]) -> None:
-        self.batches.append(len(files))
-        self.stored |= {ref.path: ref for ref in files}
-
-    def forget_not_images(self, paths: list[Path]) -> None:
-        for path in paths:
-            self.stored.pop(path, None)
-
-
-def scanned_remembering(store: MemoryNotImages, root: Path) -> set[Path]:
-    return {ref.path for ref in FilesystemMediaSource(root, not_images=store).scan()}
-
-
 def rewrite_quietly(path: Path, content: bytes) -> None:
     """Overwrites the file with content of the same length and puts its mtime back."""
     before = path.stat().st_mtime_ns
@@ -272,116 +256,41 @@ def rewrite_quietly(path: Path, content: bytes) -> None:
     os.utime(path, ns=(before, before))
 
 
-def test_remembers_a_file_that_is_not_an_image_and_does_not_sniff_it_on_the_next_scan(tmp_path):
-    store = MemoryNotImages()
-    text = write(tmp_path / "notes.txt", b"x" * len(JPEG))
-    a = write(tmp_path / "a.jpg", JPEG)
+def test_yields_a_file_that_is_neither_a_photo_nor_a_video_as_a_file(tmp_path):
+    notes = write(tmp_path / "notes.txt", b"not an image")
+    write(tmp_path / "a.jpg", JPEG)
 
-    assert scanned_remembering(store, tmp_path) == {a}
-    assert list(store.stored.values()) == [ref_of(text)]
+    found = {ref.path: ref.media_type for ref in FilesystemMediaSource(tmp_path).scan()}
 
-    # The head would now say image, so a found file here proves the head was not read.
-    rewrite_quietly(text, JPEG)
-    assert scanned_remembering(store, tmp_path) == {a}
+    assert found == {notes: MediaType.FILE, tmp_path / "a.jpg": MediaType.IMAGE}
 
 
-def test_sniffs_a_remembered_file_again_when_its_size_or_mtime_changed(tmp_path):
-    store = MemoryNotImages()
-    sized = write(tmp_path / "sized.txt", b"not an image")
-    touched = write(tmp_path / "touched.txt", b"not an image")
-    scanned_remembering(store, tmp_path)
+@pytest.mark.parametrize("name", [".nomedia", ".NoMedia"])
+def test_skips_a_nomedia_file(tmp_path, name):
+    write(tmp_path / "WhatsApp Voice Notes" / name, b"")
+    voice = write(tmp_path / "WhatsApp Voice Notes/PTT-1.opus", b"OggS")
 
-    sized.write_bytes(JPEG)
-    mtime = touched.stat().st_mtime_ns
-    touched.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 8)  # as long as before
-    os.utime(touched, ns=(mtime, mtime + 5_000_000_000))
-
-    assert scanned_remembering(store, tmp_path) == {sized, touched}
-    assert store.stored == {}  # they are images now
+    assert [ref.path for ref in FilesystemMediaSource(tmp_path).scan()] == [voice]
 
 
-def test_a_file_that_is_not_an_image_after_a_change_is_remembered_with_its_new_size(tmp_path):
-    store = MemoryNotImages()
-    text = write(tmp_path / "notes.txt", b"not an image")
-    scanned_remembering(store, tmp_path)
+def test_does_not_sniff_a_file_the_index_has_as_a_file_with_the_same_size_and_mtime(tmp_path):
+    notes = write(tmp_path / "notes.txt", b"x" * len(JPEG))
+    known = replace(ref_of(notes), media_type=MediaType.FILE)
 
-    text.write_bytes(b"not an image!")
-    scanned_remembering(store, tmp_path)
+    # The head would now say image, so a file yielded as a file proves the head was not read.
+    rewrite_quietly(notes, JPEG)
 
-    assert list(store.stored.values()) == [ref_of(text)]
-
-
-def test_forgets_a_remembered_file_the_walk_no_longer_finds(tmp_path):
-    store = MemoryNotImages()
-    keep = write(tmp_path / "keep.txt", b"not an image")
-    gone = write(tmp_path / "gone.txt", b"not an image")
-    scanned_remembering(store, tmp_path)
-
-    gone.unlink()
-    scanned_remembering(store, tmp_path)
-
-    assert list(store.stored) == [keep]
+    assert list(FilesystemMediaSource(tmp_path, lambda: [known]).scan()) == [known]
 
 
-def test_leaves_the_remembered_files_of_another_root_alone(tmp_path):
-    elsewhere = MediaRef(Path("/card/notes.txt"), 5, 5)
-    store = MemoryNotImages(elsewhere)
-    write(tmp_path / "a/notes.txt", b"not an image")
+def test_a_file_that_becomes_a_photo_with_a_new_size_is_yielded_as_a_photo(tmp_path):
+    notes = write(tmp_path / "notes.txt", b"not an image")
+    known = replace(ref_of(notes), media_type=MediaType.FILE)
+    notes.write_bytes(JPEG)
 
-    scanned_remembering(store, tmp_path / "a")
+    [ref] = FilesystemMediaSource(tmp_path, lambda: [known]).scan()
 
-    assert store.stored[elsewhere.path] == elsewhere
-
-
-def test_keeps_the_remembered_files_of_a_root_it_could_not_list_in_full(tmp_path):
-    notes = write(tmp_path / "a/notes.txt", b"not an image")
-    deep = write(tmp_path / "a/b/more.txt", b"not an image")
-    other = write(tmp_path / "c.txt", b"not an image")
-    store = MemoryNotImages()
-    scanned_remembering(store, tmp_path)
-    locked = tmp_path / "a"
-    locked.chmod(0)
-    try:
-        if os.access(locked, os.R_OK):
-            pytest.skip("the folder is still listable (running as root?)")
-
-        scanned_remembering(store, tmp_path)
-    finally:
-        locked.chmod(0o755)
-
-    assert set(store.stored) == {notes, deep, other}
-
-
-def test_reads_the_remembered_files_once_per_scan_not_once_per_file(tmp_path):
-    for name in ["a.txt", "b.txt", "c.txt"]:
-        write(tmp_path / name, b"not an image")
-    store = MemoryNotImages()
-
-    scanned_remembering(store, tmp_path)
-
-    assert store.reads == 1
-
-
-def test_writes_the_sniffed_non_images_in_batches_of_300_and_the_leftover_at_the_end(tmp_path):
-    store = MemoryNotImages()
-    for i in range(301):
-        write(tmp_path / f"n{i}.txt", b"not an image")
-
-    scanned_remembering(store, tmp_path)
-
-    assert store.batches == [300, 1]
-    assert len(store.stored) == 301
-
-
-def test_yields_a_file_that_is_both_indexed_and_remembered_and_drops_its_row(tmp_path):
-    fake = write(tmp_path / "fake.jpg", b"not an image")
-    ref = ref_of(fake)
-    store = MemoryNotImages(ref)
-
-    found = list(FilesystemMediaSource(tmp_path, lambda: [ref], not_images=store).scan())
-
-    assert found == [ref]
-    assert store.stored == {}
+    assert ref == replace(ref_of(notes), media_type=MediaType.IMAGE)
 
 
 def test_reports_its_root_as_walked_once_the_whole_tree_is_listed(tmp_path):
@@ -430,11 +339,11 @@ def test_counts_the_containers_it_turns_away_by_an_unknown_brand(tmp_path):
     write(tmp_path / "i.f4a", ftyp(b"F4A ", b"F4A ", b"mp42", b"isom"))
     write(tmp_path / "g.mp4", MP4)
     write(tmp_path / "h.txt", b"not media")
-    store = MemoryNotImages()
-    source = FilesystemMediaSource(tmp_path, not_images=store)
+    found = []
+    source = FilesystemMediaSource(tmp_path, lambda: found)
 
-    list(source.scan())
+    found += source.scan()
 
     assert source.unknown_brands == {"dash": 2, "f4v ": 1, "ebml/none": 1}
-    list(source.scan())  # a file the walk remembers is not sniffed again, so not counted again
+    list(source.scan())  # a file the index has is not sniffed again, so not counted again
     assert source.unknown_brands == {}

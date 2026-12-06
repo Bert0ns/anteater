@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from anteater_lab import index as index_module
 from anteater_lab import pipeline
 from anteater_lab.detectors import blur
 from anteater_lab.detectors.base import accepted_media_types
@@ -15,12 +16,14 @@ from anteater_lab.detectors.blur import BlurDetector
 from anteater_lab.detectors.burst import BurstDetector
 from anteater_lab.detectors.exposure import ExposureDetector
 from anteater_lab.detectors.faces import FaceDetector
+from anteater_lab.files import FILE_KINDS_VERSION, FileKind
 from anteater_lab.frames import FRAMES_VERSION
 from anteater_lab.imaging import load_grayscale
 from anteater_lab.index import ImageIndex
 from anteater_lab.metadata import ImageMetadata
 from anteater_lab.model import Category, MediaRef, MediaType, Protection, ReviewState, Signal
 from anteater_lab.ranker import Ranker
+from anteater_lab.sources import HEAD_RULES_VERSION
 
 IMAGE_GROUP_DETECTORS = sum(
     MediaType.IMAGE in accepted_media_types(d) for d in pipeline.GROUP_DETECTORS
@@ -180,21 +183,99 @@ def test_changed_image_is_analyzed_again_and_groups_are_recomputed(photos, index
     assert Category.EXACT_DUPLICATE not in categories(index, copy)
 
 
-def test_a_run_remembers_the_files_that_are_not_images_and_forgets_the_ones_that_are_gone(
+def test_a_run_records_the_other_files_with_their_kind_and_forgets_the_ones_that_are_gone(
     photos, index
 ):
     notes = photos.resolve() / "notes.txt"
     notes.write_bytes(b"not an image")
+    (photos / ".nomedia").write_bytes(b"")
 
-    pipeline.run(photos, index)
+    stats = pipeline.run(photos, index)
 
-    assert [ref.path for ref in index.not_images()] == [notes]
-    assert len(index.images()) == 3
+    assert (stats.images, stats.videos, stats.files) == (3, 0, 1)
+    assert index.images({MediaType.FILE}) == [ref_of(notes, MediaType.FILE)]
+    assert index.file_kind(notes) is FileKind.DOCUMENT
+    assert not index.is_analyzed(notes, "blur", 1)  # no photo step reads a file
 
     notes.unlink()
-    pipeline.run(photos, index)
+    stats = pipeline.run(photos, index)
 
-    assert index.not_images() == []
+    assert stats.forgotten == 1
+    assert index.images({MediaType.FILE}) == []
+
+
+def ref_of(path: Path, media_type: MediaType) -> MediaRef:
+    info = path.stat()
+    return MediaRef(path, info.st_size, info.st_mtime_ns, media_type)
+
+
+def test_a_file_the_head_rules_now_take_becomes_a_photo_and_keeps_its_review_state(
+    photos, index, monkeypatch
+):
+    notes = photos.resolve() / "notes.txt"
+    notes.write_bytes(b"x" * 64)
+    pipeline.run(photos, index, detectors=[], group_detectors=[])
+    index.set_review_state(notes, ReviewState.KEPT)
+    mtime = notes.stat().st_mtime_ns
+    notes.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 60)  # what a new head rule would take
+    os.utime(notes, ns=(mtime, mtime))
+
+    again = pipeline.run(photos, index, detectors=[], group_detectors=[])
+    assert again.new_or_changed == 0  # the head of a known file is not read
+
+    monkeypatch.setattr(index_module, "HEAD_RULES_VERSION", HEAD_RULES_VERSION + 1)
+    bumped = pipeline.run(photos, index, detectors=[], group_detectors=[])
+
+    assert bumped.new_or_changed == 1
+    assert index.images({MediaType.IMAGE})[-1] == ref_of(notes, MediaType.IMAGE)
+    assert index.review_state(notes) is ReviewState.KEPT
+    assert pipeline.run(photos, index, detectors=[], group_detectors=[]).new_or_changed == 0
+
+
+def test_the_head_rules_are_saved_only_after_a_walk_that_listed_every_folder(photos, index):
+    notes = photos.resolve() / "DCIM/Camera/notes.txt"
+    notes.write_bytes(b"not an image")
+    locked = photos / "DCIM/Camera"
+    locked.chmod(0)
+    try:
+        if os.access(locked, os.R_OK):
+            pytest.skip("the folder is still listable (running as root?)")
+        pipeline.run(photos, index, detectors=[], group_detectors=[])
+    finally:
+        locked.chmod(0o755)
+    assert notes not in {ref.path for ref in index.indexed_for_walk()}
+
+    pipeline.run(photos, index, detectors=[], group_detectors=[])
+
+    assert notes in {ref.path for ref in index.indexed_for_walk()}
+
+
+def test_the_head_rules_are_not_saved_while_another_root_holds_file_rows(photos, index, tmp_path):
+    card = tmp_path / "card"
+    card.mkdir()
+    notes = (card / "notes.txt").resolve()
+    notes.write_bytes(b"not an image")
+    pipeline.run(card, index, detectors=[], group_detectors=[])
+    assert notes in {ref.path for ref in index.indexed_for_walk()}
+    (photos / "notes.txt").write_bytes(b"not an image either")
+
+    index._db.execute("DELETE FROM index_meta")  # as after a bump of the head rules
+    pipeline.run(photos, index, detectors=[], group_detectors=[])  # the card is not mounted
+
+    assert notes not in {ref.path for ref in index.indexed_for_walk()}
+
+
+def test_a_run_recomputes_the_kinds_when_their_version_goes_up(photos, index, monkeypatch):
+    notes = photos.resolve() / "notes.txt"
+    notes.write_bytes(b"not an image")
+    monkeypatch.setattr(index_module, "file_kind", lambda path: FileKind.ARCHIVE)
+    pipeline.run(photos, index, detectors=[], group_detectors=[])
+    monkeypatch.undo()
+
+    monkeypatch.setattr(index_module, "FILE_KINDS_VERSION", FILE_KINDS_VERSION + 1)
+    pipeline.run(photos, index, detectors=[], group_detectors=[])
+
+    assert index.file_kind(notes) is FileKind.DOCUMENT
 
 
 def test_removed_image_leaves_the_index(photos, index):
@@ -978,8 +1059,8 @@ def test_a_run_for_videos_alone_walks_and_runs_no_image_step(videos, index, monk
 
     assert seen == []
     assert index.video_metadata(videos / "clip.mp4").duration_ms == 1000
-    assert (stats.images, stats.videos) == (3, 2)  # the audio-only file left the index
-    assert len(index.without_metadata()) == 3  # the images wait for a normal scan
+    assert (stats.images, stats.videos, stats.files) == (3, 2, 1)  # the audio-only file is one
+    assert len(index.without_metadata(MediaType.IMAGE)) == 3  # the images wait for a normal scan
 
 
 def test_a_video_whose_header_does_not_read_stays_in_the_index_unreadable(videos, index):
@@ -987,17 +1068,17 @@ def test_a_video_whose_header_does_not_read_stays_in_the_index_unreadable(videos
 
     assert videos / "broken.mp4" in index.unreadable()
     assert stats.unreadable == 1
-    assert index.without_metadata() == []  # not read again until it changes
+    assert index.without_metadata(MediaType.VIDEO) == []  # not read again until it changes
 
 
-def test_a_file_with_no_video_track_leaves_the_index_and_is_not_sniffed_again(videos, index):
+def test_a_file_with_no_video_track_becomes_a_file_and_is_not_sniffed_again(videos, index):
     audio = videos / "audio.mp4"
 
     stats = pipeline.run(videos.parent.parent, index, detectors=[], group_detectors=[], videos=True)
     again = pipeline.run(videos.parent.parent, index, detectors=[], group_detectors=[], videos=True)
 
-    assert audio not in {i.path for i in index.images()}
-    assert audio in {f.path for f in index.not_images()}
+    assert index.images({MediaType.FILE}) == [ref_of(audio, MediaType.FILE)]
+    assert index.file_kind(audio) is FileKind.OTHER
     assert (stats.no_video_track, stats.forgotten) == (1, 0)  # still on disk, so not gone
     assert again.new_or_changed == 0
 

@@ -30,6 +30,7 @@ import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.pipeline.IndexWorker
 import io.github.bert0ns.anteater.pipeline.Indexing
@@ -770,7 +771,7 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
         var swept = false
         while (true) {
             val request = CompressBatch.take(applicationContext) ?: break
-            val images = index.images()
+            val images = index.images(PHOTOS_AND_VIDEOS)
             if (!swept) {
                 swept = true
                 withContext(Dispatchers.IO) {

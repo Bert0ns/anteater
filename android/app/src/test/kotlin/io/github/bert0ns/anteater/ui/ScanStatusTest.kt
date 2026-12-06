@@ -75,7 +75,7 @@ class ScanStatusTest {
 
         compose.onNodeWithText("Scan now").assertDoesNotExist()
         compose.onNodeWithText("Video scan · Phase 1 of 4").assertExists()
-        compose.onNodeWithText("Photos and videos found: 300 so far").assertExists()
+        compose.onNodeWithText("Files found: 300 so far").assertExists()
 
         progress = ScanProgress(VIDEO_METADATA_STEP, 40, 1_400, kind = ScanKind.VIDEOS)
 
@@ -232,13 +232,13 @@ class ScanStatusTest {
     fun `the heat line does not push the rest down`() {
         var heat by mutableStateOf<Heat?>(null)
         compose.setContent { ScanStatus(ScanProgress("scan", 300, 0), onScan = {}, heat = heat) }
-        val before = compose.onNodeWithText("Finding images", substring = true).fetchSemanticsNode().boundsInRoot.top
+        val before = compose.onNodeWithText("Files found", substring = true).fetchSemanticsNode().boundsInRoot.top
 
         heat = Heat(HeatLevel.SEVERE, 0)
         compose.waitForIdle()
 
         compose.onNodeWithText(hot).assertExists()
-        assertEquals(before, compose.onNodeWithText("Finding images", substring = true).fetchSemanticsNode().boundsInRoot.top)
+        assertEquals(before, compose.onNodeWithText("Files found", substring = true).fetchSemanticsNode().boundsInRoot.top)
     }
 
     @Test

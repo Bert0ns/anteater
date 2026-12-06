@@ -11,6 +11,7 @@ import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.compress.Tracks
 import io.github.bert0ns.anteater.compress.VideoInfo
 import io.github.bert0ns.anteater.compress.VideoStatus
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -18,6 +19,7 @@ import io.github.bert0ns.anteater.model.FrameMeasures
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.Protection
 import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.ReviewState
@@ -35,6 +37,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.lang.reflect.Modifier
 import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
@@ -43,10 +46,11 @@ import kotlin.concurrent.thread
 
 private const val SNAPSHOT_TEST = "snapshot-test.sqlite"
 private val PHOTO = MediaRef("/photos/a.jpg", 100, 1)
+private val NOTES = MediaRef("/photos/notes.pdf", 7, 1, MediaType.FILE)
 private val OTHER = MediaRef("/photos/b.jpg", 5, 5)
 
 /** The walk's memory of non-images: it never reaches the review, so it is neither in `reads` nor in `writes`. */
-private val NOT_IMAGES_METHODS = setOf("notImages", "addNotImages", "forgetNotImages")
+private val FILE_ROWS_METHODS = setOf("updateFileKinds", "setHeadRulesWalked", "recordChanged")
 
 /** What the scan read from JPEG headers for the compress page: it never reaches the review either. */
 private val JPEG_METHODS = setOf("jpegsToRead", "setJpeg", "setJpegBeforeScan", "compressible", "jpegCounts")
@@ -337,7 +341,7 @@ class ImageIndexTest {
 
             assertEquals(meta, videoMetadata(VIDEO.path))
         }
-        assertEquals(emptyList<MediaRef>(), withoutMetadata())
+        assertEquals(emptyList<MediaRef>(), withoutMetadata(MediaType.VIDEO))
     }
 
     @Test
@@ -370,7 +374,7 @@ class ImageIndexTest {
         record(changed)
 
         assertNull(videoMetadata(VIDEO.path))
-        assertEquals(listOf(changed), withoutMetadata())
+        assertEquals(listOf(changed), withoutMetadata(MediaType.VIDEO))
     }
 
     @Test
@@ -793,7 +797,7 @@ class ImageIndexTest {
         setMetadata(PHOTO.path, META)
         setUnreadable(broken.path)
 
-        assertEquals(listOf(OTHER), withoutMetadata())
+        assertEquals(listOf(OTHER), withoutMetadata(MediaType.IMAGE))
         assertEquals(listOf(broken.path), unreadable())
     }
 
@@ -919,7 +923,7 @@ class ImageIndexTest {
 
                 statements = 0
                 index.setSignalsOfMany("near_duplicate", 1, signals)
-                assertEquals(4 * 1000 + 200, statements)
+                assertEquals(4 * 1000 + 200 + 2, statements) // and the media types of the paths, 999 at a time
 
                 statements = 0
                 index.setGroupSignals("near_duplicate", 1, signals)
@@ -998,44 +1002,218 @@ class ImageIndexTest {
     }
 
     @Test
-    fun `not images are stored by path, the newest size and mtime winning`() = test {
-        addNotImages(listOf(PHOTO, OTHER))
-        addNotImages(listOf(PHOTO.copy(size = 7)))
+    fun `a file is recorded with its kind, and a photo or video with none`() = test {
+        recordAll(listOf(PHOTO, VIDEO, NOTES))
 
-        assertEquals(setOf(PHOTO.copy(size = 7), OTHER), notImages().toSet())
-
-        forgetNotImages(listOf(OTHER.path))
-
-        assertEquals(listOf(PHOTO.copy(size = 7)), notImages())
+        assertEquals(listOf(PHOTO, NOTES, VIDEO), images())
+        assertEquals(FileKind.DOCUMENT, fileKind(NOTES.path))
+        assertNull(fileKind(PHOTO.path))
+        assertNull(fileKind(VIDEO.path))
     }
 
     @Test
-    fun `not images are no images`() = test {
-        addNotImages(listOf(PHOTO))
+    fun `a photo or video step reads only its media type`() = test {
+        recordAll(listOf(PHOTO, VIDEO, NOTES))
 
-        assertEquals(emptyList<MediaRef>(), images())
-        assertEquals(0, imageCount())
+        assertEquals(listOf(PHOTO), images(setOf(MediaType.IMAGE)))
+        assertEquals(listOf(PHOTO, VIDEO), images(PHOTOS_AND_VIDEOS))
+        assertEquals(listOf(PHOTO), withoutMetadata(MediaType.IMAGE))
+        assertEquals(listOf(VIDEO), withoutMetadata(MediaType.VIDEO))
+        assertEquals(listOf(PHOTO, VIDEO), notTrashedMedia())
+        assertEquals(1, imageCount())
     }
 
     @Test
-    fun `forgetting an image leaves the not images alone`() = test {
+    fun `the review never reads a file, nor its signals`() = test {
+        recordAll(listOf(PHOTO, NOTES))
+        setSignals(NOTES.path, "exact_duplicate", 1, listOf(Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, 1f, mapOf(GROUP_KEY to "g", ROLE_KEY to "inferior"))))
+        setReviewState(NOTES.path, ReviewState.KEPT)
+
+        assertEquals(listOf(PHOTO), indexedMedia().map { it.ref })
+    }
+
+    @Test
+    fun `a file that becomes a photo with the same size and mtime counts as changed, and keeps its review state`() = test {
+        record(NOTES)
+        setContentHash(NOTES.path, "0123abcd")
+        setSignals(NOTES.path, "blur", 1, listOf(BLUR))
+        setReviewState(NOTES.path, ReviewState.KEPT)
+        val photo = NOTES.copy(mediaType = MediaType.IMAGE)
+
+        assertTrue(record(photo))
+
+        assertEquals(listOf(photo), images())
+        assertNull(fileKind(photo.path))
+        assertNull(contentHash(photo.path))
+        assertFalse(isAnalyzed(photo.path, "blur", 1))
+        assertEquals(ReviewState.KEPT, reviewState(photo.path))
+    }
+
+    @Test
+    fun `a write to file rows moves the files version and leaves the version of the review alone`() = test {
         record(PHOTO)
-        addNotImages(listOf(OTHER))
+        val before = version
+        val filesBefore = filesVersion
 
-        forget(listOf(PHOTO.path))
+        record(NOTES)
+        assertEquals(before, version)
+        assertTrue(filesVersion > filesBefore)
 
-        assertEquals(listOf(OTHER), notImages())
+        val filesAfterRecord = filesVersion
+        forget(listOf(NOTES.path))
+        assertEquals(before, version)
+        assertTrue(filesVersion > filesAfterRecord)
     }
 
     @Test
-    fun `the not images do not touch the version, since the review shows none of them`() = test {
+    fun `a write to photo or video rows moves the version and leaves the files version alone`() = test {
+        record(NOTES)
+        val filesBefore = filesVersion
         val before = version
 
-        addNotImages(listOf(PHOTO))
-        notImages()
-        forgetNotImages(listOf(PHOTO.path))
+        record(PHOTO)
+        forget(listOf(PHOTO.path))
+
+        assertEquals(filesBefore, filesVersion)
+        assertTrue(version > before)
+    }
+
+    @Test
+    fun `a file that becomes a photo moves both versions`() = test {
+        record(NOTES)
+        val before = version
+        val filesBefore = filesVersion
+
+        record(NOTES.copy(mediaType = MediaType.IMAGE))
+
+        assertTrue(version > before)
+        assertTrue(filesVersion > filesBefore)
+    }
+
+    @Test
+    fun `the kinds are recomputed once for their version, which moves only the files version`() = test {
+        recordAll(listOf(PHOTO, NOTES))
+        // As a table where `pdf` was an archive left it.
+        database.openHelper.writableDatabase.execSQL("UPDATE images SET file_kind = 'archive' WHERE path = ?", arrayOf(NOTES.path))
+        val before = version
+        val filesBefore = filesVersion
+
+        updateFileKinds() // a new index holds no version, so this one is newer
+
+        assertEquals(FileKind.DOCUMENT, fileKind(NOTES.path))
+        assertTrue(filesVersion > filesBefore)
+        assertEquals(before, version)
+
+        val filesAfterFirst = filesVersion
+        database.openHelper.writableDatabase.execSQL("UPDATE images SET file_kind = 'archive' WHERE path = ?", arrayOf(NOTES.path))
+        updateFileKinds() // the stored version is the current one: nothing to do
+        assertEquals(FileKind.ARCHIVE, fileKind(NOTES.path))
+        assertEquals(filesAfterFirst, filesVersion)
+    }
+
+    @Test
+    fun `the walk sniffs the file rows again until a walk with the head rules is saved, which moves no version`() = test {
+        recordAll(listOf(PHOTO, VIDEO, NOTES))
+        assertEquals(listOf(PHOTO, VIDEO), indexedForWalk())
+        val before = version
+        val filesBefore = filesVersion
+
+        setHeadRulesWalked(listOf(File("/photos"), File("/videos")))
+
+        assertEquals(listOf(PHOTO, NOTES, VIDEO), indexedForWalk())
+        assertEquals(before, version)
+        assertEquals(filesBefore, filesVersion)
+    }
+
+    @Test
+    fun `the head rules are not saved while a file row lies outside the walked roots`() = test {
+        recordAll(listOf(PHOTO, NOTES))
+
+        setHeadRulesWalked(emptyList()) // no root listed in full
+        setHeadRulesWalked(listOf(File("/videos"))) // a card that is not mounted holds the file
+
+        assertEquals(listOf(PHOTO), indexedForWalk())
+    }
+
+    @Test
+    fun `the head rules are written once`() {
+        val statements = mutableListOf<String>()
+        val counted = ImageIndex(
+            Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), IndexDatabase::class.java)
+                .setQueryCallback({ sql, _ -> statements += sql }, Runnable::run)
+                .build(),
+        )
+        counted.use {
+            runBlocking {
+                counted.record(NOTES)
+                counted.setHeadRulesWalked(listOf(File("/photos")))
+                statements.clear()
+
+                counted.setHeadRulesWalked(listOf(File("/photos")))
+            }
+        }
+
+        assertEquals(emptyList<String>(), statements.filter { "index_meta" in it && !it.trimStart().startsWith("SELECT") })
+    }
+
+    /** Every write that can touch a file row, each run once on an index holding [PHOTO] and [NOTES]: [NOTES] alone. */
+    private val fileRowWrites: Map<String, suspend ImageIndex.() -> Unit> = mapOf(
+        "forgetTrashed" to { forgetTrashed(listOf(NOTES.path)) },
+        "setUnreadable" to { setUnreadable(NOTES.path) },
+        "setContentHash" to { setContentHash(NOTES.path, "abc") },
+        "forgetAnalyses" to { forgetAnalyses(listOf(NOTES.path), listOf("blur")) },
+        "setSignals" to { setSignals(NOTES.path, "blur", 1, listOf(BLUR)) },
+        "setSignalsOfMany" to { setSignalsOfMany("blur", 1, mapOf(NOTES.path to listOf(BLUR))) },
+        "setGroupSignals" to { setGroupSignals("exact_duplicate", 1, mapOf(NOTES.path to listOf(BLUR))) },
+        "setReviewState" to { setReviewState(NOTES.path, ReviewState.KEPT) },
+        "restoreReviewState" to { restoreReviewState(NOTES.path, ReviewState.KEPT, emptySet(), emptySet()) },
+    )
+
+    @Test
+    fun `a write to a file row moves only the files version`() {
+        for ((name, write) in fileRowWrites) {
+            memoryIndex().use { index ->
+                runBlocking {
+                    index.recordAll(listOf(PHOTO, NOTES))
+                    index.setSignals(NOTES.path, "blur", 1, listOf(BLUR))
+                    if (name == "forgetTrashed") index.setReviewState(NOTES.path, ReviewState.TRASHED)
+                    val before = index.version
+                    val filesBefore = index.filesVersion
+
+                    index.write()
+
+                    assertEquals(name, before, index.version)
+                    assertTrue(name, index.filesVersion > filesBefore)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a delete moves the versions of the rows it removes, not of every path it was given`() = test {
+        recordAll(listOf(PHOTO, NOTES))
+        setSignals(NOTES.path, "blur", 1, listOf(BLUR))
+        setReviewState(NOTES.path, ReviewState.TRASHED)
+        val before = version
+        val filesBefore = filesVersion
+
+        forgetAnalyses(listOf(PHOTO.path, NOTES.path), listOf("blur")) // only the file has an analysis
+        forgetTrashed(listOf(PHOTO.path, NOTES.path)) // only the file is trashed
 
         assertEquals(before, version)
+        assertEquals(filesBefore + 2, filesVersion)
+    }
+
+    @Test
+    fun `a write to a photo and a file row moves both versions`() = test {
+        recordAll(listOf(PHOTO, NOTES))
+        val before = version
+        val filesBefore = filesVersion
+
+        setSignalsOfMany("blur", 1, mapOf(PHOTO.path to listOf(BLUR), NOTES.path to listOf(BLUR)))
+
+        assertTrue(version > before)
+        assertTrue(filesVersion > filesBefore)
     }
 
     @Test
@@ -1169,7 +1347,10 @@ class ImageIndexTest {
      */
     private val reads: Map<String, suspend ImageIndex.() -> Unit> = mapOf(
         "images" to { images() },
-        "withoutMetadata" to { withoutMetadata() },
+        "withoutMetadata" to { withoutMetadata(MediaType.IMAGE) },
+        "fileKind" to { fileKind(PHOTO.path) },
+        "indexedForWalk" to { indexedForWalk() },
+        "getFilesVersion" to { filesVersion },
         "unreadable" to { unreadable() },
         "metadata" to { metadata(PHOTO.path) },
         "videoMetadata" to { videoMetadata(PHOTO.path) },
@@ -1223,7 +1404,7 @@ class ImageIndexTest {
             .toSet()
         // A new write must bump the version, or the review shows a stale ranking: add it to [writes].
         // [ImageIndex.batch] writes only through the methods its block calls, and its tests are below.
-        assertEquals(writes.keys + reads.keys + "close" + "batch" + NOT_IMAGES_METHODS + JPEG_METHODS + VIDEO_BOXES_METHODS, methods)
+        assertEquals(writes.keys + reads.keys + "close" + "batch" + FILE_ROWS_METHODS + JPEG_METHODS + VIDEO_BOXES_METHODS, methods)
     }
 
     @Test
@@ -1286,7 +1467,7 @@ class ImageIndexTest {
             }
         }
 
-        assertEquals(listOf(PHOTO), withoutMetadata())
+        assertEquals(listOf(PHOTO), withoutMetadata(MediaType.IMAGE))
     }
 
     @Test

@@ -48,15 +48,21 @@ class ReviewState(Enum):
 
 
 class MediaType(Enum):
-    """What a file holds, as the index's `media_type` column stores it."""
+    """What a file holds, as the index's `media_type` column stores it. FILE is every file that is
+    neither a photo nor a video: the walk records it, and no photo or video step reads it."""
 
     IMAGE = "image"
     VIDEO = "video"
+    FILE = "file"
+
+
+PHOTOS_AND_VIDEOS = frozenset({MediaType.IMAGE, MediaType.VIDEO})
+"""What the Photos and Videos tabs and every photo or video step read: never a file row."""
 
 
 @dataclass(frozen=True)
 class MediaRef:
-    """Identifies an image or video file. Size and mtime detect changes between scans."""
+    """Identifies a file the scan found. Size and mtime detect changes between scans."""
 
     path: Path
     size: int

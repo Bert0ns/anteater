@@ -56,7 +56,7 @@ class LastScanTest {
     @Test
     fun `a finished scan keeps how long it took in total and per phase`() {
         val elapsed = ArrayDeque(listOf(5_000L, 65_500L))
-        val stats = Stats(images = 12, newOrChanged = 2).apply {
+        val stats = Stats(images = 12, files = 7, newOrChanged = 2).apply {
             phaseMs += linkedMapOf("walk" to 40_000L, "metadata" to 1_500L)
             ranGroupDetectors += "exact_duplicate"
             skippedGroupDetectors += listOf("near_duplicate", "burst")
@@ -71,6 +71,7 @@ class LastScanTest {
         val log = listOf(
             "images 12",
             "videos 0",
+            "files 7",
             "new or changed 2",
             "walk 40000 ms",
             "metadata 1500 ms",
@@ -93,6 +94,7 @@ class LastScanTest {
         val log = listOf(
             "images 12",
             "videos 0",
+            "files 0",
             "new or changed 0",
             "walk folders 3",
             "trash items 4",

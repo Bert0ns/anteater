@@ -7,6 +7,7 @@ import io.github.bert0ns.anteater.compress.CompressibleImage
 import io.github.bert0ns.anteater.compress.JPEG_RULES_VERSION
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.model.FrameMeasures
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -82,16 +83,13 @@ class IndexMigrationTest {
     }
 
     @Test
-    fun `version 3 opens with an empty memory of non-images`() {
+    fun `version 3 opens with its images`() {
         createDatabase(context, 3).use {
             it.execSQL("INSERT INTO images (path, size, mtime_ns) VALUES ('/photos/a.jpg', 100, 1)")
         }
 
         ImageIndex.open(context, NAME).use {
             assertEquals(listOf(MediaRef("/photos/a.jpg", 100, 1)), runBlocking { it.images() })
-            assertEquals(emptyList<MediaRef>(), runBlocking { it.notImages() })
-            runBlocking { it.addNotImages(listOf(MediaRef("/photos/notes.txt", 5, 2))) }
-            assertEquals(listOf(MediaRef("/photos/notes.txt", 5, 2)), runBlocking { it.notImages() })
         }
     }
 
@@ -154,7 +152,6 @@ class IndexMigrationTest {
             assertEquals(listOf("blur"), runBlocking { it.signals("/photos/a.jpg") }.map { signal -> signal.detectorId })
             assertEquals(0xffuL, runBlocking { it.perceptualHash("/photos/a.jpg") })
             assertEquals(listOf("/photos/a.jpg"), runBlocking { it.compressible(34) }.map { image -> image.path })
-            assertEquals(emptyList<MediaRef>(), runBlocking { it.notImages() })
         }
     }
 
@@ -166,7 +163,7 @@ class IndexMigrationTest {
         }
 
         ImageIndex.open(context, NAME).use {
-            assertEquals(listOf(MediaRef("/videos/clip.mp4", 900, 2, MediaType.VIDEO)), runBlocking { it.withoutMetadata() })
+            assertEquals(listOf(MediaRef("/videos/clip.mp4", 900, 2, MediaType.VIDEO)), runBlocking { it.withoutMetadata(MediaType.VIDEO) })
             assertEquals(4000, runBlocking { it.metadata("/photos/a.jpg") }?.width)
             assertNull(runBlocking { it.videoMetadata("/photos/a.jpg") }?.durationMs)
             assertNull(runBlocking { it.videoMetadata("/photos/a.jpg") }?.capturedInstant)
@@ -224,6 +221,30 @@ class IndexMigrationTest {
         ImageIndex.open(context, NAME).use {
             assertEquals(listOf("/photos/b.webp", "/photos/c.png"), runBlocking { it.jpegsToRead() }.map { img -> img.path })
             assertEquals(listOf("/photos/a.jpg"), runBlocking { it.compressible(34) }.map { img -> img.path })
+        }
+    }
+
+    @Test
+    fun `version 12 opens with every row kept and no memory of non-images, so the next scan records those files`() {
+        createDatabase(context, 12).use {
+            it.execSQL("INSERT INTO images (path, size, mtime_ns, review_state, media_type) VALUES ('/photos/a.jpg', 100, 1, 'kept', 'image')")
+            it.execSQL("INSERT INTO images (path, size, mtime_ns, media_type) VALUES ('/videos/v.mp4', 900, 2, 'video')")
+            it.execSQL("INSERT INTO not_images (path, size, mtime_ns) VALUES ('/docs/notes.txt', 5, 4)")
+        }
+
+        ImageIndex.open(context, NAME).use {
+            val photo = MediaRef("/photos/a.jpg", 100, 1)
+            val video = MediaRef("/videos/v.mp4", 900, 2, MediaType.VIDEO)
+            assertEquals(listOf(photo, video), runBlocking { it.images() })
+            assertEquals(ReviewState.KEPT, runBlocking { it.reviewState(photo.path) })
+            assertNull(runBlocking { it.fileKind(photo.path) })
+            // The walk reads the head of every file it does not know, so notes.txt is sniffed again and recorded.
+            assertEquals(listOf(photo, video), runBlocking { it.indexedForWalk() })
+            runBlocking { it.record(MediaRef("/docs/notes.txt", 5, 4, MediaType.FILE)) }
+            assertEquals(FileKind.DOCUMENT, runBlocking { it.fileKind("/docs/notes.txt") })
+        }
+        context.openOrCreateDatabase(NAME, Context.MODE_PRIVATE, null).use {
+            it.rawQuery("SELECT name FROM sqlite_master WHERE name = 'not_images'", null).use { cursor -> assertEquals(0, cursor.count) }
         }
     }
 }

@@ -17,7 +17,8 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Entity(tableName = "images")
+/** Every photo or video step reads its media type only, never the file rows (docs/design.md §4). */
+@Entity(tableName = "images", indices = [Index("media_type", "path", name = "images_by_media_type")])
 data class ImageRow(
     @PrimaryKey val path: String,
     val size: Long,
@@ -32,7 +33,7 @@ data class ImageRow(
     @ColumnInfo(defaultValue = "0") val unreadable: Boolean = false,
     @ColumnInfo(name = "content_hash") val contentHash: String? = null,
     @ColumnInfo(name = "perceptual_hash") val perceptualHash: String? = null,
-    /** `image` or `video`, from the source that found the file. */
+    /** `image`, `video` or `file`, from the source that found the file. */
     @ColumnInfo(name = "media_type", defaultValue = "'image'") val mediaType: String = "image",
     // A video's own metadata (docs/design.md §7). Its capture time goes in captured_at.
     @ColumnInfo(name = "duration_ms") val durationMs: Long? = null,
@@ -45,6 +46,8 @@ data class ImageRow(
     @ColumnInfo(name = "captured_instant") val capturedInstant: Long? = null,
     /** The frame version at which a video's frames did not read: not tried again until the file or the version changes (docs/design.md §4). */
     @ColumnInfo(name = "frames_unreadable") val framesUnreadable: Int? = null,
+    /** A file's kind ([io.github.bert0ns.anteater.files.FileKind]), from its extension; null on photos and videos. */
+    @ColumnInfo(name = "file_kind") val fileKind: String? = null,
 )
 
 /** Which detector version last analyzed an image, even if it emitted no signal. */
@@ -169,13 +172,9 @@ data class GroupRunRow(
 @Entity(tableName = "excluded_folders")
 data class ExcludedFolderRow(@PrimaryKey val path: String)
 
-/** A file the walk sniffed and found to be neither an image nor a video, with the size and mtime it had (docs/design.md §4). */
-@Entity(tableName = "not_images")
-data class NotImageRow(
-    @PrimaryKey val path: String,
-    val size: Long,
-    @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
-)
+/** The versions of the rules the file rows were recorded with: FILE_KINDS_VERSION and HEAD_RULES_VERSION (docs/design.md §4). */
+@Entity(tableName = "index_meta")
+data class IndexMetaRow(@PrimaryKey val key: String, val value: Int)
 
 /**
  * What the scan read from a JPEG's headers for the compress page (docs/design.md §9), at the rules' [version].
@@ -263,6 +262,9 @@ data class StoredSignalId(val path: String, val id: Long)
 
 data class StoredRef(val path: String, val size: Long, @ColumnInfo(name = "mtime_ns") val mtimeNs: Long, @ColumnInfo(name = "media_type") val mediaType: String)
 
+/** A file row's path and the kind it was recorded with. */
+data class StoredKind(val path: String, @ColumnInfo(name = "file_kind") val fileKind: String?)
+
 data class StoredFrameTime(val path: String, @ColumnInfo(name = "time_ms") val timeMs: Long)
 
 data class StoredVideo(
@@ -331,17 +333,42 @@ interface IndexDao {
            mime = NULL, camera_make = NULL, camera_model = NULL, captured_at = NULL,
            unreadable = 0, content_hash = NULL, perceptual_hash = NULL, media_type = :mediaType,
            duration_ms = NULL, frame_rate = NULL, bitrate = NULL, has_audio = NULL, video_codec = NULL, hdr = NULL,
-           captured_instant = NULL, frames_unreadable = NULL, review_state = CASE WHEN review_state = 'trashed' THEN 'unreviewed' ELSE review_state END WHERE path = :path""",
+           captured_instant = NULL, frames_unreadable = NULL, file_kind = :fileKind,
+           review_state = CASE WHEN review_state = 'trashed' THEN 'unreviewed' ELSE review_state END WHERE path = :path""",
     )
-    suspend fun resetImage(path: String, size: Long, mtimeNs: Long, mediaType: String)
+    suspend fun resetImage(path: String, size: Long, mtimeNs: Long, mediaType: String, fileKind: String?)
 
     @Query("SELECT path, size, mtime_ns, media_type FROM images ORDER BY path")
     suspend fun images(): List<StoredRef>
 
+    @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE media_type IN (:types) ORDER BY path")
+    suspend fun images(types: List<String>): List<StoredRef>
+
+    @Query("SELECT count(*) FROM images WHERE path IN (:paths) AND media_type = 'file'")
+    suspend fun fileCount(paths: List<String>): Int
+
+    @Query("SELECT file_kind FROM images WHERE path = :path")
+    suspend fun fileKind(path: String): String?
+
+    @Query("SELECT path FROM images WHERE media_type = 'file'")
+    suspend fun filePaths(): List<String>
+
+    @Query("SELECT path, file_kind FROM images WHERE media_type = 'file'")
+    suspend fun fileKinds(): List<StoredKind>
+
+    @Query("UPDATE images SET file_kind = :fileKind WHERE path = :path")
+    suspend fun setFileKind(path: String, fileKind: String)
+
+    @Query("SELECT value FROM index_meta WHERE `key` = :key")
+    suspend fun meta(key: String): Int?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putMeta(row: IndexMetaRow)
+
     @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE review_state != 'trashed' AND media_type = 'image' ORDER BY path")
     suspend fun notTrashed(): List<StoredRef>
 
-    @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE review_state != 'trashed' ORDER BY path")
+    @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE review_state != 'trashed' AND media_type IN ('image', 'video') ORDER BY path")
     suspend fun notTrashedMedia(): List<StoredRef>
 
     @Query("SELECT path, size, mtime_ns, media_type, unreadable, duration_ms, width * height AS pixels FROM images WHERE media_type = 'video' AND review_state = 'unreviewed' ORDER BY size DESC, path")
@@ -365,8 +392,12 @@ interface IndexDao {
     @Query("DELETE FROM images WHERE path IN (:paths) AND review_state = 'trashed'")
     suspend fun forgetTrashed(paths: List<String>): Int
 
-    @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE width IS NULL AND NOT unreadable ORDER BY path")
-    suspend fun withoutMetadata(): List<StoredRef>
+    /** The media types of the rows [forgetTrashed] removes. */
+    @Query("SELECT media_type FROM images WHERE path IN (:paths) AND review_state = 'trashed'")
+    suspend fun trashedMediaTypes(paths: List<String>): List<String>
+
+    @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE media_type = :mediaType AND width IS NULL AND NOT unreadable ORDER BY path")
+    suspend fun withoutMetadata(mediaType: String): List<StoredRef>
 
     @Query("UPDATE images SET unreadable = 1 WHERE path = :path")
     suspend fun setUnreadable(path: String): Int
@@ -516,6 +547,13 @@ interface IndexDao {
     @Query("DELETE FROM analyses WHERE path IN (:paths) AND detector_id IN (:detectorIds)")
     suspend fun forgetAnalyses(paths: List<String>, detectorIds: List<String>): Int
 
+    /** The media types of the images whose analyses [forgetAnalyses] removes. */
+    @Query(
+        """SELECT DISTINCT images.media_type FROM images JOIN analyses ON analyses.path = images.path
+           WHERE analyses.path IN (:paths) AND analyses.detector_id IN (:detectorIds)""",
+    )
+    suspend fun analyzedMediaTypes(paths: List<String>, detectorIds: List<String>): List<String>
+
     @Query("SELECT * FROM embeddings WHERE model = :model AND model_version = :modelVersion")
     suspend fun embeddings(model: String, modelVersion: Int): List<EmbeddingRow>
 
@@ -562,7 +600,11 @@ interface IndexDao {
     @Query("SELECT * FROM signals WHERE path = :path ORDER BY id")
     suspend fun signals(path: String): List<SignalRow>
 
-    /** Blocking, as [ImageIndex.indexedMedia] needs: its read-only transaction belongs to the thread. */
+    /**
+     * Blocking, as [ImageIndex.indexedMedia] needs: its read-only transaction belongs to the thread. Every row, a file's
+     * too: [ImageIndex.indexedMedia] keeps only those of the photos and videos [statesNow] gives, and a filter on the media
+     * type here made the home's reload a quarter slower on the phone (docs/design.md §4).
+     */
     @Query("SELECT * FROM signals ORDER BY id")
     fun allSignals(): List<SignalRow>
 
@@ -584,7 +626,7 @@ interface IndexDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertKeptSignals(signals: List<KeptSignalRow>)
 
-    /** Blocking, as [allSignals]. */
+    /** Blocking, and every row, as [allSignals]. */
     @Query("SELECT * FROM kept_signals")
     fun allKeptSignals(): List<KeptSignalRow>
 
@@ -644,10 +686,11 @@ interface IndexDao {
     )
     suspend fun states(): List<StoredState>
 
-    /** [states], blocking, as [allSignals]. */
+    /** [states] of the photos and videos, blocking, as [allSignals]. */
     @Query(
         """SELECT path, size, mtime_ns, review_state, media_type, unreadable, duration_ms,
-           CASE WHEN media_type = 'video' THEN width * height END AS pixels FROM images ORDER BY path""",
+           CASE WHEN media_type = 'video' THEN width * height END AS pixels FROM images
+           WHERE media_type IN ('image', 'video') ORDER BY path""",
     )
     fun statesNow(): List<StoredState>
 
@@ -721,15 +764,6 @@ interface IndexDao {
 
     @Query("SELECT status, hdr_transfer, count(*) AS count FROM videos GROUP BY status, hdr_transfer ORDER BY status, hdr_transfer")
     suspend fun videoCounts(): List<StoredVideoCount>
-
-    @Query("SELECT * FROM not_images")
-    suspend fun notImages(): List<NotImageRow>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun putNotImages(rows: List<NotImageRow>)
-
-    @Query("DELETE FROM not_images WHERE path IN (:paths)")
-    suspend fun forgetNotImages(paths: List<String>)
 }
 
 /**
@@ -739,9 +773,9 @@ interface IndexDao {
 @Database(
     entities = [
         ImageRow::class, AnalysisRow::class, SignalRow::class, KeptSignalRow::class, KeptDetectorRow::class, EmbeddingRow::class,
-        FrameEmbeddingRow::class, FrameMeasuresRow::class, GroupRunRow::class, ExcludedFolderRow::class, NotImageRow::class, JpegRow::class, VideoRow::class,
+        FrameEmbeddingRow::class, FrameMeasuresRow::class, GroupRunRow::class, ExcludedFolderRow::class, IndexMetaRow::class, JpegRow::class, VideoRow::class,
     ],
-    version = 12,
+    version = 13,
 )
 abstract class IndexDatabase : RoomDatabase() {
     abstract fun dao(): IndexDao
@@ -874,5 +908,19 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
 val MIGRATION_11_12 = object : Migration(11, 12) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `jpegs` ADD COLUMN `format` TEXT NOT NULL DEFAULT 'jpeg'")
+    }
+}
+
+/**
+ * Version 12 held photos and videos only, and remembered the other files the walk sniffed in `not_images`. The index now
+ * records them as files, so a file's row tells the walk not to sniff it again and the table goes: the next scan sniffs
+ * those files once more and records them (docs/design.md §4). The update shows no dialog and starts no scan.
+ */
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `images` ADD COLUMN `file_kind` TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `images_by_media_type` ON `images` (`media_type`, `path`)")
+        db.execSQL("DROP TABLE `not_images`")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `index_meta` (`key` TEXT NOT NULL, `value` INTEGER NOT NULL, PRIMARY KEY(`key`))")
     }
 }

@@ -144,8 +144,8 @@ def test_the_frame_constants_are_read_from_each_side():
     android = "const val FRAMES = 5\n\n/** Docs. */\nconst val MARGIN_MS = 400\n"
 
     problems = parity.mismatches(
-        parity.frame_constants(lab, parity.LAB_CONSTANT),
-        parity.frame_constants(android, parity.ANDROID_CONSTANT),
+        parity.prefixed("frames", lab, parity.LAB_CONSTANT),
+        parity.prefixed("frames", android, parity.ANDROID_CONSTANT),
     )
 
     assert problems == ["frames.MARGIN_MS: lab 500, android 400"]
@@ -193,3 +193,42 @@ def test_each_preset_table_is_compared_apart():
         "ranker.aggressive.Category.BLURRY: lab 0.2, android 0.3",
         "ranker.aggressive_video.Category.BLURRY: lab 0.1, android missing",
     ]
+
+
+def test_the_file_kinds_are_compared_by_extension_whatever_their_order():
+    lab = (
+        "FILE_KINDS_VERSION = 2\n"
+        "_EXTENSIONS = {\n"
+        '    FileKind.DOCUMENT: (\n        "pdf txt"\n    ),\n'
+        '    FileKind.APK: "apk xapk",\n'
+        "}\n"
+    )
+    android = (
+        "const val FILE_KINDS_VERSION = 2\n"
+        "private val EXTENSIONS = mapOf(\n"
+        '    FileKind.DOCUMENT to "txt pdf",\n'
+        '    FileKind.APK to "apk",\n'
+        ")\n"
+    )
+
+    found_lab = parity.file_kinds(lab, parity.LAB_CONSTANT)
+    found_android = parity.file_kinds(android, parity.ANDROID_CONSTANT)
+
+    assert found_lab["files.FILE_KINDS_VERSION"] == "2"
+    assert parity.mismatches(found_lab, found_android) == ["files.APK: lab apk xapk, android apk"]
+
+
+def test_the_sources_compare_their_head_rules_version():
+    lab = 'HEAD_RULES_VERSION = 1\n_HEAD_SIZE = 64\n"""Doc."""\n'
+    android = "const val HEAD_RULES_VERSION = 2\nprivate const val HEAD_SIZE = 64\n"
+
+    found_lab = parity.prefixed("sources", lab, parity.LAB_CONSTANT)
+    found_android = parity.prefixed("sources", android, parity.ANDROID_CONSTANT)
+
+    assert parity.mismatches(found_lab, found_android) == [
+        "sources.HEAD_RULES_VERSION: lab 1, android 2"
+    ]
+
+
+def test_the_repository_is_in_parity():
+    assert parity.main() == 0

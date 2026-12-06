@@ -67,7 +67,10 @@ class MediaSourceTest {
         writeBytes(content)
     }
 
-    private fun scanned(): List<String> = runBlocking { FilesystemMediaSource(root).scan().toList() }.map { File(it.path).relativeTo(root).path }
+    /** The photos and videos the walk finds, without the other files it yields too. */
+    private fun scanned(): List<String> = runBlocking { FilesystemMediaSource(root).scan().toList() }.photosAndVideos()
+
+    private fun List<MediaRef>.photosAndVideos() = filter { it.mediaType != MediaType.FILE }.map { File(it.path).relativeTo(root).path }
 
     @Test
     fun `finds every supported format`() {
@@ -143,7 +146,7 @@ class MediaSourceTest {
             "other EBML" to bytes(0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84) + ascii("none"),
         )
 
-        assertEquals(others.keys.associateWith { null }, others.mapValues { typeOf(it.value) })
+        assertEquals(others.keys.associateWith { MediaType.FILE }, others.mapValues { typeOf(it.value) })
     }
 
     @Test
@@ -235,7 +238,7 @@ class MediaSourceTest {
         assertEquals(listOf("DCIM/Android/.Trash/b.jpg"), scanned())
     }
 
-    private fun scannedKnowing(vararg known: MediaRef): List<String> = runBlocking { FilesystemMediaSource(root) { known.toList() }.scan().toList() }.map { File(it.path).relativeTo(root).path }
+    private fun scannedKnowing(vararg known: MediaRef): List<String> = runBlocking { FilesystemMediaSource(root) { known.toList() }.scan().toList() }.photosAndVideos()
 
     @Test
     fun `takes a file the index has with the same size and mtime as an image without reading it`() {
@@ -279,28 +282,6 @@ class MediaSourceTest {
         assertEquals(1, reads)
     }
 
-    private class MemoryNotImages(vararg initial: MediaRef) : NotImages {
-        val stored = initial.associateByTo(linkedMapOf()) { it.path }
-        var reads = 0
-        val batches = mutableListOf<Int>()
-
-        override suspend fun notImages(): Collection<MediaRef> {
-            reads++
-            return stored.values.toList()
-        }
-
-        override suspend fun addNotImages(files: List<MediaRef>) {
-            batches += files.size
-            files.forEach { stored[it.path] = it }
-        }
-
-        override suspend fun forgetNotImages(paths: Collection<String>) {
-            paths.forEach(stored::remove)
-        }
-    }
-
-    private fun scannedRemembering(store: NotImages, folder: File = root): List<String> = runBlocking { FilesystemMediaSource(folder, notImages = store).scan().toList() }.map { File(it.path).relativeTo(root).path }
-
     /** Overwrites [file] with [content] of the same length, and puts its mtime back. */
     private fun rewriteQuietly(file: File, content: ByteArray) {
         val mtime = Files.getLastModifiedTime(file.toPath()) // File.lastModified would cut it to milliseconds
@@ -309,136 +290,42 @@ class MediaSourceTest {
     }
 
     @Test
-    fun `remembers a file that is not an image and does not sniff it on the next scan`() {
-        val store = MemoryNotImages()
-        val text = write("notes.txt", ByteArray(JPEG.size) { 'x'.code.toByte() })
-        write("a.jpg", JPEG)
+    fun `yields a file that is neither a photo nor a video as a file`() {
+        val notes = write("notes.txt", ascii("not an image"))
+        val photo = write("a.jpg", JPEG)
 
-        assertEquals(listOf("a.jpg"), scannedRemembering(store))
-        assertEquals(listOf(text.toMediaRef()), store.stored.values.toList())
+        val found = runBlocking { FilesystemMediaSource(root).scan().toList() }
 
-        // The head would now say image, so a found file here proves the head was not read.
-        rewriteQuietly(text, JPEG)
-        assertEquals(listOf("a.jpg"), scannedRemembering(store))
+        assertEquals(listOf(photo.toMediaRef(), notes.toMediaRef(MediaType.FILE)), found)
     }
 
     @Test
-    fun `sniffs a remembered file again when its size or mtime changed`() {
-        val store = MemoryNotImages()
-        val sized = write("sized.txt", ascii("not an image"))
-        val touched = write("touched.txt", ascii("not an image"))
-        scannedRemembering(store)
+    fun `skips a nomedia file, whatever its case`() {
+        write("WhatsApp Voice Notes/.nomedia", ByteArray(0))
+        write("Sent/.NoMedia", ByteArray(0))
+        val voice = write("WhatsApp Voice Notes/PTT-1.opus", ascii("OggS"))
 
-        sized.writeBytes(JPEG)
-        val mtime = touched.lastModified()
-        touched.writeBytes(bytes(0xff, 0xd8, 0xff, 0xe0) + ByteArray(8)) // as long as before
-        touched.setLastModified(mtime + 5_000)
-
-        assertEquals(listOf("sized.txt", "touched.txt"), scannedRemembering(store))
-        assertEquals(emptyMap<String, MediaRef>(), store.stored) // they are images now
+        assertEquals(listOf(voice.path), runBlocking { FilesystemMediaSource(root).scan().toList() }.map { it.path })
     }
 
     @Test
-    fun `a file that is not an image after a change is remembered with its new size`() {
-        val store = MemoryNotImages()
-        val text = write("notes.txt", ascii("not an image"))
-        scannedRemembering(store)
+    fun `does not sniff a file the index has as a file with the same size and mtime`() {
+        val notes = write("notes.txt", ByteArray(JPEG.size) { 'x'.code.toByte() })
+        val known = notes.toMediaRef(MediaType.FILE)
 
-        text.appendText("!")
-        scannedRemembering(store)
+        // The head would now say image, so a file yielded as a file proves the head was not read.
+        rewriteQuietly(notes, JPEG)
 
-        assertEquals(listOf(text.toMediaRef()), store.stored.values.toList())
+        assertEquals(listOf(known), runBlocking { FilesystemMediaSource(root) { listOf(known) }.scan().toList() })
     }
 
     @Test
-    fun `forgets a remembered file the walk no longer finds`() {
-        val store = MemoryNotImages()
-        write("keep.txt", ascii("not an image"))
-        val gone = write("gone.txt", ascii("not an image"))
-        scannedRemembering(store)
+    fun `a file that becomes a photo with a new size is yielded as a photo`() {
+        val notes = write("notes.txt", ascii("not an image"))
+        val known = notes.toMediaRef(MediaType.FILE)
+        notes.writeBytes(JPEG)
 
-        gone.delete()
-        scannedRemembering(store)
-
-        assertEquals(listOf(File(root, "keep.txt").path), store.stored.keys.toList())
-    }
-
-    @Test
-    fun `leaves the remembered files of another root alone`() {
-        val elsewhere = MediaRef("/card/notes.txt", 5, 5)
-        val store = MemoryNotImages(elsewhere)
-        write("a/notes.txt", ascii("not an image"))
-
-        scannedRemembering(store, File(root, "a"))
-
-        assertEquals(elsewhere, store.stored[elsewhere.path])
-    }
-
-    @Test
-    fun `keeps the remembered files of a root it could not list in full`() {
-        write("a/notes.txt", ascii("not an image"))
-        val deep = write("a/b/more.txt", ascii("not an image"))
-        write("c.txt", ascii("not an image"))
-        val store = MemoryNotImages()
-        scannedRemembering(store)
-        val locked = File(root, "a").apply { setReadable(false) }
-        assumeTrue("the folder is still listable (running as root?)", locked.listFiles() == null)
-
-        try {
-            scannedRemembering(store)
-        } finally {
-            locked.setReadable(true)
-        }
-
-        assertEquals(setOf(File(root, "a/notes.txt").path, deep.path, File(root, "c.txt").path), store.stored.keys)
-    }
-
-    @Test
-    fun `reads the remembered files once per scan, not once per file`() {
-        listOf("a.txt", "b.txt", "c.txt").forEach { write(it, ascii("not an image")) }
-        val store = MemoryNotImages()
-
-        scannedRemembering(store)
-
-        assertEquals(1, store.reads)
-    }
-
-    @Test
-    fun `writes the sniffed non-images in batches of 300 and the leftover at the end`() {
-        val store = MemoryNotImages()
-        repeat(301) { write("n$it.txt", ascii("not an image")) }
-
-        scannedRemembering(store)
-
-        assertEquals(listOf(300, 1), store.batches)
-        assertEquals(301, store.stored.size)
-    }
-
-    @Test
-    fun `yields a file that is both indexed and remembered, and drops its row`() {
-        val fake = write("fake.jpg", ascii("not an image"))
-        val ref = fake.toMediaRef()
-        val store = MemoryNotImages(ref)
-
-        val found = runBlocking { FilesystemMediaSource(root, notImages = store) { listOf(ref) }.scan().toList() }
-
-        assertEquals(listOf(ref), found)
-        assertEquals(emptyMap<String, MediaRef>(), store.stored)
-    }
-
-    @Test
-    fun `a merged source still yields a file MediaStore lists that the walk remembers as a non-image`() {
-        val text = write("notes.jpg", ascii("not an image")) // MediaStore trusts the extension
-        val store = MemoryNotImages()
-        scannedRemembering(store)
-        val mediaStore = object : MediaSource {
-            override val walkedRoots = emptyList<File>()
-            override fun scan(): Flow<MediaRef> = flowOf(text.toMediaRef())
-        }
-
-        val merged = MergedMediaSource(listOf(FilesystemMediaSource(root, notImages = store), mediaStore))
-
-        assertEquals(listOf(text.toMediaRef()), runBlocking { merged.scan().toList() })
+        assertEquals(listOf(notes.toMediaRef()), runBlocking { FilesystemMediaSource(root) { listOf(known) }.scan().toList() })
     }
 
     @Test
@@ -465,13 +352,14 @@ class MediaSourceTest {
         write("i.f4a", ftyp("F4A ", "F4A ", "mp42", "isom"))
         write("g.mp4", MP4)
         write("h.txt", ascii("not media"))
-        val source = FilesystemMediaSource(root, notImages = MemoryNotImages())
+        val found = mutableListOf<MediaRef>()
+        val source = FilesystemMediaSource(root) { found.toList() }
 
-        runBlocking { source.scan().toList() }
+        runBlocking { source.scan().toList(found) }
 
         val unknown = mapOf("unknownContainers" to 4, "unknownBrand 'dash'" to 2, "unknownBrand 'f4v '" to 1, "unknownBrand 'ebml/none'" to 1)
         assertEquals(unknown, source.counts.filterKeys { it.startsWith("unknown") })
-        runBlocking { source.scan().toList() } // a file the walk remembers is not sniffed again, so not counted again
+        runBlocking { source.scan().toList() } // a file the index has is not sniffed again, so not counted again
         assertEquals(mapOf("unknownContainers" to 0), source.counts.filterKeys { it.startsWith("unknown") })
     }
 
@@ -537,17 +425,33 @@ class MediaSourceTest {
     }
 
     @Test
-    fun `merged sources give a later source the paths the earlier ones yielded`() {
-        val given = mutableListOf<Set<String>>()
+    fun `merged sources give a later source what the earlier ones yielded`() {
+        val given = mutableListOf<Map<String, MediaRef>>()
         fun source(vararg paths: String) = object : MediaSource {
             override val walkedRoots = emptyList<File>()
-            override fun scan(): Flow<MediaRef> = scan(emptySet())
-            override fun scan(known: Set<String>): Flow<MediaRef> = flowOf(*paths.map { MediaRef(it, 1, 1) }.toTypedArray()).also { given += known }
+            override fun scan(): Flow<MediaRef> = scan(emptyMap())
+            override fun scan(known: Map<String, MediaRef>): Flow<MediaRef> = flowOf(*paths.map { MediaRef(it, 1, 1) }.toTypedArray()).also { given += known }
         }
 
         runBlocking { MergedMediaSource(listOf(source("/a.jpg", "/b.jpg"), source("/b.jpg", "/sd/c.jpg"))).scan().toList() }
 
-        assertEquals(listOf(emptySet(), setOf("/a.jpg", "/b.jpg")), given)
+        assertEquals(listOf(emptyMap(), mapOf("/a.jpg" to MediaRef("/a.jpg", 1, 1), "/b.jpg" to MediaRef("/b.jpg", 1, 1))), given)
+    }
+
+    @Test
+    fun `a photo or video a later source finds replaces a file an earlier one yielded, and not the other way round`() {
+        fun source(vararg refs: MediaRef) = object : MediaSource {
+            override val walkedRoots = emptyList<File>()
+            override fun scan(): Flow<MediaRef> = flowOf(*refs)
+        }
+        val walk = source(MediaRef("/raw.dng", 1, 1, MediaType.FILE), MediaRef("/a.jpg", 1, 1), MediaRef("/notes.txt", 1, 1, MediaType.FILE))
+        val mediaStore = source(MediaRef("/raw.dng", 1, 1), MediaRef("/a.jpg", 1, 1, MediaType.FILE), MediaRef("/notes.txt", 1, 1, MediaType.FILE))
+        val merged = MergedMediaSource(listOf(walk, mediaStore))
+
+        val found = runBlocking { merged.scan().toList() }
+
+        assertEquals(listOf("/raw.dng" to MediaType.FILE, "/a.jpg" to MediaType.IMAGE, "/notes.txt" to MediaType.FILE, "/raw.dng" to MediaType.IMAGE), found.map { it.path to it.mediaType })
+        assertEquals(2, merged.counts["duplicates"])
     }
 
     @Test
@@ -665,20 +569,22 @@ class MediaStoreSourceTest {
         Robolectric.setupContentProvider(FakeMedia::class.java, MediaStore.AUTHORITY)
         val source = MediaStoreSource(ApplicationProvider.getApplicationContext<Context>().contentResolver, listOf(root))
 
-        val images = runBlocking { source.scan(setOf(found, gone)).toList() }
+        val images = runBlocking { source.scan(listOf(found, gone).associateWith { MediaRef(it, 1, 1) }).toList() }
 
         assertEquals(listOf(other), images.map { it.path })
         assertEquals(mapOf("mediaStoreRows" to 3, "duplicates" to 2), source.counts)
     }
 
-    private class MemoryStore(var remembered: Collection<MediaRef> = emptyList()) : NotImages {
-        override suspend fun notImages(): Collection<MediaRef> = remembered
+    @Test
+    fun `yields a photo at a path an earlier source found as a file`() {
+        val dng = write("DCIM/Camera/IMG_0001.dng")
+        FakeMedia.paths = listOf(dng)
+        Robolectric.setupContentProvider(FakeMedia::class.java, MediaStore.AUTHORITY)
+        val source = MediaStoreSource(ApplicationProvider.getApplicationContext<Context>().contentResolver, listOf(root))
 
-        override suspend fun addNotImages(files: List<MediaRef>) {
-            remembered = remembered + files
-        }
+        val found = runBlocking { source.scan(mapOf(dng to File(dng).toMediaRef(MediaType.FILE))).toList() }
 
-        override suspend fun forgetNotImages(paths: Collection<String>) = Unit
+        assertEquals(listOf(File(dng).toMediaRef()), found)
     }
 
     private fun ftyp(brand: String) = byteArrayOf(0, 0, 0, 0x18) + "ftyp$brand".toByteArray() + ByteArray(12)
@@ -689,17 +595,17 @@ class MediaStoreSourceTest {
     }.path
 
     @Test
-    fun `skips a video with an audio brand that not_images holds with the same size and mtime, and takes it again once it changes`() {
+    fun `skips a video with an audio brand an earlier source found as a file with the same size and mtime, and takes it again once it changes`() {
         val audioOnly = writeBytes("Movies/audio.mp4", ftyp("M4A "))
         val changed = writeBytes("Movies/changed.mp4", ftyp("M4B "))
         val fresh = writeBytes("Movies/fresh.mp4", ftyp("M4A "))
         FakeMedia.videos = listOf(audioOnly to "video/mp4", changed to "video/mp4", fresh to "video/mp4")
         FakeMedia.paths = emptyList()
         Robolectric.setupContentProvider(FakeMedia::class.java, MediaStore.AUTHORITY)
-        val store = MemoryStore(listOf(File(audioOnly).toMediaRef(), File(changed).toMediaRef().let { it.copy(mtimeNs = it.mtimeNs - 1) }))
+        val known = listOf(File(audioOnly).toMediaRef(MediaType.FILE), File(changed).toMediaRef(MediaType.FILE).let { it.copy(mtimeNs = it.mtimeNs - 1) })
         val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
 
-        val found = runBlocking { MediaStoreSource(resolver, listOf(root), store).scan().toList() }
+        val found = runBlocking { MediaStoreSource(resolver, listOf(root)).scan(known.associateBy { it.path }).toList() }
 
         assertEquals(listOf(changed, fresh), found.map { it.path })
     }
@@ -713,16 +619,15 @@ class MediaStoreSourceTest {
         FakeMedia.paths = listOf(dng)
         FakeMedia.videos = listOf(audioOnly to "video/mp4", unknown to "video/mp4", real to "video/mp4")
         Robolectric.setupContentProvider(FakeMedia::class.java, MediaStore.AUTHORITY)
-        val store = MemoryStore()
         val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
-        val merged = MergedMediaSource(listOf(FilesystemMediaSource(root, notImages = store), MediaStoreSource(resolver, listOf(root), store)))
+        val merged = MergedMediaSource(listOf(FilesystemMediaSource(root), MediaStoreSource(resolver, listOf(root))))
 
         val found = runBlocking { merged.scan().toList() }
 
-        // The walk sniffed all four into not_images, and found the real one a video.
-        assertEquals(listOf(real, dng, unknown), found.map { it.path })
-        assertEquals(listOf(MediaType.VIDEO, MediaType.IMAGE, MediaType.VIDEO), found.map { it.mediaType })
-        assertEquals(setOf(dng, audioOnly, unknown), store.remembered.map { it.path }.toSet())
+        // The walk found three files and a video. MediaStore then lists the DNG and the clip again, as a photo and a video:
+        // the index records the last one it gets for a path.
+        val expected = listOf(dng to MediaType.FILE, audioOnly to MediaType.FILE, unknown to MediaType.FILE, real to MediaType.VIDEO, dng to MediaType.IMAGE, unknown to MediaType.VIDEO)
+        assertEquals(expected, found.map { it.path to it.mediaType })
     }
 
     @Test
