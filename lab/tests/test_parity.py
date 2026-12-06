@@ -230,5 +230,57 @@ def test_the_sources_compare_their_head_rules_version():
     ]
 
 
+LAB_FOLDERS = '''
+_MESSAGING_FOLDERS = {"whatsapp"}
+HIDDEN_RULES = ("whatsapp_databases", "dot_folders")
+_WHATSAPP_FOLDERS = (
+    "android/media/com.whatsapp/whatsapp",
+    "whatsapp",
+)
+"""A docstring with "quotes" that is no part of a list."""
+_WHATSAPP_RULE_FOLDERS = {"whatsapp_databases": "databases"}
+'''
+ANDROID_FOLDERS = """
+internal val MESSAGING_FOLDERS = setOf("whatsapp")
+internal val HIDDEN_RULES = listOf("whatsapp_databases", "dot_folders")
+internal val WHATSAPP_FOLDERS = listOf(
+    "android/media/com.whatsapp/whatsapp",
+    "whatsapp",
+)
+internal val WHATSAPP_RULE_FOLDERS = mapOf("whatsapp_databases" to "databases")
+"""
+
+
+def test_the_hidden_folder_rules_are_read_from_both_languages():
+    expected = {
+        "hidden_folders.HIDDEN_RULES": "whatsapp_databases,dot_folders",
+        "hidden_folders.WHATSAPP_FOLDERS": "android/media/com.whatsapp/whatsapp,whatsapp",
+        "hidden_folders.WHATSAPP_RULE_FOLDERS": "whatsapp_databases,databases",
+    }
+    assert parity.hidden_folder_values(LAB_FOLDERS) == expected
+    assert parity.hidden_folder_values(ANDROID_FOLDERS) == expected
+
+
+def test_a_different_hidden_folder_rule_is_a_mismatch():
+    android = ANDROID_FOLDERS.replace('"whatsapp",\n)', '"whatsapp business",\n)')
+    problems = parity.mismatches(
+        parity.hidden_folder_values(LAB_FOLDERS), parity.hidden_folder_values(android)
+    )
+    assert problems == [
+        "hidden_folders.WHATSAPP_FOLDERS: lab android/media/com.whatsapp/whatsapp,whatsapp, "
+        "android android/media/com.whatsapp/whatsapp,whatsapp business"
+    ]
+
+
+def test_a_missing_hidden_folder_list_is_a_mismatch():
+    android = ANDROID_FOLDERS.replace("HIDDEN_RULES", "OTHER_RULES")
+    problems = parity.mismatches(
+        parity.hidden_folder_values(LAB_FOLDERS), parity.hidden_folder_values(android)
+    )
+    assert problems == [
+        "hidden_folders.HIDDEN_RULES: lab whatsapp_databases,dot_folders, android missing"
+    ]
+
+
 def test_the_repository_is_in_parity():
     assert parity.main() == 0
