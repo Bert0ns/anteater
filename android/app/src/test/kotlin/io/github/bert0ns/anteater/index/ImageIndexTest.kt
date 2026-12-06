@@ -11,6 +11,7 @@ import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.compress.Tracks
 import io.github.bert0ns.anteater.compress.VideoInfo
 import io.github.bert0ns.anteater.compress.VideoStatus
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -18,6 +19,7 @@ import io.github.bert0ns.anteater.model.FrameMeasures
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.Protection
 import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.ReviewState
@@ -43,10 +45,11 @@ import kotlin.concurrent.thread
 
 private const val SNAPSHOT_TEST = "snapshot-test.sqlite"
 private val PHOTO = MediaRef("/photos/a.jpg", 100, 1)
+private val NOTES = MediaRef("/photos/notes.pdf", 7, 1, MediaType.FILE)
 private val OTHER = MediaRef("/photos/b.jpg", 5, 5)
 
 /** The walk's memory of non-images: it never reaches the review, so it is neither in `reads` nor in `writes`. */
-private val NOT_IMAGES_METHODS = setOf("notImages", "addNotImages", "forgetNotImages")
+private val FILE_ROWS_METHODS = setOf("updateFileKinds", "setHeadRulesWalked")
 
 /** What the scan read from JPEG headers for the compress page: it never reaches the review either. */
 private val JPEG_METHODS = setOf("jpegsToRead", "setJpeg", "setJpegBeforeScan", "compressible", "jpegCounts")
@@ -337,7 +340,7 @@ class ImageIndexTest {
 
             assertEquals(meta, videoMetadata(VIDEO.path))
         }
-        assertEquals(emptyList<MediaRef>(), withoutMetadata())
+        assertEquals(emptyList<MediaRef>(), withoutMetadata(MediaType.VIDEO))
     }
 
     @Test
@@ -370,7 +373,7 @@ class ImageIndexTest {
         record(changed)
 
         assertNull(videoMetadata(VIDEO.path))
-        assertEquals(listOf(changed), withoutMetadata())
+        assertEquals(listOf(changed), withoutMetadata(MediaType.VIDEO))
     }
 
     @Test
@@ -793,7 +796,7 @@ class ImageIndexTest {
         setMetadata(PHOTO.path, META)
         setUnreadable(broken.path)
 
-        assertEquals(listOf(OTHER), withoutMetadata())
+        assertEquals(listOf(OTHER), withoutMetadata(MediaType.IMAGE))
         assertEquals(listOf(broken.path), unreadable())
     }
 
@@ -998,44 +1001,120 @@ class ImageIndexTest {
     }
 
     @Test
-    fun `not images are stored by path, the newest size and mtime winning`() = test {
-        addNotImages(listOf(PHOTO, OTHER))
-        addNotImages(listOf(PHOTO.copy(size = 7)))
+    fun `a file is recorded with its kind, and a photo or video with none`() = test {
+        recordAll(listOf(PHOTO, VIDEO, NOTES))
 
-        assertEquals(setOf(PHOTO.copy(size = 7), OTHER), notImages().toSet())
-
-        forgetNotImages(listOf(OTHER.path))
-
-        assertEquals(listOf(PHOTO.copy(size = 7)), notImages())
+        assertEquals(listOf(PHOTO, NOTES, VIDEO), images())
+        assertEquals(FileKind.DOCUMENT, fileKind(NOTES.path))
+        assertNull(fileKind(PHOTO.path))
+        assertNull(fileKind(VIDEO.path))
     }
 
     @Test
-    fun `not images are no images`() = test {
-        addNotImages(listOf(PHOTO))
+    fun `a photo or video step reads only its media type`() = test {
+        recordAll(listOf(PHOTO, VIDEO, NOTES))
 
-        assertEquals(emptyList<MediaRef>(), images())
-        assertEquals(0, imageCount())
+        assertEquals(listOf(PHOTO), images(setOf(MediaType.IMAGE)))
+        assertEquals(listOf(PHOTO, VIDEO), images(PHOTOS_AND_VIDEOS))
+        assertEquals(listOf(PHOTO), withoutMetadata(MediaType.IMAGE))
+        assertEquals(listOf(VIDEO), withoutMetadata(MediaType.VIDEO))
+        assertEquals(listOf(PHOTO, VIDEO), notTrashedMedia())
+        assertEquals(1, imageCount())
     }
 
     @Test
-    fun `forgetting an image leaves the not images alone`() = test {
+    fun `the review never reads a file, nor its signals`() = test {
+        recordAll(listOf(PHOTO, NOTES))
+        setSignals(NOTES.path, "exact_duplicate", 1, listOf(Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, 1f, mapOf(GROUP_KEY to "g", ROLE_KEY to "inferior"))))
+        setReviewState(NOTES.path, ReviewState.KEPT)
+
+        assertEquals(listOf(PHOTO), indexedMedia().map { it.ref })
+    }
+
+    @Test
+    fun `a file that becomes a photo with the same size and mtime counts as changed, and keeps its review state`() = test {
+        record(NOTES)
+        setContentHash(NOTES.path, "0123abcd")
+        setSignals(NOTES.path, "blur", 1, listOf(BLUR))
+        setReviewState(NOTES.path, ReviewState.KEPT)
+        val photo = NOTES.copy(mediaType = MediaType.IMAGE)
+
+        assertTrue(record(photo))
+
+        assertEquals(listOf(photo), images())
+        assertNull(fileKind(photo.path))
+        assertNull(contentHash(photo.path))
+        assertFalse(isAnalyzed(photo.path, "blur", 1))
+        assertEquals(ReviewState.KEPT, reviewState(photo.path))
+    }
+
+    @Test
+    fun `a write to file rows moves the files version and leaves the version of the review alone`() = test {
         record(PHOTO)
-        addNotImages(listOf(OTHER))
+        val before = version
+        val filesBefore = filesVersion
 
-        forget(listOf(PHOTO.path))
+        record(NOTES)
+        assertEquals(before, version)
+        assertTrue(filesVersion > filesBefore)
 
-        assertEquals(listOf(OTHER), notImages())
+        val filesAfterRecord = filesVersion
+        forget(listOf(NOTES.path))
+        assertEquals(before, version)
+        assertTrue(filesVersion > filesAfterRecord)
     }
 
     @Test
-    fun `the not images do not touch the version, since the review shows none of them`() = test {
+    fun `a write to photo or video rows moves the version and leaves the files version alone`() = test {
+        record(NOTES)
+        val filesBefore = filesVersion
         val before = version
 
-        addNotImages(listOf(PHOTO))
-        notImages()
-        forgetNotImages(listOf(PHOTO.path))
+        record(PHOTO)
+        forget(listOf(PHOTO.path))
 
+        assertEquals(filesBefore, filesVersion)
+        assertTrue(version > before)
+    }
+
+    @Test
+    fun `a file that becomes a photo moves both versions`() = test {
+        record(NOTES)
+        val before = version
+        val filesBefore = filesVersion
+
+        record(NOTES.copy(mediaType = MediaType.IMAGE))
+
+        assertTrue(version > before)
+        assertTrue(filesVersion > filesBefore)
+    }
+
+    @Test
+    fun `the kinds are recomputed once for their version, which moves only the files version`() = test {
+        record(NOTES)
+        val before = version
+        updateFileKinds() // a new index holds no version, so this one is newer
+        val filesAfterFirst = filesVersion
+
+        updateFileKinds()
+
+        assertEquals(FileKind.DOCUMENT, fileKind(NOTES.path))
+        assertEquals(filesAfterFirst, filesVersion)
         assertEquals(before, version)
+    }
+
+    @Test
+    fun `the walk sniffs the file rows again until a walk with the head rules is saved, which moves no version`() = test {
+        recordAll(listOf(PHOTO, VIDEO, NOTES))
+        assertEquals(listOf(PHOTO, VIDEO), indexedForWalk())
+        val before = version
+        val filesBefore = filesVersion
+
+        setHeadRulesWalked()
+
+        assertEquals(listOf(PHOTO, NOTES, VIDEO), indexedForWalk())
+        assertEquals(before, version)
+        assertEquals(filesBefore, filesVersion)
     }
 
     @Test
@@ -1169,7 +1248,10 @@ class ImageIndexTest {
      */
     private val reads: Map<String, suspend ImageIndex.() -> Unit> = mapOf(
         "images" to { images() },
-        "withoutMetadata" to { withoutMetadata() },
+        "withoutMetadata" to { withoutMetadata(MediaType.IMAGE) },
+        "fileKind" to { fileKind(PHOTO.path) },
+        "indexedForWalk" to { indexedForWalk() },
+        "getFilesVersion" to { filesVersion },
         "unreadable" to { unreadable() },
         "metadata" to { metadata(PHOTO.path) },
         "videoMetadata" to { videoMetadata(PHOTO.path) },
@@ -1223,7 +1305,7 @@ class ImageIndexTest {
             .toSet()
         // A new write must bump the version, or the review shows a stale ranking: add it to [writes].
         // [ImageIndex.batch] writes only through the methods its block calls, and its tests are below.
-        assertEquals(writes.keys + reads.keys + "close" + "batch" + NOT_IMAGES_METHODS + JPEG_METHODS + VIDEO_BOXES_METHODS, methods)
+        assertEquals(writes.keys + reads.keys + "close" + "batch" + FILE_ROWS_METHODS + JPEG_METHODS + VIDEO_BOXES_METHODS, methods)
     }
 
     @Test
@@ -1286,7 +1368,7 @@ class ImageIndexTest {
             }
         }
 
-        assertEquals(listOf(PHOTO), withoutMetadata())
+        assertEquals(listOf(PHOTO), withoutMetadata(MediaType.IMAGE))
     }
 
     @Test

@@ -42,7 +42,7 @@ import java.util.zip.CRC32
  *
  * Four scans: a first one where one perceptual hash fails, a second after the user and time changed things, a third
  * with nothing changed, which must equal the second, and a fourth after a detector's version went up. MediaStore lists
- * the walk's images, a card's, a file the walk refuses by its head, one in a folder both leave out, and a row whose
+ * the walk's images, a card's, a file the walk takes as a file by its head, one in a folder both leave out, and a row whose
  * file is gone. The walk finds a video, and MediaStore lists it and one on the card: each gets its row and nothing else.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -127,7 +127,7 @@ class ScanTablesTest {
         FakeMedia.videos = listOf(File(root, "DCIM/Camera/clip.mp4").path to "video/mp4", File(card, "Movies/v.mp4").path to "video/mp4")
         Robolectric.setupContentProvider(FakeMedia::class.java, MediaStore.AUTHORITY)
         val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
-        return MergedMediaSource(listOf(FilesystemMediaSource(root, index, index::images), MediaStoreSource(resolver, listOf(root, card))))
+        return MergedMediaSource(listOf(FilesystemMediaSource(root, index::indexedForWalk), MediaStoreSource(resolver, listOf(root, card))))
     }
 
     /**

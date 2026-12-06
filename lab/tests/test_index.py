@@ -1,14 +1,18 @@
 import sqlite3
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from anteater_lab import index as index_module
 from anteater_lab.detectors import GROUP_KEY, ROLE_KEY, Role
+from anteater_lab.files import FILE_KINDS_VERSION, FileKind
 from anteater_lab.index import ImageIndex, IndexVersionError
 from anteater_lab.metadata import ImageMetadata, VideoMetadata
 from anteater_lab.model import (
+    PHOTOS_AND_VIDEOS,
     Category,
     FrameMeasures,
     MediaRef,
@@ -18,6 +22,7 @@ from anteater_lab.model import (
     Signal,
 )
 from anteater_lab.ranker import Ranker
+from anteater_lab.sources import HEAD_RULES_VERSION
 
 PHOTO = MediaRef(Path("/photos/a.jpg"), 100, 1)
 META = ImageMetadata(4000, 3000, "image/jpeg", "Google", "Pixel 8", datetime(2024, 5, 1, 10, 20))
@@ -117,7 +122,7 @@ def test_video_metadata_round_trip(index, meta):
     index.set_video_metadata(VIDEO.path, meta)
 
     assert index.video_metadata(VIDEO.path) == meta
-    assert index.without_metadata() == []
+    assert index.without_metadata(MediaType.VIDEO) == []
 
 
 def test_a_video_shares_the_capture_time_column_of_an_image(index):
@@ -134,7 +139,9 @@ def test_a_changed_video_drops_its_metadata(index):
     index.record(MediaRef(VIDEO.path, 901, 2, MediaType.VIDEO))
 
     assert index.video_metadata(VIDEO.path) is None
-    assert index.without_metadata() == [MediaRef(VIDEO.path, 901, 2, MediaType.VIDEO)]
+    assert index.without_metadata(MediaType.VIDEO) == [
+        MediaRef(VIDEO.path, 901, 2, MediaType.VIDEO)
+    ]
 
 
 def test_content_hash_round_trip(index):
@@ -469,7 +476,7 @@ def test_images_without_metadata_leave_out_unreadable_ones(index):
     index.set_metadata(PHOTO.path, META)
     index.set_unreadable(broken.path)
 
-    assert index.without_metadata() == [other]
+    assert index.without_metadata(MediaType.IMAGE) == [other]
     assert index.unreadable() == [broken.path]
 
 
@@ -541,28 +548,82 @@ def test_a_group_fingerprint_keeps_the_paths_whose_content_hash_failed(index):
     assert index.group_hash_failed("exact_duplicate", 1) == []
 
 
-def test_not_images_are_stored_by_path_the_newest_size_and_mtime_winning(index):
-    photo = MediaRef(Path("/photos/a.jpg"), 100, 1)
-    other = MediaRef(Path("/photos/b.jpg"), 5, 5)
-    index.add_not_images([photo, other])
-    index.add_not_images([MediaRef(photo.path, 7, 1)])
-
-    assert set(index.not_images()) == {MediaRef(photo.path, 7, 1), other}
-
-    index.forget_not_images([other.path])
-
-    assert index.not_images() == [MediaRef(photo.path, 7, 1)]
+NOTES = MediaRef(Path("/photos/notes.pdf"), 7, 1, MediaType.FILE)
 
 
-def test_not_images_are_no_images_and_forgetting_an_image_leaves_them_alone(index):
-    note = MediaRef(Path("/photos/notes.txt"), 5, 5)
-    index.add_not_images([note])
-    assert index.images() == []
+def test_a_file_is_recorded_with_its_kind_and_a_photo_or_video_with_none(index):
+    index.record_all([PHOTO, VIDEO, NOTES])
 
-    index.record(MediaRef(Path("/photos/a.jpg"), 100, 1))
-    index.forget([Path("/photos/a.jpg")])
+    assert index.images() == [PHOTO, NOTES, VIDEO]
+    assert index.file_kind(NOTES.path) is FileKind.DOCUMENT
+    assert index.file_kind(PHOTO.path) is None
+    assert index.file_kind(VIDEO.path) is None
 
-    assert index.not_images() == [note]
+
+def test_a_photo_or_video_step_reads_only_its_media_type(index):
+    index.record_all([PHOTO, VIDEO, NOTES])
+
+    assert index.images({MediaType.IMAGE}) == [PHOTO]
+    assert index.images(PHOTOS_AND_VIDEOS) == [PHOTO, VIDEO]
+    assert index.without_metadata(MediaType.IMAGE) == [PHOTO]
+    assert index.without_metadata(MediaType.VIDEO) == [VIDEO]
+
+
+def test_indexed_media_never_gives_a_file(index):
+    index.record_all([PHOTO, NOTES])
+
+    assert [i.ref for i in index.indexed_media()] == [PHOTO]
+
+
+def test_a_file_that_becomes_a_photo_with_the_same_size_and_mtime_counts_as_changed(index):
+    index.record(NOTES)
+    index.set_content_hash(NOTES.path, "0123abcd")
+    index.set_signals(NOTES.path, "blur", 1, [BLUR])
+    index.set_review_state(NOTES.path, ReviewState.KEPT)
+    photo = replace(NOTES, media_type=MediaType.IMAGE)
+
+    assert index.record(photo)
+
+    assert index.images() == [photo]
+    assert index.file_kind(photo.path) is None
+    assert index.content_hash(photo.path) is None
+    assert not index.is_analyzed(photo.path, "blur", 1)
+    assert index.review_state(photo.path) is ReviewState.KEPT
+
+
+def test_a_higher_file_kinds_version_recomputes_the_kind_of_every_file_row(index, monkeypatch):
+    monkeypatch.setattr(index_module, "file_kind", lambda path: FileKind.ARCHIVE)
+    index.record_all([PHOTO, NOTES])
+    index.update_file_kinds()
+    monkeypatch.undo()
+
+    index.update_file_kinds()  # the stored version is the current one: nothing to do
+    assert index.file_kind(NOTES.path) is FileKind.ARCHIVE
+
+    monkeypatch.setattr(index_module, "FILE_KINDS_VERSION", FILE_KINDS_VERSION + 1)
+    index.update_file_kinds()
+
+    assert index.file_kind(NOTES.path) is FileKind.DOCUMENT
+    assert index.file_kind(PHOTO.path) is None
+
+
+def test_the_walk_sniffs_the_file_rows_again_until_a_walk_with_the_head_rules_is_saved(index):
+    index.record_all([PHOTO, VIDEO, NOTES])
+
+    assert index.indexed_for_walk() == [PHOTO, VIDEO]
+
+    index.set_head_rules_walked()
+
+    assert index.indexed_for_walk() == [PHOTO, NOTES, VIDEO]
+
+
+def test_a_higher_head_rules_version_sniffs_the_file_rows_again(index, monkeypatch):
+    index.record_all([PHOTO, NOTES])
+    index.set_head_rules_walked()
+
+    monkeypatch.setattr(index_module, "HEAD_RULES_VERSION", HEAD_RULES_VERSION + 1)
+
+    assert index.indexed_for_walk() == [PHOTO]
 
 
 def test_index_from_another_schema_version_is_refused(tmp_path):

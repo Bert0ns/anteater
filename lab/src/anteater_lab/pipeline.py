@@ -12,7 +12,7 @@ import multiprocessing
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Protocol
@@ -124,9 +124,10 @@ class Stats:
     """Analyses that raised. They are not stored, so the next run retries them."""
     videos: int = 0
     """The videos the walk found."""
+    files: int = 0
+    """The files the walk found that are neither photos nor videos."""
     no_video_track: int = 0
-    """Files the video step found to have no video track, which left the index. They are still on
-    disk, so they are not among the `forgotten`."""
+    """Files the video step found to have no video track, which stay in the index as files."""
     unreadable_frames: int = 0
     """Videos the frames step marked because their frames do not read."""
     unknown_brands: dict[str, int] = field(default_factory=dict)
@@ -165,7 +166,8 @@ def run(
     stats = Stats()
 
     found = set()
-    source = FilesystemMediaSource(root, index.images, not_images=index)
+    index.update_file_kinds()
+    source = FilesystemMediaSource(root, index.indexed_for_walk)
     batch: list[MediaRef] = []
     for image in source.scan():
         found.add(image.path)
@@ -176,6 +178,8 @@ def run(
         progress("scan", len(found), 0)
     stats.new_or_changed += index.record_all(batch)
     walked = source.walked_roots
+    if walked == source.roots:  # every file the walk found had its head read with these rules
+        index.set_head_rules_walked()
     stats.unknown_brands = dict(source.unknown_brands)
     gone = [
         p
@@ -193,7 +197,8 @@ def run(
         )
     media = [i for i in index.images() if i.path in found]
     stats.images = sum(i.media_type is MediaType.IMAGE for i in media)
-    stats.videos = len(media) - stats.images
+    stats.videos = sum(i.media_type is MediaType.VIDEO for i in media)
+    stats.files = sum(i.media_type is MediaType.FILE for i in media)
     stats.unreadable = len(set(index.unreadable()) & found)
     return stats
 
@@ -211,9 +216,7 @@ def _image_steps(
     """Every step after the walk for the images found, the group detectors last."""
     # The metadata read from an image header, and every step after it but the group detectors,
     # take images only: a video is recorded and nothing more (docs/design.md, section 4).
-    pending = _stickers_last(
-        [i for i in index.without_metadata() if i.media_type is MediaType.IMAGE]
-    )
+    pending = _stickers_last(index.without_metadata(MediaType.IMAGE))
     for done, image in enumerate(pending, 1):
         try:
             index.set_metadata(image.path, read_metadata(image.path))
@@ -221,8 +224,8 @@ def _image_steps(
             index.set_unreadable(image.path)
         progress("metadata", done, len(pending))
     unreadable = set(index.unreadable())
-    media = [i for i in index.images() if i.path in found]
-    readable = [i for i in media if i.media_type is MediaType.IMAGE and i.path not in unreadable]
+    media = [i for i in index.images({MediaType.IMAGE}) if i.path in found]
+    readable = [i for i in media if i.path not in unreadable]
     # The home screen lists candidates as soon as these are stored; the embeddings come after.
     fast = [d for d in detectors if not getattr(d, "uses_embeddings", False)]
     _analyze_each(
@@ -301,7 +304,7 @@ def _group_steps(
     video = media_type is MediaType.VIDEO
     videos = index.all_video_metadata() if video else {}
     stored = _StoredForClips(index, embedder) if video else None
-    inputs = [i for i in index.images() if i.path in found and i.media_type is media_type]
+    inputs = [i for i in index.images({media_type}) if i.path in found]
     # The exact detector skips an image whose content hash fails: the run stores those paths
     # with its fingerprint.
     hash_failed: set[str] = set()
@@ -432,14 +435,13 @@ def _video_steps(
     before the frames, the longest step, so a run stopped there still has their signals. The
     ones that read them come after it, from the measures it stored: they take a moment, and
     they need no frame decoded again."""
-    pending = [i for i in index.without_metadata() if i.media_type is MediaType.VIDEO]
+    pending = index.without_metadata(MediaType.VIDEO)
     for done, video in enumerate(pending, 1):
         try:
             index.set_video_metadata(video.path, read_video_metadata(video.path, zone))
         except NoVideoTrack:
             # Neither an image nor a video: the walk does not sniff it again until it changes.
-            index.forget([video.path])
-            index.add_not_images([video])
+            index.record(replace(video, media_type=MediaType.FILE))
             stats.no_video_track += 1
         except UnreadableVideo:
             index.set_unreadable(video.path)
@@ -486,8 +488,8 @@ def _video_detectors(
     unreadable = set(index.unreadable())
     measures = index.frame_measures(FRAMES_VERSION) if uses_frames else {}
     context = AnalysisContext(frame_measures=lambda video: measures.get(video.path, ()))
-    for video in index.images():
-        if video.media_type is not MediaType.VIDEO or video.path not in found:
+    for video in index.images({MediaType.VIDEO}):
+        if video.path not in found:
             continue
         if video.path in unreadable or (uses_frames and video.path not in measures):
             continue

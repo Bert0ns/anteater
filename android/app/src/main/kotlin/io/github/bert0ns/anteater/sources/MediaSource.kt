@@ -1,4 +1,4 @@
-// Media sources: where images and videos come from. Mirrors lab/src/anteater_lab/sources.py and docs/design.md §4.
+// Media sources: where the scan's files come from. Mirrors lab/src/anteater_lab/sources.py and docs/design.md §4.
 package io.github.bert0ns.anteater.sources
 
 import android.content.ContentResolver
@@ -21,17 +21,26 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
 
+/**
+ * Bump on every change that lets [mediaType] accept more, such as a new format or HEIF brand: the next walk reads the head of
+ * every file row again, and a file that is now a photo or a video changes its media type (docs/design.md §4).
+ */
+const val HEAD_RULES_VERSION = 1
+
 interface MediaSource {
     fun scan(): Flow<MediaRef>
 
     /**
-     * [scan], free to leave out a path in [known] before any work on it. [MergedMediaSource] passes the paths the
-     * earlier sources yielded, whose refs it keeps over any later one.
+     * [scan], free to leave out a path in [known] before any work on it. [MergedMediaSource] passes what the earlier sources
+     * yielded, whose refs it keeps over a later one's, except a file's, which a photo or a video at the same path replaces.
      */
-    fun scan(known: Set<String>): Flow<MediaRef> = scan()
+    fun scan(known: Map<String, MediaRef>): Flow<MediaRef> = scan()
+
+    /** The roots [scan] walks. */
+    val roots: List<File> get() = emptyList()
 
     /**
-     * The roots the last [scan] listed in full. An image under one of them that [scan] did not
+     * The roots the last [scan] listed in full. A file under one of them that [scan] did not
      * yield is gone; under any other root the scan could not look, so it says nothing.
      */
     val walkedRoots: List<File>
@@ -45,43 +54,25 @@ interface MediaSource {
 }
 
 /**
- * What the walk remembers of the files it sniffed and found to be neither images nor videos, so it does not read
- * their head again while their size and mtime stay the same.
- */
-interface NotImages {
-    suspend fun notImages(): Collection<MediaRef>
-
-    /** Stores the files; one already stored with the same path is replaced. */
-    suspend fun addNotImages(files: List<MediaRef>)
-
-    suspend fun forgetNotImages(paths: Collection<String>)
-}
-
-/** Files the walk hands to [NotImages.addNotImages] at once. */
-private const val NOT_IMAGES_BATCH = 300
-
-/**
- * Walks a folder tree and yields every image and video file: the deep scan.
+ * Walks a folder tree and yields every file: the deep scan.
  *
  * Hidden folders and folders with a `.nomedia` file are included: that is where messaging apps
- * keep media the gallery never shows. Files are recognized by their content, not their
- * extension, and yielded with the media type their head gave, except a file that [indexed] has with the same path, size and mtime: the index
- * took it, from this walk or from MediaStore, so its head is not read again and it keeps the media type the index has. The
- * same goes for a file [notImages] has: an earlier walk found it to be neither an image nor a video. The walk
- * adds the non-images it sniffs, and drops the ones it no longer finds when it listed the whole root.
+ * keep media the gallery never shows. Photos and videos are recognized by their content, not their extension, and every
+ * other file is yielded as a [MediaType.FILE]. A file that [indexed] has with the same path, size and mtime keeps the media
+ * type the index has: the index took it, from this walk or from MediaStore, so its head is not read again.
  * Symlinks are skipped so no file is yielded twice, and so are FIFOs and other special files,
  * which would block or fail on read. Left out on purpose: the app trash, files in the system
- * trash or still being written (`.trashed-*`, `.pending-*`), `Android/.Trash`, which is
- * Samsung Gallery's recycle bin, and `Android/data` and `Android/obb`, which Android 11 and
- * newer keep from every app.
+ * trash or still being written (`.trashed-*`, `.pending-*`), `.nomedia` files, which free nothing and whose deletion lets
+ * MediaStore index the folder, `Android/.Trash`, which is Samsung Gallery's recycle bin, and `Android/data` and
+ * `Android/obb`, which Android 11 and newer keep from every app.
  */
 class FilesystemMediaSource(
     private val root: File,
-    /** Read once per scan, before the walk. */
-    private val notImages: NotImages? = null,
     /** Read once per scan, before the walk. Last, so a test can pass it as a trailing lambda. */
     private val indexed: suspend () -> Collection<MediaRef> = { emptyList() },
 ) : MediaSource {
+    override val roots: List<File> = listOf(root)
+
     /** The root once the walk listed every folder; a folder that cannot be listed, or a missing root, leaves it out. */
     @Volatile // written on the IO thread of the flow, read by the collector
     override var walkedRoots: List<File> = emptyList()
@@ -102,10 +93,6 @@ class FilesystemMediaSource(
         var listedAll = true
         // By path, so a file the index holds is yielded with the media type it was recorded with.
         val known = indexed().associateBy { it.path }
-        val remembered = notImages?.notImages().orEmpty()
-        val rememberedSet = remembered.toHashSet()
-        val metNotImages = HashSet<String>() // paths of non-images this walk met, remembered or newly sniffed
-        var sniffed = ArrayList<MediaRef>(NOT_IMAGES_BATCH)
         val folders = ArrayDeque(listOf(root))
         while (folders.isNotEmpty()) {
             val folder = folders.removeFirst()
@@ -125,47 +112,27 @@ class FilesystemMediaSource(
             }
             val (dirs, files) = entries.partition { (_, attributes) -> attributes.isDirectory }
             for ((file, attributes) in files) {
-                if (hasSkippedPrefix(file)) continue // the folders were decided when they were listed
+                if (isSkippedFile(file)) continue // the folders were decided when they were listed
                 if (!attributes.isRegularFile) continue
-                var image = file.toMediaRef(attributes)
-                val indexedRef = known[image.path]
-                if (indexedRef != null && indexedRef.size == image.size && indexedRef.mtimeNs == image.mtimeNs) {
-                    image = indexedRef
+                var found = file.toMediaRef(attributes)
+                val indexedRef = known[found.path]
+                if (indexedRef != null && indexedRef.size == found.size && indexedRef.mtimeNs == found.mtimeNs) {
+                    found = indexedRef
                 } else {
-                    val again = image in rememberedSet
-                    if (!again) sniffCount++
-                    val type = if (again) {
-                        null
-                    } else {
-                        val head = try {
-                            head(file)
-                        } catch (_: IOException) {
-                            continue // the head cannot be read
-                        }
-                        mediaType(head).also { if (it == null) unknownBrand(head)?.let { brand -> unknownBrands.merge(brand, 1, Int::plus) } }
+                    sniffCount++
+                    val head = try {
+                        head(file)
+                    } catch (_: IOException) {
+                        continue // the head cannot be read
                     }
-                    if (type == null) {
-                        metNotImages += image.path
-                        if (!again && notImages != null) {
-                            sniffed.add(image)
-                            if (sniffed.size == NOT_IMAGES_BATCH) {
-                                notImages.addNotImages(sniffed)
-                                sniffed = ArrayList(NOT_IMAGES_BATCH) // the store may still hold the list it was given
-                            }
-                        }
-                        continue
-                    }
-                    image = image.copy(mediaType = type)
+                    val type = mediaType(head)
+                    if (type == null) unknownBrand(head)?.let { brand -> unknownBrands.merge(brand, 1, Int::plus) }
+                    found = found.copy(mediaType = type ?: MediaType.FILE)
                 }
-                emit(image)
+                emit(found)
             }
             // Depth first, in name order, like the lab's Path.walk.
             folders.addAll(0, dirs.map { it.first }.filter { !isSkippedFolder(root, it) })
-        }
-        if (notImages != null) {
-            if (sniffed.isNotEmpty()) notImages.addNotImages(sniffed)
-            // Only a root listed in full can tell a file that is gone from one the walk could not see.
-            if (listedAll) notImages.forgetNotImages(remembered.map { it.path }.filter { it !in metNotImages && File(it).startsWith(root) })
         }
         if (listedAll) walkedRoots = listOf(root)
         counts = mapOf("folders" to folderCount, "entries" to entryCount, "sniffed" to sniffCount, "unknownContainers" to unknownBrands.values.sum()) +
@@ -178,11 +145,12 @@ private val SKIPPED_FOLDERS = setOf("Android/data", "Android/obb", "Android/.Tra
 
 private fun isSkippedFolder(root: File, folder: File) = folder.name == TRASH_FOLDER || folder.relativeTo(root).invariantSeparatorsPath in SKIPPED_FOLDERS
 
-private fun hasSkippedPrefix(file: File) = SKIPPED_PREFIXES.any(file.name::startsWith)
+/** A file the system is still writing or has trashed, or a `.nomedia` file, whatever its case. */
+private fun isSkippedFile(file: File) = SKIPPED_PREFIXES.any(file.name::startsWith) || file.name.equals(".nomedia", ignoreCase = true)
 
-/** Whether the deep scan leaves [file] out: a file the system is still writing or has trashed, or one below a skipped folder of its volume [root]. */
+/** Whether the deep scan leaves [file] out: a file it skips, or one below a skipped folder of its volume [root]. */
 internal fun isSkipped(root: File, file: File): Boolean {
-    if (hasSkippedPrefix(file)) return true
+    if (isSkippedFile(file)) return true
     return generateSequence(file.parentFile) { it.parentFile }.takeWhile { it != root }.any { isSkippedFolder(root, it) }
 }
 
@@ -190,26 +158,29 @@ internal fun isSkipped(root: File, file: File): Boolean {
  * The images and videos MediaStore indexes, on every volume, the SD card included. It misses `.nomedia`
  * folders, which the deep scan covers, and leaves out what the deep scan leaves out. A video is one only in a
  * container the deep scan takes, by the MIME type MediaStore gave it. It walks no folder, so it reports no
- * walked root. [volumes] tell which folder is the root of a path. A video [notImages] holds with the same size and mtime,
- * and whose head names an audio brand (`M4A `, `M4B `, `M4P `, `F4A `), is left out: the walk found it is no video, and
- * MediaStore lists it all the same. Nothing else is left out. An image row is yielded as before, since MediaStore is how
- * a DNG, BMP or TIFF reaches the index after the walk turned it away, and so is a video whose brand the walk does not know.
+ * walked root. [volumes] tell which folder is the root of a path. A video an earlier source found as a file with the same
+ * size and mtime, and whose head names an audio brand (`M4A `, `M4B `, `M4P `, `F4A `), is left out: the walk found it is
+ * no video, and MediaStore lists it all the same. Nothing else is left out. An image row is yielded, since MediaStore is
+ * how a DNG, BMP or TIFF reaches the index after the walk found it a file, and so is a video whose brand the walk does not
+ * know: each replaces the walk's file at its path.
  */
-class MediaStoreSource(private val resolver: ContentResolver, private val volumes: List<File>, private val notImages: NotImages? = null) : MediaSource {
+class MediaStoreSource(private val resolver: ContentResolver, private val volumes: List<File>) : MediaSource {
     override val walkedRoots: List<File> = emptyList()
 
     @Volatile
     override var counts: Map<String, Int> = emptyMap()
         private set
 
-    override fun scan(): Flow<MediaRef> = scan(emptySet())
+    override fun scan(): Flow<MediaRef> = scan(emptyMap())
 
-    /** A path in [known] costs no stat: the walk already found it, and that is most of what MediaStore lists. */
-    override fun scan(known: Set<String>): Flow<MediaRef> = flow {
+    /**
+     * A photo or video in [known] costs no stat: the walk already found it, and that is most of what MediaStore lists. Only
+     * those count: a file there is a path whose head the walk did not take.
+     */
+    override fun scan(known: Map<String, MediaRef>): Flow<MediaRef> = flow {
         counts = emptyMap()
         var rows = 0
         var duplicates = 0
-        val remembered = notImages?.notImages().orEmpty().associateBy { it.path }
         // The query and the stats are one section; the emits wait for the collector, so they stay out of it. Without an emit
         // per row, each row checks for a stopped scan itself, so a stop does not wait for the stats of every row.
         val media = trace("Walk.mediaStore") {
@@ -228,7 +199,8 @@ class MediaStoreSource(private val resolver: ContentResolver, private val volume
             query(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), MediaType.VIDEO)
             paths.sortedBy { it.first }.mapNotNull { (path, type) ->
                 currentCoroutineContext().ensureActive()
-                if (path in known) {
+                val earlier = known[path]
+                if (earlier != null && earlier.mediaType != MediaType.FILE) {
                     duplicates++
                     return@mapNotNull null
                 }
@@ -237,8 +209,8 @@ class MediaStoreSource(private val resolver: ContentResolver, private val volume
                 try {
                     if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return@mapNotNull null
                     val ref = file.toMediaRef(type)
-                    // The head is read again only for a video the walk remembered, which is a few files.
-                    ref.takeUnless { type == MediaType.VIDEO && remembered[path]?.let { it.size == ref.size && it.mtimeNs == ref.mtimeNs } == true && isAudioOnly(file) }
+                    // The head is read again only for a video the walk found a file, which is a few files.
+                    ref.takeUnless { type == MediaType.VIDEO && earlier?.let { it.size == ref.size && it.mtimeNs == ref.mtimeNs } == true && isAudioOnly(file) }
                 } catch (_: IOException) {
                     null
                 }
@@ -250,10 +222,13 @@ class MediaStoreSource(private val resolver: ContentResolver, private val volume
 }
 
 /**
- * Every image any source finds, once. Each source builds its refs with [toMediaRef], so the same
- * file has the same path, size and mtime whichever source finds it.
+ * Every file any source finds, once, except a file a later source finds to be a photo or a video, which comes again with
+ * that media type: the index records the last ref it gets for a path. Each source builds its refs with [toMediaRef], so
+ * the same file has the same path, size and mtime whichever source finds it.
  */
 class MergedMediaSource(private val sources: List<MediaSource>) : MediaSource {
+    override val roots: List<File> get() = sources.flatMap { it.roots }
+
     override val walkedRoots: List<File> get() = sources.flatMap { it.walkedRoots }
 
     @Volatile
@@ -265,10 +240,18 @@ class MergedMediaSource(private val sources: List<MediaSource>) : MediaSource {
 
     override fun scan(): Flow<MediaRef> = flow {
         duplicates = 0
-        val seen = HashSet<String>()
+        val seen = HashMap<String, MediaRef>()
         for (source in sources) {
             // A copy: the source may still read it while this adds the paths it yields.
-            source.scan(seen.toSet()).collect { if (seen.add(it.path)) emit(it) else duplicates++ }
+            source.scan(HashMap(seen)).collect {
+                val earlier = seen[it.path]
+                if (earlier == null || earlier.mediaType == MediaType.FILE && it.mediaType != MediaType.FILE) {
+                    seen[it.path] = it
+                    emit(it)
+                } else {
+                    duplicates++
+                }
+            }
         }
     }
 }
@@ -334,9 +317,9 @@ internal fun unknownBrand(head: ByteArray): String? {
 /**
  * What the head of a file says it is, or null for neither an image nor a video.
  *
- * The walk remembers the files this refused, by size and mtime (docs/design.md §4). A change that lets
- * the head accept more, such as a new format or HEIF brand, must empty `not_images` in the same change:
- * a Room migration that runs `DELETE FROM not_images`. Otherwise those files are never sniffed again.
+ * The index keeps what this refused as a file, by size and mtime (docs/design.md §4). A change that lets the head accept
+ * more, such as a new format or HEIF brand, must bump [HEAD_RULES_VERSION] in the same change. Otherwise those files are
+ * never sniffed again.
  */
 internal fun mediaType(head: ByteArray): MediaType? {
     fun at(offset: Int, vararg bytes: Int) = head.size >= offset + bytes.size && bytes.indices.all { head[offset + it] == bytes[it].toByte() }

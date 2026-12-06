@@ -46,8 +46,7 @@
     <string name="settings_daily_scan_hint">Scans new images and empties the expired trash every day, at the time shown on Clean.</string>
     <string name="scan_empty">No images found yet. Tap Scan now to look for them. The first time takes about 15 to 20 minutes for 10,000 images, and you can leave the app. Then Anteater scans again every day at the time shown below, unless you turn that off.</string>
     <string name="scan_last">Last scan: %1$s</string>
-    <string name="scan_step_scan">Finding images: %1$d so far</string>
-    <string name="scan_step_scan_videos">Photos and videos found: %1$d so far</string>
+    <string name="scan_step_scan">Files found: %1$d so far</string>
     <string name="scan_step">%1$s: %2$d of %3$d</string>
     <string name="scan_left_minutes">About %1$d min left in this step</string>
     <string name="scan_left_hours">About %1$d h %2$d min left in this step</string>

@@ -45,7 +45,6 @@ import io.github.bert0ns.anteater.sources.FilesystemMediaSource
 import io.github.bert0ns.anteater.sources.MediaSource
 import io.github.bert0ns.anteater.sources.MediaStoreSource
 import io.github.bert0ns.anteater.sources.MergedMediaSource
-import io.github.bert0ns.anteater.sources.NotImages
 import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.trash.ExpiredPurge
 import io.github.bert0ns.anteater.ui.Destination
@@ -391,10 +390,10 @@ object Indexing {
         } ?: infos.firstOrNull { it.waits() }?.let { ScanProgress("", 0, 0, kind = it.kind(), waiting = true) }
     }
 
-    /** Every storage volume walked in full, then what MediaStore knows on top. [indexed] is what the index already has. */
-    fun deviceSource(context: Context, indexed: suspend () -> Collection<MediaRef>, notImages: NotImages): MediaSource {
+    /** Every storage volume walked in full, then what MediaStore knows on top. [indexed] is what the walk need not sniff again. */
+    fun deviceSource(context: Context, indexed: suspend () -> Collection<MediaRef>): MediaSource {
         val volumes = context.getSystemService(StorageManager::class.java).storageVolumes.mapNotNull { it.directory }
-        return MergedMediaSource(volumes.map { FilesystemMediaSource(it, notImages = notImages, indexed = indexed) } + MediaStoreSource(context.contentResolver, volumes, notImages))
+        return MergedMediaSource(volumes.map { FilesystemMediaSource(it, indexed) } + MediaStoreSource(context.contentResolver, volumes))
     }
 }
 
@@ -582,7 +581,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
                 app.lastScan.run(images = images, videos = videos) { imagesDone ->
                     // Once, though a night pass hands the same stats to the report of its image steps and to the final one.
                     fun withTrash(stats: Stats) = stats.apply { if (!failures.containsAll(trashFailures)) failures += trashFailures }
-                    val source = Indexing.deviceSource(applicationContext, app.index::images, app.index)
+                    val source = Indexing.deviceSource(applicationContext, app.index::indexedForWalk)
                     withTrash(pipeline(app, embedder).run(source, images = images, videos = videos, progress = ::report, imagesDone = { imagesDone(withTrash(it)) }))
                 }
             }

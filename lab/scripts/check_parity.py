@@ -8,8 +8,10 @@ every numeric constant with an UPPER_CASE name; for the ranker, the thresholds, 
 thresholds, the sensitivity presets' tables, the protection weights and its constants. Everything
 must exist on both sides, except what LAB_ONLY (detectors not ported yet) and ONE_SIDED
 (implementation details) list.
-It also compares the ids of the detectors a sticker skips, SKIPPED_ON_STICKERS in each pipeline, and
-the constants of the frames sampled from a video (frames.py and frames/Frames.kt).
+It also compares the ids of the detectors a sticker skips, SKIPPED_ON_STICKERS in each pipeline,
+the constants of the frames sampled from a video (frames.py and frames/Frames.kt), those of the
+walk, HEAD_RULES_VERSION among them (sources.py and sources/MediaSource.kt), and the extension table
+of the file kinds with its FILE_KINDS_VERSION (files.py and files/FileKinds.kt).
 """
 
 import re
@@ -46,6 +48,8 @@ OTHER_THRESHOLDS = re.compile(
     re.M | re.S,
 )
 WEIGHT = re.compile(rf"\b((?:Category|Protection)\.\w+)\s*(?::|to)\s*{NUMBER}")
+# One row of the extension table: a kind, then its extensions in one string, maybe in brackets.
+FILE_KIND = re.compile(r'\bFileKind\.(\w+)\s*(?::|to)\s*\(?\s*"([^"]*)"')
 
 
 def values(source: str, id_re, version_re, constant_re, owner=None) -> dict[str, str]:
@@ -116,9 +120,18 @@ def skipped_mismatch(lab: set[str] | None, android: set[str] | None) -> list[str
     return [f"SKIPPED_ON_STICKERS: lab {show(lab)}, android {show(android)}"]
 
 
-def frame_constants(source: str, constant_re) -> dict[str, str]:
-    """The numbers both sides sample a video's frames with, as "frames.<name>"."""
-    return {f"frames.{name}": number for name, number in constant_re.findall(source)}
+def prefixed(owner: str, source: str, constant_re) -> dict[str, str]:
+    """The numbers of a file that holds no detector, as "<owner>.<name>"."""
+    return {f"{owner}.{name}": number for name, number in constant_re.findall(source)}
+
+
+def file_kinds(source: str, constant_re) -> dict[str, str]:
+    """The extensions of each file kind, sorted, as "files.<KIND>", and the file's numbers."""
+    kinds = {
+        f"files.{kind}": " ".join(sorted(extensions.split()))
+        for kind, extensions in FILE_KIND.findall(source)
+    }
+    return kinds | prefixed("files", source, constant_re)
 
 
 def main() -> int:
@@ -126,8 +139,14 @@ def main() -> int:
     android_files = [*sorted((ANDROID / "detectors").glob("*.kt")), ANDROID / "ranker/Ranker.kt"]
     lab = collect(lab_files, LAB_ID, LAB_VERSION, LAB_CONSTANT)
     android = collect(android_files, ANDROID_ID, ANDROID_VERSION, ANDROID_CONSTANT)
-    lab |= frame_constants((LAB / "frames.py").read_text(), LAB_CONSTANT)
-    android |= frame_constants((ANDROID / "frames/Frames.kt").read_text(), ANDROID_CONSTANT)
+    lab |= prefixed("frames", (LAB / "frames.py").read_text(), LAB_CONSTANT)
+    android |= prefixed("frames", (ANDROID / "frames/Frames.kt").read_text(), ANDROID_CONSTANT)
+    lab |= prefixed("sources", (LAB / "sources.py").read_text(), LAB_CONSTANT)
+    android |= prefixed(
+        "sources", (ANDROID / "sources/MediaSource.kt").read_text(), ANDROID_CONSTANT
+    )
+    lab |= file_kinds((LAB / "files.py").read_text(), LAB_CONSTANT)
+    android |= file_kinds((ANDROID / "files/FileKinds.kt").read_text(), ANDROID_CONSTANT)
     if not lab or not android:
         print("parity: no detectors found, so the paths or patterns in this script are stale")
         return 1

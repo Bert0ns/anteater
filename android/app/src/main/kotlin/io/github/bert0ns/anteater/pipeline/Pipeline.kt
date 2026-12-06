@@ -180,6 +180,8 @@ data class Stats(
     var images: Int = 0,
     /** The videos the walk found. */
     var videos: Int = 0,
+    /** The files the walk found that are neither photos nor videos. */
+    var files: Int = 0,
     var newOrChanged: Int = 0,
     var forgotten: Int = 0,
     var unreadable: Int = 0,
@@ -260,6 +262,7 @@ class Pipeline(
     ): Stats = withContext(Dispatchers.IO) {
         val stats = Stats()
         val found = LinkedHashSet<String>()
+        index.updateFileKinds()
         val before = index.reviewStates()
         phase("walk", stats) {
             val batch = ArrayList<MediaRef>(recordBatch)
@@ -276,6 +279,8 @@ class Pipeline(
             flush()
         }
         source.counts.forEach { (name, count) -> stats.counts["walk $name"] = count }
+        // Every file the walk found had its head read with these rules, so the file rows need not be sniffed again.
+        if (source.walkedRoots.containsAll(source.roots)) index.setHeadRulesWalked()
         // A trash that cannot be listed is a failure of this step. No missing file leaves the index until a scan can read it.
         val items = try {
             trash?.trashed()
@@ -323,7 +328,8 @@ class Pipeline(
         stats.unreadable = stats.unreadablePaths.size
         val media = index.images().filter { it.path in found }
         stats.images = media.count { it.mediaType == MediaType.IMAGE }
-        stats.videos = media.size - stats.images
+        stats.videos = media.count { it.mediaType == MediaType.VIDEO }
+        stats.files = media.count { it.mediaType == MediaType.FILE }
         // An image forgotten, trashed or moved since the walk failed because of that, and the user can do nothing about it.
         val statesNow = index.reviewStates()
         stats.failures.removeAll { it.path.isNotEmpty() && (!File(it.path).isFile || statesNow[it.path].let { state -> state == null || state == ReviewState.TRASHED }) }
@@ -334,7 +340,7 @@ class Pipeline(
     private suspend fun imageSteps(found: Set<String>, stats: Stats, progress: Progress) {
         // The metadata read from an image header, and every step after it but the group detectors, take images only:
         // a video is recorded and nothing more (docs/design.md §4).
-        val pending = stickersLast(index.withoutMetadata().filter { it.mediaType == MediaType.IMAGE })
+        val pending = stickersLast(index.withoutMetadata(MediaType.IMAGE))
         phase("metadata", stats) {
             readAndStore(pending, "metadata", progress, read = { attempt { metadataReader(it) } }) { batch -> storeMetadata(batch, stats) }
         }
@@ -345,8 +351,7 @@ class Pipeline(
         }
         index.jpegCounts().forEach { Log.i(JPEG_TAG, "${it.status} gain_map=${it.gainMap} ${it.count}") }
         val unreadable = index.unreadable().toSet()
-        val media = index.images().filter { it.path in found }
-        val readable = media.filter { it.mediaType == MediaType.IMAGE && it.path !in unreadable } // group detectors still see the unreadable files
+        val readable = index.images(setOf(MediaType.IMAGE)).filter { it.path in found && it.path !in unreadable } // group detectors still see the unreadable files
         // The home screen lists candidates as soon as these are stored; the embeddings come after.
         phase("detectors", stats) {
             analyzeEach(stickersLast(readable), detectors.filter { !it.usesEmbeddings }, "detectors", stats, progress)
@@ -369,7 +374,7 @@ class Pipeline(
      * [frames] holds the videos' stored frames, in the order of their times.
      */
     private suspend fun groupSteps(mediaType: MediaType, found: Set<String>, embeddings: Map<String, FloatArray>, model: String, blur: Detector?, stats: Stats, progress: Progress, frames: Map<String, List<FloatArray>> = emptyMap()) {
-        val media = index.images().filter { it.path in found && it.mediaType == mediaType }
+        val media = index.images(setOf(mediaType)).filter { it.path in found }
         val video = mediaType == MediaType.VIDEO
         // The exact detector skips an image whose content hash fails: the run stores those paths with its fingerprint.
         val hashFailed = mutableSetOf<String>()
@@ -474,7 +479,7 @@ class Pipeline(
      * come after it, from the measures it stored: they take a moment, and they need no frame decoded again.
      */
     private suspend fun videoSteps(found: Set<String>, stats: Stats, progress: Progress) {
-        val pending = index.withoutMetadata().filter { it.mediaType == MediaType.VIDEO }
+        val pending = index.withoutMetadata(MediaType.VIDEO)
         phase("videoMetadata", stats) {
             readAndStore(pending, VIDEO_METADATA_STEP, progress, read = { attempt { videoMetadataReader(it) } }) { batch -> storeVideoMetadata(batch, stats) }
         }
@@ -510,7 +515,7 @@ class Pipeline(
         val unreadable = index.unreadable().toSet()
         val measures = if (usesFrames) index.frameMeasures(FRAMES_VERSION) else emptyMap()
         val context = AnalysisContext(frameMeasures = { measures[it.path].orEmpty() })
-        val results = index.images().filter { it.mediaType == MediaType.VIDEO && it.path in found && it.path !in unreadable && (!usesFrames || it.path in measures) }.flatMap { video ->
+        val results = index.images(setOf(MediaType.VIDEO)).filter { it.path in found && it.path !in unreadable && (!usesFrames || it.path in measures) }.flatMap { video ->
             selected.filter { video.path !in analyzed.getValue(it.id) }.map { detector -> Triple(video.path, detector, attempt { detector.analyze(video, context) }) }
         }
         for (batch in results.chunked(STORE_BATCH)) {

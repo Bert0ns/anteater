@@ -121,7 +121,7 @@ fun ScanStatus(
             }
             progress.total == 0 -> {
                 PhaseLine(progress)
-                Text(stringResource(if (progress.kind == ScanKind.VIDEOS) R.string.scan_step_scan_videos else R.string.scan_step_scan, progress.done))
+                Text(stringResource(R.string.scan_step_scan, progress.done))
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 HeatLine(heat)
                 StopButton(onStop)

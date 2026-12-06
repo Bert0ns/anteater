@@ -66,6 +66,7 @@ class LastScan(private val preferences: SharedPreferences) {
         record(stats, now(), durationMs, images, videos)
         Log.i(TIME_TAG, "images ${stats.images}")
         Log.i(TIME_TAG, "videos ${stats.videos}")
+        Log.i(TIME_TAG, "files ${stats.files}")
         Log.i(TIME_TAG, "new or changed ${stats.newOrChanged}")
         stats.counts.forEach { (name, count) -> Log.i(TIME_TAG, "$name $count") }
         stats.phaseMs.forEach { (phase, ms) -> Log.i(TIME_TAG, "$phase $ms ms") }

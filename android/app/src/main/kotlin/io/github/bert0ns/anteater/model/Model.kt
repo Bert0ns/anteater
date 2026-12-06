@@ -69,10 +69,14 @@ enum class Role(val value: String) {
     SHORT_TAKE("short_take"),
 }
 
-/** What a file holds, as the index's `media_type` column stores it. */
+/**
+ * What a file holds, as the index's `media_type` column stores it. [FILE] is every file that is neither a photo nor a video:
+ * the walk records it, and no photo or video step reads it.
+ */
 enum class MediaType(val value: String) {
     IMAGE("image"),
     VIDEO("video"),
+    FILE("file"),
     ;
 
     companion object {
@@ -80,7 +84,10 @@ enum class MediaType(val value: String) {
     }
 }
 
-/** Identifies an image or video file. Size and mtime detect changes between scans. */
+/** What the Photos and Videos tabs and every photo or video step read: never a file row. */
+val PHOTOS_AND_VIDEOS = setOf(MediaType.IMAGE, MediaType.VIDEO)
+
+/** Identifies a file the scan found. Size and mtime detect changes between scans. */
 data class MediaRef(val path: String, val size: Long, val mtimeNs: Long, val mediaType: MediaType = MediaType.IMAGE)
 
 /** The file as it is now, not a symlink's target. Every component builds its [MediaRef]s with it. */

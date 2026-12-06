@@ -20,6 +20,8 @@ import io.github.bert0ns.anteater.compress.Tracks
 import io.github.bert0ns.anteater.compress.VIDEO_RULES_VERSION
 import io.github.bert0ns.anteater.compress.VideoInfo
 import io.github.bert0ns.anteater.compress.VideoStatus
+import io.github.bert0ns.anteater.files.FILE_KINDS_VERSION
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.isExcluded
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
@@ -28,10 +30,11 @@ import io.github.bert0ns.anteater.model.IndexedMedia
 import io.github.bert0ns.anteater.model.Kind
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.SignalIdentity
-import io.github.bert0ns.anteater.sources.NotImages
+import io.github.bert0ns.anteater.sources.HEAD_RULES_VERSION
 import io.github.bert0ns.anteater.tracing.traceSuspend
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,14 +46,13 @@ import java.nio.ByteOrder
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.atomic.AtomicLong
+import io.github.bert0ns.anteater.files.fileKind as kindOf
 
 /** A video as "Largest videos" lists it. [pixels] is its width times its height, null until the video steps have read them. */
 data class IndexedVideo(val ref: MediaRef, val unreadable: Boolean, val durationMs: Long?, val pixels: Long? = null)
 
 /** Methods taking a path throw [NoSuchElementException] for an image that was never recorded. */
-class ImageIndex(private val db: IndexDatabase) :
-    AutoCloseable,
-    NotImages {
+class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     /** For tests that look at the schema itself. */
     internal val database: IndexDatabase get() = db
 
@@ -64,6 +66,14 @@ class ImageIndex(private val db: IndexDatabase) :
      * through that one too.
      */
     val version: Long get() = writes.get()
+
+    private val fileWrites = AtomicLong()
+
+    /**
+     * [version] for the file rows: bumped after a write that touches one, while [version] moves only when a photo or video
+     * row changes, so a write to the file rows leaves the review's ranking alone (docs/design.md §7).
+     */
+    val filesVersion: Long get() = fileWrites.get()
 
     /**
      * Adds or updates an image. Returns true if it is new or changed.
@@ -81,23 +91,35 @@ class ImageIndex(private val db: IndexDatabase) :
      * [record] for many images in one transaction, which is much cheaper than one each. Returns how many are new or
      * changed. If it throws, none of them is recorded and the version stays.
      */
-    suspend fun recordAll(images: List<MediaRef>): Int = traceSuspend("Index.recordAll") {
-        db.withTransaction {
-            // One lookup for many paths, in the same transaction: one for each path took most of the time.
-            val stored = HashMap<String, StoredRef>()
-            images.map { it.path }.distinct().chunked(SQL_VARIABLES).forEach { paths -> dao.refs(paths).associateByTo(stored) { it.path } }
-            images.count { recordOne(it, stored) }
+    suspend fun recordAll(images: List<MediaRef>): Int {
+        val touched = HashSet<Boolean>() // whether each changed row was or became a file row
+        val changed = traceSuspend("Index.recordAll") {
+            db.withTransaction {
+                // One lookup for many paths, in the same transaction: one for each path took most of the time.
+                val stored = HashMap<String, StoredRef>()
+                images.map { it.path }.distinct().chunked(SQL_VARIABLES).forEach { paths -> dao.refs(paths).associateByTo(stored) { it.path } }
+                images.count { recordOne(it, stored, touched) }
+            }
         }
-    }.also { changed -> if (changed > 0) writes.incrementAndGet() }
+        if (false in touched) writes.incrementAndGet()
+        if (true in touched) fileWrites.incrementAndGet()
+        return changed
+    }
 
-    /** Records [image] against its row in [stored], and keeps [stored] as the row now is, for a path the list holds twice. */
-    private suspend fun recordOne(image: MediaRef, stored: MutableMap<String, StoredRef>): Boolean {
+    /**
+     * Records [image] against its row in [stored], and keeps [stored] as the row now is, for a path the list holds twice.
+     * A file whose head now says otherwise changed too, with the same size and mtime. Adds to [touched] whether the row
+     * was or is now a file.
+     */
+    private suspend fun recordOne(image: MediaRef, stored: MutableMap<String, StoredRef>, touched: MutableSet<Boolean>): Boolean {
         val row = stored[image.path]
+        val fileKind = if (image.mediaType == MediaType.FILE) kindOf(image.path).value else null
         when {
-            row == null -> dao.insertImage(ImageRow(image.path, image.size, image.mtimeNs, mediaType = image.mediaType.value))
-            row.size == image.size && row.mtimeNs == image.mtimeNs -> return false
+            row == null -> dao.insertImage(ImageRow(image.path, image.size, image.mtimeNs, mediaType = image.mediaType.value, fileKind = fileKind))
+            row.size == image.size && row.mtimeNs == image.mtimeNs && row.mediaType == image.mediaType.value -> return false
             else -> {
-                dao.resetImage(image.path, image.size, image.mtimeNs, image.mediaType.value)
+                touched += row.mediaType == MediaType.FILE.value
+                dao.resetImage(image.path, image.size, image.mtimeNs, image.mediaType.value, fileKind)
                 dao.deleteAnalyses(image.path)
                 dao.deleteEmbeddings(image.path)
                 dao.deleteFramesOf(image.path)
@@ -107,18 +129,70 @@ class ImageIndex(private val db: IndexDatabase) :
             }
         }
         stored[image.path] = StoredRef(image.path, image.size, image.mtimeNs, image.mediaType.value)
+        touched += image.mediaType == MediaType.FILE
         return true
     }
 
-    /** Every indexed file, videos included. */
+    /** Every indexed file: photos, videos and the other files. */
     suspend fun images(): List<MediaRef> = dao.images().map(::ref)
+
+    /** The indexed files of these [types] only: a photo or video step never loads the file rows. */
+    suspend fun images(types: Set<MediaType>): List<MediaRef> = dao.images(types.map { it.value }).map(::ref)
+
+    /** The kind a file row was recorded with, null for a photo or a video. */
+    suspend fun fileKind(path: String): FileKind? {
+        requireRecorded(path)
+        return dao.fileKind(path)?.let(FileKind::of)
+    }
+
+    /**
+     * When [FILE_KINDS_VERSION] is above the one the rows were recorded with, recomputes the kind of every file row from its
+     * path, which reads no file. It touches file rows only, so it leaves [version] alone.
+     */
+    suspend fun updateFileKinds() {
+        if ((dao.meta(FILE_KINDS_KEY) ?: 0) >= FILE_KINDS_VERSION) return
+        var changed = 0
+        try {
+            db.withTransaction {
+                changed = dao.filePaths().sumOf { dao.setFileKind(it, kindOf(it).value) }
+                dao.putMeta(IndexMetaRow(FILE_KINDS_KEY, FILE_KINDS_VERSION))
+            }
+        } finally {
+            if (changed != 0) fileWrites.incrementAndGet()
+        }
+    }
+
+    /**
+     * What the walk need not sniff again: every row, but only the photos and videos while [HEAD_RULES_VERSION] is above the
+     * one the file rows were sniffed with, so the walk reads the head of every file again.
+     */
+    suspend fun indexedForWalk(): List<MediaRef> = if ((dao.meta(HEAD_RULES_KEY) ?: 0) >= HEAD_RULES_VERSION) images() else images(PHOTOS_AND_VIDEOS)
+
+    /** Stores [HEAD_RULES_VERSION], once a walk that listed every root sniffed the files. No row changes with it. */
+    suspend fun setHeadRulesWalked() = dao.putMeta(IndexMetaRow(HEAD_RULES_KEY, HEAD_RULES_VERSION))
 
     /** The file the index holds at [path], as it was when recorded, or null when it holds none. */
     suspend fun media(path: String): MediaRef? = dao.refs(listOf(path)).firstOrNull()?.let(::ref)
 
-    /** Removes images from the index, with everything stored about them. Files are untouched. */
-    suspend fun forget(paths: Collection<String>) = delete {
-        paths.chunked(SQL_VARIABLES).sumOf { dao.forget(it) }
+    /**
+     * Removes rows from the index, with everything stored about them. Files on disk are untouched. Forgetting only file rows
+     * moves [filesVersion] alone.
+     */
+    suspend fun forget(paths: Collection<String>) {
+        var removed = -1
+        var files = 0
+        try {
+            removed = db.withTransaction {
+                paths.chunked(SQL_VARIABLES).sumOf { chunk ->
+                    files += dao.fileCount(chunk)
+                    dao.forget(chunk)
+                }
+            }
+        } finally {
+            // As [delete], with the file rows apart: a block that threw bumps both.
+            if (files > 0 || removed < 0) fileWrites.incrementAndGet()
+            if (removed != 0 && removed != files) writes.incrementAndGet()
+        }
     }
 
     /**
@@ -129,8 +203,8 @@ class ImageIndex(private val db: IndexDatabase) :
         paths.chunked(SQL_VARIABLES).sumOf { dao.forgetTrashed(it) }
     }
 
-    /** Files whose metadata was never read, videos included, leaving out the unreadable ones. */
-    suspend fun withoutMetadata(): List<MediaRef> = dao.withoutMetadata().map(::ref)
+    /** The photos or the videos whose metadata was never read, leaving out the unreadable ones. Every file row has none. */
+    suspend fun withoutMetadata(mediaType: MediaType): List<MediaRef> = dao.withoutMetadata(mediaType.value).map(::ref)
 
     /** Marks an image whose header can't be decoded, so it isn't retried until it changes. */
     suspend fun setUnreadable(path: String) = write { require(dao.setUnreadable(path), path) }
@@ -442,7 +516,7 @@ class ImageIndex(private val db: IndexDatabase) :
     /** Every indexed image not in the trash, with its path, size, and mtime. No video: the review and the scan steps are for images. */
     suspend fun notTrashed(): List<MediaRef> = dao.notTrashed().map(::ref)
 
-    /** Every indexed image and video not in the trash, for the storage map and the figures in Settings, which apply the exclusions or not as they need (#386). */
+    /** Every indexed image and video not in the trash, files left out, for the storage map and the figures in Settings, which apply the exclusions or not as they need (#386). */
     suspend fun notTrashedMedia(): List<MediaRef> = dao.notTrashedMedia().map(::ref)
 
     /**
@@ -465,7 +539,10 @@ class ImageIndex(private val db: IndexDatabase) :
         runCatching { LocalDateTime.parse(row.capturedAt) }.getOrNull()?.let { row.path to it }
     }.toMap()
 
-    /** Every image and video with its review state and signals, as the ranker takes them. The review lists a video only in the categories that have a video detector (docs/design.md §5). */
+    /**
+     * Every image and video with its review state and signals, as the ranker takes them. The review lists a video only in the
+     * categories that have a video detector (docs/design.md §5). Never a file: the query leaves out the file rows and their signals.
+     */
     suspend fun indexedMedia(): List<IndexedMedia> = traceSuspend("Index.indexedMedia") {
         readTransaction {
             val signals = dao.allSignals().groupBy({ it.path }, ::signal)
@@ -501,7 +578,7 @@ class ImageIndex(private val db: IndexDatabase) :
     /** Photos (JPEG, WebP, PNG, HEIC), by the mime their header gave, whose headers were not read with the current rules (docs/design.md §9). Never a video. */
     suspend fun jpegsToRead(): List<MediaRef> = dao.jpegsToRead(JPEG_RULES_VERSION).map(::ref)
 
-    /** Stores what the scan read from a JPEG. Leaves [version] alone, as for `not_images`: it changes no ranking. */
+    /** Stores what the scan read from a JPEG. Leaves [version] alone: it changes no ranking. */
     suspend fun setJpeg(path: String, info: JpegInfo) = putJpeg(path, info, null, null)
 
     /**
@@ -580,14 +657,6 @@ class ImageIndex(private val db: IndexDatabase) :
     /** How many videos each status has, by HDR transfer, for the log a video scan writes. */
     suspend fun videoCounts(): List<StoredVideoCount> = dao.videoCounts()
 
-    // The walk's memory of non-images: no image changes with it, so it leaves [version] alone, and a scan
-    // that sniffed new files does not drop the review's ranking.
-    override suspend fun notImages(): List<MediaRef> = dao.notImages().map { MediaRef(it.path, it.size, it.mtimeNs) }
-
-    override suspend fun addNotImages(files: List<MediaRef>) = db.withTransaction { dao.putNotImages(files.map { NotImageRow(it.path, it.size, it.mtimeNs) }) }
-
-    override suspend fun forgetNotImages(paths: Collection<String>) = db.withTransaction { paths.chunked(SQL_VARIABLES).forEach { dao.forgetNotImages(it) } }
-
     override fun close() = db.close()
 
     /**
@@ -655,12 +724,16 @@ class ImageIndex(private val db: IndexDatabase) :
     }
 
     companion object {
-        fun open(context: Context, name: String = "index.sqlite"): ImageIndex = ImageIndex(Room.databaseBuilder(context, IndexDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build())
+        fun open(context: Context, name: String = "index.sqlite"): ImageIndex = ImageIndex(Room.databaseBuilder(context, IndexDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build())
     }
 }
 
 /** The lab writes Python's `isoformat()`: seconds always, no fraction for EXIF times. */
 private val ISO_SECONDS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
+
+/** The keys of `index_meta`. */
+private const val FILE_KINDS_KEY = "file_kinds_version"
+private const val HEAD_RULES_KEY = "head_rules_version"
 
 /** Under SQLite's limit on bound parameters per statement. */
 private const val SQL_VARIABLES = 500
