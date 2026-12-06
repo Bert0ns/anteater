@@ -1,6 +1,8 @@
 // What a file's folder says about where the image came from. Mirrors lab/src/anteater_lab/folders.py.
 package io.github.bert0ns.anteater.folders
 
+import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
 import java.io.File
 
 /** Folder names used by messaging apps, lowercase, in their old and Android 11+ locations. */
@@ -69,3 +71,26 @@ fun hiddenRules(path: String, roots: Collection<String>): List<String> {
  * no rule is ignored.
  */
 fun isHidden(path: String, roots: Collection<String>, shown: Set<String>): Boolean = hiddenRules(path, roots).any { it !in shown }
+
+/** One preset hidden-folder rule that matches files on the phone, with their count and total size (docs/design.md §4, §8). */
+data class HiddenFolderSummary(val id: String, val count: Int, val bytes: Long)
+
+/**
+ * Count and size of [files] matching each rule in [HIDDEN_RULES], leaving out rules that match nothing.
+ * Photos and videos are ignored, and a file matching two rules counts under both.
+ */
+fun hiddenFolderSummaries(files: Collection<MediaRef>, roots: Collection<String>): List<HiddenFolderSummary> {
+    val counts = mutableMapOf<String, Int>()
+    val bytes = mutableMapOf<String, Long>()
+    for (file in files) {
+        if (file.mediaType != MediaType.FILE) continue
+        for (rule in hiddenRules(file.path, roots)) {
+            counts[rule] = (counts[rule] ?: 0) + 1
+            bytes[rule] = (bytes[rule] ?: 0L) + file.size
+        }
+    }
+    return HIDDEN_RULES.mapNotNull { rule ->
+        val count = counts[rule] ?: return@mapNotNull null
+        HiddenFolderSummary(rule, count, bytes.getValue(rule))
+    }
+}

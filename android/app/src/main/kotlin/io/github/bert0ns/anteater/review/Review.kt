@@ -4,7 +4,10 @@ package io.github.bert0ns.anteater.review
 
 import androidx.tracing.trace
 import io.github.bert0ns.anteater.compress.showBeforeScan
+import io.github.bert0ns.anteater.folders.HiddenFolderSummary
+import io.github.bert0ns.anteater.folders.hiddenFolderSummaries
 import io.github.bert0ns.anteater.folders.isExcluded
+import io.github.bert0ns.anteater.folders.isHidden
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
@@ -160,6 +163,8 @@ private class Ranking(
     val groups: Map<Category, GroupMembers>,
     /** The favourites the ranking was built with; a different set builds it again. */
     val favorites: Set<String>,
+    val roots: List<String>,
+    val shownHidden: Set<String>,
 )
 
 /** What the index holds about the groups of one category, minus what the review never lists (see [Review.groups]). */
@@ -192,6 +197,9 @@ class Review(
     private val firstDayOfWeek: () -> DayOfWeek = { WeekFields.of(Locale.getDefault()).firstDayOfWeek },
     /** The paths the gallery marks as favourites, asked on every ranking and again before an apply: it changes without a scan. */
     private val favorites: suspend () -> Set<String> = { emptySet() },
+    /** Volume roots and the hidden-folder rules the user turned off (docs/design.md §4). */
+    private val roots: () -> List<String> = { emptyList() },
+    private val shownHidden: () -> Set<String> = { emptySet() },
 ) {
     /**
      * The last ranking, reused until the index or the thresholds change, so the home and a category opened from it
@@ -228,7 +236,11 @@ class Review(
 
     private fun summarize(all: Map<Category, List<Candidate>>, mediaType: MediaType): Overview {
         val byCategory = all.mapValues { (_, candidates) -> candidates.of(mediaType) }
-        val listed = if (mediaType == MediaType.IMAGE) Category.entries - VIDEO_ONLY_CATEGORIES else Category.entries.filter { it in videoDetectorCategories }
+        val listed = when (mediaType) {
+            MediaType.IMAGE -> Category.entries - VIDEO_ONLY_CATEGORIES
+            MediaType.VIDEO -> Category.entries.filter { it in videoDetectorCategories }
+            MediaType.FILE -> emptyList()
+        }
         val categories = listed.map { category ->
             val candidates = byCategory[category].orEmpty()
             CategorySummary(category, candidates.size, mediaType == MediaType.VIDEO || category in detectorCategories, candidates.sumOf { it.image.ref.size })
@@ -260,7 +272,14 @@ class Review(
     }
 
     // Traced here and not in Ranker, whose tests run on the plain JVM, where android.os.Trace is not there.
-    private fun rank(thresholds: Map<Category, Float>, videoThresholds: Map<Category, Float>, images: List<IndexedMedia>, excluded: Collection<String>) = trace("Ranker.rank") { Ranker(thresholds, videoThresholds).rank(images, excluded) }
+    private fun rank(
+        thresholds: Map<Category, Float>,
+        videoThresholds: Map<Category, Float>,
+        images: List<IndexedMedia>,
+        excluded: Collection<String>,
+        roots: Collection<String>,
+        shownHidden: Set<String>,
+    ) = trace("Ranker.rank") { Ranker(thresholds, videoThresholds).rank(images, excluded, roots, shownHidden) }
 
     /**
      * The version is read before the index, so a read that a write overtakes is kept under the version before the
@@ -269,22 +288,34 @@ class Review(
     private suspend fun ranking(thresholds: Map<Category, Float> = this.thresholds(), videoThresholds: Map<Category, Float> = this.videoThresholds()): Ranking {
         val version = index.version
         val favorites = favorites()
+        val roots = roots()
+        val shownHidden = shownHidden()
         val cached = last.get()?.takeIf { it.version == version }
-        if (cached != null && cached.thresholds == thresholds && cached.videoThresholds == videoThresholds && cached.favorites == favorites) return cached
+        if (
+            cached != null &&
+            cached.thresholds == thresholds &&
+            cached.videoThresholds == videoThresholds &&
+            cached.favorites == favorites &&
+            cached.roots == roots &&
+            cached.shownHidden == shownHidden
+        ) {
+            return cached
+        }
         val images = cached?.images ?: readImages()
         val excluded = cached?.excluded ?: index.excludedFolders()
         // A copy, so a caller that changes its map afterwards does not change the key.
         val key = thresholds.toMap()
         val videoKey = videoThresholds.toMap()
-        val groups = cached?.groups ?: GROUP_CATEGORIES.associateWith { groupMembers(it, images, excluded) }
+        val groups = cached?.takeIf { it.roots == roots && it.shownHidden == shownHidden }?.groups
+            ?: GROUP_CATEGORIES.associateWith { groupMembers(it, images, excluded, roots, shownHidden) }
         // The favourite signal is not stored: the gallery can change it any time, and a scan is no reason to wait.
         val protected = if (favorites.isEmpty()) images else images.map { if (it.ref.path in favorites) it.copy(signals = it.signals + FAVORITE_SIGNAL) else it }
-        val ranked = Ranker.byCategory(rank(key, videoKey, protected, excluded))
+        val ranked = Ranker.byCategory(rank(key, videoKey, protected, excluded, roots, shownHidden))
         val byCategory = ranked.mapValues { (category, candidates) ->
             val members = groups[category] ?: return@mapValues candidates
             candidates.filterNot { candidate -> candidate.hiddenIn(category, members) }
         }
-        return Ranking(version, images, excluded, key, videoKey, byCategory, ranked, groups, favorites).also(::store)
+        return Ranking(version, images, excluded, key, videoKey, byCategory, ranked, groups, favorites, roots, shownHidden).also(::store)
     }
 
     private fun List<Candidate>.of(mediaType: MediaType) = filter { it.image.ref.mediaType == mediaType }
@@ -457,6 +488,17 @@ class Review(
         return index.notTrashedMedia().filterNot { isExcluded(it.path, excluded) }
     }
 
+    /** Files neither in the trash, in an excluded folder nor in a hidden app folder (docs/design.md §4, §6.3). */
+    suspend fun notTrashedFiles(): List<MediaRef> {
+        val excluded = index.excludedFolders()
+        val roots = roots()
+        val shown = shownHidden()
+        return index.notTrashedFiles().filterNot { isExcluded(it.path, excluded) || isHidden(it.path, roots, shown) }
+    }
+
+    /** Non-trashed files matching each preset hidden-folder rule, for Settings (docs/design.md §8). */
+    suspend fun hiddenFolderSummaries(): List<HiddenFolderSummary> = hiddenFolderSummaries(index.notTrashedFiles(), roots())
+
     private suspend fun singles(category: Category, candidates: List<Candidate>, grouping: ReviewOrder, favorites: Set<String>): List<ReviewGroup> {
         val groups = candidates.map {
             ReviewGroup(it.image.ref.path, listOf(ReviewItem(it.image.ref, suggestTrash = true, isCandidate = true, score = score(it, category), reasons = it.reasons, isFavorite = it.image.ref.path in favorites, unreadable = it.image.unreadable, durationMs = it.image.durationMs, pixels = it.image.pixels)))
@@ -470,14 +512,21 @@ class Review(
             .sortedByDescending { it.date } // stable: the ranker's order holds inside a date
     }
 
-    /** Members in an [excluded] folder or stickers are left out: the review never lists, trashes or keeps them here. */
-    private fun groupMembers(category: Category, images: List<IndexedMedia>, excluded: List<String>): GroupMembers {
+    /** Members in an [excluded] folder, hidden app folder (for files) or stickers are left out: the review never lists, trashes or keeps them here. */
+    private fun groupMembers(
+        category: Category,
+        images: List<IndexedMedia>,
+        excluded: List<String>,
+        roots: List<String>,
+        shownHidden: Set<String>,
+    ): GroupMembers {
         val members = mutableMapOf<String, MutableList<Pair<IndexedMedia, Role>>>()
         val withExcludedCopy = mutableSetOf<String>()
         val withTrashedBestCopy = mutableSetOf<String>()
         val hasNonTrashedBest = mutableSetOf<String>()
         val withStickerBestCopy = mutableSetOf<String>()
         for (image in images) {
+            if (image.ref.mediaType == MediaType.FILE && isHidden(image.ref.path, roots, shownHidden)) continue
             val isExcluded = isExcluded(image.ref.path, excluded)
             for (signal in image.signals) {
                 if (signal.kind != category) continue
