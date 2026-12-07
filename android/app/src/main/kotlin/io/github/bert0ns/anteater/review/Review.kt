@@ -452,7 +452,7 @@ class Review(
             if (copy != null) runCatching { index.setReviewState(copy.path, ReviewState.TRASHED) }
             val fresh = index.record(it)
             // The row lost what the scan read from the file that was there, such as a compressed copy: the compress page lists the original again at once.
-            if (fresh) runCatching { showBeforeScan(index, it.path) }
+            if (fresh && it.mediaType != MediaType.FILE) runCatching { showBeforeScan(index, it.path) }
             val state = before[it.path] ?: copy?.let { c -> copyBefore[c.path] }
             if (fresh && state != null && state != ReviewState.TRASHED) {
                 if (before[it.path] == null) index.setReviewState(it.path, state)
