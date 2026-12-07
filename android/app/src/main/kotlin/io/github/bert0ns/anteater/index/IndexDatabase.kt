@@ -262,6 +262,13 @@ data class StoredSignalId(val path: String, val id: Long)
 
 data class StoredRef(val path: String, val size: Long, @ColumnInfo(name = "mtime_ns") val mtimeNs: Long, @ColumnInfo(name = "media_type") val mediaType: String)
 
+data class StoredFlaggedFile(
+    val path: String,
+    val size: Long,
+    @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
+    @ColumnInfo(name = "review_state") val reviewState: String,
+)
+
 data class StoredFile(
     val path: String,
     val size: Long,
@@ -389,6 +396,13 @@ interface IndexDao {
            FROM images WHERE review_state != 'trashed' AND media_type = 'file' GROUP BY folder, file_kind""",
     )
     suspend fun fileTotals(): List<StoredFileTotal>
+
+    /** The files out of the trash that hold a signal of one of [categories]. */
+    @Query(
+        """SELECT path, size, mtime_ns, review_state FROM images WHERE media_type = 'file' AND review_state != 'trashed'
+           AND path IN (SELECT path FROM signals WHERE category IN (:categories)) ORDER BY path""",
+    )
+    suspend fun flaggedFiles(categories: List<String>): List<StoredFlaggedFile>
 
     /** Unreviewed files of [kind] (any when null) after ([size], [path]) in the order of "Largest files": largest first, then by path. */
     @Query(

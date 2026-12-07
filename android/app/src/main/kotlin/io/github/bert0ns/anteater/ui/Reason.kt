@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalResources
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.detectors.DocumentDetector
 import io.github.bert0ns.anteater.detectors.ForwardedDetector
+import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.Role
@@ -107,6 +108,17 @@ fun reasonOf(signal: Signal): Reason? {
                 Reason(R.string.reason_short_clip) to number("duration_chance"),
             )
             contributions.maxBy { it.second }.first
+        }
+        Category.INSTALLED_APK -> {
+            val apk = evidence[InstalledApkDetector.VERSION_KEY]?.toLongOrNull()
+            val installed = evidence[InstalledApkDetector.INSTALLED_VERSION_KEY]?.toLongOrNull()
+            Reason(
+                when {
+                    apk == null || installed == null -> R.string.reason_installed_apk
+                    installed > apk -> R.string.reason_installed_apk_newer
+                    else -> R.string.reason_installed_apk_same
+                },
+            )
         }
         else -> null
     }

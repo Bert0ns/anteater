@@ -284,3 +284,15 @@ def test_a_missing_hidden_folder_list_is_a_mismatch():
 
 def test_the_repository_is_in_parity():
     assert parity.main() == 0
+
+
+def test_a_detector_listed_as_android_only_is_skipped_with_its_threshold(monkeypatch):
+    monkeypatch.setattr(parity, "ANDROID_ONLY", {"d"})
+    android = {"d.version": "1", "ranker.Category.D": "0.5", "e.version": "1"}
+    assert parity.mismatches({"e.version": "1"}, android) == []
+
+
+def test_only_the_android_only_threshold_is_skipped(monkeypatch):
+    monkeypatch.setattr(parity, "ANDROID_ONLY", {"d"})
+    problems = parity.mismatches({}, {"ranker.Category.E": "0.5"})
+    assert problems == ["ranker.Category.E: lab missing, android 0.5"]

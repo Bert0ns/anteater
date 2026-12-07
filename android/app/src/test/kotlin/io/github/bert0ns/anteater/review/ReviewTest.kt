@@ -1692,4 +1692,48 @@ class ReviewTest {
         assertEquals(2, counts(mediaType = MediaType.FILE)[Category.EXACT_DUPLICATE])
         assertEquals(1, counts(mediaType = MediaType.IMAGE)[Category.BLURRY])
     }
+
+    private fun installedApk(path: String, bytes: Int): MediaRef = file(path, bytes).also {
+        runBlocking { index.setSignals(it.path, "installed_apk", 1, listOf(Signal("installed_apk", 1, Category.INSTALLED_APK, 1f))) }
+    }
+
+    @Test
+    fun `a file category lists its flagged files largest first, outside excluded and hidden folders`() = test {
+        val small = installedApk("Download/small.apk", 100)
+        val big = installedApk("Download/big.apk", 900)
+        installedApk("Excluded/other.apk", 500)
+        file("Download/unflagged.apk", 700)
+        excludeFolder(File(volume, "Excluded").path)
+
+        assertEquals(listOf(CategorySummary(Category.INSTALLED_APK, 2, bytes = 1000)), fileCategories())
+        val page = page(Category.INSTALLED_APK, mediaType = MediaType.FILE)
+        assertEquals(listOf(big, small), shown(page))
+        assertEquals(2, page.remaining)
+        assertEquals(listOf(true, true), page.groups.flatMap { it.images }.map { it.suggestTrash })
+    }
+
+    @Test
+    fun `a file category applies a page as the others do, and undoes it`() = test {
+        val gone = installedApk("Download/gone.apk", 900)
+        val kept = installedApk("Download/kept.apk", 100)
+
+        val decision = applyPage(page(Category.INSTALLED_APK, mediaType = MediaType.FILE), setOf(gone.path))
+
+        assertEquals(listOf(gone), decision.trashed)
+        assertEquals(listOf(kept), decision.kept)
+        assertEquals(listOf(CategorySummary(Category.INSTALLED_APK, 0)), fileCategories())
+        undo(decision)
+        assertEquals(listOf(gone, kept), shown(page(Category.INSTALLED_APK, mediaType = MediaType.FILE)))
+    }
+
+    @Test
+    fun `a file category is on neither the Photos tab nor the Videos tab`() = test {
+        installedApk("Download/app.apk", 100)
+
+        val overviews = overviews()
+
+        for (mediaType in listOf(MediaType.IMAGE, MediaType.VIDEO)) {
+            assertEquals(emptyList<CategorySummary>(), overviews.getValue(mediaType).categories.filter { it.category == Category.INSTALLED_APK })
+        }
+    }
 }

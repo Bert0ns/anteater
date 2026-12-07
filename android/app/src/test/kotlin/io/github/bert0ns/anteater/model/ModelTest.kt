@@ -40,11 +40,13 @@ class ModelTest {
     }
 
     @Test
-    fun `stored names are the lab's`() {
+    fun `stored names are the lab's, then the app's own`() {
         assertEquals(
             listOf(
                 "exact_duplicate", "near_duplicate", "burst", "blurry",
                 "bad_exposure", "screenshot", "document", "forwarded", "sticker", "takes", "short_clips",
+                // Android only: the lab cannot see the installed packages.
+                "installed_apk",
             ),
             Category.entries.map { it.value },
         )

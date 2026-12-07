@@ -64,6 +64,7 @@
     <string name="category_sticker">WhatsApp stickers</string>
     <string name="category_takes">Takes of one moment</string>
     <string name="category_short_clips">Short clips</string>
+    <string name="category_installed_apk">Installed APKs</string>
     <string name="category_coming_soon">Coming soon</string>
     <plurals name="candidates">
         <item quantity="one">%d image to review</item>
@@ -262,6 +263,17 @@
     <string name="review_hint_videos">Marked videos go to the trash.</string>
     <string name="review_hint_unmarked_videos">Nothing is marked for you. Tap a video to mark it for the trash, hold it to see it full size.</string>
     <string name="review_done_videos">No more videos to review. Skipped ones come back when you open this category again.</string>
+    <plurals name="page_more_files">
+        <item quantity="one">%1$d of %2$d file</item>
+        <item quantity="other">%1$d of %2$d files</item>
+    </plurals>
+    <plurals name="page_last_files">
+        <item quantity="one">The last file</item>
+        <item quantity="other">The last %2$d files</item>
+    </plurals>
+    <string name="review_hint_files">Marked files go to the trash. Tap one to keep it, hold it to see it full size.</string>
+    <string name="review_hint_unmarked_files">Nothing is marked for you. Tap a file to mark it for the trash, hold it to see it full size.</string>
+    <string name="review_done_files">No more files to review. Skipped ones come back when you open this category again.</string>
     <string name="videos_hint">Tap a video to select it, hold it to see it full size. Nothing is selected for you.</string>
     <plurals name="videos_trash">
         <item quantity="one">Trash %1$d video, %2$s</item>
@@ -342,6 +354,9 @@
     <string name="reason_forwarded_exif">No camera data, like a forwarded image</string>
     <string name="reason_forwarded">Looks forwarded from a messaging app</string>
     <string name="reason_sticker">In a sticker folder</string>
+    <string name="reason_installed_apk">Its app is installed</string>
+    <string name="reason_installed_apk_same">This version is installed</string>
+    <string name="reason_installed_apk_newer">A newer version is installed</string>
     <plurals name="reason_take">
         <item quantity="one">One of %1$d takes of one moment</item>
         <item quantity="other">One of %1$d takes of one moment</item>

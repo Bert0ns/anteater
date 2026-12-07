@@ -356,7 +356,8 @@ class RankerTest {
     @Test
     fun `thresholds are the lab's`() {
         val lab = java.io.File("../../lab/src/anteater_lab/ranker.py").readText()
-        for ((category, threshold) in THRESHOLDS) {
+        // The installed APKs are Android only: the lab cannot see the installed packages.
+        for ((category, threshold) in THRESHOLDS - Category.INSTALLED_APK) {
             assertTrue("$category", "Category.${category.name}: $threshold," in lab)
         }
     }

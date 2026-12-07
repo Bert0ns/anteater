@@ -30,5 +30,6 @@ class ManifestTest {
         val permissions = packageInfo.requestedPermissions?.toSet() ?: emptySet()
         assertFalse("INTERNET permission must be removed from manifest", permissions.contains(Manifest.permission.INTERNET))
         assertTrue("MANAGE_EXTERNAL_STORAGE must be present", permissions.contains(Manifest.permission.MANAGE_EXTERNAL_STORAGE))
+        assertTrue("QUERY_ALL_PACKAGES lets the APK detector see installed apps", permissions.contains(Manifest.permission.QUERY_ALL_PACKAGES))
     }
 }

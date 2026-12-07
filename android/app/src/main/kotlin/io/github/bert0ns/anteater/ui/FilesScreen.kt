@@ -55,7 +55,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FILE_PAGE_SIZE
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.FileItem
@@ -64,11 +67,18 @@ import java.io.File
 
 /**
  * The Files tab, under "Scan now": the space "Largest files" can free, then its row with the count and the size, which opens
- * the list. Only the categories with a file detector would follow, and none has one yet. Until a scan has recorded a file, it
+ * the list, then the categories that have a file detector. Until a scan has recorded a file, it
  * says files appear after the next scan.
  */
 @Composable
-fun FilesTab(summary: Map<FileKind, FileCount>, indexed: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun FilesTab(
+    summary: Map<FileKind, FileCount>,
+    indexed: Boolean,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    categories: List<CategorySummary> = emptyList(),
+    onOpenCategory: (Category) -> Unit = {},
+) {
     LazyColumn(modifier.fillMaxSize()) {
         if (!indexed) {
             item { Text(stringResource(R.string.files_after_scan), Modifier.padding(16.dp)) }
@@ -95,6 +105,18 @@ fun FilesTab(summary: Map<FileKind, FileCount>, indexed: Boolean, onOpen: () -> 
                 },
                 // Greyed out like a category with nothing to open.
                 modifier = Modifier.clickable(enabled = canOpen, onClick = onOpen).alpha(if (canOpen) 1f else 0.5f),
+            )
+            HorizontalDivider()
+        }
+        items(categories, key = { it.category }) { summary ->
+            val canOpen = summary.count > 0
+            ListItem(
+                headlineContent = { Text(categoryName(summary.category, MediaType.FILE)) },
+                supportingContent = {
+                    val counted = pluralStringResource(R.plurals.files_count, summary.count, summary.count)
+                    Text(if (canOpen) stringResource(R.string.scan_joined, counted, Formatter.formatShortFileSize(LocalContext.current, summary.bytes)) else counted)
+                },
+                modifier = Modifier.clickable(enabled = canOpen) { onOpenCategory(summary.category) }.alpha(if (canOpen) 1f else 0.5f),
             )
             HorizontalDivider()
         }
@@ -210,7 +232,7 @@ fun FilesScreen(
 
 /** A toast says so when the file cannot be opened. A tap while the file is being prepared does nothing. */
 @Composable
-private fun OpenWithButton(path: String) {
+internal fun OpenWithButton(path: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var opening by remember { mutableStateOf(false) }
@@ -229,16 +251,20 @@ private fun OpenWithButton(path: String) {
     }) { Text(stringResource(R.string.open_with)) }
 }
 
-/** A row of "Largest files": the kind's icon, the name, the folder and the size. A tap selects it, and a hold opens it. */
+/** A row of "Largest files" or of a file category: the kind's icon, the name, the folder, the size and the category's reason. A tap selects it, and a hold opens it. */
 @Composable
-private fun FileRow(item: FileItem, selected: Boolean, onToggle: () -> Unit, onHold: () -> Unit) {
+internal fun FileRow(item: FileItem, selected: Boolean, reason: String? = null, onToggle: () -> Unit, onHold: () -> Unit) {
     val file = File(item.file.path)
     val toggle = stringResource(if (selected) R.string.action_deselect else R.string.action_select)
     val open = stringResource(R.string.action_open_full_size)
     ListItem(
         headlineContent = { Text(file.name, maxLines = 2, overflow = TextOverflow.MiddleEllipsis) },
         // The folder from the volume's root, as Settings shows folders.
-        supportingContent = { Text(storageRelative("${file.parent}/").trimEnd('/'), maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
+        supportingContent = {
+            val folder = storageRelative("${file.parent}/").trimEnd('/')
+            // One text, so the reason wraps under the folder and a screen reader says both.
+            Text(if (reason == null) folder else "$folder\n$reason", maxLines = if (reason == null) 1 else 3, overflow = TextOverflow.MiddleEllipsis)
+        },
         leadingContent = { Icon(painterResource(item.kind.icon), null) },
         trailingContent = {
             // The check says it is selected without the colour alone.

@@ -1436,6 +1436,7 @@ class ImageIndexTest {
         "shortClipInputs" to { shortClipInputs("mobileclip2_s0", 1, 1) },
         "allVideoMetadata" to { allVideoMetadata() },
         "indexedMedia" to { indexedMedia() },
+        "flaggedFiles" to { flaggedFiles(setOf(Category.INSTALLED_APK)) },
         "getVersion" to { version },
     )
 

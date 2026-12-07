@@ -112,10 +112,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.files.fileKind
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.review.CategorySummary
+import io.github.bert0ns.anteater.review.FileItem
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
 import io.github.bert0ns.anteater.review.ReviewOrder
@@ -139,6 +142,7 @@ fun categoryName(category: Category, mediaType: MediaType = MediaType.IMAGE): St
         Category.STICKER -> R.string.category_sticker
         Category.TAKES -> R.string.category_takes
         Category.SHORT_CLIPS -> R.string.category_short_clips
+        Category.INSTALLED_APK -> R.string.category_installed_apk
     },
 )
 
@@ -359,6 +363,8 @@ fun CategoryScreen(
     canPlay: Boolean = true,
 ) {
     val videos = mediaType == MediaType.VIDEO
+    // Files have no picture: rows and a full size view as in "Largest files".
+    val files = mediaType == MediaType.FILE
     val locale = LocalConfiguration.current.locales[0]
     val haptics = LocalHapticFeedback.current
     var askFavorites by remember { mutableStateOf(false) }
@@ -381,20 +387,31 @@ fun CategoryScreen(
             if (images.isNotEmpty()) {
                 // Candidates only: a group shows its best copy too, for comparison.
                 val shown = images.count { it.isCandidate }
-                val position = if (remaining > shown) {
-                    (if (videos) R.plurals.page_more_videos else R.plurals.page_more)
-                } else if (videos) {
-                    R.plurals.page_last_videos
-                } else {
-                    R.plurals.page_last
+                val more = remaining > shown
+                val position = when {
+                    files -> if (more) R.plurals.page_more_files else R.plurals.page_last_files
+                    videos -> if (more) R.plurals.page_more_videos else R.plurals.page_last_videos
+                    else -> if (more) R.plurals.page_more else R.plurals.page_last
                 }
                 Text(pluralStringResource(position, remaining, shown, remaining), style = MaterialTheme.typography.titleSmall)
             }
             if (images.isEmpty()) {
-                Text(stringResource(if (videos) R.string.review_done_videos else R.string.review_done), style = MaterialTheme.typography.bodySmall)
+                val done = when {
+                    files -> R.string.review_done_files
+                    videos -> R.string.review_done_videos
+                    else -> R.string.review_done
+                }
+                Text(stringResource(done), style = MaterialTheme.typography.bodySmall)
             } else if (images.none { it.suggestTrash && !it.isFavorite }) {
                 // Takes, or a group whose best copy is in the trash or a sticker: a tap marks, so "tap to keep" would be wrong.
-                Text(stringResource(if (videos) R.string.review_hint_unmarked_videos else R.string.review_hint_unmarked), style = MaterialTheme.typography.bodySmall)
+                val hint = when {
+                    files -> R.string.review_hint_unmarked_files
+                    videos -> R.string.review_hint_unmarked_videos
+                    else -> R.string.review_hint_unmarked
+                }
+                Text(stringResource(hint), style = MaterialTheme.typography.bodySmall)
+            } else if (files) {
+                Text(stringResource(R.string.review_hint_files), style = MaterialTheme.typography.bodySmall)
             } else {
                 Text(stringResource(if (videos) R.string.review_hint_videos else R.string.review_hint) + " " + stringResource(R.string.review_hint_gestures), style = MaterialTheme.typography.bodySmall)
             }
@@ -404,7 +421,11 @@ fun CategoryScreen(
         LaunchedEffect(reviewOrder) { grid.scrollToItem(0) }
         val movers = remember(page, category, videos) { if (videos && category != null) movingTiles(category, page) else emptyList() }
         val motion = rememberTileMotion(grid, movers, fullSize != null, canPlay, loops)
-        val columns = if (videos && category in SINGLE_VIDEO_CATEGORIES) videoColumns() else GridCells.Adaptive(110.dp)
+        val columns = when {
+            files -> GridCells.Fixed(1)
+            videos && category in SINGLE_VIDEO_CATEGORIES -> videoColumns()
+            else -> GridCells.Adaptive(110.dp)
+        }
         LazyVerticalGrid(columns, Modifier.weight(1f), grid) {
             for ((position, group) in page.withIndex()) {
                 if (group.date != null && group.date != page.getOrNull(position - 1)?.date) {
@@ -432,16 +453,16 @@ fun CategoryScreen(
                     }
                 }
                 items(group.images, key = { it.image.path }) { item ->
-                    Tile(
-                        item,
-                        item.image.path in marked,
-                        motion,
-                        onTap = {
-                            haptics.performHapticFeedback(Haptic.TICK.type)
-                            onToggle(item.image)
-                        },
-                        onHold = { fullSize = item.image },
-                    )
+                    val onTap = {
+                        haptics.performHapticFeedback(Haptic.TICK.type)
+                        onToggle(item.image)
+                    }
+                    if (files) {
+                        val reason = item.reasons.firstNotNullOfOrNull(::reasonOf)?.text()
+                        FileRow(FileItem(item.image, fileKind(item.image.path)), item.image.path in marked, reason, onTap, onHold = { fullSize = item.image })
+                    } else {
+                        Tile(item, item.image.path in marked, motion, onTap, onHold = { fullSize = item.image })
+                    }
                 }
             }
         }
@@ -485,11 +506,48 @@ fun CategoryScreen(
         if (fullSize != null && images.none { it.image == fullSize }) fullSize = null
     }
     fullSize?.let { start ->
-        FullSize(images, start, marked, onToggle, loops, onExcludeFolder = {
+        val exclude: (MediaRef) -> Unit = {
             fullSize = null
             haptics.performHapticFeedback(Haptic.KEEP.type)
             onExcludeFolder(it)
-        }, onFavorite) { fullSize = null }
+        }
+        if (files) {
+            FileCategoryFullSize(images, start, marked, onToggle, exclude) { fullSize = null }
+        } else {
+            FullSize(images, start, marked, onToggle, loops, exclude, onFavorite) { fullSize = null }
+        }
+    }
+}
+
+/** The files of a file category at full size, as "Largest files" opens them, with the reasons each was flagged. */
+@Composable
+private fun FileCategoryFullSize(
+    items: List<ReviewItem>,
+    start: MediaRef,
+    marked: Set<String>,
+    onToggle: (MediaRef) -> Unit,
+    onExcludeFolder: (MediaRef) -> Unit,
+    onClose: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val byPath = items.associateBy { it.image.path }
+    val views = items.map { FileView(it.image.path, it.image, fileKind(it.image.path)) }
+    val toggle: (String) -> Unit = { path ->
+        byPath[path]?.let {
+            haptics.performHapticFeedback(Haptic.TICK.type)
+            onToggle(it.image)
+        }
+    }
+    FileFullSize(views, start.path, marked, toggle, onClose) { file ->
+        for (reason in byPath[file.path]?.reasons.orEmpty().mapNotNull(::reasonOf)) {
+            Text(reason.text(), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        }
+        // The app has no right to install packages.
+        if (file.kind != FileKind.APK) OpenWithButton(file.path)
+        TextButton(
+            onClick = { onExcludeFolder(file.original) },
+            colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+        ) { Text(stringResource(R.string.exclude_folder)) }
     }
 }
 

@@ -126,6 +126,8 @@ data class ReviewState(
      * reload of the other tabs, which do not read file rows (#597 decision 8).
      */
     val fileSummary: Map<FileKind, FileCount> = emptyMap(),
+    /** The categories of the Files tab, read with [fileSummary]. */
+    val fileCategories: List<CategorySummary> = emptyList(),
     /** The index holds a file, reviewed or not: before that, the Files tab says files appear after the next scan. */
     val filesIndexed: Boolean = false,
     /** The page of "Largest files" that shows, under [fileKind]. */
@@ -561,7 +563,7 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /** The Files tab's figures, read only while it shows: the other tabs never read file rows (#597 decision 8). */
-    private suspend fun ReviewState.withFileSummary(): ReviewState = if (cleanTab != CleanTab.FILES && screen != Screen.Files) this else copy(fileSummary = review.fileSummary(), filesIndexed = review.hasFiles())
+    private suspend fun ReviewState.withFileSummary(): ReviewState = if (cleanTab != CleanTab.FILES && screen != Screen.Files) this else copy(fileSummary = review.fileSummary(), fileCategories = review.fileCategories(), filesIndexed = review.hasFiles())
 
     /** The page of "Largest files" read again, with the tab's figures. The selection keeps the files still listed. */
     private suspend fun ReviewState.withFiles(): ReviewState {

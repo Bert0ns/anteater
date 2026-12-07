@@ -55,6 +55,10 @@ A tile shows a frame, the length and the size. In the video lists some tiles mov
 
 Holding a tile opens the video in the app (Media3 ExoPlayer), where it starts muted and loops, with a strip of five frames to jump to. The bar hides while it plays. Swiping up brings it back, and swiping down while it is hidden closes the view. Holding a finger on a playing video opens a speed slider from 0.25x to 4x, and a swipe sideways locks the speed.
 
+### Files
+
+The Files tab of Clean lists every other file, largest first. Below that list, "Installed APKs" holds the `.apk` files whose app is already installed at the same or a newer version.
+
 ### Compression
 
 The Compress tab makes large camera JPEGs and videos smaller instead of deleting them. Its Photos and Videos tabs each list the largest files first and preselect none.
@@ -227,7 +231,7 @@ python3 lab/scripts/check_parity.py
 ## Status and requirements
 
 - **Android version.** Android 11 (API 30) or newer, the first version with the scoped storage rules and `MANAGE_EXTERNAL_STORAGE` that Anteater relies on.
-- **Permissions.** "All files access" is required, to read folders outside MediaStore such as WhatsApp's `.nomedia` folders and to manage the trash. The manifest removes `android.permission.INTERNET`.
+- **Permissions.** "All files access" is required, to read folders outside MediaStore such as WhatsApp's `.nomedia` folders and to manage the trash. `QUERY_ALL_PACKAGES` lets it tell which APK files belong to an app you already have. The manifest removes `android.permission.INTERNET`.
 - **Distribution.** A sideloaded APK from the [GitHub releases page](https://github.com/Bert0ns/anteater/releases). It is not on Google Play because of its storage access policy.
 
 ## Principles

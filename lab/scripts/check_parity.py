@@ -6,8 +6,8 @@ It reads the sources with regular expressions, so it needs no dependencies. Per 
 by id) it compares the version, the media types it accepts (images only when it declares none) and
 every numeric constant with an UPPER_CASE name; for the ranker, the thresholds, the video
 thresholds, the sensitivity presets' tables, the protection weights and its constants. Everything
-must exist on both sides, except what LAB_ONLY (detectors not ported yet) and ONE_SIDED
-(implementation details) list.
+must exist on both sides, except what LAB_ONLY (detectors not ported yet), ANDROID_ONLY (detectors
+the lab cannot run) and ONE_SIDED (implementation details) list.
 It also compares the ids of the detectors a sticker skips, SKIPPED_ON_STICKERS in each pipeline,
 the constants of the frames sampled from a video (frames.py and frames/Frames.kt), those of the
 walk, HEAD_RULES_VERSION among them (sources.py and sources/MediaSource.kt), the extension table
@@ -26,6 +26,9 @@ ANDROID = ROOT / "android/app/src/main/kotlin/io/github/bert0ns/anteater"
 
 LAB_ONLY: set[str] = set()
 """Ids of detectors the lab has and the app does not yet. Empty when they are all ported."""
+ANDROID_ONLY = {"installed_apk"}
+"""Ids of detectors only the app has, since the lab cannot see the installed packages. Each is also
+the name of its category, whose threshold only the app's ranker has."""
 ONE_SIDED = {"near_duplicate.CHUNK", "near_duplicate.ROWS_PER_TASK", "frames.HDR_GAIN"}
 """Constants only one side defines, such as a chunk size that bounds the lab's memory, or the lab's
 HDR tone mapping, which copies the one the phone's platform does."""
@@ -89,8 +92,9 @@ def collect(files, id_re, version_re, constant_re) -> dict[str, str]:
 
 def mismatches(lab: dict[str, str], android: dict[str, str]) -> list[str]:
     problems = []
+    thresholds = {f"ranker.Category.{owner.upper()}" for owner in ANDROID_ONLY}
     for key in sorted(lab.keys() | android.keys()):
-        if key.split(".")[0] in LAB_ONLY or key in ONE_SIDED:
+        if key.split(".")[0] in LAB_ONLY | ANDROID_ONLY or key in ONE_SIDED | thresholds:
             continue
         if key not in lab or key not in android or not _same(lab[key], android[key]):
             lab_value, android_value = lab.get(key, "missing"), android.get(key, "missing")

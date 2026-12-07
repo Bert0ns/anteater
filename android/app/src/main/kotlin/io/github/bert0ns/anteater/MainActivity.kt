@@ -428,7 +428,8 @@ private fun AppContent(model: ReviewViewModel) {
                         if (!screen.coversNavigation) {
                             IconButton(model::openTrash) { Icon(Icons.Default.Delete, stringResource(R.string.trash)) }
                         }
-                        if (screen is Screen.Category) {
+                        // A file category is already largest first, and a file has no capture date to group by.
+                        if (screen is Screen.Category && screen.mediaType != MediaType.FILE) {
                             ReviewOrderMenu(state.reviewOrder, ReviewOrder.optionsFor(screen.category), model::setReviewOrder)
                         }
                     },
@@ -463,7 +464,13 @@ private fun AppContent(model: ReviewViewModel) {
                             )
                             when (state.cleanTab) {
                                 CleanTab.PHOTOS -> CategoryList(state.categories, state.freeableBytes, model::open)
-                                CleanTab.FILES -> FilesTab(state.fileSummary, state.filesIndexed, model::openFiles)
+                                CleanTab.FILES -> FilesTab(
+                                    state.fileSummary,
+                                    state.filesIndexed,
+                                    model::openFiles,
+                                    categories = state.fileCategories,
+                                    onOpenCategory = { model.open(it, MediaType.FILE) },
+                                )
                                 CleanTab.VIDEOS -> VideosTab(
                                     state.videos,
                                     state.videosIndexed,

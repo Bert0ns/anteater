@@ -41,6 +41,7 @@ import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.runtime.FallbackRuntime
 import io.github.bert0ns.anteater.runtime.ModelRuntime
 import io.github.bert0ns.anteater.runtime.OnnxRuntime
+import io.github.bert0ns.anteater.sources.AndroidPackages
 import io.github.bert0ns.anteater.sources.FilesystemMediaSource
 import io.github.bert0ns.anteater.sources.MediaSource
 import io.github.bert0ns.anteater.sources.MediaStoreSource
@@ -608,7 +609,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
 
     protected open fun pipeline(app: AnteaterApp, embedder: MobileClip): Pipeline {
         val power = applicationContext.getSystemService(PowerManager::class.java)
-        return Pipeline(app.index, embedder = embedder, trash = app.trash, thermalStatus = { runCatching { power?.currentThermalStatus }.getOrNull() })
+        return Pipeline(app.index, embedder = embedder, trash = app.trash, thermalStatus = { runCatching { power?.currentThermalStatus }.getOrNull() }, packages = AndroidPackages(applicationContext.packageManager))
     }
 
     private var title = 0
