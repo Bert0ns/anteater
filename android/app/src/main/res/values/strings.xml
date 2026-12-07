@@ -154,13 +154,15 @@
     </plurals>
     <string name="undo">Undo</string>
     <string name="trash_empty">The trash is empty.</string>
-    <!-- The third tab of the trash, and what each tab says when it holds nothing while another tab does (docs/design.md §9). -->
+    <!-- The tabs of the trash, and what each tab says when it holds nothing while another tab does (docs/design.md §9). -->
     <string name="tab_stickers">Stickers</string>
     <string name="trash_empty_photos">No photos in the trash.</string>
     <string name="trash_empty_videos">No videos in the trash.</string>
     <string name="trash_empty_files">No files in the trash.</string>
     <string name="trash_empty_stickers">No stickers in the trash.</string>
     <string name="trash_hint">Tap to select, hold to see full size.</string>
+    <!-- The hint on the Files tab of the trash: a file has no full size view yet. -->
+    <string name="trash_hint_files">Tap to select.</string>
     <string name="days_left">%1$dd left</string>
     <!-- Spoken form of days_left: a screen reader would spell out "26d". -->
     <plurals name="trash_tile_days_left">
@@ -192,7 +194,7 @@
         <item quantity="one">Delete %d image for good?</item>
         <item quantity="other">Delete %d images for good?</item>
     </plurals>
-    <!-- The title when the files include a video: "images" would be wrong. -->
+    <!-- The title when the items include a video or a file: "images" would be wrong. -->
     <plurals name="delete_files_title">
         <item quantity="one">Delete %d file for good?</item>
         <item quantity="other">Delete %d files for good?</item>

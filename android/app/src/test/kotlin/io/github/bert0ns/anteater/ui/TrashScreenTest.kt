@@ -548,9 +548,19 @@ class TrashScreenTest {
         compose.onNodeWithContentDescription("report.pdf", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Files").performClick()
         compose.onNodeWithText("1 file").assertExists()
+        compose.onNodeWithText("Tap to select.").assertExists()
         compose.onNodeWithContentDescription("report.pdf. 412 MB. 27 days left").performClick()
 
         assertEquals(pdf, held)
+    }
+
+    @Test
+    fun `holding a file opens nothing, since a file has no full size view yet`() {
+        compose.setContent { TrashScreen(listOf(pdf), emptySet(), {}, { _, _ -> }, {}, {}) }
+
+        compose.onNodeWithContentDescription("report.pdf", substring = true).performTouchInput { longClick() }
+
+        compose.onNodeWithTag("fullSize").assertDoesNotExist()
     }
 
     @Test

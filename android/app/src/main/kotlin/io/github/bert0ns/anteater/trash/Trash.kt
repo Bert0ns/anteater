@@ -24,6 +24,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 import java.util.Properties
 import java.util.UUID
 
@@ -371,7 +372,7 @@ class AppTrash(
     /** Returns the item folder the file went to, or null if it stayed where it was. */
     private fun move(image: MediaRef, compressedCopy: MediaRef? = null, favorite: Boolean = false, now: Instant = clock.instant()): File? {
         val file = File(image.path)
-        if (file.name in OWN_NAMES) return null
+        if (isOwnName(file.name)) return null
         if (!file.isFile || runCatching { file.toMediaRef(image.mediaType) }.getOrNull() != image) return null
         val root = rootOf(file) ?: return null
         val folder = File(root, UUID.randomUUID().toString())
@@ -403,7 +404,7 @@ class AppTrash(
         return File(volume, TRASH_FOLDER)
     }
 
-    private fun flagged(paths: Collection<String>): Set<String> = runCatching { favorites(paths) }.getOrDefault(emptySet())
+    private fun flagged(paths: Collection<String>): Set<String> = if (paths.isEmpty()) emptySet() else runCatching { favorites(paths) }.getOrDefault(emptySet())
 
     private fun writeOrigin(folder: File, image: MediaRef, trashedAt: Instant, seenAt: Instant, compressedCopy: MediaRef?, favorite: Boolean) {
         val origin = Properties()
@@ -429,7 +430,7 @@ class AppTrash(
         val origin = Properties().apply { originFile.inputStream().use(::load) }
         val path = origin.getProperty("path") ?: return null
         val fileName = File(path).name
-        if (fileName == ORIGIN) return null
+        if (isOwnName(fileName)) return null
         val file = File(folder, fileName).takeIf { it.isFile } ?: return null
         val now = clock.instant()
         val rawTrashedAt = origin.getProperty("trashed_at")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
@@ -481,6 +482,9 @@ class AppTrash(
 
         /** The names of the trash's own files in an item folder. A file with no extension can be trashed, so these are refused. */
         private val OWN_NAMES = setOf(ORIGIN, COUNTED, SWAP_FAILED)
+
+        /** Ignoring case: shared storage is case-insensitive, so `SPACE-COUNTED` would take the place of the mark. */
+        private fun isOwnName(name: String) = name.lowercase(Locale.ROOT) in OWN_NAMES
 
         /** Item reads at once: enough for the file system to serve several, few enough to leave IO threads to the tiles. */
         private const val READS = 6

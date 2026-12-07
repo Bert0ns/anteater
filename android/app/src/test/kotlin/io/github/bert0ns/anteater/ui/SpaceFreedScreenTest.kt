@@ -74,6 +74,13 @@ class SpaceFreedScreenTest {
     }
 
     @Test
+    fun `deleted files have a row of their own`() {
+        compose.setContent { SpaceFreedScreen(listOf(Freed(today, FreedKind.DELETED_FILES, 70_000_000)), today = today) }
+
+        compose.onNode(hasText("Deleted files") and hasText(size(70_000_000))).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `the chart tells a screen reader the total and the highest bar of the period chosen`() {
         compose.setContent { SpaceFreedScreen(records, today = today) }
         compose.onNodeWithContentDescription("${size(340_000_000)} in the last 7 days · Highest bar: Dec 2, ${size(300_000_000)}").assertIsDisplayed()

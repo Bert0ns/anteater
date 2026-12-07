@@ -503,12 +503,32 @@ class AppTrashTest {
     }
 
     @Test
-    fun `refuses to move a file named as the trash's own marks`() = test {
-        val marks = listOf(file("Download/space-counted"), file("Download/swap-failed"))
+    fun `refuses to move a file named as the trash's own marks, in any case`() = test {
+        val marks = listOf(file("Download/space-counted"), file("Download/swap-failed"), file("Docs/SPACE-COUNTED"), file("Docs/Origin.Properties"))
 
         assertEquals(emptyList<TrashedImage>(), moveToTrash(marks))
 
         assertTrue(marks.all { File(it.path).isFile })
+        assertTrue(trashed().isEmpty())
+    }
+
+    @Test
+    fun `a batch of files only asks MediaStore nothing`() = test {
+        moveToTrash(listOf(file("Download/report.pdf")))
+
+        assertEquals(emptyList<List<String>>(), asked)
+    }
+
+    @Test
+    fun `an item whose record names one of the trash's marks is not read as a file`() = test {
+        val pdf = file("Download/report.pdf")
+        val item = moveToTrash(listOf(pdf)).single()
+        val origin = File(item.file.parentFile, "origin.properties")
+        val props = Properties().apply { origin.inputStream().use(::load) }
+        props["path"] = File(volume, "Download/Space-Counted").path
+        origin.outputStream().use { props.store(it, null) }
+        File(item.file.parentFile, "Space-Counted").writeText("2026-10-19")
+
         assertTrue(trashed().isEmpty())
     }
 
