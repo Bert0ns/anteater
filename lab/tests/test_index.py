@@ -549,6 +549,7 @@ def test_a_group_fingerprint_keeps_the_paths_whose_content_hash_failed(index):
 
 
 NOTES = MediaRef(Path("/photos/notes.pdf"), 7, 1, MediaType.FILE)
+SONG = MediaRef(Path("/music/song.mp3"), 9, 1, MediaType.AUDIO)
 
 
 def test_a_file_is_recorded_with_its_kind_and_a_photo_or_video_with_none(index):
@@ -569,8 +570,15 @@ def test_a_photo_or_video_step_reads_only_its_media_type(index):
     assert index.without_metadata(MediaType.VIDEO) == [VIDEO]
 
 
+def test_an_audio_file_is_recorded_with_no_kind(index):
+    index.record_all([PHOTO, SONG])
+
+    assert index.images({MediaType.AUDIO}) == [SONG]
+    assert index.file_kind(SONG.path) is None
+
+
 def test_indexed_media_never_gives_a_file(index):
-    index.record_all([PHOTO, NOTES])
+    index.record_all([PHOTO, NOTES, SONG])
 
     assert [i.ref for i in index.indexed_media()] == [PHOTO]
 
@@ -619,18 +627,55 @@ def test_a_higher_file_kinds_version_rewrites_only_the_kinds_that_change(index, 
     index.update_file_kinds()
 
     assert [s for s in statements if s.startswith("UPDATE")] == [
-        "UPDATE images SET file_kind = 'document' WHERE path = '/photos/notes.pdf'"
+        "UPDATE images SET media_type = 'file', file_kind = 'document' "
+        "WHERE path = '/photos/notes.pdf'"
     ]
 
 
+def duplicate(group_id):
+    evidence = {GROUP_KEY: group_id, ROLE_KEY: Role.INFERIOR}
+    return Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, 1.0, evidence)
+
+
+def kept_groups(index, path):
+    rows = index._db.execute("SELECT group_id FROM kept_signals WHERE path = ?", (str(path),))
+    return [group_id for (group_id,) in rows]
+
+
+def test_a_higher_file_kinds_version_flips_rows_between_file_and_audio(index, monkeypatch):
+    song = replace(SONG, media_type=MediaType.FILE)  # recorded before mp3 was audio
+    notes = replace(NOTES, media_type=MediaType.AUDIO)  # recorded while pdf was audio
+    empty = MediaRef(Path("/music/empty.mp3"), 0, 1, MediaType.FILE)
+    index.record_all([PHOTO, song, notes, empty])
+    index.set_signals(song.path, "exact_duplicate", 1, [duplicate("file:abc")])
+    index.set_signals(notes.path, "exact_duplicate", 1, [duplicate("audio:def")])
+    index.set_review_state(song.path, ReviewState.KEPT)
+    index.set_review_state(notes.path, ReviewState.KEPT)
+    monkeypatch.setattr(index_module, "FILE_KINDS_VERSION", FILE_KINDS_VERSION + 1)
+
+    index.update_file_kinds()
+
+    assert index.images() == [empty, SONG, PHOTO, NOTES]
+    assert (index.file_kind(SONG.path), index.file_kind(NOTES.path)) == (None, FileKind.DOCUMENT)
+    assert index.file_kind(empty.path) is FileKind.OTHER
+    # The old media type's results are stale, and what the user kept follows the new group name.
+    assert not index.is_analyzed(SONG.path, "exact_duplicate", 1)
+    assert not index.is_analyzed(NOTES.path, "exact_duplicate", 1)
+    assert kept_groups(index, SONG.path) == ["audio:abc"]
+    assert kept_groups(index, NOTES.path) == ["file:def"]
+    assert index.review_state(SONG.path) is ReviewState.KEPT
+
+
 def test_the_walk_sniffs_the_file_rows_again_until_a_walk_with_the_head_rules_is_saved(index):
-    index.record_all([PHOTO, VIDEO, NOTES])
+    index.record_all([PHOTO, VIDEO, NOTES, SONG])
 
     assert index.indexed_for_walk() == [PHOTO, VIDEO]
 
-    index.set_head_rules_walked([Path("/photos"), Path("/videos")])
+    index.set_head_rules_walked([Path("/photos"), Path("/videos")])  # the song is elsewhere
+    assert index.indexed_for_walk() == [PHOTO, VIDEO]
 
-    assert index.indexed_for_walk() == [PHOTO, NOTES, VIDEO]
+    index.set_head_rules_walked([Path("/photos"), Path("/videos"), Path("/music")])
+    assert index.indexed_for_walk() == [SONG, PHOTO, NOTES, VIDEO]
 
 
 def test_the_head_rules_are_not_saved_while_a_file_row_lies_outside_the_walked_roots(index):
@@ -662,11 +707,12 @@ def test_a_higher_head_rules_version_sniffs_the_file_rows_again(index, monkeypat
     assert index.indexed_for_walk() == [PHOTO]
 
 
-def test_index_from_another_schema_version_is_refused(tmp_path):
+@pytest.mark.parametrize("version", [11, 999])  # 11 held audio as a file kind (#622)
+def test_index_from_another_schema_version_is_refused(tmp_path, version):
     db = tmp_path / "index.sqlite"
     ImageIndex(db).close()
     with sqlite3.connect(db) as connection:
-        connection.execute("PRAGMA user_version = 999")
+        connection.execute(f"PRAGMA user_version = {version}")
     connection.close()
 
     with pytest.raises(IndexVersionError):

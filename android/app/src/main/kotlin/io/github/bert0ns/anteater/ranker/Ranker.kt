@@ -9,6 +9,7 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.IndexedMedia
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.Protection
 import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.Signal
@@ -138,7 +139,7 @@ class Ranker(private val thresholds: Map<Category, Float> = THRESHOLDS, videoThr
             if (
                 image.reviewState == ReviewState.TRASHED ||
                 isExcluded(image.ref.path, excludedFolders) ||
-                (image.ref.mediaType == MediaType.FILE && isHidden(image.ref.path, roots, shownHidden))
+                (image.ref.mediaType !in PHOTOS_AND_VIDEOS && isHidden(image.ref.path, roots, shownHidden))
             ) {
                 continue
             }

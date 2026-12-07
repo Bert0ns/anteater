@@ -38,6 +38,7 @@ from anteater_lab.detectors.screenshot import ScreenshotDetector
 from anteater_lab.detectors.short_clips import ShortClipsDetector
 from anteater_lab.detectors.sticker import StickerDetector
 from anteater_lab.detectors.takes import TakesDetector
+from anteater_lab.files import audio_or_file
 from anteater_lab.folders import is_sticker_folder
 from anteater_lab.frame_measures import measure_frame
 from anteater_lab.frames import FRAMES_VERSION, frame_times, read_frames
@@ -52,7 +53,14 @@ from anteater_lab.metadata import (
     read_metadata,
     read_video_metadata,
 )
-from anteater_lab.model import Category, FrameMeasures, MediaRef, MediaType, Signal
+from anteater_lab.model import (
+    PHOTOS_AND_VIDEOS,
+    Category,
+    FrameMeasures,
+    MediaRef,
+    MediaType,
+    Signal,
+)
 from anteater_lab.sources import FilesystemMediaSource
 
 DETECTORS: list[Detector] = [
@@ -131,6 +139,8 @@ class Stats:
     """The videos the walk found."""
     files: int = 0
     """The files the walk found that are neither photos nor videos."""
+    audio: int = 0
+    """The audio files the walk found (docs/design.md, section 4)."""
     no_video_track: int = 0
     """Files the video step found to have no video track, which stay in the index as files."""
     unreadable_frames: int = 0
@@ -203,6 +213,7 @@ def run(
     stats.images = sum(i.media_type is MediaType.IMAGE for i in media)
     stats.videos = sum(i.media_type is MediaType.VIDEO for i in media)
     stats.files = sum(i.media_type is MediaType.FILE for i in media)
+    stats.audio = sum(i.media_type is MediaType.AUDIO for i in media)
     stats.unreadable = len(set(index.unreadable()) & found)
     return stats
 
@@ -381,7 +392,7 @@ def _group_steps(
         step = VIDEO_GROUPS_STEP if video else detector.id
         # A run that finds no file has no work, unless an earlier one left a fingerprint to
         # replace: the same files put back must run again.
-        no_files = media_type is MediaType.FILE and not inputs
+        no_files = media_type not in PHOTOS_AND_VIDEOS and not inputs
         if no_files and index.group_fingerprint(run_id, detector.version) is None:
             continue
         # A detector that reads more than its files, such as the photos beside a clip, adds its
@@ -469,7 +480,7 @@ def _video_steps(
             index.set_video_metadata(video.path, read_video_metadata(video.path, zone))
         except NoVideoTrack:
             # Neither an image nor a video: the walk does not sniff it again until it changes.
-            index.record(replace(video, media_type=MediaType.FILE))
+            index.record(replace(video, media_type=audio_or_file(video.path, video.size)))
             stats.no_video_track += 1
         except UnreadableVideo:
             index.set_unreadable(video.path)

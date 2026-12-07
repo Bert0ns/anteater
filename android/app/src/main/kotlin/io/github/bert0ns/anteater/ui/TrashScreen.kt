@@ -62,6 +62,7 @@ import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.files.fileKind
 import io.github.bert0ns.anteater.folders.isStickerFolder
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.trash.TrashedImage
 import java.io.File
 import java.time.Duration
@@ -83,7 +84,8 @@ private fun firstNonEmptyTab(byTab: Map<TrashTab, List<TrashedImage>>) = TrashTa
 /** The tab [item] is listed in. A sticker is an image: a `.webp` sticker that is a ZIP is a file. */
 private fun tabOf(item: TrashedImage) = when (item.original.mediaType) {
     MediaType.VIDEO -> TrashTab.VIDEOS
-    MediaType.FILE -> TrashTab.FILES
+    // Audio gets a tab of its own in #623.
+    MediaType.AUDIO, MediaType.FILE -> TrashTab.FILES
     MediaType.IMAGE -> if (isStickerFolder(item.original.path)) TrashTab.STICKERS else TrashTab.PHOTOS
 }
 
@@ -182,15 +184,15 @@ fun TrashScreen(
     LaunchedEffect(currentItems, fullSize) {
         if (fullSize != null && fullSize !in currentItems) fullSize = null
     }
-    // A trashed file shows its days left, and nothing opens it or excludes its folder from here.
-    fullSize?.takeIf { it.original.mediaType == MediaType.FILE }?.let { start ->
+    // A trashed file or audio file shows its days left, and nothing opens it or excludes its folder from here.
+    fullSize?.takeIf { it.original.mediaType !in PHOTOS_AND_VIDEOS }?.let { start ->
         val byPath = currentItems.associateBy { it.file.path }
         val views = currentItems.map { FileView(it.file.path, it.original, fileKind(it.original.path)) }
         FileFullSize(views, start.file.path, selected, onToggle = { path -> byPath[path]?.let(onSelect) }, onClose = { fullSize = null }) { file ->
             byPath[file.path]?.let { DaysLeft(it) }
         }
     }
-    fullSize?.takeIf { it.original.mediaType != MediaType.FILE }?.let { start ->
+    fullSize?.takeIf { it.original.mediaType in PHOTOS_AND_VIDEOS }?.let { start ->
         val close = { fullSize = null }
         val playback = rememberVideoPlayback()
         // A video that leaves the trash while it plays leaves the pager's page where it was, so no swipe stops it.
@@ -313,7 +315,7 @@ private fun LazyGridScope.trashFiles(trashed: List<TrashedImage>, selected: Set<
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(fileKind(item.original.path).icon), null, Modifier.size(32.dp), tint = secondary)
+            Icon(painterResource(iconOf(item.original)), null, Modifier.size(32.dp), tint = secondary)
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                 Text(name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, color = content, style = MaterialTheme.typography.bodyLarge)
                 Text("$size · ${stringResource(R.string.days_left, daysLeft)}", style = MaterialTheme.typography.bodySmall, color = secondary)

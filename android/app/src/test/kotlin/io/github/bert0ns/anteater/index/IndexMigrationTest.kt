@@ -12,9 +12,11 @@ import io.github.bert0ns.anteater.model.FrameMeasures
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.ReviewState
+import io.github.bert0ns.anteater.model.Signal
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -245,6 +247,65 @@ class IndexMigrationTest {
         }
         context.openOrCreateDatabase(NAME, Context.MODE_PRIVATE, null).use {
             it.rawQuery("SELECT name FROM sqlite_master WHERE name = 'not_images'", null).use { cursor -> assertEquals(0, cursor.count) }
+        }
+    }
+
+    @Test
+    fun `version 13 opens with audio files and videos with an audio extension as audio, and empty ones left as files`() {
+        createDatabase(context, 13).use {
+            fun row(path: String, size: Long, type: String, kind: String?, state: String = "unreviewed", unreadable: Int = 0) = it.execSQL(
+                "INSERT INTO images (path, size, mtime_ns, review_state, media_type, file_kind, unreadable) VALUES (?, ?, 1, ?, ?, ?, ?)",
+                arrayOf<Any?>(path, size, state, type, kind, unreadable),
+            )
+            row("/Music/song.mp3", 10, "file", "audio", state = "kept")
+            row("/Music/copy.mp3", 10, "file", "audio")
+            row("/Music/empty.opus", 0, "file", "audio")
+            row("/Recordings/voice.m4a", 20, "video", null, unreadable = 1)
+            row("/Download/notes.pdf", 5, "file", "document")
+            row("/Download/notes copy.pdf", 5, "file", "document")
+            row("/DCIM/clip.mp4", 900, "video", null)
+            for (path in listOf("/Music/song.mp3", "/Music/copy.mp3", "/Download/notes.pdf", "/Download/notes copy.pdf")) {
+                val group = if (path.endsWith(".mp3")) "file:abc" else "file:def"
+                it.execSQL("INSERT INTO analyses (path, detector_id, detector_version) VALUES (?, 'exact_duplicate', 1)", arrayOf(path))
+                it.execSQL(
+                    "INSERT INTO signals (path, detector_id, detector_version, category, score, evidence) VALUES (?, 'exact_duplicate', 1, 'exact_duplicate', 1.0, ?)",
+                    arrayOf(path, JSONObject(mapOf("group" to group, "role" to "inferior")).toString()),
+                )
+            }
+            it.execSQL("INSERT INTO analyses (path, detector_id, detector_version) VALUES ('/Recordings/voice.m4a', 'forwarded', 1)")
+            it.execSQL("INSERT INTO kept_signals (path, category, group_id, role) VALUES ('/Music/song.mp3', 'exact_duplicate', 'file:abc', 'inferior')")
+            it.execSQL("INSERT INTO kept_detectors (path, detector_id) VALUES ('/Music/song.mp3', 'exact_duplicate')")
+            it.execSQL("INSERT INTO group_runs (detector_id, detector_version, fingerprint) VALUES ('exact_duplicate:file', 1, 'f1')")
+            it.execSQL("INSERT INTO group_runs (detector_id, detector_version, fingerprint) VALUES ('exact_duplicate', 1, 'f2')")
+        }
+
+        ImageIndex.open(context, NAME).use {
+            runBlocking {
+                assertEquals(
+                    listOf("/Music/copy.mp3", "/Music/song.mp3", "/Recordings/voice.m4a"),
+                    it.images(setOf(MediaType.AUDIO)).map { ref -> ref.path },
+                )
+                assertEquals(
+                    listOf("/Download/notes copy.pdf", "/Download/notes.pdf", "/Music/empty.opus"),
+                    it.images(setOf(MediaType.FILE)).map { ref -> ref.path },
+                )
+                assertEquals(listOf("/DCIM/clip.mp4"), it.images(setOf(MediaType.VIDEO)).map { ref -> ref.path })
+                assertNull(it.fileKind("/Music/song.mp3"))
+                assertNull(it.fileKind("/Recordings/voice.m4a"))
+                assertEquals(FileKind.OTHER, it.fileKind("/Music/empty.opus"))
+                // A video step marked the recording unreadable: as audio it starts over.
+                assertEquals(emptyList<String>(), it.unreadable())
+                // The moved rows lose what was found about them as files or videos, and keep their review state.
+                assertEquals(ReviewState.KEPT, it.reviewState("/Music/song.mp3"))
+                assertEquals(emptyList<Signal>(), it.signals("/Music/song.mp3"))
+                assertFalse(it.isAnalyzed("/Music/copy.mp3", "exact_duplicate", 1))
+                assertFalse(it.isAnalyzed("/Recordings/voice.m4a", "forwarded", 1))
+                assertEquals(setOf("audio:abc"), it.keptSignals("/Music/song.mp3").map { identity -> identity.group }.toSet())
+                // The files that stay keep theirs, and their group run starts over.
+                assertEquals(1, it.signals("/Download/notes.pdf").size)
+                assertNull(it.groupFingerprint("exact_duplicate:file", 1))
+                assertEquals("f2", it.groupFingerprint("exact_duplicate", 1))
+            }
         }
     }
 }

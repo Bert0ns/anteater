@@ -122,6 +122,9 @@
   "no_video_track": [
     "audio.mp4"
   ],
+  "lab_media_type_without_video_track": {
+    "audio.mp4": "file"
+  },
   "unreadable": [
     "broken.mp4"
   ]

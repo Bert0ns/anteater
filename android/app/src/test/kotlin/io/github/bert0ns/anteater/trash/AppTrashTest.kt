@@ -248,7 +248,7 @@ class AppTrashTest {
         for (item in trashed()) {
             val origin = File(item.file.parentFile, "origin.properties")
             val props = Properties().apply { origin.inputStream().use(::load) }
-            props["media_type"] = "audio" // written by a later build, before a downgrade
+            props["media_type"] = "hologram" // written by a later build, before a downgrade
             origin.outputStream().use { props.store(it, null) }
         }
 
@@ -544,6 +544,33 @@ class AppTrashTest {
         assertEquals(listOf(listOf(photo.path)), asked)
         assertFalse(trashed().any { it.favorite })
         assertTrue(favoritesRestored.isEmpty())
+    }
+
+    @Test
+    fun `audio moves to the trash as audio and asks MediaStore about no favourite`() = test {
+        val voice = File(photo("WhatsApp Voice Notes/PTT-1.opus", "OggS").path).toMediaRef(MediaType.AUDIO)
+        favorites = { setOf(voice.path) }
+
+        val item = moveToTrash(listOf(voice)).single()
+
+        assertEquals("audio", Properties().apply { File(item.file.parentFile, "origin.properties").inputStream().use(::load) }.getProperty("media_type"))
+        assertEquals(listOf(voice), trashed().map { it.original })
+        assertEquals(emptyList<List<String>>(), asked)
+        assertEquals(listOf(voice), restore(listOf(voice)))
+    }
+
+    @Test
+    fun `audio trashed as a file or a video before audio had its media type reads and restores as audio, an empty one as a file`() = test {
+        val voice = file("WhatsApp Voice Notes/PTT-1.opus", "OggS")
+        val recording = File(photo("Recordings/voice.m4a", "ftyp").path).toMediaRef(MediaType.VIDEO)
+        val empty = File(photo("Music/empty.mp3", "").path).toMediaRef(MediaType.FILE)
+        val pdf = file("Download/report.pdf")
+
+        moveToTrash(listOf(voice, recording, empty, pdf))
+
+        val types = trashed().associate { it.original.path to it.original.mediaType }
+        assertEquals(mapOf(voice.path to MediaType.AUDIO, recording.path to MediaType.AUDIO, empty.path to MediaType.FILE, pdf.path to MediaType.FILE), types)
+        assertEquals(listOf(voice.copy(mediaType = MediaType.AUDIO)), restore(listOf(voice.copy(mediaType = MediaType.AUDIO))))
     }
 
     @Test

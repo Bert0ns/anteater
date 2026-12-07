@@ -1533,24 +1533,33 @@ class ReviewTest {
         file.toMediaRef(MediaType.FILE).also { index.record(it) }
     }
 
+    private fun audio(path: String, bytes: Int): MediaRef = runBlocking {
+        val file = File(volume, path).apply {
+            parentFile!!.mkdirs()
+            writeBytes(ByteArray(bytes))
+        }
+        file.toMediaRef(MediaType.AUDIO).also { index.record(it) }
+    }
+
     @Test
     fun `largest files lists every unreviewed file by size, then path, outside excluded and hidden folders`() = test {
         val small = file("Download/small.pdf", 10)
         val big = file("Download/big.zip", 300)
         val tieB = file("Download/b.apk", 50)
-        val tieA = file("Download/a.mp3", 50)
+        val tieA = file("Download/a.bin", 50)
         val kept = file("Download/kept.pdf", 400)
         val trashed = file("Download/trashed.pdf", 500)
         file("Family/excluded.pdf", 600)
         file("WhatsApp/Databases/msgstore.db.crypt14", 700)
         video("Movies/clip.mp4", 800)
+        audio("Music/song.mp3", 900)
         image("DCIM/a.jpg", blurry(0.9f))
         index.setReviewState(kept.path, ReviewState.KEPT)
         index.setReviewState(trashed.path, ReviewState.TRASHED)
         excludeFolder(File(volume, "Family").path)
 
         assertEquals(listOf(big, tieA, tieB, small), largestFiles().map { it.file })
-        assertEquals(listOf(FileKind.ARCHIVE, FileKind.AUDIO, FileKind.APK, FileKind.DOCUMENT), largestFiles().map { it.kind })
+        assertEquals(listOf(FileKind.ARCHIVE, FileKind.OTHER, FileKind.APK, FileKind.DOCUMENT), largestFiles().map { it.kind })
         assertEquals(listOf(small), largestFiles(FileKind.DOCUMENT).map { it.file })
         assertEquals(listOf(big, tieA), largestFiles(limit = 2).map { it.file })
     }
@@ -1693,14 +1702,14 @@ class ReviewTest {
     }
 
     @Test
-    fun `a selection of files alone never asks the gallery for its favourites`() = runBlocking {
+    fun `a selection of files and audio alone never asks the gallery for its favourites`() = runBlocking {
         var asked = 0
         val review = Review(index, AppTrash({ listOf(volume) }), favorites = {
             asked++
             emptySet()
         })
 
-        review.favoritesAmong(listOf(file("Download/a.pdf", 10)))
+        review.favoritesAmong(listOf(file("Download/a.pdf", 10), audio("Music/a.mp3", 10)))
         assertEquals(0, asked)
 
         review.favoritesAmong(listOf(image("a.jpg")))

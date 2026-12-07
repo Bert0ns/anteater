@@ -1134,15 +1134,17 @@ class PipelineTest {
     }
 
     @Test
-    fun `a scan records the other files with their kind and forgets the ones that are gone`() {
+    fun `a scan records the other files with their kind and audio apart, and forgets the ones that are gone`() {
         photos()
         val notes = File(root, "notes.txt").apply { writeText("not an image") }
+        val voice = File(root, "voice.opus").apply { writeText("a voice note") }
         File(root, ".nomedia").writeText("")
 
         val stats = run()
 
-        assertEquals(Triple(3, 0, 1), Triple(stats.images, stats.videos, stats.files))
+        assertEquals(listOf(3, 0, 1, 1), listOf(stats.images, stats.videos, stats.files, stats.audio))
         assertEquals(listOf(notes.toMediaRef(MediaType.FILE)), runBlocking { index.images(setOf(MediaType.FILE)) })
+        assertEquals(listOf(voice.toMediaRef(MediaType.AUDIO)), runBlocking { index.images(setOf(MediaType.AUDIO)) })
         assertEquals(FileKind.DOCUMENT, runBlocking { index.fileKind(notes.path) })
         assertFalse("no photo step reads a file", runBlocking { index.isAnalyzed(notes.path, "blur", 1) })
 

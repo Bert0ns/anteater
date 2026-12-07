@@ -1,4 +1,5 @@
 import dataclasses
+import json
 import os
 import shutil
 from pathlib import Path
@@ -188,11 +189,14 @@ def test_a_run_records_the_other_files_with_their_kind_and_forgets_the_ones_that
 ):
     notes = photos.resolve() / "notes.txt"
     notes.write_bytes(b"not an image")
+    voice = photos.resolve() / "PTT-20240101-WA0001.opus"
+    voice.write_bytes(b"OggS")
     (photos / ".nomedia").write_bytes(b"")
 
     stats = pipeline.run(photos, index)
 
-    assert (stats.images, stats.videos, stats.files) == (3, 0, 1)
+    assert (stats.images, stats.videos, stats.files, stats.audio) == (3, 0, 1, 1)
+    assert index.images({MediaType.AUDIO}) == [ref_of(voice, MediaType.AUDIO)]
     assert index.images({MediaType.FILE}) == [ref_of(notes, MediaType.FILE)]
     assert index.file_kind(notes) is FileKind.DOCUMENT
     assert not index.is_analyzed(notes, "blur", 1)  # no photo step reads a file
@@ -1137,6 +1141,10 @@ def test_a_file_with_no_video_track_becomes_a_file_and_is_not_sniffed_again(vide
     stats = pipeline.run(videos.parent.parent, index, detectors=[], group_detectors=[], videos=True)
     again = pipeline.run(videos.parent.parent, index, detectors=[], group_detectors=[], videos=True)
 
+    # An .mp4 extension is not an audio one, so the lab records it as a file (#622), where the
+    # phone keeps it as an unreadable video: expected.json says so for both sides.
+    expected = json.loads((VIDEOS / "expected.json").read_text())
+    assert expected["lab_media_type_without_video_track"] == {"audio.mp4": "file"}
     assert index.images({MediaType.FILE}) == [ref_of(audio, MediaType.FILE)]
     assert index.file_kind(audio) is FileKind.OTHER
     assert (stats.no_video_track, stats.forgotten) == (1, 0)  # still on disk, so not gone

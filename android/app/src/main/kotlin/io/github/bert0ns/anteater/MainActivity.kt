@@ -59,6 +59,7 @@ import io.github.bert0ns.anteater.compress.busy
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.pipeline.DailyScan
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanKind
@@ -429,7 +430,7 @@ private fun AppContent(model: ReviewViewModel) {
                             IconButton(model::openTrash) { Icon(Icons.Default.Delete, stringResource(R.string.trash)) }
                         }
                         // A file category is already largest first, and a file has no capture date to group by.
-                        if (screen is Screen.Category && screen.mediaType != MediaType.FILE) {
+                        if (screen is Screen.Category && screen.mediaType in PHOTOS_AND_VIDEOS) {
                             ReviewOrderMenu(state.reviewOrder, ReviewOrder.optionsFor(screen.category), model::setReviewOrder)
                         }
                     },

@@ -16,6 +16,7 @@ import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.IndexedMedia
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.Protection
 import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.ReviewState
@@ -262,7 +263,7 @@ class Review(
         val listed = when (mediaType) {
             MediaType.IMAGE -> Category.entries - VIDEO_ONLY_CATEGORIES - FILE_ONLY_CATEGORIES
             MediaType.VIDEO -> Category.entries.filter { it in videoDetectorCategories }
-            MediaType.FILE -> emptyList()
+            MediaType.AUDIO, MediaType.FILE -> emptyList()
         }
         val categories = listed.map { category ->
             val candidates = byCategory[category].orEmpty()
@@ -374,10 +375,10 @@ class Review(
     }
 
     /**
-     * The photos' and videos' ranking, or the files' own. The files' is read on each call and not kept: only a file with a
+     * The photos' and videos' ranking, or the files' and audio's own. The files' is read on each call and not kept: only a file with a
      * signal is loaded (docs/design.md §8).
      */
-    private suspend fun rankingOf(mediaType: MediaType, thresholds: Map<Category, Float> = this.thresholds(), videoThresholds: Map<Category, Float> = this.videoThresholds()): Ranking = if (mediaType == MediaType.FILE) {
+    private suspend fun rankingOf(mediaType: MediaType, thresholds: Map<Category, Float> = this.thresholds(), videoThresholds: Map<Category, Float> = this.videoThresholds()): Ranking = if (mediaType !in PHOTOS_AND_VIDEOS) {
         build(index.filesVersion, index.flaggedFiles(FILE_CATEGORIES), index.excludedFolders(), thresholds, videoThresholds, emptySet(), roots(), shownHidden())
     } else {
         ranking(thresholds, videoThresholds)
@@ -430,8 +431,8 @@ class Review(
     suspend fun page(category: Category, skipped: Set<String> = emptySet(), grouping: ReviewOrder = ReviewOrder.OFF, mediaType: MediaType = MediaType.IMAGE): Page = withContext(Dispatchers.Default) {
         traceSuspend("Review.page") {
             val ranking = rankingOf(mediaType)
-            // A file category is already largest first, and a file has no capture date to group by.
-            val order = if (mediaType == MediaType.FILE) ReviewOrder.OFF else grouping
+            // A file or audio category is already largest first, and has no capture date to group by.
+            val order = if (mediaType !in PHOTOS_AND_VIDEOS) ReviewOrder.OFF else grouping
             val candidates = ranking.byCategory[category].orEmpty().of(mediaType)
             val (hidden, groups) = (
                 if (category in GROUP_CATEGORIES) {
@@ -446,7 +447,7 @@ class Review(
             val page = mutableListOf<ReviewGroup>()
             var size = 0
             val groupLimit = videoGroupsPerPage(category, mediaType)
-            val rows = if (mediaType == MediaType.FILE) FILE_PAGE_SIZE else PAGE_SIZE
+            val rows = if (mediaType !in PHOTOS_AND_VIDEOS) FILE_PAGE_SIZE else PAGE_SIZE
             for (group in groups) {
                 val full = if (groupLimit != null) page.size >= groupLimit else size + group.images.size > rows
                 if (page.isNotEmpty() && full) break
@@ -514,9 +515,12 @@ class Review(
         decision.trashed - restored.toSet()
     }
 
-    /** Which of [images] the gallery marks as favourites right now, not when the page was read. A file is never one, so files alone ask nothing. */
+    /**
+     * Which of [images] the gallery marks as favourites right now, not when the page was read. A file or audio file is never
+     * one, so those alone ask nothing.
+     */
     suspend fun favoritesAmong(images: Collection<MediaRef>): Set<String> {
-        if (images.none { it.mediaType != MediaType.FILE }) return emptySet()
+        if (images.none { it.mediaType in PHOTOS_AND_VIDEOS }) return emptySet()
         val favorites = favorites()
         return images.map { it.path }.filterTo(HashSet()) { it in favorites }
     }
@@ -545,7 +549,7 @@ class Review(
             if (copy != null) runCatching { index.setReviewState(copy.path, ReviewState.TRASHED) }
             val fresh = index.record(it)
             // The row lost what the scan read from the file that was there, such as a compressed copy: the compress page lists the original again at once.
-            if (fresh && it.mediaType != MediaType.FILE) runCatching { showBeforeScan(index, it.path) }
+            if (fresh && it.mediaType in PHOTOS_AND_VIDEOS) runCatching { showBeforeScan(index, it.path) }
             val state = before[it.path] ?: copy?.let { c -> copyBefore[c.path] }
             if (fresh && state != null && state != ReviewState.TRASHED) {
                 if (before[it.path] == null) index.setReviewState(it.path, state)
@@ -641,7 +645,7 @@ class Review(
         val withStickerBestCopy = mutableSetOf<String>()
         val withHiddenBestCopy = mutableSetOf<String>()
         for (image in images) {
-            val inHiddenFolder = image.ref.mediaType == MediaType.FILE && isHidden(image.ref.path, roots, shownHidden)
+            val inHiddenFolder = image.ref.mediaType !in PHOTOS_AND_VIDEOS && isHidden(image.ref.path, roots, shownHidden)
             val isExcluded = isExcluded(image.ref.path, excluded)
             for (signal in image.signals) {
                 if (signal.kind != category) continue

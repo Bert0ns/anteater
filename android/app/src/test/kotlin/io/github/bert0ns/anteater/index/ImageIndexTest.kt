@@ -48,6 +48,7 @@ import kotlin.concurrent.thread
 private const val SNAPSHOT_TEST = "snapshot-test.sqlite"
 private val PHOTO = MediaRef("/photos/a.jpg", 100, 1)
 private val NOTES = MediaRef("/photos/notes.pdf", 7, 1, MediaType.FILE)
+private val SONG = MediaRef("/music/song.mp3", 9, 1, MediaType.AUDIO)
 private val OTHER = MediaRef("/photos/b.jpg", 5, 5)
 
 /** The walk's memory of non-images: it never reaches the review, so it is neither in `reads` nor in `writes`. */
@@ -1186,6 +1187,82 @@ class ImageIndexTest {
         updateFileKinds() // the stored version is the current one: nothing to do
         assertEquals(FileKind.ARCHIVE, fileKind(NOTES.path))
         assertEquals(filesAfterFirst, filesVersion)
+    }
+
+    @Test
+    fun `an audio file is recorded with no kind, and the review never reads it`() = test {
+        recordAll(listOf(PHOTO, SONG))
+
+        assertEquals(listOf(SONG), images(setOf(MediaType.AUDIO)))
+        assertNull(fileKind(SONG.path))
+        assertEquals(listOf(PHOTO), indexedMedia().map { it.ref })
+        assertEquals(listOf(PHOTO), notTrashedMedia())
+    }
+
+    @Test
+    fun `a write to audio rows moves the files version and leaves the version of the review alone`() = test {
+        record(PHOTO)
+        val before = version
+        var filesBefore = filesVersion
+
+        record(SONG)
+        assertTrue(filesVersion > filesBefore)
+
+        filesBefore = filesVersion
+        setReviewState(SONG.path, ReviewState.KEPT)
+        assertTrue(filesVersion > filesBefore)
+
+        filesBefore = filesVersion
+        setGroupFingerprint("exact_duplicate:audio", 1, "abc")
+        assertTrue(filesVersion > filesBefore)
+
+        filesBefore = filesVersion
+        forget(listOf(SONG.path))
+        assertTrue(filesVersion > filesBefore)
+        assertEquals(before, version)
+    }
+
+    private fun duplicate(group: String) = Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, 1f, mapOf(GROUP_KEY to group, ROLE_KEY to "inferior"))
+
+    @Test
+    fun `a new file kinds version flips rows between file and audio, with their results and kept groups`() = test {
+        val song = SONG.copy(mediaType = MediaType.FILE) // recorded before mp3 was audio
+        val notes = NOTES.copy(mediaType = MediaType.AUDIO) // recorded while pdf was audio
+        val empty = MediaRef("/music/empty.mp3", 0, 1, MediaType.FILE)
+        recordAll(listOf(PHOTO, song, notes, empty))
+        setSignals(song.path, "exact_duplicate", 1, listOf(duplicate("file:abc")))
+        setSignals(notes.path, "exact_duplicate", 1, listOf(duplicate("audio:def")))
+        setReviewState(song.path, ReviewState.KEPT)
+        setReviewState(notes.path, ReviewState.KEPT)
+        val before = version
+        val filesBefore = filesVersion
+
+        updateFileKinds() // a new index holds no version, so this one is newer
+
+        assertEquals(listOf(empty, SONG, PHOTO, NOTES), images())
+        assertNull(fileKind(SONG.path))
+        assertEquals(FileKind.DOCUMENT, fileKind(NOTES.path))
+        assertEquals(FileKind.OTHER, fileKind(empty.path))
+        // The old media type's results are stale, and what the user kept follows the new group name.
+        assertFalse(isAnalyzed(SONG.path, "exact_duplicate", 1))
+        assertFalse(isAnalyzed(NOTES.path, "exact_duplicate", 1))
+        assertEquals(setOf("audio:abc"), keptSignals(SONG.path).map { it.group }.toSet())
+        assertEquals(setOf("file:def"), keptSignals(NOTES.path).map { it.group }.toSet())
+        assertEquals(ReviewState.KEPT, reviewState(SONG.path))
+        assertTrue(filesVersion > filesBefore)
+        assertEquals(before, version)
+    }
+
+    @Test
+    fun `the walk sniffs the audio rows again too, and an audio row outside the walked roots keeps the head rules back`() = test {
+        recordAll(listOf(PHOTO, SONG))
+        assertEquals(listOf(PHOTO), indexedForWalk())
+
+        setHeadRulesWalked(listOf(File("/photos"))) // the song is elsewhere
+        assertEquals(listOf(PHOTO), indexedForWalk())
+
+        setHeadRulesWalked(listOf(File("/photos"), File("/music")))
+        assertEquals(listOf(SONG, PHOTO), indexedForWalk())
     }
 
     @Test

@@ -2,7 +2,7 @@
 package io.github.bert0ns.anteater.folders
 
 import io.github.bert0ns.anteater.model.MediaRef
-import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import java.io.File
 
 /** Folder names used by messaging apps, lowercase, in their old and Android 11+ locations. */
@@ -88,7 +88,7 @@ fun hiddenFolderSummaries(files: Collection<MediaRef>, roots: Collection<String>
     val counts = mutableMapOf<String, Int>()
     val bytes = mutableMapOf<String, Long>()
     for (file in files) {
-        if (file.mediaType != MediaType.FILE) continue
+        if (file.mediaType in PHOTOS_AND_VIDEOS) continue
         for (rule in hiddenRules(file.path, roots)) {
             counts[rule] = (counts[rule] ?: 0) + 1
             bytes[rule] = (bytes[rule] ?: 0L) + file.size

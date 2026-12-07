@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from anteater_lab.model import MediaRef, MediaType
+from anteater_lab.model import PHOTOS_AND_VIDEOS, MediaRef, MediaType
 from anteater_lab.sources import FilesystemMediaSource
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 16
@@ -40,7 +40,7 @@ def scanned_paths(root: Path) -> set[Path]:
     return {
         ref.path.relative_to(root)
         for ref in FilesystemMediaSource(root).scan()
-        if ref.media_type is not MediaType.FILE
+        if ref.media_type in PHOTOS_AND_VIDEOS
     }
 
 
@@ -294,6 +294,46 @@ def test_yields_a_file_that_is_neither_a_photo_nor_a_video_as_a_file(tmp_path):
     found = {ref.path: ref.media_type for ref in FilesystemMediaSource(tmp_path).scan()}
 
     assert found == {notes: MediaType.FILE, tmp_path / "a.jpg": MediaType.IMAGE}
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("PTT-20240101-WA0001.opus", b"OggS" + b"\x00" * 12),
+        ("song.MP3", b"ID3" + b"\x00" * 12),
+        ("recording.m4a", ftyp(b"isom", b"isom", b"mp42")),  # a video brand
+        ("note.m4a", ftyp(b"mp42", b"mp42", b"isom")),
+        ("voice.weba", WEBM),
+        ("track.mka.ogg", MKV),
+    ],
+)
+def test_an_audio_extension_makes_a_file_audio_whatever_video_brand_its_head_names(
+    tmp_path, name, content
+):
+    audio = write(tmp_path / name, content)
+
+    assert [(ref.path, ref.media_type) for ref in FilesystemMediaSource(tmp_path).scan()] == [
+        (audio, MediaType.AUDIO)
+    ]
+
+
+def test_a_photo_with_an_audio_extension_stays_a_photo(tmp_path):
+    cover = write(tmp_path / "cover.mp3", JPEG)
+
+    assert [ref.media_type for ref in FilesystemMediaSource(tmp_path).scan()] == [MediaType.IMAGE]
+    assert cover.exists()
+
+
+def test_an_empty_audio_file_stays_a_file(tmp_path):
+    write(tmp_path / "PTT-20240101-WA0001.opus", b"")
+
+    assert [ref.media_type for ref in FilesystemMediaSource(tmp_path).scan()] == [MediaType.FILE]
+
+
+def test_an_audio_brand_without_an_audio_extension_stays_a_file(tmp_path):
+    write(tmp_path / "audio.mp4", ftyp(b"M4A ", b"M4A ", b"isom"))
+
+    assert [ref.media_type for ref in FilesystemMediaSource(tmp_path).scan()] == [MediaType.FILE]
 
 
 @pytest.mark.parametrize("name", [".nomedia", ".NoMedia"])

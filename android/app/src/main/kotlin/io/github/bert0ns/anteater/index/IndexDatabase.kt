@@ -16,6 +16,8 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.github.bert0ns.anteater.files.audioOrFile
+import io.github.bert0ns.anteater.model.MediaType
 
 /** Every photo or video step reads its media type only, never the file rows (docs/design.md §4). */
 @Entity(tableName = "images", indices = [Index("media_type", "path", name = "images_by_media_type")])
@@ -276,8 +278,13 @@ data class StoredFile(
     @ColumnInfo(name = "file_kind") val fileKind: String?,
 )
 
-/** A file row's path and the kind it was recorded with. */
-data class StoredKind(val path: String, @ColumnInfo(name = "file_kind") val fileKind: String?)
+/** A file or audio row's path and size, and the media type and kind it was recorded with. */
+data class StoredKind(
+    val path: String,
+    val size: Long,
+    @ColumnInfo(name = "media_type") val mediaType: String,
+    @ColumnInfo(name = "file_kind") val fileKind: String?,
+)
 
 data class StoredFileTotal(val folder: String, @ColumnInfo(name = "file_kind") val fileKind: String?, val count: Int, val bytes: Long)
 
@@ -360,20 +367,28 @@ interface IndexDao {
     @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE media_type IN (:types) ORDER BY path")
     suspend fun images(types: List<String>): List<StoredRef>
 
-    @Query("SELECT count(*) FROM images WHERE path IN (:paths) AND media_type = 'file'")
+    @Query("SELECT count(*) FROM images WHERE path IN (:paths) AND media_type NOT IN ('image', 'video')")
     suspend fun fileCount(paths: List<String>): Int
 
     @Query("SELECT file_kind FROM images WHERE path = :path")
     suspend fun fileKind(path: String): String?
 
-    @Query("SELECT path FROM images WHERE media_type = 'file'")
+    /** The paths of the file and audio rows. */
+    @Query("SELECT path FROM images WHERE media_type NOT IN ('image', 'video')")
     suspend fun filePaths(): List<String>
 
-    @Query("SELECT path, file_kind FROM images WHERE media_type = 'file'")
+    @Query("SELECT path, size, media_type, file_kind FROM images WHERE media_type NOT IN ('image', 'video')")
     suspend fun fileKinds(): List<StoredKind>
 
-    @Query("UPDATE images SET file_kind = :fileKind WHERE path = :path")
-    suspend fun setFileKind(path: String, fileKind: String)
+    @Query("UPDATE images SET media_type = :mediaType, file_kind = :fileKind WHERE path = :path")
+    suspend fun setFileKind(path: String, mediaType: String, fileKind: String?)
+
+    /** Gives the groups [path] was kept with that start with [from] the prefix [to] instead, as `file:` to `audio:`. */
+    @Query(
+        """UPDATE OR IGNORE kept_signals SET group_id = :to || substr(group_id, length(:from) + 1)
+           WHERE path = :path AND substr(group_id, 1, length(:from)) = :from""",
+    )
+    suspend fun renameKeptGroups(path: String, from: String, to: String)
 
     @Query("SELECT value FROM index_meta WHERE `key` = :key")
     suspend fun meta(key: String): Int?
@@ -841,7 +856,7 @@ interface IndexDao {
         ImageRow::class, AnalysisRow::class, SignalRow::class, KeptSignalRow::class, KeptDetectorRow::class, EmbeddingRow::class,
         FrameEmbeddingRow::class, FrameMeasuresRow::class, GroupRunRow::class, ExcludedFolderRow::class, IndexMetaRow::class, JpegRow::class, VideoRow::class,
     ],
-    version = 13,
+    version = 14,
 )
 abstract class IndexDatabase : RoomDatabase() {
     abstract fun dao(): IndexDao
@@ -988,5 +1003,42 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `images_by_media_type` ON `images` (`media_type`, `path`)")
         db.execSQL("DROP TABLE `not_images`")
         db.execSQL("CREATE TABLE IF NOT EXISTS `index_meta` (`key` TEXT NOT NULL, `value` INTEGER NOT NULL, PRIMARY KEY(`key`))")
+    }
+}
+
+/**
+ * Version 13 held audio as files of kind `audio`, and a recording whose head names a video brand, such as an `.m4a` with
+ * `isom`, as a video. Both move to [MediaType.AUDIO] with no kind, as a fresh scan would record them, and an empty one stays a
+ * file, of kind `other` (docs/design.md §4). A moved row loses what was read and found about it as a file or a video, as
+ * recording a new media type does, and keeps its review state; the groups it was kept with take the `audio:` prefix of the
+ * audio groups (#625). The run of the exact duplicates on the files starts over, since its files changed.
+ */
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TEMP TABLE moved (path TEXT PRIMARY KEY)")
+        db.execSQL("INSERT INTO moved SELECT path FROM images WHERE media_type = 'file' AND file_kind = 'audio' AND size > 0")
+        db.query("SELECT path, size FROM images WHERE media_type = 'video'").use { cursor ->
+            while (cursor.moveToNext()) {
+                val path = cursor.getString(0)
+                if (audioOrFile(path, cursor.getLong(1)) == MediaType.AUDIO) db.execSQL("INSERT INTO moved VALUES (?)", arrayOf(path))
+            }
+        }
+        db.execSQL("UPDATE images SET file_kind = 'other' WHERE media_type = 'file' AND file_kind = 'audio' AND size = 0")
+        db.execSQL(
+            """UPDATE images SET media_type = 'audio', file_kind = NULL, width = NULL, height = NULL, mime = NULL, camera_make = NULL,
+               camera_model = NULL, captured_at = NULL, unreadable = 0, content_hash = NULL, perceptual_hash = NULL, duration_ms = NULL,
+               frame_rate = NULL, bitrate = NULL, has_audio = NULL, video_codec = NULL, hdr = NULL, captured_instant = NULL,
+               frames_unreadable = NULL WHERE path IN (SELECT path FROM moved)""",
+        )
+        // Foreign keys are off while Room migrates, so nothing cascades.
+        for (table in listOf("signals", "analyses", "embeddings", "frame_embeddings", "frame_measures", "jpegs", "videos")) {
+            db.execSQL("DELETE FROM $table WHERE path IN (SELECT path FROM moved)")
+        }
+        db.execSQL(
+            """UPDATE OR IGNORE kept_signals SET group_id = 'audio:' || substr(group_id, 6)
+               WHERE path IN (SELECT path FROM moved) AND substr(group_id, 1, 5) = 'file:'""",
+        )
+        db.execSQL("DELETE FROM group_runs WHERE detector_id = 'exact_duplicate:file'")
+        db.execSQL("DROP TABLE moved")
     }
 }

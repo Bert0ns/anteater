@@ -24,7 +24,8 @@ enum class FreedKind {
         fun deleted(mediaType: MediaType) = when (mediaType) {
             MediaType.IMAGE -> DELETED_PHOTOS
             MediaType.VIDEO -> DELETED_VIDEOS
-            MediaType.FILE -> DELETED_FILES
+            // "Deleted audio" comes with #623.
+            MediaType.AUDIO, MediaType.FILE -> DELETED_FILES
         }
 
         fun compressed(mediaType: MediaType) = if (mediaType == MediaType.VIDEO) COMPRESSED_VIDEOS else COMPRESSED_PHOTOS

@@ -249,7 +249,6 @@
     <string name="file_kind_document">Documents</string>
     <string name="file_kind_archive">Archives</string>
     <string name="file_kind_apk">APKs</string>
-    <string name="file_kind_audio">Audio</string>
     <string name="file_kind_other">Other</string>
     <!-- A category of the Videos tab, and its review page (docs/design.md §8). -->
     <string name="videos_category_needs_scan">Needs Scan videos</string>

@@ -150,11 +150,12 @@ class FoldersTest {
     }
 
     @Test
-    fun `hiddenFolderSummaries counts only files, omits empty rules and counts doubly-matched files under both`() {
+    fun `hiddenFolderSummaries counts only files and audio, omits empty rules and counts doubly-matched files under both`() {
         val files = listOf(
             MediaRef("/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Databases/msgstore.db.crypt14", 600, 0, MediaType.FILE),
             MediaRef("/storage/emulated/0/WhatsApp/Databases/.old/older.crypt14", 400, 0, MediaType.FILE),
             MediaRef("/storage/emulated/0/Music/.thumbnails/thumb.bin", 50, 0, MediaType.FILE),
+            MediaRef("/storage/emulated/0/Music/.cache/voice.opus", 25, 0, MediaType.AUDIO),
             MediaRef("/storage/emulated/0/Download/report.pdf", 999, 0, MediaType.FILE),
             // Photos and videos in hidden folders never count.
             MediaRef("/storage/emulated/0/Pictures/.thumbnails/pic.jpg", 700, 0, MediaType.IMAGE),
@@ -166,7 +167,7 @@ class FoldersTest {
         assertEquals(
             listOf(
                 HiddenFolderSummary("whatsapp_databases", count = 2, bytes = 1000),
-                HiddenFolderSummary("dot_folders", count = 2, bytes = 450),
+                HiddenFolderSummary("dot_folders", count = 3, bytes = 475),
             ),
             summaries,
         )

@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
 
+from anteater_lab.files import audio_or_file
 from anteater_lab.model import MediaRef, MediaType
 
 # ISO base media brands of HEIF and AVIF images, which win wherever the ftyp box names them.
@@ -31,10 +32,11 @@ _HEAD_SIZE = 64
 """Enough for the magic bytes of every format and the brand list of a typical ftyp box."""
 
 
-HEAD_RULES_VERSION = 2
+HEAD_RULES_VERSION = 3
 """Bump on every change that lets `_media_type` accept more, such as a new format or HEIF brand:
-the next walk reads the head of every file row again, and a file that is now a photo or a video
-changes its media type (docs/design.md, section 4)."""
+the next walk reads the head of every file and audio row again, and a file that is now a photo or a
+video changes its media type (docs/design.md, section 4). Version 3 (#622) let an audio extension
+win over a video brand."""
 
 
 class MediaSource(Protocol):
@@ -55,14 +57,14 @@ class FilesystemMediaSource:
 
     Hidden folders and folders with a `.nomedia` file are included: that is where messaging apps
     keep media the gallery never shows. Photos and videos are recognized by their content, not
-    their extension, and every other file is yielded as a FILE. A file that `indexed` returns
-    with the same path, size and mtime keeps the media type the index has: the index took it, so
-    its head is not read again. `indexed` is called once per `scan`, before the walk. Symlinks
-    are skipped so no file is yielded twice, and so are FIFOs and other special files, which
-    would block or fail on read. Left out on purpose: files in the system trash or still being
-    written (`.trashed-*`, `.pending-*`), `.nomedia` files, which free nothing and whose deletion
-    lets MediaStore index the folder, and `Android/.Trash` at the root, which is Samsung
-    Gallery's recycle bin.
+    their extension, and every other file is yielded as AUDIO or a FILE (`audio_or_file`). A file
+    that `indexed` returns with the same path, size and mtime keeps the media type the index has:
+    the index took it, so its head is not read again. `indexed` is called once per `scan`, before
+    the walk. Symlinks are skipped so no file is yielded twice, and so are FIFOs and other special
+    files, which would block or fail on read. Left out on purpose: files in the system trash or
+    still being written (`.trashed-*`, `.pending-*`), `.nomedia` files, which free nothing and
+    whose deletion lets MediaStore index the folder, and `Android/.Trash` at the root, which is
+    Samsung Gallery's recycle bin.
     """
 
     SKIPPED_PREFIXES = (".trashed-", ".pending-")
@@ -112,12 +114,21 @@ class FilesystemMediaSource:
                         media_type = _media_type(head)
                         if media_type is None and (brand := _unknown_brand(head)):
                             self.unknown_brands[brand] += 1
-                        found = replace(found, media_type=media_type or MediaType.FILE)
+                        found = replace(found, media_type=_walked_type(media_type, found))
                 except OSError:
                     continue  # unreadable or vanished during the scan
                 yield found
         if listed_all:
             self.walked_roots = [self.root]
+
+
+def _walked_type(head_type: MediaType | None, found: MediaRef) -> MediaType:
+    """An audio extension wins over a video brand, so an `.m4a` that names `isom` or a `.weba` is
+    audio and not an unreadable video. A photo stays a photo (docs/design.md, section 4)."""
+    other = audio_or_file(found.path, found.size)
+    if head_type is MediaType.IMAGE or (head_type is MediaType.VIDEO and other is MediaType.FILE):
+        return head_type
+    return other
 
 
 def _head(path: Path) -> bytes:

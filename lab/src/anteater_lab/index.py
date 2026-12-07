@@ -15,7 +15,7 @@ from typing import Self
 
 import numpy as np
 
-from anteater_lab.files import FILE_KINDS_VERSION, FileKind, file_kind
+from anteater_lab.files import FILE_KINDS_VERSION, FileKind, audio_or_file, file_kind
 from anteater_lab.metadata import ImageMetadata, VideoMetadata
 from anteater_lab.model import (
     PHOTOS_AND_VIDEOS,
@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS index_meta (
     value INTEGER NOT NULL
 );
 """
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 """Bump on every schema change: an index from another version is refused, not misread."""
 
 
@@ -259,33 +259,52 @@ class ImageIndex:
 
     def update_file_kinds(self) -> None:
         """When FILE_KINDS_VERSION is above the one the rows were recorded with, recomputes the
-        kind of every file row from its path, which reads no file."""
+        media type and kind of every file and audio row from its path and size, which reads no
+        file. A row that moves between FILE and AUDIO loses its results, which were about the
+        other media type, and the groups it was kept with take the new media type's prefix."""
         if self._meta(_FILE_KINDS) >= FILE_KINDS_VERSION:
             return
-        rows = self._db.execute("SELECT path, file_kind FROM images WHERE media_type = 'file'")
-        kinds = [(file_kind(Path(path)).value, path, kind) for path, kind in rows.fetchall()]
+        rows = self._db.execute(
+            """SELECT path, size, media_type, file_kind FROM images
+               WHERE media_type NOT IN ('image', 'video')"""
+        ).fetchall()
         with self._db:
-            self._db.executemany(
-                "UPDATE images SET file_kind = ? WHERE path = ?",
-                [(new, path) for new, path, old in kinds if new != old],
-            )
+            for path, size, old_type, old_kind in rows:
+                ref = MediaRef(Path(path), size, 0, audio_or_file(Path(path), size))
+                kind = _file_kind(ref)
+                if (ref.media_type.value, kind) == (old_type, old_kind):
+                    continue
+                self._db.execute(
+                    "UPDATE images SET media_type = ?, file_kind = ? WHERE path = ?",
+                    (ref.media_type.value, kind, path),
+                )
+                if ref.media_type.value != old_type:
+                    self._db.execute("DELETE FROM analyses WHERE path = ?", (path,))
+                    old, new = f"{old_type}:", f"{ref.media_type.value}:"
+                    self._db.execute(
+                        """UPDATE OR IGNORE kept_signals SET group_id = ? || substr(group_id, ?)
+                           WHERE path = ? AND substr(group_id, 1, ?) = ?""",
+                        (new, len(old) + 1, path, len(old), old),
+                    )
             self._set_meta(_FILE_KINDS, FILE_KINDS_VERSION)
 
     def indexed_for_walk(self) -> list[MediaRef]:
         """What the walk need not sniff again: every row, but only the photos and videos while
-        HEAD_RULES_VERSION is above the one the file rows were sniffed with, so the walk reads
-        the head of every file again."""
+        HEAD_RULES_VERSION is above the one the file and audio rows were sniffed with, so the walk
+        reads the head of every file and audio file again."""
         if self._meta(_HEAD_RULES) >= HEAD_RULES_VERSION:
             return self.images()
         return self.images(PHOTOS_AND_VIDEOS)
 
     def set_head_rules_walked(self, walked: list[Path]) -> None:
         """Stores HEAD_RULES_VERSION after a walk that listed the roots in `walked` in full, when
-        every file row lies under one of them: the walk read the head of each with these rules.
-        A file row elsewhere, such as on a card that is not mounted, keeps the version back."""
+        every file and audio row lies under one of them: the walk read the head of each with these
+        rules. A row elsewhere, such as on a card that is not mounted, keeps the version back."""
         if not walked or self._meta(_HEAD_RULES) >= HEAD_RULES_VERSION:
             return
-        rows = self._db.execute("SELECT path FROM images WHERE media_type = 'file'")
+        rows = self._db.execute(
+            "SELECT path FROM images WHERE media_type NOT IN ('image', 'video')"
+        )
         if all(any(Path(p).is_relative_to(root) for root in walked) for (p,) in rows):
             with self._db:
                 self._set_meta(_HEAD_RULES, HEAD_RULES_VERSION)

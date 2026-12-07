@@ -100,8 +100,8 @@ class ExactDuplicateDetectorTest {
     }
 
     @Test
-    fun `it accepts images, videos and files`() {
-        assertEquals(MediaType.entries.toSet(), ExactDuplicateDetector().mediaTypes)
+    fun `it accepts images, videos and files, and audio not yet`() {
+        assertEquals(MediaType.entries.toSet() - MediaType.AUDIO, ExactDuplicateDetector().mediaTypes)
     }
 
     @Test

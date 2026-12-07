@@ -218,6 +218,43 @@ def test_the_file_kinds_are_compared_by_extension_whatever_their_order():
     assert parity.mismatches(found_lab, found_android) == ["files.APK: lab apk xapk, android apk"]
 
 
+def test_the_audio_extensions_are_compared_whatever_their_order():
+    lab = 'AUDIO_EXTENSIONS = "mp3 opus weba"\n'
+    android = 'private const val AUDIO_EXTENSIONS = "opus mp3"\n'
+
+    found = parity.mismatches(
+        parity.file_kinds(lab, parity.LAB_CONSTANT),
+        parity.file_kinds(android, parity.ANDROID_CONSTANT),
+    )
+
+    assert found == ["files.AUDIO_EXTENSIONS: lab mp3 opus weba, android mp3 opus"]
+
+
+def test_the_media_types_are_compared_by_value():
+    lab = (
+        "class MediaType(Enum):\n"
+        '    """Doc."""\n\n'
+        '    IMAGE = "image"\n'
+        '    AUDIO = "audio"\n'
+        '    FILE = "file"\n\n\n'
+        'OTHER = "x"\n'
+    )
+    android = (
+        "enum class MediaType(val value: String) {\n"
+        '    IMAGE("image"),\n'
+        '    FILE("file"),\n'
+        "    ;\n"
+        "}\n"
+    )
+
+    found = parity.mismatches(
+        parity.media_types(lab, parity.LAB_MEDIA_TYPES_ENUM),
+        parity.media_types(android, parity.ANDROID_MEDIA_TYPES_ENUM),
+    )
+
+    assert found == ["model.MediaType.AUDIO: lab audio, android missing"]
+
+
 def test_the_sources_compare_their_head_rules_version():
     lab = 'HEAD_RULES_VERSION = 1\n_HEAD_SIZE = 64\n"""Doc."""\n'
     android = "const val HEAD_RULES_VERSION = 2\nprivate const val HEAD_SIZE = 64\n"

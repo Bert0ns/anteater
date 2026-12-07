@@ -10,6 +10,7 @@ import xxhash
 
 from anteater_lab.folders import is_excluded, is_hidden
 from anteater_lab.model import (
+    PHOTOS_AND_VIDEOS,
     Category,
     IndexedMedia,
     MediaRef,
@@ -158,7 +159,7 @@ class Ranker:
                 image.review_state is ReviewState.TRASHED
                 or is_excluded(image.ref.path, excluded)
                 or (
-                    image.ref.media_type is MediaType.FILE
+                    image.ref.media_type not in PHOTOS_AND_VIDEOS
                     and is_hidden(image.ref.path, root_paths, shown)
                 )
             ):
