@@ -117,6 +117,37 @@ def test_an_image_with_an_ftyp_box_stays_an_image(tmp_path, content):
 
 
 @pytest.mark.parametrize(
+    "brand",
+    [
+        b"iso7",
+        b"iso8",
+        b"iso9",
+        b"mp4v",
+        b"av01",
+        b"hev1",
+        b"hvc1",
+        b"dash",
+        b"msnv",
+        b"f4v ",
+        b"3gp8",
+        b"3gp9",
+        b"3g2b",
+        b"3g2c",
+        b"3gr6",
+        b"3gs6",
+        b"3ge6",
+        b"3gg6",
+    ],  # fmt: skip
+)
+def test_every_video_brand_added_for_620_is_a_video(tmp_path, brand):
+    write(tmp_path / "file", ftyp(brand))
+
+    [ref] = FilesystemMediaSource(tmp_path).scan()
+
+    assert ref.media_type is MediaType.VIDEO
+
+
+@pytest.mark.parametrize(
     "content",
     [
         ftyp(b"M4A ", b"M4A ", b"mp42", b"isom"),
@@ -329,9 +360,9 @@ def test_reports_no_walked_root_when_the_root_is_missing(tmp_path):
 
 
 def test_counts_the_containers_it_turns_away_by_an_unknown_brand(tmp_path):
-    write(tmp_path / "a.mp4", ftyp(b"dash", b"iso6"))
-    write(tmp_path / "b.mp4", ftyp(b"dash"))
-    write(tmp_path / "c.f4v", ftyp(b"f4v ", b"isom"))
+    write(tmp_path / "a.mp4", ftyp(b"abcd", b"iso6"))
+    write(tmp_path / "b.mp4", ftyp(b"abcd"))
+    write(tmp_path / "c.mp4", ftyp(b"wxyz", b"isom"))
     write(tmp_path / "d.mka", b"\x1a\x45\xdf\xa3\x9f\x42\x82\x84none")
     # Known brands of what is not a video, and files with no container, are not counted.
     write(tmp_path / "e.m4a", ftyp(b"M4A ", b"M4A ", b"mp42", b"isom"))
@@ -344,6 +375,6 @@ def test_counts_the_containers_it_turns_away_by_an_unknown_brand(tmp_path):
 
     found += source.scan()
 
-    assert source.unknown_brands == {"dash": 2, "f4v ": 1, "ebml/none": 1}
+    assert source.unknown_brands == {"abcd": 2, "wxyz": 1, "ebml/none": 1}
     list(source.scan())  # a file the index has is not sniffed again, so not counted again
     assert source.unknown_brands == {}

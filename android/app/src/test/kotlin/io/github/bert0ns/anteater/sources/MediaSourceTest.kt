@@ -137,6 +137,13 @@ class MediaSourceTest {
     }
 
     @Test
+    fun `every video brand added for 620 is a video`() {
+        val brands = "iso7,iso8,iso9,mp4v,av01,hev1,hvc1,dash,msnv,f4v ,3gp8,3gp9,3g2b,3g2c,3gr6,3gs6,3ge6,3gg6".split(",")
+
+        assertEquals(brands.associateWith { MediaType.VIDEO }, brands.associateWith { typeOf(ftyp(it)) })
+    }
+
+    @Test
     fun `audio, AVI and other containers are not videos`() {
         val others = mapOf(
             "M4A" to ftyp("M4A ", "M4A ", "mp42", "isom"),
@@ -342,9 +349,9 @@ class MediaSourceTest {
 
     @Test
     fun `counts the containers it turns away by an unknown brand, each brand apart`() {
-        write("a.mp4", ftyp("dash", "iso6"))
-        write("b.mp4", ftyp("dash"))
-        write("c.f4v", ftyp("f4v ", "isom"))
+        write("a.mp4", ftyp("abcd", "iso6"))
+        write("b.mp4", ftyp("abcd"))
+        write("c.mp4", ftyp("wxyz", "isom"))
         write("d.mka", bytes(0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84) + ascii("none"))
         // Known brands of what is not a video, and files with no container, are not counted.
         write("e.m4a", ftyp("M4A ", "M4A ", "mp42", "isom"))
@@ -357,7 +364,7 @@ class MediaSourceTest {
 
         runBlocking { source.scan().toList(found) }
 
-        val unknown = mapOf("unknownContainers" to 4, "unknownBrand 'dash'" to 2, "unknownBrand 'f4v '" to 1, "unknownBrand 'ebml/none'" to 1)
+        val unknown = mapOf("unknownContainers" to 4, "unknownBrand 'abcd'" to 2, "unknownBrand 'wxyz'" to 1, "unknownBrand 'ebml/none'" to 1)
         assertEquals(unknown, source.counts.filterKeys { it.startsWith("unknown") })
         runBlocking { source.scan().toList() } // a file the index has is not sniffed again, so not counted again
         assertEquals(mapOf("unknownContainers" to 0), source.counts.filterKeys { it.startsWith("unknown") })

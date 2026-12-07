@@ -342,6 +342,7 @@ fun SettingsScreen(
 private fun hiddenRuleName(id: String): Int? = when (id) {
     "whatsapp_databases" -> R.string.hidden_rule_whatsapp_databases
     "whatsapp_backups" -> R.string.hidden_rule_whatsapp_backups
+    "whatsapp_sticker_backups" -> R.string.hidden_rule_whatsapp_sticker_backups
     "dot_folders" -> R.string.hidden_rule_dot_folders
     else -> null
 }

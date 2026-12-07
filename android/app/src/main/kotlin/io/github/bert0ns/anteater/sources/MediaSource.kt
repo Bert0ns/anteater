@@ -25,7 +25,7 @@ import java.nio.file.attribute.BasicFileAttributes
  * Bump on every change that lets [mediaType] accept more, such as a new format or HEIF brand: the next walk reads the head of
  * every file row again, and a file that is now a photo or a video changes its media type (docs/design.md §4).
  */
-const val HEAD_RULES_VERSION = 1
+const val HEAD_RULES_VERSION = 2
 
 interface MediaSource {
     fun scan(): Flow<MediaRef>
@@ -264,6 +264,8 @@ private val HEIF_BRANDS = setOf(
 private val VIDEO_BRANDS = setOf(
     "isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "mmp4",
     "XAVC", "qt  ", "3gp4", "3gp5", "3gp6", "3gp7", "3g2a", "M4V ", "M4VH", "M4VP",
+    "iso7", "iso8", "iso9", "mp4v", "av01", "hev1", "hvc1", "dash", "msnv", "f4v ",
+    "3gp8", "3gp9", "3g2b", "3g2c", "3gr6", "3gs6", "3ge6", "3gg6",
 )
 
 /** Enough for the magic bytes of every format and the brand list of a typical ftyp box. */

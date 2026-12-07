@@ -1044,11 +1044,11 @@ def test_a_run_for_videos_alone_never_hashes_a_file(photos, index):
 
 
 def test_a_run_reports_the_containers_the_walk_turned_away_by_an_unknown_brand(photos, index):
-    (photos / "DCIM/Camera/a.mp4").write_bytes(b"\x00\x00\x00\x10ftypdash\x00\x00\x02\x00")
+    (photos / "DCIM/Camera/a.mp4").write_bytes(b"\x00\x00\x00\x10ftypabcd\x00\x00\x02\x00")
 
     stats = pipeline.run(photos, index, detectors=[], group_detectors=[])
 
-    assert stats.unknown_brands == {"dash": 1}
+    assert stats.unknown_brands == {"abcd": 1}
 
 
 VIDEOS = Path(__file__).resolve().parents[2] / "fixtures" / "videos"

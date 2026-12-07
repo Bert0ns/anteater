@@ -444,6 +444,7 @@
     <string name="settings_hidden_folders_hint">Files in these folders stay out of the file lists unless you turn a switch off. Photos and videos are still scanned.</string>
     <string name="hidden_rule_whatsapp_databases">WhatsApp Databases (chat backups)</string>
     <string name="hidden_rule_whatsapp_backups">WhatsApp Backups</string>
+    <string name="hidden_rule_whatsapp_sticker_backups">WhatsApp sticker backups</string>
     <string name="hidden_rule_dot_folders">Folders starting with a dot</string>
     <plurals name="files_count">
         <item quantity="one">%d file</item>

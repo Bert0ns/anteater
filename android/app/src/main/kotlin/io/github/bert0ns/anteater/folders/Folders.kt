@@ -32,7 +32,7 @@ fun isExcluded(path: String, excluded: Collection<String>): Boolean = excluded.a
  * The preset rules that hide a file from the file lists and counts, by id (docs/design.md §4). Settings has a switch for each.
  * Mirrors lab/src/anteater_lab/folders.py.
  */
-internal val HIDDEN_RULES = listOf("whatsapp_databases", "whatsapp_backups", "dot_folders")
+internal val HIDDEN_RULES = listOf("whatsapp_databases", "whatsapp_backups", "whatsapp_sticker_backups", "dot_folders")
 
 /** WhatsApp's and WhatsApp Business's folders, lowercase, relative to a volume's root: the Android 11+ location and the legacy one. */
 internal val WHATSAPP_FOLDERS = listOf(
@@ -42,8 +42,12 @@ internal val WHATSAPP_FOLDERS = listOf(
     "whatsapp business",
 )
 
-/** The folder a WhatsApp rule hides, directly under one of the WhatsApp folders. */
-internal val WHATSAPP_RULE_FOLDERS = mapOf("whatsapp_databases" to "databases", "whatsapp_backups" to "backups")
+/** The folders a WhatsApp rule hides, lowercase, relative to one of the WhatsApp folders. */
+internal val WHATSAPP_RULE_FOLDERS = mapOf(
+    "whatsapp_databases" to listOf("databases"),
+    "whatsapp_backups" to listOf("backups"),
+    "whatsapp_sticker_backups" to listOf("media/whatsapp backup excluded stickers", "media/whatsapp business backup excluded stickers"),
+)
 
 /**
  * The ids of the preset rules that match [path], in the order of [HIDDEN_RULES]. [roots] are the volumes' root folders. A rule matches
@@ -57,10 +61,11 @@ fun hiddenRules(path: String, roots: Collection<String>): List<String> {
         if (rule == "dot_folders") {
             folders.any { it.startsWith(".") }
         } else {
-            val wanted = WHATSAPP_RULE_FOLDERS.getValue(rule)
             WHATSAPP_FOLDERS.any { base ->
-                val parts = base.split('/')
-                folders.size > parts.size && folders.take(parts.size) == parts && folders[parts.size] == wanted
+                WHATSAPP_RULE_FOLDERS.getValue(rule).any { wanted ->
+                    val parts = "$base/$wanted".split('/')
+                    folders.take(parts.size) == parts
+                }
             }
         }
     }

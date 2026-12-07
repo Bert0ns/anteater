@@ -40,7 +40,7 @@ def is_excluded(path: Path, excluded: Iterable[Path]) -> bool:
     return any(path.is_relative_to(folder) for folder in excluded)
 
 
-HIDDEN_RULES = ("whatsapp_databases", "whatsapp_backups", "dot_folders")
+HIDDEN_RULES = ("whatsapp_databases", "whatsapp_backups", "whatsapp_sticker_backups", "dot_folders")
 """The preset rules that hide a file from the file lists and counts, by id (docs/design.md, section
 4). The app's Settings has a switch for each."""
 
@@ -53,8 +53,15 @@ _WHATSAPP_FOLDERS = (
 """WhatsApp's and WhatsApp Business's folders, lowercase, relative to a volume's root: the
 Android 11+ location and the legacy one."""
 
-_WHATSAPP_RULE_FOLDERS = {"whatsapp_databases": "databases", "whatsapp_backups": "backups"}
-"""The folder a WhatsApp rule hides, directly under one of the WhatsApp folders."""
+_WHATSAPP_RULE_FOLDERS = {
+    "whatsapp_databases": ("databases",),
+    "whatsapp_backups": ("backups",),
+    "whatsapp_sticker_backups": (
+        "media/whatsapp backup excluded stickers",
+        "media/whatsapp business backup excluded stickers",
+    ),
+}
+"""The folders a WhatsApp rule hides, lowercase, relative to one of the WhatsApp folders."""
 
 
 def _folders_under_root(path: Path, roots: Iterable[Path]) -> list[str] | None:
@@ -81,10 +88,12 @@ def hidden_rules(path: Path, roots: Iterable[Path]) -> list[str]:
         if rule == "dot_folders":
             hit = any(folder.startswith(".") for folder in folders)
         else:
-            wanted = _WHATSAPP_RULE_FOLDERS[rule]
             hit = any(
-                folders[: len(base)] == base and folders[len(base) : len(base) + 1] == [wanted]
-                for base in (folder.split("/") for folder in _WHATSAPP_FOLDERS)
+                folders[: len(parts)] == parts
+                for base in _WHATSAPP_FOLDERS
+                for parts in (
+                    f"{base}/{wanted}".split("/") for wanted in _WHATSAPP_RULE_FOLDERS[rule]
+                )
             )
         if hit:
             matched.append(rule)

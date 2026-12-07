@@ -42,8 +42,21 @@ class FoldersTest {
     private fun rules(path: String) = hiddenRules(path, roots)
 
     @Test
-    fun `the hidden app folder rules are the three of the design`() {
-        assertEquals(listOf("whatsapp_databases", "whatsapp_backups", "dot_folders"), HIDDEN_RULES)
+    fun `the hidden app folder rules are the four of the design`() {
+        assertEquals(listOf("whatsapp_databases", "whatsapp_backups", "whatsapp_sticker_backups", "dot_folders"), HIDDEN_RULES)
+    }
+
+    @Test
+    fun `WhatsApp sticker backups match under Android media and in the legacy folders`() {
+        listOf(
+            "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Backup Excluded Stickers",
+            "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Backup Excluded Stickers",
+            "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Backup Excluded Stickers",
+            "WhatsApp/Media/WhatsApp Backup Excluded Stickers",
+            "WhatsApp Business/Media/WhatsApp Business Backup Excluded Stickers",
+        ).forEach { assertEquals(it, listOf("whatsapp_sticker_backups"), rules("/storage/emulated/0/$it/STK-1.webp")) }
+        assertEquals(emptyList<String>(), rules("/storage/emulated/0/WhatsApp/Media/WhatsApp Stickers/a.webp"))
+        assertEquals(emptyList<String>(), rules("/storage/emulated/0/WhatsApp/WhatsApp Backup Excluded Stickers/a.webp"))
     }
 
     @Test

@@ -230,6 +230,15 @@ def test_the_sources_compare_their_head_rules_version():
     ]
 
 
+def test_the_brand_lists_are_compared_whatever_their_order():
+    lab = '_VIDEO_BRANDS = {\n    b"isom", b"qt  ",\n}  # fmt: skip\n'
+    android = 'private val VIDEO_BRANDS = setOf(\n    "qt  ", "isom", "mp4v",\n)\n'
+
+    assert parity.mismatches(parity.brand_values(lab), parity.brand_values(android)) == [
+        "sources.VIDEO_BRANDS: lab isom,qt  , android isom,mp4v,qt  "
+    ]
+
+
 LAB_FOLDERS = '''
 _MESSAGING_FOLDERS = {"whatsapp"}
 HIDDEN_RULES = ("whatsapp_databases", "dot_folders")

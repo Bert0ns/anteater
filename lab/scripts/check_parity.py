@@ -10,7 +10,8 @@ constants. Everything must exist on both sides, except what LAB_ONLY (detectors 
 ANDROID_ONLY (detectors the lab cannot run) and ONE_SIDED (implementation details) list.
 It also compares the ids of the detectors a sticker skips, SKIPPED_ON_STICKERS in each pipeline,
 the constants of the frames sampled from a video (frames.py and frames/Frames.kt), those of the
-walk, HEAD_RULES_VERSION among them (sources.py and sources/MediaSource.kt), the extension table
+walk, HEAD_RULES_VERSION among them, and its brand lists (sources.py and
+sources/MediaSource.kt), the extension table
 of the file kinds with its FILE_KINDS_VERSION (files.py and files/FileKinds.kt), and the hidden
 app folder rules (folders.py and folders/Folders.kt): their ids and the folders they match.
 """
@@ -145,29 +146,38 @@ def file_kinds(source: str, constant_re) -> dict[str, str]:
 
 
 HIDDEN_FOLDER_LISTS = ("HIDDEN_RULES", "WHATSAPP_FOLDERS", "WHATSAPP_RULE_FOLDERS")
-HIDDEN_FOLDER_LIST = re.compile(
-    rf"^(?:internal )?(?:val )?_?({'|'.join(HIDDEN_FOLDER_LISTS)})\b[^=\n]*=", re.M
-)
+BRAND_LISTS = ("HEIF_BRANDS", "VIDEO_BRANDS", "NOT_VIDEO_BRANDS")
 OPENING = {"(": ")", "{": "}"}
 
 
-def hidden_folder_values(source: str) -> dict[str, str]:
-    """The strings of each hidden app folder list, in order, as "hidden_folders.<name>".
+def string_lists(source: str, names: tuple[str, ...]) -> dict[str, list[str]]:
+    """The strings of each of the named lists the source declares, in order.
 
     A list is a tuple, set, list or map from its first opening bracket to the one that closes it.
     """
+    declaration = rf"^(?:(?:internal|private) )?(?:val )?_?({'|'.join(names)})\b[^=\n]*="
     found = {}
-    for match in HIDDEN_FOLDER_LIST.finditer(source):
+    for match in re.finditer(declaration, source, re.M):
         rest = source[match.end() :]
         start = min((i for i in map(rest.find, OPENING) if i >= 0), default=-1)
         if start < 0:
             continue
         depths = accumulate((char in OPENING) - (char in OPENING.values()) for char in rest[start:])
         end = start + next(i for i, depth in enumerate(depths) if depth == 0)
-        found[f"hidden_folders.{match.group(1)}"] = ",".join(
-            re.findall(r'"([^"\n]*)"', rest[start : end + 1])
-        )
+        found[match.group(1)] = re.findall(r'"([^"\n]*)"', rest[start : end + 1])
     return found
+
+
+def hidden_folder_values(source: str) -> dict[str, str]:
+    """The strings of each hidden app folder list, in order, as "hidden_folders.<name>"."""
+    lists = string_lists(source, HIDDEN_FOLDER_LISTS)
+    return {f"hidden_folders.{name}": ",".join(strings) for name, strings in lists.items()}
+
+
+def brand_values(source: str) -> dict[str, str]:
+    """The brands of each of the walk's brand lists, sorted, as "sources.<name>"."""
+    lists = string_lists(source, BRAND_LISTS)
+    return {f"sources.{name}": ",".join(sorted(brands)) for name, brands in lists.items()}
 
 
 def main() -> int:
@@ -181,6 +191,8 @@ def main() -> int:
     android |= prefixed(
         "sources", (ANDROID / "sources/MediaSource.kt").read_text(), ANDROID_CONSTANT
     )
+    lab |= brand_values((LAB / "sources.py").read_text())
+    android |= brand_values((ANDROID / "sources/MediaSource.kt").read_text())
     lab |= file_kinds((LAB / "files.py").read_text(), LAB_CONSTANT)
     android |= file_kinds((ANDROID / "files/FileKinds.kt").read_text(), ANDROID_CONSTANT)
     lab |= hidden_folder_values((LAB / "folders.py").read_text())
