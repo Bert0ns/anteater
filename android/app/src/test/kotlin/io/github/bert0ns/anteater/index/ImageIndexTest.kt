@@ -137,7 +137,9 @@ class ImageIndexTest {
         val trashedFile = MediaRef("/docs/old.pdf", 12, 2, MediaType.FILE)
         recordAll(
             listOf(
-                PHOTO, VIDEO, trashedFile,
+                PHOTO,
+                VIDEO,
+                trashedFile,
                 MediaRef("/docs/a.pdf", 10, 1, MediaType.FILE),
                 MediaRef("/docs/b.pdf", 20, 1, MediaType.FILE),
                 MediaRef("/docs/c.zip", 5, 1, MediaType.FILE),

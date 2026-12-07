@@ -100,6 +100,7 @@ fun buildFolderTree(files: List<MediaRef>, fileTotals: List<FileTotal> = emptyLi
     if (files.isEmpty() && fileTotals.isEmpty()) return Folder.EMPTY
 
     val root = MutableFolder(name = "", path = "")
+
     // The folder of [path], made if need be: a file's own path ends in its name, a folder's does not.
     fun folderOf(path: String): MutableFolder {
         var current = root
