@@ -50,6 +50,7 @@ Project skills live in [`.agents/skills/`](.agents/skills/) (`.claude/skills/` h
 
 | Tier | Models | Use them for |
 |---|---|---|
+| Light | Haiku 5.5 high, Codex Luna high | Small mechanical edits, translations, formatting, trivial fixes, and quick lookups |
 | Workers | Sonnet 5.5 high, Gemini 4 Hydrogen high | Most features and fixes, UI changes, tests and docs |
 | Strong | Opus 5.5 medium or high, Gemini 4 Argon medium or high, Gemini 4 Neon medium or high | The ranker and its scoring, concurrency and the scan worker, database migrations, design decisions, performance work whose output must not change, and tasks a worker got wrong |
 
