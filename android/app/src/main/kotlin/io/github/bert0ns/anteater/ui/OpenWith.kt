@@ -8,6 +8,8 @@ import android.net.Uri
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.files.fileKind
 import io.github.bert0ns.anteater.storageRoots
 import io.github.bert0ns.anteater.trash.TRASH_FOLDER
 import kotlinx.coroutines.CancellationException
@@ -16,15 +18,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * The file at [path], resolved, if "Open with" may hand it out: a file on one of the storage [volumes] and outside the trash,
- * so the provider never gives away the app's own data, even through a link. Null otherwise.
+ * The file at [path], resolved, if "Open with" may hand it out: a file on one of the storage [volumes], outside the trash and
+ * not an APK, so the provider never gives away the app's own data or a package to install, even through a link. Null otherwise.
  */
 internal fun openableFile(path: String, volumes: List<String>): File? {
     val file = File(path).canonicalFile
     val onVolume = volumes.any { file.path.startsWith(File(it).canonicalPath + File.separator) }
     // Shared storage ignores case.
     val trashed = generateSequence(file.parentFile) { it.parentFile }.any { it.name.equals(TRASH_FOLDER, ignoreCase = true) }
-    return file.takeIf { it.isFile && onVolume && !trashed }
+    return file.takeIf { it.isFile && onVolume && !trashed && fileKind(it.path) != FileKind.APK }
 }
 
 /** The authority of the app's FileProvider, as the manifest declares it. */
@@ -43,11 +45,12 @@ internal fun openIntent(uri: Uri, path: String): Intent {
 
 /** Asks which app opens the file at [path]. False when the file cannot be handed out or the chooser could not open. */
 internal suspend fun openWith(context: Context, path: String): Boolean = try {
-    val uri = withContext(Dispatchers.IO) {
-        openableFile(path, storageRoots(context))?.let { FileProvider.getUriForFile(context, fileAuthority(context), it) }
+    // The type comes from the file the URI names, which a link at the path can make another.
+    val intent = withContext(Dispatchers.IO) {
+        openableFile(path, storageRoots(context))?.let { openIntent(FileProvider.getUriForFile(context, fileAuthority(context), it), it.path) }
     }
-    if (uri != null) context.startActivity(openIntent(uri, path))
-    uri != null
+    if (intent != null) context.startActivity(intent)
+    intent != null
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {

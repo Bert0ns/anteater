@@ -47,7 +47,7 @@ internal fun FileFullSize(
         onClose,
         image = { page -> files.getOrNull(page)?.let { FileKindPage(it.kind, onClose) } },
         shareable = false,
-        original = { files[it].original.path },
+        original = { files.getOrNull(it)?.original?.path.orEmpty() },
     ) { page ->
         val file = files.getOrNull(page) ?: return@FullSizeViewer // the list emptied under the dialog; the screen closes it next
         FullSizeToggle(file.path in selected, stringResource(R.string.video_tile_selected), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { onToggle(file.path) }
