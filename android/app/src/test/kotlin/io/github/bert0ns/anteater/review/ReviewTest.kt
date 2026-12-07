@@ -1663,34 +1663,69 @@ class ReviewTest {
         assertEquals(IndexedFiles(count = 4, bytes = 460, hidden = 1), indexedFiles())
     }
 
-    @Test
-    fun `toggling a hidden app folder updates ranked file counts at once with no scan`() = test {
-        val backup = io.github.bert0ns.anteater.model.IndexedMedia(
-            MediaRef("${volume.path}/WhatsApp/Backups/a.bin", 100, 1, MediaType.FILE),
-            ReviewState.UNREVIEWED,
-            listOf(Signal("empty_temp", 1, Category.EXACT_DUPLICATE, 1f)),
-            emptySet(),
-        )
-        val visible = io.github.bert0ns.anteater.model.IndexedMedia(
-            MediaRef("${volume.path}/Download/a.bin", 100, 1, MediaType.FILE),
-            ReviewState.UNREVIEWED,
-            listOf(Signal("empty_temp", 1, Category.EXACT_DUPLICATE, 1f)),
-            emptySet(),
-        )
-        val photo = io.github.bert0ns.anteater.model.IndexedMedia(
-            MediaRef("${volume.path}/WhatsApp/Backups/pic.jpg", 100, 1, MediaType.IMAGE),
-            ReviewState.UNREVIEWED,
-            listOf(blurry(0.9f)),
-            emptySet(),
-        )
-        readImages = { listOf(backup, visible, photo) }
+    private fun file(path: String, bytes: Int, vararg signals: Signal): MediaRef = file(path, bytes).also {
+        runBlocking { if (signals.isNotEmpty()) index.setSignals(it.path, "exact_duplicate", 1, signals.toList()) }
+    }
 
-        assertEquals(1, counts(mediaType = MediaType.FILE)[Category.EXACT_DUPLICATE])
-        assertEquals(1, counts(mediaType = MediaType.IMAGE)[Category.BLURRY])
+    private suspend fun Review.fileDuplicates() = fileCategories().single { it.category == Category.EXACT_DUPLICATE }
+
+    @Test
+    fun `the files' categories count their copies, largest first, and the photos and videos never do`() = test {
+        val best = file("Download/small.pdf", 10, duplicate("small", Role.BEST))
+        val copy = file("Download/Old/small.pdf", 10, duplicate("small", Role.INFERIOR))
+        val bigBest = file("Download/big.zip", 300, duplicate("big", Role.BEST))
+        val bigCopy = file("Download/Old/big.zip", 300, duplicate("big", Role.INFERIOR))
+
+        assertEquals(CategorySummary(Category.EXACT_DUPLICATE, 2, bytes = 310), fileDuplicates())
+        assertEquals(listOf(listOf(bigBest, bigCopy), listOf(best, copy)), page(Category.EXACT_DUPLICATE, mediaType = MediaType.FILE).groups.map { g -> g.images.map { it.image } })
+        assertEquals(listOf(false, true), page(Category.EXACT_DUPLICATE, mediaType = MediaType.FILE).groups.first().images.map { it.suggestTrash })
+        assertTrue(overviews().values.all { overview -> overview.categories.all { it.count == 0 } })
+        assertEquals(emptyList<ReviewGroup>(), page(Category.EXACT_DUPLICATE).groups)
+    }
+
+    @Test
+    fun `trashing a file's copy empties its category, and undo brings it back`() = test {
+        file("Download/a.pdf", 10, duplicate("g", Role.BEST))
+        val copy = file("Download/Old/a.pdf", 10, duplicate("g", Role.INFERIOR))
+
+        val decision = applyPage(page(Category.EXACT_DUPLICATE, mediaType = MediaType.FILE), setOf(copy.path))
+
+        assertEquals(listOf(copy), decision.trashed)
+        assertEquals(0, fileDuplicates().count)
+
+        undo(decision)
+
+        assertEquals(1, fileDuplicates().count)
+    }
+
+    @Test
+    fun `a file whose best copy is in a hidden app folder is offered with nothing preselected`() = test {
+        file("WhatsApp/Backups/a.bin", 100, duplicate("g", Role.BEST))
+        val copy = file("Download/a.bin", 100, duplicate("g", Role.INFERIOR))
+
+        val group = page(Category.EXACT_DUPLICATE, mediaType = MediaType.FILE).groups.single()
+
+        assertEquals(listOf(copy), group.images.map { it.image })
+        assertTrue(group.hasHiddenBestCopy)
+        assertFalse(group.images.single().suggestTrash)
 
         shownHidden = setOf("whatsapp_backups")
-        assertEquals(2, counts(mediaType = MediaType.FILE)[Category.EXACT_DUPLICATE])
-        assertEquals(1, counts(mediaType = MediaType.IMAGE)[Category.BLURRY])
+        val shown = page(Category.EXACT_DUPLICATE, mediaType = MediaType.FILE).groups.single()
+        assertFalse(shown.hasHiddenBestCopy)
+        assertEquals(listOf(false, true), shown.images.map { it.suggestTrash })
+    }
+
+    @Test
+    fun `toggling a hidden app folder updates the files' category at once with no scan`() = test {
+        file("WhatsApp/Backups/a.bin", 100, duplicate("hidden", Role.INFERIOR))
+        file("WhatsApp/Backups/b.bin", 100, duplicate("hidden", Role.BEST))
+        file("Download/c.bin", 50, duplicate("seen", Role.INFERIOR))
+        file("Download/d.bin", 50, duplicate("seen", Role.BEST))
+
+        assertEquals(1, fileDuplicates().count)
+
+        shownHidden = setOf("whatsapp_backups")
+        assertEquals(2, fileDuplicates().count)
     }
 
     private fun installedApk(path: String, bytes: Int): MediaRef = file(path, bytes).also {
@@ -1706,7 +1741,7 @@ class ReviewTest {
         file("Download/unflagged.apk", 700)
         excludeFolder(File(volume, "Excluded").path)
 
-        assertEquals(listOf(CategorySummary(Category.INSTALLED_APK, 2, bytes = 1000)), fileCategories())
+        assertEquals(listOf(CategorySummary(Category.EXACT_DUPLICATE, 0), CategorySummary(Category.INSTALLED_APK, 2, bytes = 1000)), fileCategories())
         val page = page(Category.INSTALLED_APK, mediaType = MediaType.FILE)
         assertEquals(listOf(big, small), shown(page))
         assertEquals(2, page.remaining)
@@ -1722,7 +1757,7 @@ class ReviewTest {
 
         assertEquals(listOf(gone), decision.trashed)
         assertEquals(listOf(kept), decision.kept)
-        assertEquals(listOf(CategorySummary(Category.INSTALLED_APK, 0)), fileCategories())
+        assertEquals(listOf(CategorySummary(Category.EXACT_DUPLICATE, 0), CategorySummary(Category.INSTALLED_APK, 0)), fileCategories())
         undo(decision)
         assertEquals(listOf(gone, kept), shown(page(Category.INSTALLED_APK, mediaType = MediaType.FILE)))
     }

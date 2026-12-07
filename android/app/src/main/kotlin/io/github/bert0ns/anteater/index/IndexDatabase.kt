@@ -397,19 +397,25 @@ interface IndexDao {
     )
     suspend fun fileTotals(): List<StoredFileTotal>
 
-    /** Blocking, as [allSignals]: the files out of the trash that hold a signal of one of [categories]. */
+    /** Blocking, as [allSignals]: the files that hold a signal of one of [categories], the trashed ones too, since a group says when its best copy is there. */
     @Query(
-        """SELECT path, size, mtime_ns, review_state FROM images WHERE media_type = 'file' AND review_state != 'trashed'
+        """SELECT path, size, mtime_ns, review_state FROM images WHERE media_type = 'file'
            AND path IN (SELECT path FROM signals WHERE category IN (:categories)) ORDER BY path""",
     )
     fun flaggedFiles(categories: List<String>): List<StoredFlaggedFile>
 
-    /** Blocking: every signal of the paths that hold one of [categories]. */
-    @Query("SELECT * FROM signals WHERE path IN (SELECT path FROM signals WHERE category IN (:categories)) ORDER BY id")
+    /** Blocking: every signal of the files that hold one of [categories]. A photo's or a video's copies are in a category too, and stay out. */
+    @Query(
+        """SELECT * FROM signals WHERE path IN (SELECT path FROM signals WHERE category IN (:categories))
+           AND path IN (SELECT path FROM images WHERE media_type = 'file') ORDER BY id""",
+    )
     fun flaggedSignals(categories: List<String>): List<SignalRow>
 
-    /** Blocking: what those paths were kept with. */
-    @Query("SELECT * FROM kept_signals WHERE path IN (SELECT path FROM signals WHERE category IN (:categories))")
+    /** Blocking: what those files were kept with. */
+    @Query(
+        """SELECT * FROM kept_signals WHERE path IN (SELECT path FROM signals WHERE category IN (:categories))
+           AND path IN (SELECT path FROM images WHERE media_type = 'file')""",
+    )
     fun flaggedKeptSignals(categories: List<String>): List<KeptSignalRow>
 
     /** Unreviewed files of [kind] (any when null) after ([size], [path]) in the order of "Largest files": largest first, then by path. */

@@ -15,19 +15,19 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Groups files by type and size first, and hashes only the ones that share both, so a video with no twin is never read and
- * a group never mixes images and videos.
+ * Groups by media type and size first, and hashes only what shares both, so a video with no twin is never read and a group
+ * never mixes images, videos and other files. A file of 0 bytes is left out: two empty files are not copies of anything.
  */
 class ExactDuplicateDetector : GroupDetector {
     override val id = "exact_duplicate"
     override val version = 1
     override val category = Category.EXACT_DUPLICATE
-    override val mediaTypes = setOf(MediaType.IMAGE, MediaType.VIDEO)
+    override val mediaTypes = setOf(MediaType.IMAGE, MediaType.VIDEO, MediaType.FILE)
 
     override suspend fun analyze(images: List<MediaRef>, context: AnalysisContext): Map<MediaRef, List<Signal>> {
         val byHash = LinkedHashMap<String, MutableList<MediaRef>>()
-        for (sameSize in images.groupBy { it.mediaType to it.size }.values) {
-            if (sameSize.size < 2) continue
+        for ((key, sameSize) in images.groupBy { it.mediaType to it.size }) {
+            if (sameSize.size < 2 || key == MediaType.FILE to 0L) continue
             for (image in sameSize) {
                 val digest = try {
                     context.contentHash(image)

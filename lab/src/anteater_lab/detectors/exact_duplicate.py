@@ -9,13 +9,14 @@ from anteater_lab.model import GROUP_KEY, ROLE_KEY, Category, MediaRef, MediaTyp
 
 
 class ExactDuplicateDetector:
-    """Groups files by type and size first, and hashes only the ones that share both, so a video
-    with no twin is never read and a group never mixes images and videos."""
+    """Groups by media type and size first, and hashes only what shares both, so a video with no
+    twin is never read and a group never mixes images, videos and other files. A file of 0 bytes
+    is left out: two empty files are not copies of anything."""
 
     id = "exact_duplicate"
     version = 1
     category = Category.EXACT_DUPLICATE
-    media_types = frozenset({MediaType.IMAGE, MediaType.VIDEO})
+    media_types = frozenset({MediaType.IMAGE, MediaType.VIDEO, MediaType.FILE})
 
     def analyze(
         self, images: Sequence[MediaRef], context: AnalysisContext
@@ -24,8 +25,8 @@ class ExactDuplicateDetector:
         for image in images:
             by_size[image.media_type, image.size].append(image)
         by_hash = defaultdict(list)
-        for same_size in by_size.values():
-            if len(same_size) < 2:
+        for (media_type, size), same_size in by_size.items():
+            if len(same_size) < 2 or (media_type is MediaType.FILE and size == 0):
                 continue
             for image in same_size:
                 try:

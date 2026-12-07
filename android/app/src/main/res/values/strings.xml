@@ -512,6 +512,7 @@
     <string name="excluded_folder_snackbar">Excluded %1$s and its subfolders</string>
     <string name="excluded_copy">Another copy is in an excluded folder</string>
     <string name="trashed_best_copy">The best copy is in the trash</string>
+    <string name="hidden_best_copy">The best copy is in a hidden app folder</string>
     <string name="remove">Remove</string>
     <string name="nav_clean">Clean</string>
     <string name="nav_compress">Compress</string>

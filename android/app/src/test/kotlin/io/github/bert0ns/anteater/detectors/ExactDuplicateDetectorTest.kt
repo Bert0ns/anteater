@@ -100,8 +100,36 @@ class ExactDuplicateDetectorTest {
     }
 
     @Test
-    fun `it accepts images and videos`() {
-        assertEquals(setOf(MediaType.IMAGE, MediaType.VIDEO), ExactDuplicateDetector().mediaTypes)
+    fun `it accepts images, videos and files`() {
+        assertEquals(MediaType.entries.toSet(), ExactDuplicateDetector().mediaTypes)
+    }
+
+    @Test
+    fun `identical documents form a group`() {
+        val first = write("Download/a.pdf", "report", MediaType.FILE)
+        val second = write("Download/sub/a (1).pdf", "report", MediaType.FILE)
+
+        val signals = run(listOf(second, first))
+
+        assertEquals(Role.BEST.value, signals.evidence(first, ROLE_KEY))
+        assertEquals(Role.INFERIOR.value, signals.evidence(second, ROLE_KEY))
+    }
+
+    @Test
+    fun `empty files are not copies and are never hashed`() {
+        val hashed = mutableListOf<MediaRef>()
+        val context = AnalysisContext(contentHash = {
+            hashed += it
+            "same"
+        })
+
+        assertEquals(emptyMap<MediaRef, List<Signal>>(), run(listOf(write("a.tmp", "", MediaType.FILE), write("b.tmp", "", MediaType.FILE)), context))
+        assertEquals(emptyList<MediaRef>(), hashed)
+    }
+
+    @Test
+    fun `a file is never grouped with a photo`() {
+        assertEquals(emptyMap<MediaRef, List<Signal>>(), run(listOf(write("a.jpg", "same bytes"), write("b.pdf", "same bytes", MediaType.FILE))))
     }
 
     @Test

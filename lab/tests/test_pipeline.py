@@ -983,6 +983,48 @@ def test_no_image_step_receives_a_video(photos, index, monkeypatch):
     assert index.images()[1] == video  # found, and kept with its media type
 
 
+def copies_of_a_file(photos):
+    """Two copies of one file, one of them in a folder the review hides: the detector sees all."""
+    paths = (photos.resolve() / "Download/a.pdf", photos.resolve() / ".cache/a.pdf")
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"%PDF report")
+    return paths
+
+
+def test_a_normal_run_groups_identical_files_in_its_last_step_and_reads_no_other(
+    photos, index, monkeypatch
+):
+    first, second = copies_of_a_file(photos)
+    alone = photos.resolve() / "notes.txt"
+    alone.write_bytes(b"no other file has this size")
+    hashed, steps = [], []
+    real = pipeline.hashing.content_hash
+
+    def spy(image):
+        hashed.append(image.path)
+        return real(image)
+
+    monkeypatch.setattr(pipeline.hashing, "content_hash", spy)
+
+    pipeline.run(photos, index, progress=lambda step, done, total: steps.append(step))
+
+    assert categories(index, first) == categories(index, second) == {Category.EXACT_DUPLICATE}
+    assert alone not in hashed
+    assert steps[-2:] == ["exact_duplicate", "exact_duplicate"]
+    assert index.group_fingerprint("exact_duplicate:file", 1) is not None
+    assert pipeline.run(photos, index).detector_runs == 0
+
+
+def test_a_run_for_videos_alone_never_hashes_a_file(photos, index):
+    first, _ = copies_of_a_file(photos)
+
+    pipeline.run(photos, index, images=False, videos=True)
+
+    assert categories(index, first) == set()
+    assert index.group_fingerprint("exact_duplicate:file", 1) is None
+
+
 def test_a_run_reports_the_containers_the_walk_turned_away_by_an_unknown_brand(photos, index):
     (photos / "DCIM/Camera/a.mp4").write_bytes(b"\x00\x00\x00\x10ftypdash\x00\x00\x02\x00")
 
@@ -1174,6 +1216,8 @@ def test_the_image_run_and_the_video_run_of_a_group_detector_do_not_rerun_each_o
     root = videos.parent.parent
     pipeline.run(root, index, detectors=[], group_detectors=exact)
     pipeline.run(root, index, detectors=[], group_detectors=exact, images=False, videos=True)
+    # The video run found a file with no video track, which is new to the files' run.
+    pipeline.run(root, index, detectors=[], group_detectors=exact)
     steps = []
 
     for kwargs in ({}, {"images": False, "videos": True}):

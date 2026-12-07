@@ -93,9 +93,6 @@ val DETECTORS: List<Detector> = listOf(
 /** The detectors of files, run in the last phase of the normal scan (docs/design.md §5). */
 val FILE_DETECTORS: List<Detector> = listOf(InstalledApkDetector())
 
-/** The categories that have a detector for files: the ones the Files tab lists (docs/design.md §8). */
-val FILE_CATEGORIES: Set<Category> = FILE_DETECTORS.mapNotNull { it.category }.toSet()
-
 /**
  * The detectors that read no embedding and still skip a sticker. A sticker is listed under STICKER only and its signal there already gives
  * the highest likelihood, so blur and exposure cannot change its place, and faces were not shown to order stickers (docs/design.md §5).
@@ -114,6 +111,10 @@ val DETECTOR_CATEGORIES: Set<Category> =
 val VIDEO_ONLY_CATEGORIES: Set<Category> =
     GROUP_DETECTORS.filter { MediaType.IMAGE !in it.mediaTypes }.mapNotNull { it.category }.toSet() -
         (DETECTORS.filter { MediaType.IMAGE in it.mediaTypes }.mapNotNull { it.category } + GROUP_DETECTORS.filter { MediaType.IMAGE in it.mediaTypes }.mapNotNull { it.category }).toSet()
+
+/** The categories that have a detector for files, in the order of [Category]: the ones the Files tab lists (docs/design.md §8). */
+val FILE_CATEGORIES: Set<Category> =
+    (FILE_DETECTORS.mapNotNull { it.category } + GROUP_DETECTORS.filter { MediaType.FILE in it.mediaTypes }.mapNotNull { it.category }).sorted().toSet()
 
 /** The categories whose detectors take only files, which the Photos tab leaves out too. */
 val FILE_ONLY_CATEGORIES: Set<Category> = FILE_CATEGORIES - DETECTOR_CATEGORIES
@@ -334,6 +335,8 @@ class Pipeline(
         if (images) {
             imageSteps(found, stats, progress)
             fileSteps(found, stats, progress)
+            // The group detectors of the other files, such as their exact duplicates, end the normal scan (docs/design.md §5).
+            groupSteps(MediaType.FILE, found, emptyMap(), "", null, stats, progress)
         }
         if (images && videos) imagesDone(counted(found, stats))
         if (videos) videoSteps(found, stats, progress)
@@ -417,18 +420,20 @@ class Pipeline(
     }
 
     /**
-     * Runs the group detectors that accept [mediaType] on the files of that type, so a group never mixes images and videos.
-     * The image run and the video run each keep a fingerprint of their own, so neither runs the other's detectors again.
+     * Runs the group detectors that accept [mediaType] on the files of that type, so a group never mixes types.
+     * The runs on images, videos and other files each keep a fingerprint of their own, so none runs another's detectors again.
      * [frames] holds the videos' stored frames, in the order of their times.
      */
     private suspend fun groupSteps(mediaType: MediaType, found: Set<String>, embeddings: Map<String, FloatArray>, model: String, blur: Detector?, stats: Stats, progress: Progress, frames: Map<String, List<FloatArray>> = emptyMap()) {
         val media = index.images(setOf(mediaType)).filter { it.path in found }
         val video = mediaType == MediaType.VIDEO
+        val otherFiles = mediaType == MediaType.FILE
+        if (otherFiles && (media.isEmpty() || groupDetectors.none { MediaType.FILE in it.mediaTypes })) return
         // The exact detector skips an image whose content hash fails: the run stores those paths with its fingerprint.
         val hashFailed = mutableSetOf<String>()
         // Read once: a query per image took seconds on a 10,000-image library.
-        val perceptualHashes = index.perceptualHashes()
-        val metadata = index.allMetadata()
+        val perceptualHashes = if (otherFiles) emptyMap() else index.perceptualHashes()
+        val metadata = if (otherFiles) emptyMap() else index.allMetadata()
         val videoMetadata = if (video) index.allVideoMetadata() else emptyMap()
         val stored = StoredForClips()
         val context = AnalysisContext(
@@ -456,12 +461,17 @@ class Pipeline(
         val hashed = index.hashedPaths()
         // Burst reads blur's stored measure: a new blur version is new input, though no file changed.
         val blurInput = blur?.let { "${it.id}:${it.version}" }.orEmpty()
-        phase(if (video) "videoGroups" else "groupDetectors", stats) {
+        val phaseName = when (mediaType) {
+            MediaType.IMAGE -> "groupDetectors"
+            MediaType.VIDEO -> "videoGroups"
+            MediaType.FILE -> "fileGroups"
+        }
+        phase(phaseName, stats) {
             for (detector in groupDetectors) {
                 if (mediaType !in detector.mediaTypes) continue
                 val inputs = media
                 // The images keep the run they had, which a video run must not overwrite.
-                val runId = if (video) "${detector.id}:${mediaType.value}" else detector.id
+                val runId = if (mediaType == MediaType.IMAGE) detector.id else "${detector.id}:${mediaType.value}"
                 val step = if (video) VIDEO_GROUPS_STEP else detector.id
                 // A capture time read again, as by a migration, is new input to the takes though no file changed.
                 val captured = if (video) ":${videoMetadata.values.count { it.capturedInstant != null }}" else ""

@@ -93,6 +93,8 @@ data class ReviewGroup(
      * With one copy left the group is not offered at all.
      */
     val hasTrashedBestCopy: Boolean = false,
+    /** Files only: the best copy sits in a hidden app folder, so it is not listed and nothing is preselected to trash. */
+    val hasHiddenBestCopy: Boolean = false,
     /** The day, week or month the group is shown under when the review is grouped by date. */
     val date: LocalDate? = null,
 )
@@ -194,13 +196,15 @@ private data class GroupMembers(
     val hasNonTrashedBest: Set<String>,
     /** The best copy is a sticker, left out of the group's page but still there. */
     val withStickerBestCopy: Set<String>,
+    /** The best copy is a file in a hidden app folder, left out too. */
+    val withHiddenBestCopy: Set<String>,
 ) {
     /**
      * A group with no best copy to show and one listed copy or none: the best copy is in the trash or gone from
      * the index, and there is nothing to compare the copy with. Not offered, and not counted. Only the review
      * hides it: the index is untouched, so restoring the best copy brings the group back as it was.
      */
-    fun isHidden(group: String) = group !in hasNonTrashedBest && group !in withStickerBestCopy && members[group].orEmpty().size <= 1
+    fun isHidden(group: String) = group !in hasNonTrashedBest && group !in withStickerBestCopy && group !in withHiddenBestCopy && members[group].orEmpty().size <= 1
 }
 
 class Review(
@@ -311,15 +315,12 @@ class Review(
 
     /** The categories that have a file detector, with their candidate count and size, as the Files tab lists them. */
     suspend fun fileCategories(): List<CategorySummary> = withContext(Dispatchers.Default) {
-        val byCategory = fileCandidates()
+        val byCategory = rankingOf(MediaType.FILE).byCategory
         FILE_CATEGORIES.map { category ->
             val candidates = byCategory[category].orEmpty()
             CategorySummary(category, candidates.size, bytes = candidates.sumOf { it.image.ref.size })
         }
     }
-
-    /** The candidates among the files, read on each call: only a file with a signal is loaded. */
-    private suspend fun fileCandidates(): Map<Category, List<Candidate>> = Ranker.byCategory(rank(thresholds(), videoThresholds(), index.flaggedFiles(FILE_CATEGORIES), index.excludedFolders(), roots(), shownHidden()))
 
     /** Whether a scan has recorded a file: until then the Files tab says files appear after the next scan. */
     suspend fun hasFiles(): Boolean = index.hasFiles()
@@ -368,11 +369,35 @@ class Review(
         }
         val images = cached?.images ?: readImages()
         val excluded = cached?.excluded ?: index.excludedFolders()
+        val groups = cached?.takeIf { it.roots == roots && it.shownHidden == shownHidden }?.groups
+        return build(version, images, excluded, thresholds, videoThresholds, favorites, roots, shownHidden, groups).also(::store)
+    }
+
+    /**
+     * The photos' and videos' ranking, or the files' own. The files' is read on each call and not kept: only a file with a
+     * signal is loaded (docs/design.md §8).
+     */
+    private suspend fun rankingOf(mediaType: MediaType): Ranking = if (mediaType == MediaType.FILE) {
+        build(index.filesVersion, index.flaggedFiles(FILE_CATEGORIES), index.excludedFolders(), thresholds(), videoThresholds(), emptySet(), roots(), shownHidden())
+    } else {
+        ranking()
+    }
+
+    private fun build(
+        version: Long,
+        images: List<IndexedMedia>,
+        excluded: List<String>,
+        thresholds: Map<Category, Float>,
+        videoThresholds: Map<Category, Float>,
+        favorites: Set<String>,
+        roots: List<String>,
+        shownHidden: Set<String>,
+        cachedGroups: Map<Category, GroupMembers>? = null,
+    ): Ranking {
         // A copy, so a caller that changes its map afterwards does not change the key.
         val key = thresholds.toMap()
         val videoKey = videoThresholds.toMap()
-        val groups = cached?.takeIf { it.roots == roots && it.shownHidden == shownHidden }?.groups
-            ?: GROUP_CATEGORIES.associateWith { groupMembers(it, images, excluded, roots, shownHidden) }
+        val groups = cachedGroups ?: GROUP_CATEGORIES.associateWith { groupMembers(it, images, excluded, roots, shownHidden) }
         // The favourite signal is not stored: the gallery can change it any time, and a scan is no reason to wait.
         val protected = if (favorites.isEmpty()) images else images.map { if (it.ref.path in favorites) it.copy(signals = it.signals + FAVORITE_SIGNAL) else it }
         val ranked = Ranker.byCategory(rank(key, videoKey, protected, excluded, roots, shownHidden))
@@ -380,7 +405,7 @@ class Review(
             val members = groups[category] ?: return@mapValues candidates
             candidates.filterNot { candidate -> candidate.hiddenIn(category, members) }
         }
-        return Ranking(version, images, excluded, key, videoKey, byCategory, ranked, groups, favorites, roots, shownHidden).also(::store)
+        return Ranking(version, images, excluded, key, videoKey, byCategory, ranked, groups, favorites, roots, shownHidden)
     }
 
     private fun List<Candidate>.of(mediaType: MediaType) = filter { it.image.ref.mediaType == mediaType }
@@ -404,24 +429,26 @@ class Review(
      */
     suspend fun page(category: Category, skipped: Set<String> = emptySet(), grouping: ReviewOrder = ReviewOrder.OFF, mediaType: MediaType = MediaType.IMAGE): Page = withContext(Dispatchers.Default) {
         traceSuspend("Review.page") {
-            if (mediaType == MediaType.FILE) return@traceSuspend filePage(category, skipped)
-            val ranking = ranking()
+            val ranking = rankingOf(mediaType)
+            // A file category is already largest first, and a file has no capture date to group by.
+            val order = if (mediaType == MediaType.FILE) ReviewOrder.OFF else grouping
             val candidates = ranking.byCategory[category].orEmpty().of(mediaType)
             val (hidden, groups) = (
                 if (category in GROUP_CATEGORIES) {
                     val otherCandidates = ranking.ranked.filterKeys { it != category }.values.flatten().map { it.image.ref.path }.toSet()
                     groups(category, candidates, ranking.groups.getValue(category), ranking.favorites, otherCandidates)
                 } else {
-                    singles(category, candidates, grouping, ranking.favorites)
+                    singles(category, candidates, order, ranking.favorites)
                 }
                 )
-                .let { all -> if (grouping == ReviewOrder.SIZE) all.sortedByDescending { group -> group.images.filter { it.isCandidate }.sumOf { it.image.size } } else all }
+                .let { all -> if (order == ReviewOrder.SIZE) all.sortedByDescending { group -> group.images.filter { it.isCandidate }.sumOf { it.image.size } } else all }
                 .partition { it.id in skipped }
             val page = mutableListOf<ReviewGroup>()
             var size = 0
             val groupLimit = videoGroupsPerPage(category, mediaType)
+            val rows = if (mediaType == MediaType.FILE) FILE_PAGE_SIZE else PAGE_SIZE
             for (group in groups) {
-                val full = if (groupLimit != null) page.size >= groupLimit else size + group.images.size > PAGE_SIZE
+                val full = if (groupLimit != null) page.size >= groupLimit else size + group.images.size > rows
                 if (page.isNotEmpty() && full) break
                 page += group
                 size += group.images.size
@@ -429,12 +456,6 @@ class Review(
             val skippedCandidates = hidden.sumOf { group -> group.images.count { it.isCandidate } }
             Page(page, candidates.size - skippedCandidates)
         }
-    }
-
-    /** A page of a file category: one file a group, [FILE_PAGE_SIZE] rows, in the ranker's order, largest first. */
-    private suspend fun filePage(category: Category, skipped: Set<String>): Page {
-        val (hidden, shown) = singles(category, fileCandidates()[category].orEmpty(), ReviewOrder.OFF, emptySet()).partition { it.id in skipped }
-        return Page(shown.take(FILE_PAGE_SIZE), shown.size)
     }
 
     /**
@@ -614,8 +635,9 @@ class Review(
         val withTrashedBestCopy = mutableSetOf<String>()
         val hasNonTrashedBest = mutableSetOf<String>()
         val withStickerBestCopy = mutableSetOf<String>()
+        val withHiddenBestCopy = mutableSetOf<String>()
         for (image in images) {
-            if (image.ref.mediaType == MediaType.FILE && isHidden(image.ref.path, roots, shownHidden)) continue
+            val inHiddenFolder = image.ref.mediaType == MediaType.FILE && isHidden(image.ref.path, roots, shownHidden)
             val isExcluded = isExcluded(image.ref.path, excluded)
             for (signal in image.signals) {
                 if (signal.kind != category) continue
@@ -623,6 +645,10 @@ class Review(
                 val role = Role.entries.firstOrNull { it.value == signal.evidence[ROLE_KEY] } ?: continue
                 if (image.reviewState == ReviewState.TRASHED) {
                     if (role == Role.BEST) withTrashedBestCopy += group
+                    continue
+                }
+                if (inHiddenFolder) {
+                    if (role == Role.BEST) withHiddenBestCopy += group
                     continue
                 }
                 if (isExcluded) {
@@ -641,7 +667,7 @@ class Review(
                 members.getOrPut(group) { mutableListOf() } += image to role
             }
         }
-        return GroupMembers(members, withExcludedCopy, withTrashedBestCopy, hasNonTrashedBest, withStickerBestCopy)
+        return GroupMembers(members, withExcludedCopy, withTrashedBestCopy, hasNonTrashedBest, withStickerBestCopy, withHiddenBestCopy)
     }
 
     private fun groups(
@@ -651,7 +677,7 @@ class Review(
         favorites: Set<String>,
         otherCandidates: Set<String> = emptySet(),
     ): List<ReviewGroup> {
-        val (members, withExcludedCopy, withTrashedBestCopy, hasNonTrashedBest, _) = groupMembers
+        val (members, withExcludedCopy, withTrashedBestCopy, hasNonTrashedBest) = groupMembers
         val order = LinkedHashSet<String>()
         val candidateScores = mutableMapOf<String, Float>()
         val candidateReasons = mutableMapOf<String, List<Signal>>()
@@ -685,6 +711,7 @@ class Review(
                 images = items.sortedByDescending { it.isBest },
                 hasExcludedCopy = group in withExcludedCopy,
                 hasTrashedBestCopy = !hasBest && group in withTrashedBestCopy,
+                hasHiddenBestCopy = group in groupMembers.withHiddenBestCopy,
             )
         }
     }
