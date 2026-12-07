@@ -127,7 +127,8 @@ fun TrashScreen(
             Text(stringResource(activeTab.empty), Modifier.weight(1f).padding(16.dp))
         } else {
             // How long the trash keeps images is in Settings. Here the hint says how to look before restoring.
-            Text(stringResource(R.string.trash_hint), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+            // A file has no full size view yet, so its tab says only how to select.
+            Text(stringResource(if (activeTab == TrashTab.FILES) R.string.trash_hint_files else R.string.trash_hint), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
             // A grid per tab, so a scroll position does not carry over from one tab to the next.
             key(activeTab) {
                 LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.weight(1f), rememberLazyGridState()) {
@@ -281,6 +282,8 @@ private fun LazyGridScope.trashFiles(trashed: List<TrashedImage>, selected: Set<
         val size = Formatter.formatShortFileSize(LocalContext.current, item.original.size)
         val spokenDays = pluralStringResource(R.plurals.trash_tile_days_left, daysLeft.toInt(), daysLeft)
         val description = stringResource(R.string.tile_description, name, "$size. $spokenDays")
+        val content = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+        val secondary = if (isSelected) content else MaterialTheme.colorScheme.onSurfaceVariant
         Row(
             Modifier.fillMaxWidth()
                 .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
@@ -292,10 +295,10 @@ private fun LazyGridScope.trashFiles(trashed: List<TrashedImage>, selected: Set<
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(fileKind(item.original.path).icon), null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(painterResource(fileKind(item.original.path).icon), null, Modifier.size(32.dp), tint = secondary)
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                Text(name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.bodyLarge)
-                Text("$size · ${stringResource(R.string.days_left, daysLeft)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, color = content, style = MaterialTheme.typography.bodyLarge)
+                Text("$size · ${stringResource(R.string.days_left, daysLeft)}", style = MaterialTheme.typography.bodySmall, color = secondary)
             }
             if (isSelected) SelectedCheck()
         }

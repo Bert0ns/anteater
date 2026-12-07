@@ -201,6 +201,7 @@
     <string name="trash_empty_files">Nessun file nel cestino.</string>
     <string name="trash_empty_stickers">Nessuno sticker nel cestino.</string>
     <string name="trash_hint">Tocca per selezionare, tieni premuto per vedere a schermo intero.</string>
+    <string name="trash_hint_files">Tocca per selezionare.</string>
     <string name="days_left">%1$d gg</string>
     <plurals name="trash_tile_days_left">
         <item quantity="one">%d giorno rimasto</item>
