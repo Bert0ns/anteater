@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
@@ -20,6 +21,9 @@ import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.Decision
+import io.github.bert0ns.anteater.review.FILE_PAGE_SIZE
+import io.github.bert0ns.anteater.review.FileCount
+import io.github.bert0ns.anteater.review.FileItem
 import io.github.bert0ns.anteater.review.Overview
 import io.github.bert0ns.anteater.review.Page
 import io.github.bert0ns.anteater.review.Review
@@ -73,19 +77,22 @@ sealed interface Screen {
 
     /** "Largest videos" (docs/design.md §6.5, §8), opened from the Videos tab of Clean. */
     data object Videos : Screen
+
+    /** "Largest files" (docs/design.md §6.7, §8), opened from the Files tab of Clean. */
+    data object Files : Screen
 }
 
 /** The destination of the bar that this screen belongs to, and the one it goes back to. */
 val Screen.destination: Destination
     get() = when (this) {
-        Screen.Home, is Screen.Category, Screen.Videos -> Destination.Clean
+        Screen.Home, is Screen.Category, Screen.Videos, Screen.Files -> Destination.Clean
         is Screen.Trash -> from
         Screen.Compress -> Destination.Compress
         Screen.Settings, Screen.Thresholds, Screen.StorageMap, Screen.SpaceFreed, Screen.Licenses -> Destination.Settings
     }
 
 /** A full screen view covers the navigation bar. */
-val Screen.coversNavigation: Boolean get() = this is Screen.Category || this == Screen.Videos || this is Screen.Trash || this == Screen.Thresholds || this == Screen.StorageMap || this == Screen.SpaceFreed || this == Screen.Licenses
+val Screen.coversNavigation: Boolean get() = this is Screen.Category || this == Screen.Videos || this == Screen.Files || this is Screen.Trash || this == Screen.Thresholds || this == Screen.StorageMap || this == Screen.SpaceFreed || this == Screen.Licenses
 
 /** What the "Free now" dialog deletes: the trash items [decision] made that are still in the trash. */
 data class FreeNow(val decision: Decision, val items: List<TrashedImage>)
@@ -114,6 +121,20 @@ data class ReviewState(
     val videosWaiting: Int = 0,
     /** Paths of the videos selected on "Largest videos". Nothing is selected for the user. */
     val videoSelected: Set<String> = emptySet(),
+    /**
+     * What "Largest files" holds by kind. Read when the Files tab shows and after a scan or a change on it, never by the
+     * reload of the other tabs, which do not read file rows (#597 decision 8).
+     */
+    val fileSummary: Map<FileKind, FileCount> = emptyMap(),
+    /** The index holds a file, reviewed or not: before that, the Files tab says files appear after the next scan. */
+    val filesIndexed: Boolean = false,
+    /** The page of "Largest files" that shows, under [fileKind]. */
+    val files: List<FileItem> = emptyList(),
+    val filePage: Int = 0,
+    /** The kind chip of "Largest files", null for All. It goes back to All each time the list opens. */
+    val fileKind: FileKind? = null,
+    /** Paths of the files selected on "Largest files". Nothing is selected for the user. */
+    val fileSelected: Set<String> = emptySet(),
     val page: List<ReviewGroup> = emptyList(),
     /** Candidates the open category has left, the page included. */
     val remaining: Int = 0,
@@ -243,7 +264,7 @@ class ReviewViewModel @JvmOverloads constructor(
         refreshJob?.cancel()
         refreshJob = load {
             val lastScan = withContext(Dispatchers.IO) { app.lastScan.report }
-            it.copy(indexEmpty = photosUnscanned(lastScan), lastScan = lastScan).withOverviews(review.overviews()).withVideos()
+            it.copy(indexEmpty = photosUnscanned(lastScan), lastScan = lastScan).withOverviews(review.overviews()).withVideos().withFileSummary()
         }
     }
 
@@ -263,7 +284,32 @@ class ReviewViewModel @JvmOverloads constructor(
     /** The tab Clean opens on from now on, and shows now. */
     fun selectCleanTab(tab: CleanTab) {
         app.cleanTab.tab = tab
-        queue { it.copy(cleanTab = tab) }
+        if (tab == CleanTab.FILES) load { it.copy(cleanTab = tab).withFileSummary() } else queue { it.copy(cleanTab = tab) }
+    }
+
+    /** Opens "Largest files" on All, read again, with nothing selected for the user (docs/design.md §8). */
+    fun openFiles() = load {
+        it.copy(screen = Screen.Files, lastDecision = null, lastExclusion = null, fileKind = null, filePage = 0, fileSelected = emptySet()).withFiles()
+    }
+
+    /** Shows the files of [kind], or all of them, from the first page. The selection keeps only the files still listed. */
+    fun setFileKind(kind: FileKind?) = load { if (kind == it.fileKind) it else it.copy(fileKind = kind, filePage = 0).withFiles() }
+
+    /** A page is applied as a whole, as a category's: the selection keeps only the files on the new page. */
+    fun showFilePage(page: Int) = load { it.copy(filePage = page).withFiles() }
+
+    /** A file that left the list while the tap waited for a change has no selection to flip. */
+    fun toggleFile(path: String) = queue {
+        if (it.files.none { item -> item.file.path == path }) return@queue it
+        it.copy(fileSelected = if (path in it.fileSelected) it.fileSelected - path else it.fileSelected + path)
+    }
+
+    /** Trashes the files in [paths], or keeps them: the selection the user saw, as on "Largest videos". Files have no favourites. */
+    fun applyFiles(paths: Set<String>, trash: Boolean) = load { state ->
+        if (state.screen != Screen.Files || paths.isEmpty() || paths != state.fileSelected) return@load state
+        val chosen = state.files.filter { it.file.path in paths }.map { it.file }
+        val decision = if (trash) review.apply(chosen, emptyList()) else review.apply(emptyList(), chosen)
+        state.copy(lastDecision = decision, fileSelected = emptySet()).withFiles()
     }
 
     /** Opens "Largest videos", read again: the videos change with each scan and each trash. Nothing is selected for the user. */
@@ -511,6 +557,18 @@ class ReviewViewModel @JvmOverloads constructor(
         return copy(videoScanRan = withContext(Dispatchers.IO) { app.videoScans.ran }, videos = videos, videosIndexed = videos.isNotEmpty() || app.index.hasVideos(), videosWaiting = app.index.videosWaiting(), videoSelected = videoSelected intersect videos.mapTo(HashSet()) { it.video.path })
     }
 
+    /** The Files tab's figures, read only while it shows: the other tabs never read file rows (#597 decision 8). */
+    private suspend fun ReviewState.withFileSummary(): ReviewState = if (cleanTab != CleanTab.FILES && screen != Screen.Files) this else copy(fileSummary = review.fileSummary(), filesIndexed = review.hasFiles())
+
+    /** The page of "Largest files" read again, with the tab's figures. The selection keeps the files still listed. */
+    private suspend fun ReviewState.withFiles(): ReviewState {
+        val all = review.largestFiles(fileKind, (filePage + 1) * FILE_PAGE_SIZE)
+        // A keep or a trash can empty the last page: the last one left shows, from the same read.
+        val shownPage = filePage.coerceAtMost((all.size - 1).coerceAtLeast(0) / FILE_PAGE_SIZE)
+        val page = all.drop(shownPage * FILE_PAGE_SIZE)
+        return copy(files = page, filePage = shownPage, fileSelected = fileSelected intersect page.mapTo(HashSet()) { it.file.path }).withFileSummary()
+    }
+
     private fun ReviewState.withOverviews(overviews: Map<MediaType, Overview>): ReviewState {
         val photos = overviews.getValue(MediaType.IMAGE)
         return copy(categories = photos.categories, freeableBytes = photos.freeableBytes, videoCategories = overviews.getValue(MediaType.VIDEO).categories)
@@ -578,8 +636,8 @@ class ReviewViewModel @JvmOverloads constructor(
      */
     private suspend fun ReviewState.home(): ReviewState {
         val lastScan = withContext(Dispatchers.IO) { app.lastScan.report }
-        return copy(screen = Screen.Home, page = emptyList(), videoSelected = emptySet(), lastDecision = null, lastExclusion = null, skipped = emptySet(), indexEmpty = photosUnscanned(lastScan), lastScan = lastScan)
-            .withOverviews(review.overviews()).withVideos()
+        return copy(screen = Screen.Home, page = emptyList(), videoSelected = emptySet(), fileSelected = emptySet(), lastDecision = null, lastExclusion = null, skipped = emptySet(), indexEmpty = photosUnscanned(lastScan), lastScan = lastScan)
+            .withOverviews(review.overviews()).withVideos().withFileSummary()
     }
 
     /**
@@ -676,7 +734,8 @@ class ReviewViewModel @JvmOverloads constructor(
                 next.copy(marked = next.marked - orphans.toSet())
             }
             Screen.Videos -> changed.withVideos()
-            Screen.Home -> changed.withOverviews(review.overviews()).withVideos()
+            Screen.Files -> changed.withFiles()
+            Screen.Home -> changed.withOverviews(review.overviews()).withVideos().withFileSummary()
             is Screen.Trash -> changed.copy(trashed = review.trashed())
             else -> changed
         }
@@ -690,6 +749,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val undone = state.copy(lastDecision = null, stayedInTrash = stayed, stayedElsewhere = elsewhere)
         if (decision.afterShare) return@load undone.afterShareChange()
         if (state.screen == Screen.Videos) return@load undone.withVideos()
+        if (state.screen == Screen.Files) return@load undone.withFiles()
         val category = (state.screen as? Screen.Category)?.category ?: return@load undone
         undone.showing(pageFor(category, state))
     }

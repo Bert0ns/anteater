@@ -776,7 +776,7 @@
           {
             "id": "not-covered",
             "q": "What does Anteater not cover?",
-            "a": "Cloud libraries such as Google Photos, iOS and desktop are not covered. Anteater cleans the photos and videos on an Android phone, and only those: not audio, documents or other files. It needs Android 11 or newer."
+            "a": "Cloud libraries such as Google Photos, iOS and desktop are not covered. Anteater cleans the photos and videos on an Android phone, and its other files: the Files tab of Clean lists documents, archives, APKs, audio and the rest, largest first. Files in WhatsApp's databases and backups and in folders whose name starts with a dot stay hidden, and Settings can show them. It needs Android 11 or newer."
           },
           {
             "id": "video-compression",

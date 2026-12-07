@@ -275,6 +275,22 @@
         <item quantity="many">%d di video non ancora analizzati</item>
     </plurals>
     <string name="videos_none_left">Non ci sono altri video da rivedere.</string>
+    <!-- The Files tab of Clean and "Largest files" (docs/design.md §6.7, §8). -->
+    <string name="files_largest">File più grandi</string>
+    <string name="files_after_scan">I file compaiono dopo la prossima scansione.</string>
+    <string name="files_none_left">Non ci sono altri file da rivedere.</string>
+    <string name="files_hint">Tocca un file per selezionarlo. Nessun file è selezionato in anticipo.</string>
+    <plurals name="files_trash">
+        <item quantity="one">Cestina %1$d file, %2$s</item>
+        <item quantity="other">Cestina %1$d file, %2$s</item>
+        <item quantity="many">Cestina %1$d di file, %2$s</item>
+    </plurals>
+    <string name="file_kind_all">Tutti</string>
+    <string name="file_kind_document">Documenti</string>
+    <string name="file_kind_archive">Archivi</string>
+    <string name="file_kind_apk">APK</string>
+    <string name="file_kind_audio">Audio</string>
+    <string name="file_kind_other">Altro</string>
     <!-- A category of the Videos tab, and its review page (docs/design.md §8). -->
     <string name="videos_category_needs_scan">Richiede Scansiona i video</string>
     <plurals name="page_more_videos">

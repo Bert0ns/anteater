@@ -227,6 +227,16 @@ def test_by_category_lists_the_larger_of_two_equal_videos_first():
     assert names(Ranker.by_category(order)[Category.BLURRY]) == ["large", "small"]
 
 
+def test_by_category_lists_the_larger_of_two_equal_files_first():
+    # The path hash alone would put "small" first.
+    order = rank(
+        sized("small", 1_000_000, blur(0.9), media_type=MediaType.FILE),
+        sized("large", 900_000_000, blur(0.9), media_type=MediaType.FILE),
+    )
+
+    assert names(Ranker.by_category(order)[Category.BLURRY]) == ["large", "small"]
+
+
 def test_protection_lowers_a_video_by_its_factor_on_the_size():
     # Faces halve the people video: 1000 MB counts as 500, ahead of 400 MB and behind 600 MB.
     people = sized("people", 1_000_000_000, blur(0.9), faces())

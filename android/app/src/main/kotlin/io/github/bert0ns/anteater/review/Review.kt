@@ -4,6 +4,7 @@ package io.github.bert0ns.anteater.review
 
 import androidx.tracing.trace
 import io.github.bert0ns.anteater.compress.showBeforeScan
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.folders.hiddenFolderSummaries
 import io.github.bert0ns.anteater.folders.isExcluded
@@ -51,6 +52,12 @@ private val FAVORITE_SIGNAL = Signal("favorite", 1, Protection.FAVORITE, 1f)
 
 /** Images shown at once: a few screens of thumbnails, reviewed and applied together. */
 const val PAGE_SIZE = 48
+
+/** Files shown at once in "Largest files" (docs/design.md §8): rows, not tiles, so more of them fit. */
+const val FILE_PAGE_SIZE = 50
+
+/** Rows "Largest files" reads at once, past the ones in excluded and hidden folders. */
+private const val FILE_READ = 200
 
 /** Videos shown at once in a review of single videos and in "Largest videos" (docs/design.md §8, #457): a screen or two of tiles. */
 const val VIDEO_PAGE_SIZE = 16
@@ -124,6 +131,12 @@ data class ReviewItem(
  * the video steps have read the file, and an [unreadable] one stays in the list: the screen shows a placeholder and says so.
  */
 data class VideoItem(val video: MediaRef, val durationMs: Long?, val unreadable: Boolean, val isFavorite: Boolean, val pixels: Long? = null)
+
+/** A file in "Largest files" (docs/design.md §6.7). */
+data class FileItem(val file: MediaRef, val kind: FileKind)
+
+/** How many files "Largest files" holds of a kind, and their size. */
+data class FileCount(val count: Int, val bytes: Long)
 
 data class CategorySummary(val category: Category, val count: Int, val hasDetector: Boolean = true, val bytes: Long = 0)
 
@@ -262,6 +275,40 @@ class Review(
         val favorites = favorites()
         index.unreviewedVideos().filterNot { isExcluded(it.ref.path, excluded) }.map { VideoItem(it.ref, it.durationMs, it.unreadable, it.ref.path in favorites, it.pixels) }
     }
+
+    /**
+     * The first [limit] files of "Largest files" (docs/design.md §6.7): every unreviewed file of [kind] (any when null) outside the
+     * excluded and the hidden folders, flagged or not, largest first and then by path. Read in chunks, so a page is one read or a few.
+     */
+    suspend fun largestFiles(kind: FileKind? = null, limit: Int = FILE_PAGE_SIZE): List<FileItem> = withContext(Dispatchers.Default) {
+        val excluded = index.excludedFolders()
+        val roots = roots()
+        val shown = shownHidden()
+        val page = mutableListOf<FileItem>()
+        var after: MediaRef? = null
+        while (page.size < limit) {
+            val rows = index.largestFiles(kind, after, FILE_READ)
+            page += rows.filterNot { (ref) -> isExcluded(ref.path, excluded) || isHidden(ref.path, roots, shown) }.take(limit - page.size).map { (ref, kind) -> FileItem(ref, kind) }
+            if (rows.size < FILE_READ) break
+            after = rows.last().first
+        }
+        page
+    }
+
+    /** What "Largest files" holds by kind, from one aggregate query (#597 decision 8). A kind with no file is left out. */
+    suspend fun fileSummary(): Map<FileKind, FileCount> = withContext(Dispatchers.Default) {
+        val excluded = index.excludedFolders()
+        val roots = roots()
+        val shown = shownHidden()
+        // "$folder/" stands in for a file's path: both rules look at the folders above it.
+        index.unreviewedFileTotals()
+            .filterNot { isExcluded("${it.folder}/", excluded) || isHidden("${it.folder}/", roots, shown) }
+            .groupBy { it.kind }
+            .mapValues { (_, rows) -> FileCount(rows.sumOf { it.count }, rows.sumOf { it.bytes }) }
+    }
+
+    /** Whether a scan has recorded a file: until then the Files tab says files appear after the next scan. */
+    suspend fun hasFiles(): Boolean = index.hasFiles()
 
     /** How many candidates of a [mediaType] each category would list at [thresholds] and [videoThresholds], which are the ones in use by default. */
     suspend fun counts(
