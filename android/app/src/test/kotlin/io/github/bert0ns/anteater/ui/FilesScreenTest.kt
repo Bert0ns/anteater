@@ -4,11 +4,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -36,13 +40,13 @@ class FilesScreenTest {
 
     private class Applied(var paths: Set<String>? = null, var trash: Boolean? = null)
 
-    private fun show(applied: Applied = Applied(), onKind: (FileKind?) -> Unit = {}) {
+    private fun show(applied: Applied = Applied(), onKind: (FileKind?) -> Unit = {}, onExclude: (MediaRef) -> Unit = {}, shown: List<FileItem> = files) {
         compose.setContent {
             var selected by remember { mutableStateOf(emptySet<String>()) }
-            FilesScreen(files, summary, null, 0, selected, onKind, {}, { selected = if (it in selected) selected - it else selected + it }, { paths, trash ->
+            FilesScreen(shown, summary, null, 0, selected, onKind, {}, { selected = if (it in selected) selected - it else selected + it }, { paths, trash ->
                 applied.paths = paths
                 applied.trash = trash
-            })
+            }, onExclude)
         }
     }
 
@@ -81,6 +85,43 @@ class FilesScreenTest {
 
         assertEquals(setOf("/sdcard/Download/backup.zip", "/sdcard/Documents/report.pdf"), applied.paths)
         assertEquals(true, applied.trash)
+    }
+
+    @Test
+    fun `a long press opens the file at full size, and its checkbox selects it`() {
+        show()
+
+        compose.onNodeWithText("report.pdf").performTouchInput { longClick() }
+
+        compose.onAllNodesWithText("report.pdf").assertCountEquals(2) // the row and the view
+        compose.onAllNodesWithText("Documents").assertCountEquals(3) // the chip, the row's folder and the view's
+        compose.onNodeWithText("2.0 MB · ", substring = true).assertExists()
+        compose.onNodeWithText("Open with").assertExists()
+        compose.onNodeWithText("Selected").performClick()
+        compose.onNodeWithText("Selected").assertIsOn()
+        compose.onNodeWithText("Trash 1 file, 2.0\u00A0MB").assertExists()
+    }
+
+    @Test
+    fun `an APK has no Open with`() {
+        show(shown = listOf(FileItem(MediaRef("/sdcard/Download/app.apk", 1_000, 0, MediaType.FILE), FileKind.APK)))
+
+        compose.onNodeWithText("app.apk").performTouchInput { longClick() }
+
+        compose.onNodeWithText("Selected").assertExists()
+        compose.onNodeWithText("Open with").assertDoesNotExist()
+    }
+
+    @Test
+    fun `excluding the folder from the full size view closes it`() {
+        val excluded = mutableListOf<MediaRef>()
+        show(onExclude = { excluded += it })
+
+        compose.onNodeWithText("report.pdf").performTouchInput { longClick() }
+        compose.onNodeWithText("Never suggest this folder or its subfolders").performClick()
+
+        assertEquals(listOf(files[1].file), excluded)
+        compose.onNodeWithText("Selected").assertDoesNotExist()
     }
 
     @Test

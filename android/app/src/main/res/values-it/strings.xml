@@ -201,7 +201,6 @@
     <string name="trash_empty_files">Nessun file nel cestino.</string>
     <string name="trash_empty_stickers">Nessuno sticker nel cestino.</string>
     <string name="trash_hint">Tocca per selezionare, tieni premuto per vedere a schermo intero.</string>
-    <string name="trash_hint_files">Tocca per selezionare.</string>
     <string name="days_left">%1$d gg</string>
     <plurals name="trash_tile_days_left">
         <item quantity="one">%d giorno rimasto</item>
@@ -279,7 +278,9 @@
     <string name="files_largest">File più grandi</string>
     <string name="files_after_scan">I file compaiono dopo la prossima scansione.</string>
     <string name="files_none_left">Non ci sono altri file da rivedere.</string>
-    <string name="files_hint">Tocca un file per selezionarlo. Nessun file è selezionato in anticipo.</string>
+    <string name="files_hint">Tocca un file per selezionarlo, tienilo premuto per vederlo a schermo intero. Nessun file è selezionato in anticipo.</string>
+    <string name="open_with">Apri con</string>
+    <string name="open_with_failed">Impossibile aprire questo file</string>
     <plurals name="files_trash">
         <item quantity="one">Cestina %1$d file, %2$s</item>
         <item quantity="other">Cestina %1$d file, %2$s</item>

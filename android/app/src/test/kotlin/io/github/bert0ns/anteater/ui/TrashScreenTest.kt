@@ -548,19 +548,26 @@ class TrashScreenTest {
         compose.onNodeWithContentDescription("report.pdf", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Files").performClick()
         compose.onNodeWithText("1 file").assertExists()
-        compose.onNodeWithText("Tap to select.").assertExists()
+        compose.onNodeWithText("Tap to select, hold to see full size.").assertExists()
         compose.onNodeWithContentDescription("report.pdf. 412 MB. 27 days left").performClick()
 
         assertEquals(pdf, held)
     }
 
     @Test
-    fun `holding a file opens nothing, since a file has no full size view yet`() {
-        compose.setContent { TrashScreen(listOf(pdf), emptySet(), {}, { _, _ -> }, {}, {}) }
+    fun `holding a file opens it full size with its days left, and nothing to open or exclude it with`() {
+        var held: TrashedImage? = null
+        compose.setContent { TrashScreen(listOf(pdf), emptySet(), { held = it }, { _, _ -> }, {}, {}) }
 
         compose.onNodeWithContentDescription("report.pdf", substring = true).performTouchInput { longClick() }
 
-        compose.onNodeWithTag("fullSize").assertDoesNotExist()
+        compose.onNodeWithText("report.pdf").assertExists()
+        compose.onNodeWithText("Download").assertExists()
+        compose.onNodeWithText("27 days left").assertExists()
+        compose.onNodeWithText("Open with").assertDoesNotExist()
+        compose.onNodeWithText("Never suggest this folder or its subfolders").assertDoesNotExist()
+        compose.onNodeWithText("Selected").performClick()
+        assertEquals(pdf, held)
     }
 
     @Test

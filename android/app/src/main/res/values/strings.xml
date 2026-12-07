@@ -161,8 +161,6 @@
     <string name="trash_empty_files">No files in the trash.</string>
     <string name="trash_empty_stickers">No stickers in the trash.</string>
     <string name="trash_hint">Tap to select, hold to see full size.</string>
-    <!-- The hint on the Files tab of the trash: a file has no full size view yet. -->
-    <string name="trash_hint_files">Tap to select.</string>
     <string name="days_left">%1$dd left</string>
     <!-- Spoken form of days_left: a screen reader would spell out "26d". -->
     <plurals name="trash_tile_days_left">
@@ -238,7 +236,9 @@
     <string name="files_largest">Largest files</string>
     <string name="files_after_scan">Files appear after the next scan.</string>
     <string name="files_none_left">No more files to review.</string>
-    <string name="files_hint">Tap a file to select it. Nothing is selected for you.</string>
+    <string name="files_hint">Tap a file to select it, hold to see full size. Nothing is selected for you.</string>
+    <string name="open_with">Open with</string>
+    <string name="open_with_failed">Can\'t open this file</string>
     <plurals name="files_trash">
         <item quantity="one">Trash %1$d file, %2$s</item>
         <item quantity="other">Trash %1$d files, %2$s</item>
