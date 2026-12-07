@@ -25,7 +25,7 @@ class ExactDuplicateDetector : GroupDetector {
     override val mediaTypes = setOf(MediaType.IMAGE, MediaType.VIDEO, MediaType.FILE)
 
     override suspend fun analyze(images: List<MediaRef>, context: AnalysisContext): Map<MediaRef, List<Signal>> {
-        val byHash = LinkedHashMap<String, MutableList<MediaRef>>()
+        val byHash = LinkedHashMap<Pair<MediaType, String>, MutableList<MediaRef>>()
         for ((key, sameSize) in images.groupBy { it.mediaType to it.size }) {
             if (sameSize.size < 2 || key == MediaType.FILE to 0L) continue
             for (image in sameSize) {
@@ -34,16 +34,19 @@ class ExactDuplicateDetector : GroupDetector {
                 } catch (_: IOException) {
                     continue // unreadable or gone since the scan
                 }
-                byHash.getOrPut(digest) { mutableListOf() } += image
+                byHash.getOrPut(image.mediaType to digest) { mutableListOf() } += image
             }
         }
         val result = LinkedHashMap<MediaRef, List<Signal>>()
-        for ((digest, copies) in byHash) {
+        for ((key, copies) in byHash) {
             if (copies.size < 2) continue
+            val (mediaType, digest) = key
+            // Photos and videos keep the digest as their group id, which their kept signals hold.
+            val group = if (mediaType == MediaType.FILE) "${mediaType.value}:$digest" else digest
             val best = copies.minWith(PREFERENCE)
             for (image in copies) {
                 val (role, score) = if (image == best) Role.BEST to 0f else Role.INFERIOR to 1f
-                val evidence = mapOf(GROUP_KEY to digest, ROLE_KEY to role.value)
+                val evidence = mapOf(GROUP_KEY to group, ROLE_KEY to role.value)
                 result[image] = listOf(Signal(id, version, Category.EXACT_DUPLICATE, score, evidence))
             }
         }

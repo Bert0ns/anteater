@@ -1016,6 +1016,24 @@ def test_a_normal_run_groups_identical_files_in_its_last_step_and_reads_no_other
     assert pipeline.run(photos, index).detector_runs == 0
 
 
+def test_files_all_deleted_and_then_put_back_as_they_were_are_grouped_again(photos, index):
+    paths = copies_of_a_file(photos)
+    stats = [path.stat() for path in paths]
+    exact = [pipeline.ExactDuplicateDetector()]
+    pipeline.run(photos, index, detectors=[], group_detectors=exact)
+    for path in paths:
+        path.unlink()
+    pipeline.run(photos, index, detectors=[], group_detectors=exact)
+    for path, before in zip(paths, stats, strict=True):
+        path.write_bytes(b"%PDF report")
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+
+    pipeline.run(photos, index, detectors=[], group_detectors=exact)
+
+    for path in paths:
+        assert categories(index, path) == {Category.EXACT_DUPLICATE}
+
+
 def test_a_run_for_videos_alone_never_hashes_a_file(photos, index):
     first, _ = copies_of_a_file(photos)
 

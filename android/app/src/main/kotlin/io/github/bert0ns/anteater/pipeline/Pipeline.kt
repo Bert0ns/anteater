@@ -428,7 +428,8 @@ class Pipeline(
         val media = index.images(setOf(mediaType)).filter { it.path in found }
         val video = mediaType == MediaType.VIDEO
         val otherFiles = mediaType == MediaType.FILE
-        if (otherFiles && (media.isEmpty() || groupDetectors.none { MediaType.FILE in it.mediaTypes })) return
+        // Nothing to do without a detector for files that has files to read, or an earlier run's fingerprint to replace: the same files put back must run again.
+        if (otherFiles && groupDetectors.none { MediaType.FILE in it.mediaTypes && (media.isNotEmpty() || index.groupFingerprint("${it.id}:${mediaType.value}", it.version) != null) }) return
         // The exact detector skips an image whose content hash fails: the run stores those paths with its fingerprint.
         val hashFailed = mutableSetOf<String>()
         // Read once: a query per image took seconds on a 10,000-image library.

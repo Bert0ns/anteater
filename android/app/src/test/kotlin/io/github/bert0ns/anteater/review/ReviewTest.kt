@@ -1684,6 +1684,30 @@ class ReviewTest {
     }
 
     @Test
+    fun `the counts of the files are those of their category`() = test {
+        file("Download/a.pdf", 10, duplicate("g", Role.BEST))
+        file("Download/Old/a.pdf", 10, duplicate("g", Role.INFERIOR))
+
+        assertEquals(1, counts(mediaType = MediaType.FILE)[Category.EXACT_DUPLICATE])
+        assertEquals(0, counts()[Category.EXACT_DUPLICATE])
+    }
+
+    @Test
+    fun `a selection of files alone never asks the gallery for its favourites`() = runBlocking {
+        var asked = 0
+        val review = Review(index, AppTrash({ listOf(volume) }), favorites = {
+            asked++
+            emptySet()
+        })
+
+        review.favoritesAmong(listOf(file("Download/a.pdf", 10)))
+        assertEquals(0, asked)
+
+        review.favoritesAmong(listOf(image("a.jpg")))
+        assertEquals(1, asked)
+    }
+
+    @Test
     fun `trashing a file's copy empties its category, and undo brings it back`() = test {
         file("Download/a.pdf", 10, duplicate("g", Role.BEST))
         val copy = file("Download/Old/a.pdf", 10, duplicate("g", Role.INFERIOR))

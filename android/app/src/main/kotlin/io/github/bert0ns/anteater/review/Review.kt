@@ -332,7 +332,7 @@ class Review(
         mediaType: MediaType = MediaType.IMAGE,
     ): Map<Category, Int> = withContext(Dispatchers.Default) {
         traceSuspend("Review.counts") {
-            val byCategory = ranking(thresholds, videoThresholds).byCategory
+            val byCategory = rankingOf(mediaType, thresholds, videoThresholds).byCategory
             Category.entries.associateWith { byCategory[it].orEmpty().of(mediaType).size }
         }
     }
@@ -377,10 +377,10 @@ class Review(
      * The photos' and videos' ranking, or the files' own. The files' is read on each call and not kept: only a file with a
      * signal is loaded (docs/design.md §8).
      */
-    private suspend fun rankingOf(mediaType: MediaType): Ranking = if (mediaType == MediaType.FILE) {
-        build(index.filesVersion, index.flaggedFiles(FILE_CATEGORIES), index.excludedFolders(), thresholds(), videoThresholds(), emptySet(), roots(), shownHidden())
+    private suspend fun rankingOf(mediaType: MediaType, thresholds: Map<Category, Float> = this.thresholds(), videoThresholds: Map<Category, Float> = this.videoThresholds()): Ranking = if (mediaType == MediaType.FILE) {
+        build(index.filesVersion, index.flaggedFiles(FILE_CATEGORIES), index.excludedFolders(), thresholds, videoThresholds, emptySet(), roots(), shownHidden())
     } else {
-        ranking()
+        ranking(thresholds, videoThresholds)
     }
 
     private fun build(
@@ -514,8 +514,12 @@ class Review(
         decision.trashed - restored.toSet()
     }
 
-    /** Which of [images] the gallery marks as favourites right now, not when the page was read. */
-    suspend fun favoritesAmong(images: Collection<MediaRef>): Set<String> = favorites().let { favorites -> images.map { it.path }.filterTo(HashSet()) { it in favorites } }
+    /** Which of [images] the gallery marks as favourites right now, not when the page was read. A file is never one, so files alone ask nothing. */
+    suspend fun favoritesAmong(images: Collection<MediaRef>): Set<String> {
+        if (images.none { it.mediaType != MediaType.FILE }) return emptySet()
+        val favorites = favorites()
+        return images.map { it.path }.filterTo(HashSet()) { it in favorites }
+    }
 
     suspend fun trashed(): List<TrashedImage> = trash.trashed()
 
@@ -677,7 +681,6 @@ class Review(
         favorites: Set<String>,
         otherCandidates: Set<String> = emptySet(),
     ): List<ReviewGroup> {
-        val (members, withExcludedCopy, withTrashedBestCopy, hasNonTrashedBest) = groupMembers
         val order = LinkedHashSet<String>()
         val candidateScores = mutableMapOf<String, Float>()
         val candidateReasons = mutableMapOf<String, List<Signal>>()
@@ -689,8 +692,8 @@ class Review(
             candidateReasons[candidate.image.ref.path] = candidate.reasons
         }
         return order.map { group ->
-            val hasBest = group in hasNonTrashedBest
-            val items = members[group].orEmpty().map { (image, role) ->
+            val hasBest = group in groupMembers.hasNonTrashedBest
+            val items = groupMembers.members[group].orEmpty().map { (image, role) ->
                 val best = role == Role.BEST
                 ReviewItem(
                     image = image.ref,
@@ -709,9 +712,9 @@ class Review(
             ReviewGroup(
                 id = group,
                 images = items.sortedByDescending { it.isBest },
-                hasExcludedCopy = group in withExcludedCopy,
-                hasTrashedBestCopy = !hasBest && group in withTrashedBestCopy,
-                hasHiddenBestCopy = group in groupMembers.withHiddenBestCopy,
+                hasExcludedCopy = group in groupMembers.withExcludedCopy,
+                hasTrashedBestCopy = !hasBest && group in groupMembers.withTrashedBestCopy,
+                hasHiddenBestCopy = !hasBest && group in groupMembers.withHiddenBestCopy,
             )
         }
     }

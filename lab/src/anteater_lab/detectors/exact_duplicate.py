@@ -30,17 +30,19 @@ class ExactDuplicateDetector:
                 continue
             for image in same_size:
                 try:
-                    by_hash[context.content_hash(image)].append(image)
+                    by_hash[image.media_type, context.content_hash(image)].append(image)
                 except OSError:
                     continue  # unreadable or gone since the scan
         result = {}
-        for digest, copies in by_hash.items():
+        for (media_type, digest), copies in by_hash.items():
             if len(copies) < 2:
                 continue
+            # Photos and videos keep the digest as their group id, which their kept signals hold.
+            group = f"{media_type.value}:{digest}" if media_type is MediaType.FILE else digest
             best = min(copies, key=_preference)
             for image in copies:
                 role, score = (Role.BEST, 0.0) if image == best else (Role.INFERIOR, 1.0)
-                evidence = {GROUP_KEY: digest, ROLE_KEY: role}
+                evidence = {GROUP_KEY: group, ROLE_KEY: role}
                 result[image] = [
                     Signal(self.id, self.version, Category.EXACT_DUPLICATE, score, evidence)
                 ]

@@ -154,6 +154,17 @@ def test_empty_files_are_not_copies_and_are_never_hashed(tmp_path):
     assert hashed == []
 
 
+def test_two_photos_and_two_files_of_the_same_bytes_are_two_groups(tmp_path):
+    photos = [write(tmp_path, name, b"same bytes") for name in ("a.jpg", "b.jpg")]
+    files = [write(tmp_path, n, b"same bytes", MediaType.FILE) for n in ("a.pdf", "b.pdf")]
+
+    signals = run(photos + files)
+
+    groups = [signals[image][0].evidence[GROUP_KEY] for image in photos + files]
+    assert groups[0] == groups[1] != groups[2] == groups[3]
+    assert sum(s[0].evidence[ROLE_KEY] == Role.BEST for s in signals.values()) == 2
+
+
 def test_a_file_is_never_grouped_with_a_photo(tmp_path):
     photo = write(tmp_path, "a.jpg", b"same bytes")
     document = write(tmp_path, "b.pdf", b"same bytes", MediaType.FILE)

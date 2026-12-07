@@ -306,8 +306,6 @@ def _group_steps(
     videos = index.all_video_metadata() if video else {}
     stored = _StoredForClips(index, embedder) if video else None
     inputs = [i for i in index.images({media_type}) if i.path in found]
-    if media_type is MediaType.FILE and not inputs:
-        return
     # The exact detector skips an image whose content hash fails: the run stores those paths
     # with its fingerprint.
     hash_failed: set[str] = set()
@@ -359,6 +357,11 @@ def _group_steps(
         images = media_type is MediaType.IMAGE
         run_id = detector.id if images else f"{detector.id}:{media_type.value}"
         step = VIDEO_GROUPS_STEP if video else detector.id
+        # A run that finds no file has no work, unless an earlier one left a fingerprint to
+        # replace: the same files put back must run again.
+        no_files = media_type is MediaType.FILE and not inputs
+        if no_files and index.group_fingerprint(run_id, detector.version) is None:
+            continue
         # A detector that reads more than its files, such as the photos beside a clip, adds its
         # own inputs: a new photo runs it again and no other group detector.
         extra = getattr(detector, "inputs_key", None)

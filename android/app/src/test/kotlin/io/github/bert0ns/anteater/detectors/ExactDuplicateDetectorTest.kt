@@ -128,6 +128,20 @@ class ExactDuplicateDetectorTest {
     }
 
     @Test
+    fun `two photos and two files of the same bytes are two groups`() {
+        val photos = listOf(write("a.jpg", "same bytes"), write("b.jpg", "same bytes"))
+        val files = listOf(write("a.pdf", "same bytes", MediaType.FILE), write("b.pdf", "same bytes", MediaType.FILE))
+
+        val signals = run(photos + files)
+
+        val groups = (photos + files).map { signals.evidence(it, GROUP_KEY) }
+        assertEquals(groups[0], groups[1])
+        assertEquals(groups[2], groups[3])
+        assertNotEquals(groups[0], groups[2])
+        assertEquals(2, signals.keys.count { signals.evidence(it, ROLE_KEY) == Role.BEST.value })
+    }
+
+    @Test
     fun `a file is never grouped with a photo`() {
         assertEquals(emptyMap<MediaRef, List<Signal>>(), run(listOf(write("a.jpg", "same bytes"), write("b.pdf", "same bytes", MediaType.FILE))))
     }

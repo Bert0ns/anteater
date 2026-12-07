@@ -883,6 +883,40 @@ class PipelineTest {
     }
 
     @Test
+    fun `files all deleted and then put back as they were are grouped again`() {
+        val files = listOf(document("Download/a.pdf", "%PDF report"), document("Download/b.pdf", "%PDF report"))
+        // Whole seconds, so the files put back have the very mtime the first scan read.
+        val mtime = 1_700_000_000_000
+        files.forEach { it.setLastModified(mtime) }
+        val pipeline = Pipeline(index, detectors = emptyList(), groupDetectors = listOf(ExactDuplicateDetector()))
+        run(pipeline)
+        files.forEach { it.delete() }
+        run(pipeline)
+        files.forEach { file ->
+            file.writeText("%PDF report")
+            file.setLastModified(mtime)
+        }
+
+        run(pipeline)
+
+        assertEquals(listOf(files.map { it.path }.toSet()), exactGroups())
+    }
+
+    @Test
+    fun `a scan with only new files leaves the photos' and videos' ranking as it was`() {
+        photos()
+        run()
+        val version = index.version
+        document("Download/a.pdf", "%PDF report")
+        document("Download/b.pdf", "%PDF report")
+
+        val stats = run()
+
+        assertTrue("exact_duplicate:file" in stats.ranGroupDetectors)
+        assertEquals(version, index.version)
+    }
+
+    @Test
     fun `a run for videos alone never hashes a file`() {
         document("Download/a.pdf", "%PDF report")
         document("Download/b.pdf", "%PDF report")
