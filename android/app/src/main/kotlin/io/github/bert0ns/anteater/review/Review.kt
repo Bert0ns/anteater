@@ -500,7 +500,7 @@ class Review(
         return index.notTrashedFiles().filterNot { isExcluded(it.path, excluded) || isHidden(it.path, roots, shown) }
     }
 
-    /** The files the storage map counts, by folder and kind: not in the trash, in an excluded folder or in a hidden app folder (docs/design.md §8). */
+    /** The files the storage map counts, by folder and kind: neither in the trash, in an excluded folder nor in a hidden app folder (docs/design.md §8). */
     suspend fun visibleFileTotals(): List<FileTotal> {
         val excluded = index.excludedFolders()
         val roots = roots()

@@ -2173,13 +2173,16 @@ class ReviewViewModelTest {
             model.state.value.hiddenFolders,
         )
         assertEquals(emptySet<String>(), model.state.value.shownHiddenFolders)
+        settle(model) { it.state.value.storage != null }
+        assertEquals(2, model.state.value.storage?.hiddenFiles)
 
+        // The older file stays hidden by the dot folder rule, so one file shows at once, with no scan.
         model.setHiddenFolder("whatsapp_databases", hidden = false)
-        settle(model) { "whatsapp_databases" in it.state.value.shownHiddenFolders }
+        settle(model) { "whatsapp_databases" in it.state.value.shownHiddenFolders && it.state.value.storage?.hiddenFiles == 1 }
         assertEquals(setOf("whatsapp_databases"), app.hiddenFolders.shown)
 
         model.setHiddenFolder("whatsapp_databases", hidden = true)
-        settle(model) { it.state.value.shownHiddenFolders.isEmpty() }
+        settle(model) { it.state.value.shownHiddenFolders.isEmpty() && it.state.value.storage?.hiddenFiles == 2 }
         assertEquals(emptySet<String>(), app.hiddenFolders.shown)
     }
 }

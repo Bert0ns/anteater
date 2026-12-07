@@ -580,7 +580,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      * How many files, and how many bytes, each folder holds by kind, trash left out: the one aggregate the storage map and Settings
      * read, so they never load the file rows (docs/design.md §7). The exclusions and the hidden app folders are the caller's to apply.
      */
-    suspend fun fileTotals(): List<FileTotal> = dao.fileTotals().map { FileTotal(it.folder, FileKind.of(it.fileKind), it.count, it.bytes) }
+    suspend fun fileTotals(): List<FileTotal> = dao.fileTotals().map { FileTotal(it.folder, it.fileKind?.let(FileKind::of) ?: FileKind.OTHER, it.count, it.bytes) }
 
     /**
      * Every video the user has not reviewed, largest first: not in the trash and not kept. The excluded folders are the

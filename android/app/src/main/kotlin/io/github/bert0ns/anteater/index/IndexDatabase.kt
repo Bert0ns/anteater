@@ -265,7 +265,7 @@ data class StoredRef(val path: String, val size: Long, @ColumnInfo(name = "mtime
 /** A file row's path and the kind it was recorded with. */
 data class StoredKind(val path: String, @ColumnInfo(name = "file_kind") val fileKind: String?)
 
-data class StoredFileTotal(val folder: String, @ColumnInfo(name = "file_kind") val fileKind: String, val count: Int, val bytes: Long)
+data class StoredFileTotal(val folder: String, @ColumnInfo(name = "file_kind") val fileKind: String?, val count: Int, val bytes: Long)
 
 data class StoredFrameTime(val path: String, @ColumnInfo(name = "time_ms") val timeMs: Long)
 
