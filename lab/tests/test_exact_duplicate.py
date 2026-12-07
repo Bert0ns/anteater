@@ -87,9 +87,8 @@ def test_file_gone_since_the_scan_is_skipped(tmp_path):
     assert set(run([a, b, gone])) == {a, b}
 
 
-def test_the_detector_accepts_images_videos_and_files():
-    # Audio comes with #625.
-    assert accepted_media_types(ExactDuplicateDetector()) == set(MediaType) - {MediaType.AUDIO}
+def test_the_detector_accepts_every_media_type():
+    assert accepted_media_types(ExactDuplicateDetector()) == set(MediaType)
 
 
 def test_identical_videos_form_a_group_with_the_camera_copy_as_the_best(tmp_path):
@@ -171,3 +170,33 @@ def test_a_file_is_never_grouped_with_a_photo(tmp_path):
     document = write(tmp_path, "b.pdf", b"same bytes", MediaType.FILE)
 
     assert run([photo, document]) == {}
+
+
+def test_identical_audio_forms_an_audio_group_with_the_non_messaging_copy_as_the_best(tmp_path):
+    audio = MediaType.AUDIO
+    voice = "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes/PTT.opus"
+    received = write(tmp_path, voice, b"voice", audio)
+    saved = write(tmp_path, "Recordings/memo/saved.opus", b"voice", audio)
+
+    signals = run([received, saved])
+
+    assert signals[saved][0].evidence[ROLE_KEY] == Role.BEST
+    assert signals[received][0].evidence[ROLE_KEY] == Role.INFERIOR
+    group = signals[saved][0].evidence[GROUP_KEY]
+    assert group == f"audio:{AnalysisContext().content_hash(saved)}"
+    assert signals[received][0].evidence[GROUP_KEY] == group
+
+
+def test_empty_audio_and_audio_alone_in_its_size_are_never_hashed(tmp_path):
+    audio = MediaType.AUDIO
+    empty = [write(tmp_path, n, b"", audio) for n in ("a.opus", "b.opus")]
+    alone = write(tmp_path, "c.mp3", b"song", audio)
+    same_size_file = write(tmp_path, "d.pdf", b"text", MediaType.FILE)
+    hashed = []
+
+    def content_hash(image):
+        hashed.append(image)
+        return "same"
+
+    assert run([*empty, alone, same_size_file], AnalysisContext(content_hash=content_hash)) == {}
+    assert hashed == []

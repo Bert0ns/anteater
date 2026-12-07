@@ -1921,6 +1921,77 @@ class ReviewTest {
         assertEquals(2, fileDuplicates().count)
     }
 
+    private fun audio(path: String, bytes: Int, group: String, role: Role): MediaRef = audio(path, bytes).also {
+        runBlocking { index.setSignals(it.path, "exact_duplicate", 1, listOf(duplicate(group, role))) }
+    }
+
+    private suspend fun Review.audioDuplicates() = audioCategories().single { it.category == Category.EXACT_DUPLICATE }
+
+    @Test
+    fun `the audio's categories count its copies, largest first, apart from the files, the photos and the videos`() = test {
+        val best = audio("Music/small.mp3", 10, "audio:small", Role.BEST)
+        val copy = audio("Music/Old/small.mp3", 10, "audio:small", Role.INFERIOR)
+        val bigBest = audio("Music/big.wav", 300, "audio:big", Role.BEST)
+        val bigCopy = audio("Music/Old/big.wav", 300, "audio:big", Role.INFERIOR)
+        file("Download/a.pdf", 10, duplicate("file:g", Role.BEST))
+        file("Download/Old/a.pdf", 10, duplicate("file:g", Role.INFERIOR))
+
+        assertEquals(listOf(CategorySummary(Category.EXACT_DUPLICATE, 2, bytes = 310)), audioCategories())
+        val groups = page(Category.EXACT_DUPLICATE, mediaType = MediaType.AUDIO).groups
+        assertEquals(listOf(listOf(bigBest, bigCopy), listOf(best, copy)), groups.map { g -> g.images.map { it.image } })
+        assertEquals(listOf(false, true), groups.first().images.map { it.suggestTrash })
+        assertEquals(1, fileDuplicates().count)
+        assertEquals(2, counts(mediaType = MediaType.AUDIO)[Category.EXACT_DUPLICATE])
+        assertEquals(0, counts()[Category.EXACT_DUPLICATE])
+    }
+
+    @Test
+    fun `trashing an audio copy empties its category, and undo brings it back`() = test {
+        audio("Music/a.mp3", 10, "audio:g", Role.BEST)
+        val copy = audio("Music/Old/a.mp3", 10, "audio:g", Role.INFERIOR)
+
+        val decision = applyPage(page(Category.EXACT_DUPLICATE, mediaType = MediaType.AUDIO), setOf(copy.path))
+
+        assertEquals(listOf(copy), decision.trashed)
+        assertEquals(0, audioDuplicates().count)
+
+        undo(decision)
+
+        assertEquals(1, audioDuplicates().count)
+    }
+
+    @Test
+    fun `audio whose best copy is in a hidden app folder is offered with nothing preselected`() = test {
+        audio("WhatsApp/Backups/a.opus", 100, "audio:g", Role.BEST)
+        val copy = audio("Music/a.opus", 100, "audio:g", Role.INFERIOR)
+
+        val group = page(Category.EXACT_DUPLICATE, mediaType = MediaType.AUDIO).groups.single()
+
+        assertEquals(listOf(copy), group.images.map { it.image })
+        assertTrue(group.hasHiddenBestCopy)
+        assertFalse(group.images.single().suggestTrash)
+    }
+
+    @Test
+    fun `audio copies never reach the home reload of the photos and videos`() = test {
+        val photo = image("a.jpg", blurry(0.9f))
+        var reads = 0
+        readImages = {
+            reads++
+            index.indexedMedia()
+        }
+        val before = overviews()
+        val copies = listOf(audio("Music/a.mp3", 10), audio("Music/Old/a.mp3", 10))
+
+        // As the scan stores its run on audio.
+        index.setGroupSignals("exact_duplicate", 1, copies.zip(listOf(Role.BEST, Role.INFERIOR)).associate { (ref, role) -> ref.path to listOf(duplicate("audio:g", role)) })
+        index.setGroupFingerprint("exact_duplicate:audio", 1, "fingerprint")
+
+        assertEquals(before, overviews())
+        assertEquals("the ranking was not built again", 1, reads)
+        assertEquals(listOf(photo), index.indexedMedia().map { it.ref })
+    }
+
     private fun installedApk(path: String, bytes: Int): MediaRef = file(path, bytes).also {
         runBlocking { index.setSignals(it.path, "installed_apk", 1, listOf(Signal("installed_apk", 1, Category.INSTALLED_APK, 1f))) }
     }

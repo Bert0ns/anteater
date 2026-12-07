@@ -51,7 +51,9 @@ import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.Protection
 import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.ReviewState
+import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.model.SignalIdentity
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.review.ReviewGroup
@@ -925,6 +927,59 @@ class PipelineTest {
 
         assertEquals(emptyList<Set<String>>(), exactGroups())
         assertFalse(stats.ranGroupDetectors.any { it.endsWith(":file") })
+    }
+
+    @Test
+    fun `a normal run groups identical audio in a run of its own, last, and leaves the photos' and videos' ranking as it was`() {
+        photos()
+        run()
+        val version = index.version
+        val saved = document("Recordings/a.opus", "OggS voice note")
+        val forwarded = document("WhatsApp/Media/b.opus", "OggS voice note")
+        document("Download/c.bin", "OggS voice note")
+        document("Recordings/other.opus", "no other audio has this size")
+        val hashed = ConcurrentLinkedQueue<String>()
+        val pipeline = Pipeline(index, contentHasher = { contentHash(it).also { _ -> hashed += it.path } })
+
+        val stats = run(pipeline)
+
+        assertEquals(emptyList<Failure>(), stats.failures)
+        assertEquals(listOf(setOf(saved.path, forwarded.path)), exactGroups().filter { saved.path in it })
+        assertFalse(hashed.any { it.endsWith("other.opus") || it.endsWith("c.bin") })
+        assertTrue("exact_duplicate:audio" in stats.ranGroupDetectors)
+        assertEquals("audioGroups", stats.phaseMs.keys.last())
+        assertEquals(version, index.version)
+        assertTrue("exact_duplicate:audio" in run(pipeline).skippedGroupDetectors)
+    }
+
+    @Test
+    fun `audio kept under the group the migration renamed is not offered again`() {
+        val files = listOf(document("Recordings/a.opus", "OggS voice note"), document("WhatsApp/Media/b.opus", "OggS voice note"))
+        runBlocking {
+            // As the version 14 migration leaves them: kept, with the old `file:` group renamed to `audio:`.
+            val group = "audio:${contentHash(files[0].toMediaRef(MediaType.AUDIO))}"
+            for ((file, role) in files.zip(listOf(Role.BEST, Role.INFERIOR))) {
+                index.record(file.toMediaRef(MediaType.AUDIO))
+                index.restoreReviewState(file.path, ReviewState.KEPT, setOf(SignalIdentity(Category.EXACT_DUPLICATE, group, role.value)), setOf("exact_duplicate"))
+            }
+        }
+
+        run()
+
+        assertEquals(listOf(files.map { it.path }.toSet()), exactGroups())
+        val review = Review(index, AppTrash({ listOf(root) }))
+        assertEquals(emptyList<ReviewGroup>(), runBlocking { review.page(Category.EXACT_DUPLICATE, mediaType = MediaType.AUDIO) }.groups)
+    }
+
+    @Test
+    fun `a run for videos alone never hashes audio`() {
+        document("Recordings/a.opus", "OggS voice note")
+        document("Recordings/b.opus", "OggS voice note")
+
+        val stats = runBlocking { Pipeline(index, videoMetadataReader = ::readVideo).run(source, images = false, videos = true) }
+
+        assertEquals(emptyList<Set<String>>(), exactGroups())
+        assertFalse(stats.ranGroupDetectors.any { it.endsWith(":audio") })
     }
 
     @Test

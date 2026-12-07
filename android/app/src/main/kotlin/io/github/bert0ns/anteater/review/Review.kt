@@ -26,6 +26,7 @@ import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.SignalIdentity
+import io.github.bert0ns.anteater.pipeline.AUDIO_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.DETECTOR_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.FILE_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.FILE_ONLY_CATEGORIES
@@ -364,9 +365,14 @@ class Review(
     }
 
     /** The categories that have a file detector, with their candidate count and size, as the Files tab lists them. */
-    suspend fun fileCategories(): List<CategorySummary> = withContext(Dispatchers.Default) {
-        val byCategory = rankingOf(MediaType.FILE).byCategory
-        FILE_CATEGORIES.map { category ->
+    suspend fun fileCategories(): List<CategorySummary> = categoriesOf(MediaType.FILE, FILE_CATEGORIES)
+
+    /** The same for the Audio tab. */
+    suspend fun audioCategories(): List<CategorySummary> = categoriesOf(MediaType.AUDIO, AUDIO_CATEGORIES)
+
+    private suspend fun categoriesOf(mediaType: MediaType, categories: Set<Category>): List<CategorySummary> = withContext(Dispatchers.Default) {
+        val byCategory = rankingOf(mediaType).byCategory
+        categories.map { category ->
             val candidates = byCategory[category].orEmpty()
             CategorySummary(category, candidates.size, bytes = candidates.sumOf { it.image.ref.size })
         }
@@ -424,11 +430,12 @@ class Review(
     }
 
     /**
-     * The photos' and videos' ranking, or the files' and audio's own. The files' is read on each call and not kept: only a file with a
-     * signal is loaded (docs/design.md §8).
+     * The photos' and videos' ranking, or the files' or the audio's own. Those are read on each call and not kept: only a file or
+     * audio file with a signal is loaded (docs/design.md §8).
      */
     private suspend fun rankingOf(mediaType: MediaType, thresholds: Map<Category, Float> = this.thresholds(), videoThresholds: Map<Category, Float> = this.videoThresholds()): Ranking = if (mediaType !in PHOTOS_AND_VIDEOS) {
-        build(index.filesVersion, index.flaggedFiles(FILE_CATEGORIES), index.excludedFolders(), thresholds, videoThresholds, emptySet(), roots(), shownHidden())
+        val categories = if (mediaType == MediaType.AUDIO) AUDIO_CATEGORIES else FILE_CATEGORIES
+        build(index.filesVersion, index.flaggedFiles(mediaType, categories), index.excludedFolders(), thresholds, videoThresholds, emptySet(), roots(), shownHidden())
     } else {
         ranking(thresholds, videoThresholds)
     }
@@ -680,7 +687,7 @@ class Review(
             .sortedByDescending { it.date } // stable: the ranker's order holds inside a date
     }
 
-    /** Members in an [excluded] folder, hidden app folder (for files) or stickers are left out: the review never lists, trashes or keeps them here. */
+    /** Members in an [excluded] folder, hidden app folder (for files and audio) or stickers are left out: the review never lists, trashes or keeps them here. */
     private fun groupMembers(
         category: Category,
         images: List<IndexedMedia>,

@@ -8,6 +8,7 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
@@ -16,18 +17,19 @@ import java.io.IOException
 
 /**
  * Groups by media type and size first, and hashes only what shares both, so a video with no twin is never read and a group
- * never mixes images, videos and other files. A file of 0 bytes is left out: two empty files are not copies of anything.
+ * never mixes images, videos, audio and other files. A file or an audio file of 0 bytes is left out: two empty files are not
+ * copies of anything.
  */
 class ExactDuplicateDetector : GroupDetector {
     override val id = "exact_duplicate"
     override val version = 1
     override val category = Category.EXACT_DUPLICATE
-    override val mediaTypes = setOf(MediaType.IMAGE, MediaType.VIDEO, MediaType.FILE)
+    override val mediaTypes = MediaType.entries.toSet()
 
     override suspend fun analyze(images: List<MediaRef>, context: AnalysisContext): Map<MediaRef, List<Signal>> {
         val byHash = LinkedHashMap<Pair<MediaType, String>, MutableList<MediaRef>>()
         for ((key, sameSize) in images.groupBy { it.mediaType to it.size }) {
-            if (sameSize.size < 2 || key == MediaType.FILE to 0L) continue
+            if (sameSize.size < 2 || key.first !in PHOTOS_AND_VIDEOS && key.second == 0L) continue
             for (image in sameSize) {
                 val digest = try {
                     context.contentHash(image)
@@ -42,7 +44,7 @@ class ExactDuplicateDetector : GroupDetector {
             if (copies.size < 2) continue
             val (mediaType, digest) = key
             // Photos and videos keep the digest as their group id, which their kept signals hold.
-            val group = if (mediaType == MediaType.FILE) "${mediaType.value}:$digest" else digest
+            val group = if (mediaType in PHOTOS_AND_VIDEOS) digest else "${mediaType.value}:$digest"
             val best = copies.minWith(PREFERENCE)
             for (image in copies) {
                 val (role, score) = if (image == best) Role.BEST to 0f else Role.INFERIOR to 1f

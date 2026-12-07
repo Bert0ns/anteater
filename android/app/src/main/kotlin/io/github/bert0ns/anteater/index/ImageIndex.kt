@@ -672,16 +672,16 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     }.toMap()
 
     /**
-     * The files with a signal of one of [categories], as the ranker takes them: what the file categories list. Apart from
-     * [indexedMedia], so the Photos and Videos tabs never load a file row.
+     * The files, or the audio, with a signal of one of [categories], as the ranker takes them: what the categories of the
+     * Files or the Audio tab list. Apart from [indexedMedia], so the Photos and Videos tabs never load a file or audio row.
      */
-    suspend fun flaggedFiles(categories: Set<Category>): List<IndexedMedia> {
+    suspend fun flaggedFiles(mediaType: MediaType, categories: Set<Category>): List<IndexedMedia> {
         val values = categories.map { it.value }
         return readTransaction {
-            val signals = dao.flaggedSignals(values).groupBy({ it.path }, ::signal)
-            val seen = dao.flaggedKeptSignals(values).groupBy({ it.path }) { SignalIdentity(Kind.of(it.category), it.groupId, it.role) }
-            dao.flaggedFiles(values).map { row ->
-                IndexedMedia(MediaRef(row.path, row.size, row.mtimeNs, MediaType.FILE), ReviewState.of(row.reviewState), signals[row.path].orEmpty(), seen[row.path].orEmpty().toSet())
+            val signals = dao.flaggedSignals(mediaType.value, values).groupBy({ it.path }, ::signal)
+            val seen = dao.flaggedKeptSignals(mediaType.value, values).groupBy({ it.path }) { SignalIdentity(Kind.of(it.category), it.groupId, it.role) }
+            dao.flaggedFiles(mediaType.value, values).map { row ->
+                IndexedMedia(MediaRef(row.path, row.size, row.mtimeNs, mediaType), ReviewState.of(row.reviewState), signals[row.path].orEmpty(), seen[row.path].orEmpty().toSet())
             }
         }
     }

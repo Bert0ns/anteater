@@ -20,9 +20,11 @@ import androidx.compose.ui.test.performTouchInput
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
+import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.review.AudioItem
+import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.ReviewOrder
 import org.junit.Assert.assertEquals
@@ -160,6 +162,17 @@ class AudioScreenTest {
         indexed = true
         compose.onNodeWithText("Up to 5.2 MB can be freed").assertExists()
         compose.onNodeWithText("2 audio files · 5.2 MB").assertExists()
+    }
+
+    @Test
+    fun `the tab lists the categories under largest audio, and a tap on one opens it`() {
+        val opened = mutableListOf<Category>()
+        compose.setContent { AudioTab(summary, true, {}, categories = listOf(CategorySummary(Category.EXACT_DUPLICATE, 3, bytes = 2_000))) { opened += it } }
+
+        compose.onNodeWithText("3 audio files · 2.0 kB").assertExists()
+        compose.onNodeWithText("Exact copies").performClick()
+
+        assertEquals(listOf(Category.EXACT_DUPLICATE), opened)
     }
 
     @Test

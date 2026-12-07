@@ -1047,6 +1047,36 @@ def test_a_run_for_videos_alone_never_hashes_a_file(photos, index):
     assert index.group_fingerprint("exact_duplicate:file", 1) is None
 
 
+def copies_of_a_voice_note(photos):
+    """A voice note and its forwarded copy, beside a file of the same bytes."""
+    root = photos.resolve()
+    paths = (root / "Recordings/a.opus", root / "WhatsApp/Media/b.opus", root / "Download/c.bin")
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"OggS voice note")
+    return paths
+
+
+def test_a_normal_run_groups_identical_audio_with_a_fingerprint_of_its_own(photos, index):
+    saved, forwarded, other = copies_of_a_voice_note(photos)
+
+    pipeline.run(photos, index)
+
+    assert categories(index, saved) == categories(index, forwarded) == {Category.EXACT_DUPLICATE}
+    assert categories(index, other) == set()
+    assert index.group_fingerprint("exact_duplicate:audio", 1) is not None
+    assert pipeline.run(photos, index).detector_runs == 0
+
+
+def test_a_run_for_videos_alone_never_hashes_audio(photos, index):
+    saved, *_ = copies_of_a_voice_note(photos)
+
+    pipeline.run(photos, index, images=False, videos=True)
+
+    assert categories(index, saved) == set()
+    assert index.group_fingerprint("exact_duplicate:audio", 1) is None
+
+
 def test_a_run_reports_the_containers_the_walk_turned_away_by_an_unknown_brand(photos, index):
     (photos / "DCIM/Camera/a.mp4").write_bytes(b"\x00\x00\x00\x10ftypabcd\x00\x00\x02\x00")
 

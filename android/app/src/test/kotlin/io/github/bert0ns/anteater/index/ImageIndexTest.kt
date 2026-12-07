@@ -141,7 +141,7 @@ class ImageIndexTest {
             }
             try {
                 assertTrue(writing.await(5, TimeUnit.SECONDS))
-                val read = runBlocking { withTimeout(5_000) { file.flaggedFiles(setOf(Category.INSTALLED_APK)) } }
+                val read = runBlocking { withTimeout(5_000) { file.flaggedFiles(MediaType.FILE, setOf(Category.INSTALLED_APK)) } }
                 assertEquals(listOf(IndexedMedia(apk, ReviewState.UNREVIEWED, listOf(signal))), read)
             } finally {
                 release.countDown()
@@ -1557,7 +1557,7 @@ class ImageIndexTest {
         "shortClipInputs" to { shortClipInputs("mobileclip2_s0", 1, 1) },
         "allVideoMetadata" to { allVideoMetadata() },
         "indexedMedia" to { indexedMedia() },
-        "flaggedFiles" to { flaggedFiles(setOf(Category.INSTALLED_APK)) },
+        "flaggedFiles" to { flaggedFiles(MediaType.FILE, setOf(Category.INSTALLED_APK)) },
         "getVersion" to { version },
     )
 

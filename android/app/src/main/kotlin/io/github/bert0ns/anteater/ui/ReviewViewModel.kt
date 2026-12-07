@@ -145,6 +145,8 @@ data class ReviewState(
     val fileSelected: Set<String> = emptySet(),
     /** What "Largest audio" holds by source, read as [fileSummary] is, for the Audio tab. */
     val audioSummary: Map<AudioSource, FileCount> = emptyMap(),
+    /** The categories of the Audio tab, read with [audioSummary]. */
+    val audioCategories: List<CategorySummary> = emptyList(),
     /** The index holds audio, reviewed or not: before that, the Audio tab says it appears after the next scan. */
     val audioIndexed: Boolean = false,
     /** The page of "Largest audio" that shows, under [audioSource] and in [audioOrder]. */
@@ -648,7 +650,7 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /** The Audio tab's figures, read only while it shows, as the Files tab's. */
-    private suspend fun ReviewState.withAudioSummary(): ReviewState = if (cleanTab != CleanTab.AUDIO && screen != Screen.Audio) this else copy(audioSummary = review.audioSummary(), audioIndexed = review.hasAudio())
+    private suspend fun ReviewState.withAudioSummary(): ReviewState = if (cleanTab != CleanTab.AUDIO && screen != Screen.Audio) this else copy(audioSummary = review.audioSummary(), audioCategories = review.audioCategories(), audioIndexed = review.hasAudio())
 
     /** The page of "Largest audio" read again, with the tab's figures. The selection keeps the files still listed. */
     private suspend fun ReviewState.withAudio(): ReviewState = withAudioRows().withAudioSummary()
