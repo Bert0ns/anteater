@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -1411,6 +1412,131 @@ class ReviewViewModelTest {
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
         assertEquals(1, model.state.value.fileCategories.single { it.category == Category.EXACT_DUPLICATE }.count)
+    }
+
+    private fun recordAudio(path: String, size: Long) = runBlocking { app.index.record(MediaRef(path, size, 1L, MediaType.AUDIO)) }
+
+    private fun audioPaths(model: ReviewViewModel) = model.state.value.audio.map { it.file.path }
+
+    @Test
+    fun `the audio is read when the Audio tab opens, and the other tabs' reload leaves it alone`() {
+        recordAudio("/sdcard/Music/a.mp3", 10)
+        val model = ReviewViewModel(app)
+        model.selectCleanTab(CleanTab.PHOTOS)
+        model.refresh()
+        settle(model) { it.state.value.cleanTab == CleanTab.PHOTOS }
+        assertEquals(emptyMap<AudioSource, FileCount>(), model.state.value.audioSummary)
+
+        model.selectCleanTab(CleanTab.AUDIO)
+        settle(model) { it.state.value.audioIndexed }
+
+        assertEquals(mapOf(AudioSource.OTHER to FileCount(1, 10)), model.state.value.audioSummary)
+        assertEquals(emptyList<String>(), audioPaths(model))
+    }
+
+    @Test
+    fun `largest audio filters by source, trashes the selection and undoes it`() {
+        recordAudio("/sdcard/Music/song.mp3", 10)
+        recordAudio("/sdcard/Download/PTT-20260101-WA0001.opus", 20)
+        val model = ReviewViewModel(app)
+        model.openAudio()
+        settle(model) { audioPaths(it).size == 2 }
+        assertEquals(Screen.Audio, model.state.value.screen)
+        model.toggleAudio("/sdcard/Music/song.mp3")
+        model.toggleAudio("/sdcard/Download/PTT-20260101-WA0001.opus")
+        settle(model) { it.state.value.audioSelected.size == 2 }
+
+        model.setAudioSource(AudioSource.VOICE_NOTES)
+        settle(model) { audioPaths(it).size == 1 }
+        assertEquals(setOf("/sdcard/Download/PTT-20260101-WA0001.opus"), model.state.value.audioSelected)
+
+        model.applyAudio(model.state.value.audioSelected, trash = false)
+        settle(model) { audioPaths(it).isEmpty() }
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { audioPaths(it).size == 1 }
+
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Home }
+        model.openAudio()
+        settle(model) { audioPaths(it).size == 2 }
+        assertNull(model.state.value.audioSource)
+        assertEquals(emptySet<String>(), model.state.value.audioSelected)
+    }
+
+    @Test
+    fun `largest audio pages forward and back, and a page that empties shows the one before`() {
+        // 51 files, larger first by number: the second page holds the smallest alone.
+        for (n in 1..51) recordAudio("/sdcard/Music/%02d.mp3".format(n), 1000L - n)
+        val model = ReviewViewModel(app)
+        model.openAudio()
+        settle(model) { audioPaths(it).size == 50 }
+
+        model.showAudioPage(1)
+        model.showAudioPage(1) // a second tap on the same arrow
+        settle(model) { audioPaths(it) == listOf("/sdcard/Music/51.mp3") }
+        assertEquals(1, model.state.value.audioPage)
+
+        model.showAudioPage(0)
+        settle(model) { audioPaths(it).size == 50 }
+        assertEquals(0, model.state.value.audioPage)
+        model.showAudioPage(1)
+        settle(model) { audioPaths(it).size == 1 }
+
+        model.toggleAudio("/sdcard/Music/51.mp3")
+        settle(model) { it.state.value.audioSelected.size == 1 }
+        model.applyAudio(model.state.value.audioSelected, trash = false)
+        settle(model) { audioPaths(it).size == 50 }
+        assertEquals(0, model.state.value.audioPage)
+    }
+
+    @Test
+    fun `excluding a folder on a later page of largest audio counts the pages again`() {
+        for (n in 1..60) recordAudio("/sdcard/Big/%02d.mp3".format(n), 1000L - n)
+        for (n in 1..60) recordAudio("/sdcard/Small/%02d.mp3".format(n), 100L - n)
+        val model = ReviewViewModel(app)
+        model.openAudio()
+        settle(model) { audioPaths(it).size == 50 }
+        model.showAudioPage(1)
+        settle(model) { it.state.value.audioPage == 1 }
+
+        model.excludeFolder(MediaRef("/sdcard/Big/01.mp3", 999, 1L, MediaType.AUDIO))
+        settle(model) { it.state.value.lastExclusion != null }
+
+        // The 60 files left make two pages, and this one is still the second.
+        assertEquals(1, model.state.value.audioPage)
+        assertEquals((51..60).map { "/sdcard/Small/%02d.mp3".format(it) }, audioPaths(model))
+    }
+
+    @Test
+    fun `the order of largest audio is remembered`() {
+        recordAudio("/sdcard/Music/song.mp3", 10)
+        val model = ReviewViewModel(app)
+        model.openAudio()
+        settle(model) { audioPaths(it).size == 1 }
+        assertEquals(ReviewOrder.SIZE, model.state.value.audioOrder)
+
+        model.setAudioOrder(ReviewOrder.MONTH)
+        settle(model) { it.state.value.audio.single().date != null }
+
+        val reopened = ReviewViewModel(app)
+        reopened.openAudio()
+        settle(reopened) { audioPaths(it).size == 1 }
+        assertEquals(ReviewOrder.MONTH, reopened.state.value.audioOrder)
+    }
+
+    @Test
+    fun `excluding a folder from largest audio takes its audio off the list, and Undo brings it back`() {
+        recordAudio("/sdcard/Family/a.mp3", 10)
+        recordAudio("/sdcard/b.mp3", 20)
+        val model = ReviewViewModel(app)
+        model.openAudio()
+        settle(model) { audioPaths(it).size == 2 }
+
+        model.excludeFolder(MediaRef("/sdcard/Family/a.mp3", 10, 1L, MediaType.AUDIO))
+        settle(model) { audioPaths(it) == listOf("/sdcard/b.mp3") }
+
+        model.undoExclusion()
+        settle(model) { audioPaths(it).size == 2 }
     }
 
     @Test

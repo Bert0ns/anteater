@@ -297,17 +297,8 @@ fun SettingsScreen(
         if (storage != null) {
             item { Size(R.string.settings_storage_images, mediaTotal(R.plurals.category_images, storage.images)) }
             item { Size(R.string.settings_storage_videos, mediaTotal(R.plurals.videos_count, storage.videos)) }
-            item {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_storage_files)) },
-                    supportingContent = {
-                        Column {
-                            Text(mediaTotal(R.plurals.files_count, storage.files))
-                            if (storage.hiddenFiles > 0) Text(pluralStringResource(R.plurals.settings_storage_files_hidden, storage.hiddenFiles, storage.hiddenFiles))
-                        }
-                    },
-                )
-            }
+            item { IndexedRow(R.string.settings_storage_audio, mediaTotal(R.plurals.audio_count, storage.audio), storage.hiddenAudio) }
+            item { IndexedRow(R.string.settings_storage_files, mediaTotal(R.plurals.files_count, storage.files), storage.hiddenFiles) }
             storage.app?.let { item { Size(R.string.settings_storage_app, size(it)) } }
             item { Size(R.string.settings_storage_index, stringResource(R.string.settings_storage_index_size, size(storage.index))) }
             storage.cache?.let { item { Size(R.string.settings_storage_cache, size(it)) } }
@@ -357,6 +348,18 @@ private fun SectionTitle(title: Int) = Text(
 
 @Composable
 private fun Size(label: Int, size: String) = ListItem(headlineContent = { Text(stringResource(label)) }, supportingContent = { Text(size) })
+
+/** An "Indexed" row, which says how many of its files sit in hidden app folders when any does. */
+@Composable
+private fun IndexedRow(label: Int, total: String, hidden: Int) = ListItem(
+    headlineContent = { Text(stringResource(label)) },
+    supportingContent = {
+        Column {
+            Text(total)
+            if (hidden > 0) Text(pluralStringResource(R.plurals.settings_storage_files_hidden, hidden, hidden))
+        }
+    },
+)
 
 @Composable
 private fun mediaTotal(count: Int, total: MediaTotal) = stringResource(R.string.scan_joined, pluralStringResource(count, total.count, total.count), size(total.bytes))

@@ -200,6 +200,7 @@
     <string name="tab_stickers">Sticker</string>
     <string name="trash_empty_photos">Nessuna foto nel cestino.</string>
     <string name="trash_empty_videos">Nessun video nel cestino.</string>
+    <string name="trash_empty_audio">Nessun audio nel cestino.</string>
     <string name="trash_empty_files">Nessun file nel cestino.</string>
     <string name="trash_empty_stickers">Nessuno sticker nel cestino.</string>
     <string name="trash_hint">Tocca per selezionare, tieni premuto per vedere a schermo intero.</string>
@@ -262,6 +263,7 @@
     <string name="tab_photos">Foto</string>
     <string name="tab_videos">Video</string>
     <string name="tab_files">File</string>
+    <string name="tab_audio">Audio</string>
     <string name="videos_largest">Video più grandi</string>
     <plurals name="videos_count">
         <item quantity="one">%d video</item>
@@ -281,6 +283,17 @@
     <string name="files_after_scan">I file compaiono dopo la prossima scansione.</string>
     <string name="files_none_left">Non ci sono altri file da rivedere.</string>
     <string name="files_hint">Tocca un file per selezionarlo, tienilo premuto per vederlo a schermo intero. Nessun file è selezionato in anticipo.</string>
+    <string name="audio_largest">Audio più grandi</string>
+    <string name="audio_after_scan">L\'audio compare dopo la prossima scansione.</string>
+    <string name="audio_none_left">Non c\'è altro audio da rivedere.</string>
+    <string name="audio_source_voice_notes">Messaggi vocali</string>
+    <string name="audio_source_chat">Audio delle chat</string>
+    <string name="audio_order_size">Prima i più grandi</string>
+    <plurals name="audio_count">
+        <item quantity="one">%d file audio</item>
+        <item quantity="other">%d file audio</item>
+        <item quantity="many">%d di file audio</item>
+    </plurals>
     <string name="open_with">Apri con</string>
     <string name="open_with_failed">Impossibile aprire questo file</string>
     <plurals name="files_trash">
@@ -514,6 +527,7 @@
     <string name="settings_storage_trash">File nel cestino</string>
     <string name="settings_storage_images">Immagini indicizzate</string>
     <string name="settings_storage_videos">Video indicizzati</string>
+    <string name="settings_storage_audio">Audio indicizzati</string>
     <string name="settings_storage_files">File indicizzati</string>
     <plurals name="settings_storage_files_hidden">
         <item quantity="one">%d nelle cartelle nascoste delle app</item>
@@ -600,6 +614,7 @@
     <string name="space_freed_by_source">Da dove viene</string>
     <string name="space_freed_deleted_photos">Foto eliminate</string>
     <string name="space_freed_deleted_videos">Video eliminati</string>
+    <string name="space_freed_deleted_audio">Audio eliminati</string>
     <string name="space_freed_deleted_files">File eliminati</string>
     <string name="space_freed_compressed_photos">Foto compresse</string>
     <string name="space_freed_compressed_videos">Video compressi</string>
@@ -628,6 +643,11 @@
         <item quantity="one">Video: %1$s \u2022 %2$d video</item>
         <item quantity="other">Video: %1$s \u2022 %2$d video</item>
         <item quantity="many">Video: %1$s \u2022 %2$d di video</item>
+    </plurals>
+    <plurals name="storage_map_audio">
+        <item quantity="one">Audio: %1$s \u2022 %2$d file</item>
+        <item quantity="other">Audio: %1$s \u2022 %2$d file</item>
+        <item quantity="many">Audio: %1$s \u2022 %2$d di file</item>
     </plurals>
     <plurals name="storage_map_other_files">
         <item quantity="one">Altri file: %1$s \u2022 %2$d file</item>

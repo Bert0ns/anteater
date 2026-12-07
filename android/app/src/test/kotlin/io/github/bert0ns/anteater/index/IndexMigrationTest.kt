@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.time.DayOfWeek
 
 private const val NAME = "migration-test.sqlite"
 
@@ -313,6 +314,20 @@ class IndexMigrationTest {
                 assertNull(it.groupFingerprint("exact_duplicate:file", 1))
                 assertEquals("f2", it.groupFingerprint("exact_duplicate", 1))
             }
+        }
+    }
+
+    @Test
+    fun `version 14 opens with its audio, and the order of the largest lists indexed`() {
+        createDatabase(context, 14).use {
+            it.execSQL("INSERT INTO images (path, size, mtime_ns, media_type) VALUES ('/Music/song.mp3', 10, 1, 'audio')")
+        }
+
+        ImageIndex.open(context, NAME).use {
+            runBlocking { assertEquals(listOf("/Music/song.mp3"), it.largestAudio(null, null, DayOfWeek.MONDAY, null, 50).map { audio -> audio.ref.path }) }
+        }
+        context.openOrCreateDatabase(NAME, Context.MODE_PRIVATE, null).use {
+            it.rawQuery("SELECT name FROM sqlite_master WHERE name = 'images_by_size'", null).use { cursor -> assertEquals(1, cursor.count) }
         }
     }
 }

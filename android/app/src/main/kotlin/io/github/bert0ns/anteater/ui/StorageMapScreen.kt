@@ -107,6 +107,8 @@ fun StorageMapScreen(
                 val count = if (isDirectFiles) targetFolder.directCount else targetFolder.count
                 val videoSize = if (isDirectFiles) targetFolder.directVideoSize else targetFolder.videoSize
                 val videoCount = if (isDirectFiles) targetFolder.directVideoCount else targetFolder.videoCount
+                val audioSize = if (isDirectFiles) targetFolder.directAudioSize else targetFolder.audioSize
+                val audioCount = if (isDirectFiles) targetFolder.directAudioCount else targetFolder.audioCount
                 val fileSize = if (isDirectFiles) targetFolder.directFileSize else targetFolder.fileSize
                 val fileCount = if (isDirectFiles) targetFolder.directFileCount else targetFolder.fileCount
                 val summary = summary(size, count)
@@ -126,6 +128,13 @@ fun StorageMapScreen(
                 if (videoCount > 0) {
                     Text(
                         text = pluralStringResource(R.plurals.storage_map_video, videoCount, Formatter.formatShortFileSize(LocalContext.current, videoSize), videoCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (audioCount > 0) {
+                    Text(
+                        text = pluralStringResource(R.plurals.storage_map_audio, audioCount, Formatter.formatShortFileSize(LocalContext.current, audioSize), audioCount),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

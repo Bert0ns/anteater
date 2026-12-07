@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
@@ -278,7 +279,7 @@ class TrashScreenTest {
 
         compose.onNodeWithText("2 images").assertExists()
         compose.onNodeWithContentDescription("s.webp", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Stickers").performClick()
+        compose.onNodeWithText("Stickers").performScrollTo().performClick()
         compose.onNodeWithText("1 WhatsApp sticker").assertExists()
         compose.onNodeWithContentDescription("s.webp", substring = true).assertExists()
         compose.onNodeWithContentDescription("a.jpg", substring = true).assertDoesNotExist()
@@ -330,9 +331,9 @@ class TrashScreenTest {
         compose.onNodeWithContentDescription("a.jpg", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Select all").assertDoesNotExist()
         compose.onNodeWithText("Empty trash").assertExists()
-        compose.onNodeWithText("Stickers").performClick()
+        compose.onNodeWithText("Stickers").performScrollTo().performClick()
         compose.onNodeWithText("No stickers in the trash.").assertExists()
-        compose.onNodeWithText("Photos").performClick()
+        compose.onNodeWithText("Photos").performScrollTo().performClick()
         compose.onNodeWithContentDescription("a.jpg", substring = true).assertExists()
     }
 
@@ -363,7 +364,7 @@ class TrashScreenTest {
         }
 
         compose.onNodeWithContentDescription("a.jpg", substring = true).performClick()
-        compose.onNodeWithText("Stickers").performClick()
+        compose.onNodeWithText("Stickers").performScrollTo().performClick()
         compose.onNodeWithContentDescription("s.webp", substring = true).performClick()
 
         compose.onNodeWithText("Restore 2").performClick()
@@ -555,12 +556,15 @@ class TrashScreenTest {
     }
 
     @Test
-    fun `trashed audio is a row in the Files tab until it has a tab of its own, and opens full size`() {
+    fun `trashed audio is a row in the Audio tab, is restored from there, and opens full size`() {
         val song = pdf.copy(original = MediaRef("/sdcard/Music/song.mp3", 412_000_000, 0, MediaType.AUDIO), file = File("/sdcard/.anteater-trash/a/song.mp3"))
-        compose.setContent { TrashScreen(trashed + song, emptySet(), {}, { _, _ -> }, {}, {}) }
+        var held: TrashedImage? = null
+        compose.setContent { TrashScreen(trashed + song, emptySet(), { held = it }, { _, _ -> }, {}, {}) }
 
-        compose.onNodeWithText("Files").performClick()
-        compose.onNodeWithText("1 file").assertExists()
+        compose.onNodeWithText("Audio").performClick()
+        compose.onNodeWithText("1 audio file").assertExists()
+        compose.onNodeWithContentDescription("song.mp3. 412 MB. 27 days left").performClick()
+        assertEquals(song, held)
         compose.onNodeWithContentDescription("song.mp3", substring = true).performTouchInput { longClick() }
 
         compose.onNodeWithText("song.mp3").assertExists()
@@ -584,10 +588,10 @@ class TrashScreenTest {
     }
 
     @Test
-    fun `the tabs are Photos, Videos, Files and Stickers, in that order`() {
+    fun `the tabs are Photos, Videos, Audio, Files and Stickers, in that order`() {
         compose.setContent { TrashScreen(trashed, emptySet(), {}, { _, _ -> }, {}, {}) }
 
-        val tabs = listOf("Photos", "Videos", "Files", "Stickers").map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.left }
+        val tabs = listOf("Photos", "Videos", "Audio", "Files", "Stickers").map { compose.onNodeWithText(it).fetchSemanticsNode().positionInRoot.x }
         assertEquals(tabs.sorted(), tabs)
     }
 
@@ -598,7 +602,7 @@ class TrashScreenTest {
         compose.onNodeWithText("Files").performClick()
         compose.onNodeWithText("1 file").assertExists()
         compose.onNodeWithContentDescription("pack.webp", substring = true).assertExists()
-        compose.onNodeWithText("Stickers").performClick()
+        compose.onNodeWithText("Stickers").performScrollTo().performClick()
         compose.onNodeWithText("1 WhatsApp sticker").assertExists()
         compose.onNodeWithContentDescription("pack.webp", substring = true).assertDoesNotExist()
     }

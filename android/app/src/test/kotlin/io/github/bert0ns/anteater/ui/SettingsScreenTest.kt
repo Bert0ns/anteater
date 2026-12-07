@@ -339,6 +339,16 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun `settings shows the indexed audio with its space and how much sits in hidden app folders`() {
+        val storage = StorageUse(app = null, cache = null, index = 0, embeddings = 0, trash = 0, images = NO_MEDIA, videos = NO_MEDIA, audio = MediaTotal(24_012, 1_940_000_000L), hiddenAudio = 7)
+        compose.setContent { SettingsScreen(storage = storage) }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Indexed audio"))
+        compose.onNodeWithText("24012 audio files · 1.9 GB").assertExists()
+        compose.onNodeWithText("7 in hidden app folders").assertExists()
+    }
+
+    @Test
     fun `settings shows the indexed files with their space and how many sit in hidden app folders`() {
         val storage = StorageUse(app = null, cache = null, index = 0, embeddings = 0, trash = 0, images = NO_MEDIA, videos = NO_MEDIA, files = MediaTotal(25_305, 3_200_000_000L), hiddenFiles = 24_049)
         compose.setContent { SettingsScreen(storage = storage) }

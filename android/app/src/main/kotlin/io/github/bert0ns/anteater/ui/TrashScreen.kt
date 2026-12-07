@@ -30,7 +30,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,10 +71,11 @@ import kotlin.math.ceil
 
 private const val MILLIS_PER_DAY = 86_400_000.0
 
-/** The tabs of the trash (#526): stickers, videos and files apart from the photos, as thousands of them would bury the rest. */
+/** The tabs of the trash (#526): stickers, videos, audio and files apart from the photos, as thousands of them would bury the rest. */
 enum class TrashTab(@StringRes val label: Int, @StringRes val empty: Int, @PluralsRes val title: Int) {
     PHOTOS(R.string.tab_photos, R.string.trash_empty_photos, R.plurals.trash_section_images),
     VIDEOS(R.string.tab_videos, R.string.trash_empty_videos, R.plurals.trash_section_videos),
+    AUDIO(R.string.tab_audio, R.string.trash_empty_audio, R.plurals.audio_count),
     FILES(R.string.tab_files, R.string.trash_empty_files, R.plurals.trash_section_files),
     STICKERS(R.string.tab_stickers, R.string.trash_empty_stickers, R.plurals.trash_section_stickers),
 }
@@ -84,8 +85,8 @@ private fun firstNonEmptyTab(byTab: Map<TrashTab, List<TrashedImage>>) = TrashTa
 /** The tab [item] is listed in. A sticker is an image: a `.webp` sticker that is a ZIP is a file. */
 private fun tabOf(item: TrashedImage) = when (item.original.mediaType) {
     MediaType.VIDEO -> TrashTab.VIDEOS
-    // Audio gets a tab of its own in #623.
-    MediaType.AUDIO, MediaType.FILE -> TrashTab.FILES
+    MediaType.AUDIO -> TrashTab.AUDIO
+    MediaType.FILE -> TrashTab.FILES
     MediaType.IMAGE -> if (isStickerFolder(item.original.path)) TrashTab.STICKERS else TrashTab.PHOTOS
 }
 
@@ -119,9 +120,10 @@ fun TrashScreen(
             if (!loading) Text(stringResource(R.string.trash_empty), Modifier.padding(16.dp))
             return@Column
         }
-        PrimaryTabRow(activeTab.ordinal) {
+        // Scrollable, so five labels are never cut short on a narrow screen.
+        PrimaryScrollableTabRow(activeTab.ordinal, edgePadding = 0.dp) {
             for (tab in TrashTab.entries) {
-                Tab(tab == activeTab, { chosenTab = tab }, text = { Text(stringResource(tab.label), maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                Tab(tab == activeTab, { chosenTab = tab }, text = { Text(stringResource(tab.label), maxLines = 1) })
             }
         }
         if (currentItems.isEmpty()) {
@@ -142,7 +144,7 @@ fun TrashScreen(
                         }
                     }
                     val onHold: (TrashedImage) -> Unit = { fullSize = it }
-                    if (activeTab == TrashTab.FILES) trashFiles(currentItems, selected, onSelect, onHold) else trashItems(currentItems, selected, onSelect, onHold)
+                    if (activeTab == TrashTab.AUDIO || activeTab == TrashTab.FILES) trashFiles(currentItems, selected, onSelect, onHold) else trashItems(currentItems, selected, onSelect, onHold)
                 }
             }
         }
@@ -286,7 +288,7 @@ private fun LazyGridScope.trashItems(trashed: List<TrashedImage>, selected: Set<
     }
 }
 
-/** A file is a row: its kind's icon, its name, its size and its days left. */
+/** A file or audio file is a row: its icon, its name, its size and its days left. */
 private fun LazyGridScope.trashFiles(trashed: List<TrashedImage>, selected: Set<String>, onSelect: (TrashedImage) -> Unit, onHold: (TrashedImage) -> Unit) {
     items(trashed, key = { it.file.path }, span = { GridItemSpan(maxLineSpan) }) { item ->
         val daysLeft = daysLeft(item)

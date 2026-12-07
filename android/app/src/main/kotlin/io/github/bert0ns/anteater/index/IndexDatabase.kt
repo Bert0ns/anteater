@@ -13,16 +13,27 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteQuery
 import io.github.bert0ns.anteater.files.audioOrFile
 import io.github.bert0ns.anteater.files.fileKind
 import io.github.bert0ns.anteater.files.isAudioExtension
 import io.github.bert0ns.anteater.model.MediaType
 
-/** Every photo or video step reads its media type only, never the file rows (docs/design.md §4). */
-@Entity(tableName = "images", indices = [Index("media_type", "path", name = "images_by_media_type")])
+/**
+ * Every photo or video step reads its media type only, never the file rows (docs/design.md §4). The second index is the order of
+ * the largest lists, so a page of "Largest audio" reads its own rows and sorts none (§6.8).
+ */
+@Entity(
+    tableName = "images",
+    indices = [
+        Index("media_type", "path", name = "images_by_media_type"),
+        Index("media_type", "review_state", "size", "path", orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.DESC, Index.Order.ASC], name = "images_by_size"),
+    ],
+)
 data class ImageRow(
     @PrimaryKey val path: String,
     val size: Long,
@@ -288,6 +299,16 @@ data class StoredKind(
     @ColumnInfo(name = "file_kind") val fileKind: String?,
 )
 
+data class StoredAudio(
+    val path: String,
+    val size: Long,
+    @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
+    /** The first day of the period the file is listed under, as `YYYY-MM-DD`, or empty with no period. */
+    val bucket: String,
+)
+
+data class StoredAudioTotal(val folder: String, val source: String, val count: Int, val bytes: Long)
+
 data class StoredFileTotal(val folder: String, @ColumnInfo(name = "file_kind") val fileKind: String?, val count: Int, val bytes: Long)
 
 data class StoredFrameTime(val path: String, @ColumnInfo(name = "time_ms") val timeMs: Long)
@@ -453,6 +474,16 @@ interface IndexDao {
            FROM images WHERE review_state = 'unreviewed' AND media_type = 'file' GROUP BY folder, file_kind""",
     )
     suspend fun unreviewedFileTotals(): List<StoredFileTotal>
+
+    /** Raw, since the source rules are SQL built from the folder lists ([io.github.bert0ns.anteater.folders.AUDIO_SOURCE_SQL]). */
+    @RawQuery
+    suspend fun largestAudio(query: SupportSQLiteQuery): List<StoredAudio>
+
+    @RawQuery
+    suspend fun audioTotals(query: SupportSQLiteQuery): List<StoredAudioTotal>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM images WHERE media_type = 'audio')")
+    suspend fun hasAudio(): Boolean
 
     @Query("SELECT path, size, mtime_ns, media_type, unreadable, duration_ms, width * height AS pixels FROM images WHERE media_type = 'video' AND review_state = 'unreviewed' ORDER BY size DESC, path")
     suspend fun unreviewedVideos(): List<StoredVideo>
@@ -861,7 +892,7 @@ interface IndexDao {
         ImageRow::class, AnalysisRow::class, SignalRow::class, KeptSignalRow::class, KeptDetectorRow::class, EmbeddingRow::class,
         FrameEmbeddingRow::class, FrameMeasuresRow::class, GroupRunRow::class, ExcludedFolderRow::class, IndexMetaRow::class, JpegRow::class, VideoRow::class,
     ],
-    version = 14,
+    version = 15,
 )
 abstract class IndexDatabase : RoomDatabase() {
     abstract fun dao(): IndexDao
@@ -1056,5 +1087,12 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
         )
         db.execSQL("DELETE FROM group_runs WHERE detector_id = 'exact_duplicate:file'")
         db.execSQL("DROP TABLE moved")
+    }
+}
+
+/** The index of the largest lists (docs/design.md §6.8). */
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS `images_by_size` ON `images` (`media_type` ASC, `review_state` ASC, `size` DESC, `path` ASC)")
     }
 }

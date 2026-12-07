@@ -637,7 +637,7 @@
         {
           "id": "trash-screen",
           "term": "La schermata del cestino",
-          "desc": "Foto, video e sticker stanno in un solo cestino, con una scheda per ciascuno, e ogni file mostra i giorni che restano. Tocca per selezionare, tieni premuto per vedere a schermo intero, poi Ripristina, oppure Elimina per rimuoverlo definitivamente. Seleziona tutto vale per la scheda aperta, e Svuota il cestino svuota tutto il cestino."
+          "desc": "Foto, video, audio, file e sticker stanno in un solo cestino, con una scheda per ciascuno, e ogni file mostra i giorni che restano. Tocca per selezionare, tieni premuto per vedere a schermo intero, poi Ripristina, oppure Elimina per rimuoverlo definitivamente. Seleziona tutto vale per la scheda aperta, e Svuota il cestino svuota tutto il cestino."
         },
         {
           "id": "trash-restore",
@@ -777,7 +777,7 @@
           {
             "id": "not-covered",
             "q": "Cosa non copre Anteater?",
-            "a": "Le librerie nel cloud, come Google Photos, iOS e desktop non sono coperte. Anteater pulisce le foto e i video di un telefono Android, e anche gli altri file: la scheda File di Pulisci elenca documenti, archivi, APK, audio e il resto, dai più grandi, e suggerisce gli APK delle app che hai già installato. I file nei database, nei backup e nei backup degli sticker di WhatsApp e nelle cartelle il cui nome inizia con un punto restano nascosti, e le Opzioni possono mostrarli. Richiede Android 11 o successivo."
+            "a": "Le librerie nel cloud, come Google Photos, iOS e desktop non sono coperte. Anteater pulisce le foto e i video di un telefono Android, e anche l'audio e gli altri file. La scheda Audio di Pulisci elenca messaggi vocali, musica e altre registrazioni, dai più grandi o per data, con un filtro per i messaggi vocali e l'audio delle chat. La scheda File elenca documenti, archivi, APK e il resto, dai più grandi, e suggerisce gli APK delle app che hai già installato. I file e l'audio nei database, nei backup e nei backup degli sticker di WhatsApp e nelle cartelle il cui nome inizia con un punto restano nascosti, e le Opzioni possono mostrarli. Richiede Android 11 o successivo."
           },
           {
             "id": "video-compression",

@@ -59,6 +59,9 @@ enum class ReviewOrder {
 /** The EXIF day when the index has one, the file's last modified day otherwise. Few images have EXIF. */
 fun imageDate(image: MediaRef, capturedAt: LocalDateTime?, zone: ZoneId): LocalDate = capturedAt?.toLocalDate() ?: Instant.ofEpochSecond(0, image.mtimeNs).atZone(zone).toLocalDate()
 
+/** What the sort menu of "Largest audio" offers, the default first. */
+val AUDIO_ORDERS = listOf(ReviewOrder.SIZE, ReviewOrder.DAY, ReviewOrder.WEEK, ReviewOrder.MONTH)
+
 /** The choice per category, stored with the other settings. Off until the user picks one. */
 class ReviewOrderSetting(private val preferences: SharedPreferences) {
     operator fun get(category: Category): ReviewOrder = ReviewOrder.entries.firstOrNull { it.name == preferences.getString(key(category), null) } ?: ReviewOrder.OFF
@@ -68,6 +71,18 @@ class ReviewOrderSetting(private val preferences: SharedPreferences) {
         preferences.edit { putString(key(category), value.name) }
     }
 
+    /** The order of "Largest audio" (docs/design.md §6.8): by size until the user picks a date. */
+    var audio: ReviewOrder
+        get() = AUDIO_ORDERS.firstOrNull { it.name == preferences.getString(AUDIO_KEY, null) } ?: ReviewOrder.SIZE
+        set(value) {
+            require(value in AUDIO_ORDERS) { "Largest audio has no $value order" }
+            preferences.edit { putString(AUDIO_KEY, value.name) }
+        }
+
     // The key and the enum names keep the old "date grouping" name, so a choice saved before the rename still loads.
     private fun key(category: Category) = "date_grouping_${category.name}"
+
+    private companion object {
+        const val AUDIO_KEY = "audio_order"
+    }
 }

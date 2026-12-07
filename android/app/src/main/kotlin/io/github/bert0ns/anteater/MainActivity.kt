@@ -64,6 +64,7 @@ import io.github.bert0ns.anteater.pipeline.DailyScan
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.ranker.GROUP_CATEGORIES
+import io.github.bert0ns.anteater.review.AUDIO_ORDERS
 import io.github.bert0ns.anteater.review.Decision
 import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.sources.isInGallery
@@ -71,6 +72,8 @@ import io.github.bert0ns.anteater.trash.totalBytes
 import io.github.bert0ns.anteater.ui.AllFilesAccess
 import io.github.bert0ns.anteater.ui.AnteaterTheme
 import io.github.bert0ns.anteater.ui.AppSnackbarHost
+import io.github.bert0ns.anteater.ui.AudioScreen
+import io.github.bert0ns.anteater.ui.AudioTab
 import io.github.bert0ns.anteater.ui.CategoryList
 import io.github.bert0ns.anteater.ui.CategoryScreen
 import io.github.bert0ns.anteater.ui.CleanTab
@@ -175,7 +178,7 @@ class MainActivity : ComponentActivity() {
         val screen = model.state.value.screen
         // The tap only brings the app forward over a review page, whose marks, skips and Undo leaving it would drop, and
         // over Home when it asks for Clean, which reading Home again would cost its Undo.
-        if (screen is Screen.Category || screen == Screen.Videos || screen == Screen.Files || screen == Screen.Home && destination == Destination.Clean) return
+        if (screen is Screen.Category || screen == Screen.Videos || screen == Screen.Files || screen == Screen.Audio || screen == Screen.Home && destination == Destination.Clean) return
         model.selectDestination(destination)
     }
 
@@ -393,7 +396,7 @@ private fun AppContent(model: ReviewViewModel) {
     ) {
         Scaffold(
             // The category screen has its own host, above the trash button.
-            snackbarHost = { if (screen !is Screen.Category && screen != Screen.Videos && screen != Screen.Files) AppSnackbarHost(snackbar) },
+            snackbarHost = { if (screen !is Screen.Category && screen != Screen.Videos && screen != Screen.Files && screen != Screen.Audio) AppSnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(
                     title = {
@@ -405,6 +408,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 is Screen.Category -> categoryName(screen.category, screen.mediaType)
                                 Screen.Videos -> stringResource(R.string.videos_largest)
                                 Screen.Files -> stringResource(R.string.files_largest)
+                                Screen.Audio -> stringResource(R.string.audio_largest)
                                 is Screen.Trash -> stringResource(R.string.trash)
                                 // The bar's own label, which the #322 fix keeps short enough for a font scale of 1.5.
                                 Screen.Settings -> stringResource(R.string.nav_settings)
@@ -431,7 +435,10 @@ private fun AppContent(model: ReviewViewModel) {
                         }
                         // A file category is already largest first, and a file has no capture date to group by.
                         if (screen is Screen.Category && screen.mediaType in PHOTOS_AND_VIDEOS) {
-                            ReviewOrderMenu(state.reviewOrder, ReviewOrder.optionsFor(screen.category), model::setReviewOrder)
+                            ReviewOrderMenu(state.reviewOrder, ReviewOrder.optionsFor(screen.category), onSelect = model::setReviewOrder)
+                        }
+                        if (screen == Screen.Audio) {
+                            ReviewOrderMenu(state.audioOrder, AUDIO_ORDERS, R.string.audio_order_size, model::setAudioOrder)
                         }
                     },
                 )
@@ -444,9 +451,9 @@ private fun AppContent(model: ReviewViewModel) {
                         Screen.Home -> Column(Modifier.readableWidth()) {
                             CleanTabs(state.cleanTab, model::selectCleanTab)
                             val photos = state.cleanTab == CleanTab.PHOTOS
-                            // The Files tab scans as the Photos tab does: the walk of "Scan now" records the files.
+                            // The Audio and Files tabs scan as the Photos tab does: the walk of "Scan now" records them.
                             val scanNow = state.cleanTab != CleanTab.VIDEOS
-                            // "Scan now" on Photos and Files and "Scan videos" on Videos; a running scan shows its progress and Stop on every tab.
+                            // "Scan now" on Photos, Audio and Files and "Scan videos" on Videos; a running scan shows its progress and Stop on every tab.
                             ScanStatus(
                                 progress,
                                 onScan = { if (scanNow) Indexing.scanNow(context) else Indexing.scanVideos(context) },
@@ -465,6 +472,7 @@ private fun AppContent(model: ReviewViewModel) {
                             )
                             when (state.cleanTab) {
                                 CleanTab.PHOTOS -> CategoryList(state.categories, state.freeableBytes, model::open)
+                                CleanTab.AUDIO -> AudioTab(state.audioSummary, state.audioIndexed, model::openAudio)
                                 CleanTab.FILES -> FilesTab(
                                     state.fileSummary,
                                     state.filesIndexed,
@@ -494,6 +502,22 @@ private fun AppContent(model: ReviewViewModel) {
                             model::showFilePage,
                             model::toggleFile,
                             model::applyFiles,
+                            model::excludeFolder,
+                            Modifier.readableWidth(),
+                            snackbar = snackbar,
+                            loading = state.loading,
+                        )
+                        Screen.Audio -> AudioScreen(
+                            state.audio,
+                            state.audioSummary,
+                            state.audioSource,
+                            state.audioOrder,
+                            state.audioPage,
+                            state.audioSelected,
+                            model::setAudioSource,
+                            model::showAudioPage,
+                            model::toggleAudio,
+                            model::applyAudio,
                             model::excludeFolder,
                             Modifier.readableWidth(),
                             snackbar = snackbar,

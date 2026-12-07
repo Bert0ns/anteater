@@ -637,7 +637,7 @@
         {
           "id": "trash-screen",
           "term": "The trash screen",
-          "desc": "Photos, videos and stickers share one trash, with a tab for each, and each file shows its days left. Tap to select, hold to see it full size, then Restore, or Delete to remove it for good. Select all acts on the open tab, and Empty trash empties the whole trash."
+          "desc": "Photos, videos, audio, files and stickers share one trash, with a tab for each, and each file shows its days left. Tap to select, hold to see it full size, then Restore, or Delete to remove it for good. Select all acts on the open tab, and Empty trash empties the whole trash."
         },
         {
           "id": "trash-restore",
@@ -777,7 +777,7 @@
           {
             "id": "not-covered",
             "q": "What does Anteater not cover?",
-            "a": "Cloud libraries such as Google Photos, iOS and desktop are not covered. Anteater cleans the photos and videos on an Android phone, and its other files: the Files tab of Clean lists documents, archives, APKs, audio and the rest, largest first, and suggests the APKs of apps you already have installed. Files in WhatsApp's databases, backups and sticker backups and in folders whose name starts with a dot stay hidden, and Settings can show them. It needs Android 11 or newer."
+            "a": "Cloud libraries such as Google Photos, iOS and desktop are not covered. Anteater cleans the photos and videos on an Android phone, and its audio and other files. The Audio tab of Clean lists voice notes, music and other recordings, largest first or by date, with a filter for voice notes and chat audio. The Files tab lists documents, archives, APKs and the rest, largest first, and suggests the APKs of apps you already have installed. Files and audio in WhatsApp's databases, backups and sticker backups and in folders whose name starts with a dot stay hidden, and Settings can show them. It needs Android 11 or newer."
           },
           {
             "id": "video-compression",

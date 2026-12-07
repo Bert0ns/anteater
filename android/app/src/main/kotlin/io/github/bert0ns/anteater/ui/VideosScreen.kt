@@ -31,7 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -77,14 +77,16 @@ import java.io.File
 /** The tabs of Clean: Photos, the list of categories, Videos and Files. */
 @Composable
 fun CleanTabs(selected: CleanTab, onSelect: (CleanTab) -> Unit, modifier: Modifier = Modifier) {
-    PrimaryTabRow(selected.ordinal, modifier) {
+    // Scrollable, so a large font never breaks a label in two.
+    PrimaryScrollableTabRow(selected.ordinal, modifier, edgePadding = 0.dp) {
         for (tab in CleanTab.entries) {
             val label = when (tab) {
                 CleanTab.PHOTOS -> R.string.tab_photos
                 CleanTab.VIDEOS -> R.string.tab_videos
+                CleanTab.AUDIO -> R.string.tab_audio
                 CleanTab.FILES -> R.string.tab_files
             }
-            Tab(tab == selected, { onSelect(tab) }, text = { Text(stringResource(label)) })
+            Tab(tab == selected, { onSelect(tab) }, text = { Text(stringResource(label), maxLines = 1) })
         }
     }
 }

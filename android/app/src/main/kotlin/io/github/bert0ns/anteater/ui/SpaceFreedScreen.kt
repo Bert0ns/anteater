@@ -180,6 +180,7 @@ private val FreedKind.label: Int
     get() = when (this) {
         FreedKind.DELETED_PHOTOS -> R.string.space_freed_deleted_photos
         FreedKind.DELETED_VIDEOS -> R.string.space_freed_deleted_videos
+        FreedKind.DELETED_AUDIO -> R.string.space_freed_deleted_audio
         FreedKind.DELETED_FILES -> R.string.space_freed_deleted_files
         FreedKind.COMPRESSED_PHOTOS -> R.string.space_freed_compressed_photos
         FreedKind.COMPRESSED_VIDEOS -> R.string.space_freed_compressed_videos

@@ -59,7 +59,7 @@ class SpaceFreedTest {
         preferences.edit { putString("days", "not json") }
         assertEquals(emptyList<Freed>(), history.records())
 
-        preferences.edit { putString("days", """[[${today.toEpochDay()},"DELETED_AUDIO",3],[${today.toEpochDay()},"DELETED_VIDEOS",4]]""") }
+        preferences.edit { putString("days", """[[${today.toEpochDay()},"DELETED_MESSAGES",3],[${today.toEpochDay()},"DELETED_VIDEOS",4]]""") }
         assertEquals(listOf(freed(0, 4, FreedKind.DELETED_VIDEOS)), history.records())
     }
 
@@ -72,8 +72,8 @@ class SpaceFreedTest {
     }
 
     @Test
-    fun `deleted audio counts with the deleted files until it has a kind of its own`() {
-        assertEquals(FreedKind.DELETED_FILES, FreedKind.deleted(MediaType.AUDIO))
+    fun `deleted audio and deleted files each have a kind`() {
+        assertEquals(FreedKind.DELETED_AUDIO, FreedKind.deleted(MediaType.AUDIO))
         assertEquals(FreedKind.DELETED_FILES, FreedKind.deleted(MediaType.FILE))
     }
 
@@ -81,7 +81,7 @@ class SpaceFreedTest {
     fun `the totals by kind list every kind`() {
         val byKind = listOf(freed(2, 3), freed(0, 4), freed(0, 9, FreedKind.COMPRESSED_VIDEOS)).bytesByKind()
 
-        assertEquals(mapOf(FreedKind.DELETED_PHOTOS to 7L, FreedKind.DELETED_VIDEOS to 0L, FreedKind.DELETED_FILES to 0L, FreedKind.COMPRESSED_PHOTOS to 0L, FreedKind.COMPRESSED_VIDEOS to 9L), byKind)
+        assertEquals(mapOf(FreedKind.DELETED_PHOTOS to 7L, FreedKind.DELETED_VIDEOS to 0L, FreedKind.DELETED_AUDIO to 0L, FreedKind.DELETED_FILES to 0L, FreedKind.COMPRESSED_PHOTOS to 0L, FreedKind.COMPRESSED_VIDEOS to 9L), byKind)
     }
 
     @Test

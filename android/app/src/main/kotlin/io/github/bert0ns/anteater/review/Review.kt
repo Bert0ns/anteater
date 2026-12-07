@@ -5,12 +5,15 @@ package io.github.bert0ns.anteater.review
 import androidx.tracing.trace
 import io.github.bert0ns.anteater.compress.showBeforeScan
 import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.folders.hiddenFolderSummaries
 import io.github.bert0ns.anteater.folders.isExcluded
 import io.github.bert0ns.anteater.folders.isHidden
+import io.github.bert0ns.anteater.index.AudioTotal
 import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.index.ImageIndex
+import io.github.bert0ns.anteater.index.IndexedAudio
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.IndexedMedia
@@ -47,6 +50,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 import java.util.Locale
 
@@ -140,7 +144,10 @@ data class VideoItem(val video: MediaRef, val durationMs: Long?, val unreadable:
 /** A file in "Largest files" (docs/design.md §6.7). */
 data class FileItem(val file: MediaRef, val kind: FileKind)
 
-/** How many files "Largest files" holds of a kind, and their size. */
+/** An audio file in "Largest audio" (docs/design.md §6.8): [date] is the day, week or month it is listed under, null when listed by size. */
+data class AudioItem(val file: MediaRef, val date: LocalDate? = null)
+
+/** How many files "Largest files" holds of a kind, or "Largest audio" of a source, and their size. */
 data class FileCount(val count: Int, val bytes: Long)
 
 data class CategorySummary(val category: Category, val count: Int, val hasDetector: Boolean = true, val bytes: Long = 0)
@@ -188,6 +195,9 @@ private class Ranking(
 
 /** The files Settings reports: [count] and [bytes] of every file out of the trash, [hidden] of them in a hidden app folder. */
 data class IndexedFiles(val count: Int, val bytes: Long, val hidden: Int)
+
+/** [count] files of [bytes] in all, in the one folder [folder]. */
+private data class FolderSize(val folder: String, val count: Int, val bytes: Long)
 
 /** What the index holds about the groups of one category, minus what the review never lists (see [Review.groups]). */
 private data class GroupMembers(
@@ -288,28 +298,67 @@ class Review(
      * excluded and the hidden folders, flagged or not, largest first and then by path. Read in chunks, so a page is one read or a few.
      */
     suspend fun largestFiles(kind: FileKind? = null, limit: Int = FILE_PAGE_SIZE): List<FileItem> = withContext(Dispatchers.Default) {
+        visible(limit, { it: Pair<MediaRef, FileKind> -> it.first.path }) { after, count -> index.largestFiles(kind, after?.first, count) }.map { (ref, kind) -> FileItem(ref, kind) }
+    }
+
+    /**
+     * The first [limit] files of "Largest audio" (docs/design.md §6.8): every unreviewed audio file of [source] (any when null)
+     * outside the excluded and the hidden folders, largest first and then by path, or by the day, week or month of [order]. With
+     * [after], the last file of a page, the files that come after it in that order: the next page costs what the first does.
+     */
+    suspend fun largestAudio(source: AudioSource? = null, order: ReviewOrder = ReviewOrder.SIZE, limit: Int = FILE_PAGE_SIZE, after: AudioItem? = null): List<AudioItem> = withContext(Dispatchers.Default) {
+        val period = when (order) {
+            ReviewOrder.DAY -> ChronoUnit.DAYS
+            ReviewOrder.WEEK -> ChronoUnit.WEEKS
+            ReviewOrder.MONTH -> ChronoUnit.MONTHS
+            ReviewOrder.OFF, ReviewOrder.SIZE -> null
+        }
+        val firstDay = firstDayOfWeek()
+        visible(limit, { it: IndexedAudio -> it.ref.path }, after?.let { IndexedAudio(it.file, it.date) }) { last, count -> index.largestAudio(source, period, firstDay, last, count) }.map { AudioItem(it.ref, it.date) }
+    }
+
+    /**
+     * The first [limit] rows of a list the index pages, outside the excluded and the hidden folders: [read] gives the rows after
+     * the last one of the read before, and [start] names the row the first read comes after. The hidden folders are matched here (docs/design.md §4), so SQL alone cannot page.
+     */
+    private suspend fun <T> visible(limit: Int, path: (T) -> String, start: T? = null, read: suspend (after: T?, count: Int) -> List<T>): List<T> {
         val excluded = index.excludedFolders()
         val roots = roots()
         val shown = shownHidden()
-        val page = mutableListOf<FileItem>()
-        var after: MediaRef? = null
+        // A far page is one read when nothing is left out.
+        val count = maxOf(FILE_READ, limit)
+        val page = mutableListOf<T>()
+        var after = start
         while (page.size < limit) {
-            val rows = index.largestFiles(kind, after, FILE_READ)
-            page += rows.filterNot { (ref) -> isExcluded(ref.path, excluded) || isHidden(ref.path, roots, shown) }.take(limit - page.size).map { (ref, kind) -> FileItem(ref, kind) }
-            if (rows.size < FILE_READ) break
-            after = rows.last().first
+            val rows = read(after, count)
+            page += rows.filterNot { isExcluded(path(it), excluded) || isHidden(path(it), roots, shown) }.take(limit - page.size)
+            if (rows.size < count) break
+            after = rows.last()
         }
-        page
+        return page
     }
 
-    /** What "Largest files" holds by kind, from one aggregate query (#597 decision 8). A kind with no file is left out. */
-    suspend fun fileSummary(): Map<FileKind, FileCount> = withContext(Dispatchers.Default) {
+    /** What "Largest audio" holds by source, from one aggregate query. A source with no file is left out. */
+    suspend fun audioSummary(): Map<AudioSource, FileCount> = withContext(Dispatchers.Default) {
+        outsideExcludedAndHidden(index.audioTotals(unreviewedOnly = true)) { it.folder }
+            .groupBy { it.source }
+            .mapValues { (_, rows) -> FileCount(rows.sumOf { it.count }, rows.sumOf { it.bytes }) }
+    }
+
+    /** Whether a scan has recorded audio: until then the Audio tab says it appears after the next scan. */
+    suspend fun hasAudio(): Boolean = index.hasAudio()
+
+    private suspend fun <T> outsideExcludedAndHidden(totals: List<T>, folder: (T) -> String): List<T> {
         val excluded = index.excludedFolders()
         val roots = roots()
         val shown = shownHidden()
         // "$folder/" stands in for a file's path: both rules look at the folders above it.
-        index.unreviewedFileTotals()
-            .filterNot { isExcluded("${it.folder}/", excluded) || isHidden("${it.folder}/", roots, shown) }
+        return totals.filterNot { isExcluded("${folder(it)}/", excluded) || isHidden("${folder(it)}/", roots, shown) }
+    }
+
+    /** What "Largest files" holds by kind, from one aggregate query (#597 decision 8). A kind with no file is left out. */
+    suspend fun fileSummary(): Map<FileKind, FileCount> = withContext(Dispatchers.Default) {
+        outsideExcludedAndHidden(index.unreviewedFileTotals()) { it.folder }
             .groupBy { it.kind }
             .mapValues { (_, rows) -> FileCount(rows.sumOf { it.count }, rows.sumOf { it.bytes }) }
     }
@@ -598,17 +647,18 @@ class Review(
     }
 
     /** The files the storage map counts, by folder and kind: neither in the trash, in an excluded folder nor in a hidden app folder (docs/design.md §8). */
-    suspend fun visibleFileTotals(): List<FileTotal> {
-        val excluded = index.excludedFolders()
-        val roots = roots()
-        val shown = shownHidden()
-        // "$folder/" stands in for a file's path: both rules look at the folders above it.
-        return index.fileTotals().filterNot { isExcluded("${it.folder}/", excluded) || isHidden("${it.folder}/", roots, shown) }
-    }
+    suspend fun visibleFileTotals(): List<FileTotal> = outsideExcludedAndHidden(index.fileTotals()) { it.folder }
+
+    /** The audio the storage map counts, as [visibleFileTotals] does the files. */
+    suspend fun visibleAudioTotals(): List<AudioTotal> = outsideExcludedAndHidden(index.audioTotals()) { it.folder }
 
     /** Every file not in the trash, excluded and hidden folders included, and how many of them sit in a hidden app folder, for Settings (docs/design.md §8). */
-    suspend fun indexedFiles(): IndexedFiles {
-        val totals = index.fileTotals()
+    suspend fun indexedFiles(): IndexedFiles = indexed(index.fileTotals().map { FolderSize(it.folder, it.count, it.bytes) })
+
+    /** The same for the audio. */
+    suspend fun indexedAudio(): IndexedFiles = indexed(index.audioTotals().map { FolderSize(it.folder, it.count, it.bytes) })
+
+    private fun indexed(totals: List<FolderSize>): IndexedFiles {
         val roots = roots()
         val shown = shownHidden()
         return IndexedFiles(totals.sumOf { it.count }, totals.sumOf { it.bytes }, totals.filter { isHidden("${it.folder}/", roots, shown) }.sumOf { it.count })
