@@ -289,6 +289,14 @@ class RankerTest {
     }
 
     @Test
+    fun `by category lists the larger of two equal files first`() {
+        // The path hash alone would put "small" first.
+        val order = rank(sized("small", 1_000_000, blur(0.9f), mediaType = MediaType.FILE), sized("large", 900_000_000, blur(0.9f), mediaType = MediaType.FILE))
+
+        assertEquals(listOf("large", "small"), names(Ranker.byCategory(order).getValue(Category.BLURRY)))
+    }
+
+    @Test
     fun `protection lowers a video by its factor on the size`() {
         // Faces halve the people video: 1000 MB counts as 500, ahead of 400 MB and behind 600 MB.
         val people = sized("people", 1_000_000_000, blur(0.9f), faces())

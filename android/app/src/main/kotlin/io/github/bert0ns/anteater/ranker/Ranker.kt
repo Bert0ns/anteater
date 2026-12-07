@@ -179,8 +179,8 @@ class Ranker(private val thresholds: Map<Category, Float> = THRESHOLDS, videoThr
     companion object {
         /**
          * Candidates under each category they have a reason for, highest score first, each score
-         * lowered by the candidate's protection. A video's score is also multiplied by its size, so
-         * of two equal videos the larger comes first, and an image's size plays no part
+         * lowered by the candidate's protection. A video's or a file's score is also multiplied by its
+         * size, so of two equal ones the larger comes first, and an image's size plays no part
          * (docs/design.md §6.6). A list's order holds only within one media type, since a video's
          * key is in bytes and an image's is not. A sticker is listed under STICKER only.
          */
@@ -203,10 +203,10 @@ class Ranker(private val thresholds: Map<Category, Float> = THRESHOLDS, videoThr
 }
 
 /**
- * The bytes a video frees: a 900 MB video is worth more of a review than a 5 MB clip. At least 1, so an
- * empty video keeps its score and protection order. Double, as a Float would round sizes.
+ * The bytes a video or a file frees: a 900 MB video is worth more of a review than a 5 MB clip. At least 1,
+ * so an empty one keeps its score and protection order. Double, as a Float would round sizes.
  */
-private fun sizeFactor(ref: MediaRef): Double = if (ref.mediaType == MediaType.VIDEO) ref.size.coerceAtLeast(1).toDouble() else 1.0
+private fun sizeFactor(ref: MediaRef): Double = if (ref.mediaType != MediaType.IMAGE) ref.size.coerceAtLeast(1).toDouble() else 1.0
 
 /**
  * xxh3 of the path as an unsigned number, which orders the same as the lab's `_tie_break` hex
