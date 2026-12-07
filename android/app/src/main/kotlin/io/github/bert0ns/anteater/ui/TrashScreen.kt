@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -58,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.files.fileKind
 import io.github.bert0ns.anteater.folders.isStickerFolder
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.trash.TrashedImage
@@ -68,18 +71,21 @@ import kotlin.math.ceil
 
 private const val MILLIS_PER_DAY = 86_400_000.0
 
-/** The tabs of the trash (#526): stickers and videos apart from the photos, as thousands of them would bury the rest. */
+/** The tabs of the trash (#526): stickers, videos and files apart from the photos, as thousands of them would bury the rest. */
 enum class TrashTab(@StringRes val label: Int, @StringRes val empty: Int, @PluralsRes val title: Int) {
     PHOTOS(R.string.tab_photos, R.string.trash_empty_photos, R.plurals.trash_section_images),
     VIDEOS(R.string.tab_videos, R.string.trash_empty_videos, R.plurals.trash_section_videos),
+    FILES(R.string.tab_files, R.string.trash_empty_files, R.plurals.trash_section_files),
     STICKERS(R.string.tab_stickers, R.string.trash_empty_stickers, R.plurals.trash_section_stickers),
 }
 
-private fun firstNonEmptyTab(images: List<TrashedImage>, videos: List<TrashedImage>, stickers: List<TrashedImage>) = when {
-    images.isNotEmpty() -> TrashTab.PHOTOS
-    videos.isNotEmpty() -> TrashTab.VIDEOS
-    stickers.isNotEmpty() -> TrashTab.STICKERS
-    else -> TrashTab.PHOTOS
+private fun firstNonEmptyTab(byTab: Map<TrashTab, List<TrashedImage>>) = TrashTab.entries.firstOrNull { byTab[it].orEmpty().isNotEmpty() } ?: TrashTab.PHOTOS
+
+/** The tab [item] is listed in. A sticker is an image: a `.webp` sticker that is a ZIP is a file. */
+private fun tabOf(item: TrashedImage) = when (item.original.mediaType) {
+    MediaType.VIDEO -> TrashTab.VIDEOS
+    MediaType.FILE -> TrashTab.FILES
+    MediaType.IMAGE -> if (isStickerFolder(item.original.path)) TrashTab.STICKERS else TrashTab.PHOTOS
 }
 
 @Composable
@@ -102,16 +108,11 @@ fun TrashScreen(
     var fullSize by remember { mutableStateOf<TrashedImage?>(null) }
     // With a selection the button deletes only it, and only an empty selection empties the trash.
     val targets = if (selected.isEmpty()) trashed else trashed.filter { it.file.path in selected }
-    val (stickers, others) = trashed.partition { isStickerFolder(it.original.path) }
-    val (videos, images) = others.partition { it.isVideo }
+    val byTab = trashed.groupBy(::tabOf)
     // Until the user picks a tab, the screen shows the first one with items, also when the list arrives after it opened.
     var chosenTab by rememberSaveable { mutableStateOf<TrashTab?>(null) }
-    val activeTab = chosenTab ?: firstNonEmptyTab(images, videos, stickers)
-    val currentItems = when (activeTab) {
-        TrashTab.PHOTOS -> images
-        TrashTab.VIDEOS -> videos
-        TrashTab.STICKERS -> stickers
-    }
+    val activeTab = chosenTab ?: firstNonEmptyTab(byTab)
+    val currentItems = byTab[activeTab].orEmpty()
     Column(modifier.fillMaxSize()) {
         if (trashed.isEmpty()) {
             if (!loading) Text(stringResource(R.string.trash_empty), Modifier.padding(16.dp))
@@ -139,7 +140,8 @@ fun TrashScreen(
                             }
                         }
                     }
-                    trashItems(currentItems, selected, onSelect) { fullSize = it }
+                    // A file has no full size view yet (#472), so holding it does nothing.
+                    if (activeTab == TrashTab.FILES) trashFiles(currentItems, selected, onSelect) else trashItems(currentItems, selected, onSelect) { fullSize = it }
                 }
             }
         }
@@ -166,7 +168,7 @@ fun TrashScreen(
         val files = targets.map { it.file.path }.toSet()
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(pluralStringResource(if (targets.any { it.isVideo }) R.plurals.delete_files_title else R.plurals.empty_trash_title, targets.size, targets.size)) },
+            title = { Text(pluralStringResource(if (targets.any { it.original.mediaType != MediaType.IMAGE }) R.plurals.delete_files_title else R.plurals.empty_trash_title, targets.size, targets.size)) },
             text = { Text(stringResource(R.string.empty_trash_body, Formatter.formatShortFileSize(LocalContext.current, targets.sumOf { it.original.size }))) },
             confirmButton = {
                 TextButton({
@@ -266,6 +268,36 @@ private fun LazyGridScope.trashItems(trashed: List<TrashedImage>, selected: Set<
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.align(Alignment.BottomStart).clearAndSetSemantics {}.background(Color.Black.copy(alpha = 0.6f)).padding(4.dp),
             )
+        }
+    }
+}
+
+/** A file is a row: its kind's icon, its name, its size and its days left. */
+private fun LazyGridScope.trashFiles(trashed: List<TrashedImage>, selected: Set<String>, onSelect: (TrashedImage) -> Unit) {
+    items(trashed, key = { it.file.path }, span = { GridItemSpan(maxLineSpan) }) { item ->
+        val daysLeft = daysLeft(item)
+        val isSelected = item.file.path in selected
+        val name = File(item.original.path).name
+        val size = Formatter.formatShortFileSize(LocalContext.current, item.original.size)
+        val spokenDays = pluralStringResource(R.plurals.trash_tile_days_left, daysLeft.toInt(), daysLeft)
+        val description = stringResource(R.string.tile_description, name, "$size. $spokenDays")
+        Row(
+            Modifier.fillMaxWidth()
+                .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                .clickable(role = Role.Checkbox) { onSelect(item) }
+                .clearAndSetSemantics {
+                    contentDescription = description
+                    this.selected = isSelected
+                }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(fileKind(item.original.path).icon), null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                Text(name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.bodyLarge)
+                Text("$size · ${stringResource(R.string.days_left, daysLeft)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (isSelected) SelectedCheck()
         }
     }
 }

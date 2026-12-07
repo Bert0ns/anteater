@@ -532,6 +532,56 @@ class TrashScreenTest {
         assertEquals(listOf(first.file.path), players.made.single().paths)
     }
 
+    private val pdf = run {
+        val at = Instant.now() - Duration.ofDays(3)
+        TrashedImage(MediaRef("/sdcard/Download/report.pdf", 412_000_000, 0, MediaType.FILE), at, File("/sdcard/.anteater-trash/f/report.pdf"), at + Duration.ofDays(30) - Duration.ofHours(12))
+    }
+
+    /** A WhatsApp sticker that is really a ZIP: the scan records it as a file. */
+    private val stickerPack = sticker.copy(original = sticker.original.copy(path = sticker.original.path.replace("s.webp", "pack.webp"), mediaType = MediaType.FILE), file = File("/sdcard/.anteater-trash/z/pack.webp"))
+
+    @Test
+    fun `a trashed file is a row in the Files tab, with its name, size and days left`() {
+        var held: TrashedImage? = null
+        compose.setContent { TrashScreen(trashed + pdf, emptySet(), { held = it }, { _, _ -> }, {}, {}) }
+
+        compose.onNodeWithContentDescription("report.pdf", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Files").performClick()
+        compose.onNodeWithText("1 file").assertExists()
+        compose.onNodeWithContentDescription("report.pdf. 412 MB. 27 days left").performClick()
+
+        assertEquals(pdf, held)
+    }
+
+    @Test
+    fun `the tabs are Photos, Videos, Files and Stickers, in that order`() {
+        compose.setContent { TrashScreen(trashed, emptySet(), {}, { _, _ -> }, {}, {}) }
+
+        val tabs = listOf("Photos", "Videos", "Files", "Stickers").map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.left }
+        assertEquals(tabs.sorted(), tabs)
+    }
+
+    @Test
+    fun `a sticker that is no image goes to Files, not Stickers`() {
+        compose.setContent { TrashScreen(listOf(sticker, stickerPack), emptySet(), {}, { _, _ -> }, {}, {}) }
+
+        compose.onNodeWithText("Files").performClick()
+        compose.onNodeWithText("1 file").assertExists()
+        compose.onNodeWithContentDescription("pack.webp", substring = true).assertExists()
+        compose.onNodeWithText("Stickers").performClick()
+        compose.onNodeWithText("1 WhatsApp sticker").assertExists()
+        compose.onNodeWithContentDescription("pack.webp", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `deleting a file for good counts files, not images`() {
+        compose.setContent { TrashScreen(trashed + pdf, emptySet(), {}, { _, _ -> }, {}, {}) }
+
+        compose.onNodeWithText("Empty trash").performClick()
+
+        compose.onNodeWithText("Delete 3 files for good?").assertExists()
+    }
+
     @Test
     fun `deleting a video for good counts files, not images, also from another tab`() {
         compose.setContent { TrashScreen(trashed + clip, emptySet(), {}, { _, _ -> }, {}, {}) }

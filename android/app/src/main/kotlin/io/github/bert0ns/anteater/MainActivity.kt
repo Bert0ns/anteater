@@ -236,8 +236,8 @@ internal fun appliedMessage(context: Context, decision: Decision): String {
     val size = Formatter.formatShortFileSize(context, decision.trashed.sumOf { it.size }).replace(' ', '\u00A0')
     // The other app may not be done, so the message points at the way back.
     if (decision.afterShare && decision.trashed.isNotEmpty()) return resources.getString(R.string.shared_trashed_snackbar, size)
-    // "File" once a video is among them: "image" would be wrong.
-    val files = (decision.trashed + decision.kept + decision.failed).any { it.mediaType == MediaType.VIDEO }
+    // "File" once a video or a file is among them: "image" would be wrong.
+    val files = (decision.trashed + decision.kept + decision.failed).any { it.mediaType != MediaType.IMAGE }
     return listOfNotNull(
         decision.trashed.takeIf { it.isNotEmpty() }?.let { resources.getQuantityString(if (files) R.plurals.trashed_files_snackbar else R.plurals.trashed_snackbar, it.size, it.size, size) },
         if (decision.trashed.isEmpty() && decision.failed.isEmpty()) resources.getQuantityString(if (files) R.plurals.kept_files_snackbar else R.plurals.kept_snackbar, decision.kept.size, decision.kept.size) else null,
@@ -246,7 +246,7 @@ internal fun appliedMessage(context: Context, decision: Decision): String {
 }
 
 /**
- * What the snackbar says about the files a restore or an undo left in the trash: "file" once a video is among them,
+ * What the snackbar says about the files a restore or an undo left in the trash: "file" once a video or a file is among them,
  * and its own reason for those [elsewhere], refused because their path is on another volume.
  */
 internal fun stayedMessage(context: Context, stayed: List<MediaRef>, elsewhere: List<MediaRef>): String {
@@ -254,7 +254,7 @@ internal fun stayedMessage(context: Context, stayed: List<MediaRef>, elsewhere: 
     val taken = stayed - elsewhere.toSet()
     return listOfNotNull(
         taken.takeIf { it.isNotEmpty() }?.let {
-            val plural = if (it.any { ref -> ref.mediaType == MediaType.VIDEO }) R.plurals.stayed_in_trash_files_snackbar else R.plurals.stayed_in_trash_snackbar
+            val plural = if (it.any { ref -> ref.mediaType != MediaType.IMAGE }) R.plurals.stayed_in_trash_files_snackbar else R.plurals.stayed_in_trash_snackbar
             resources.getQuantityString(plural, it.size, it.size)
         },
         elsewhere.takeIf { it.isNotEmpty() }?.let { resources.getQuantityString(R.plurals.stayed_elsewhere_snackbar, it.size, it.size) },
