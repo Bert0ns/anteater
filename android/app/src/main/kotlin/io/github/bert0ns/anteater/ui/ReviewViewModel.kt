@@ -689,14 +689,15 @@ class ReviewViewModel @JvmOverloads constructor(
      * confirmation of a page that is no longer on screen, like a second tap during an apply, does nothing.
      */
     fun applyPage(toTrash: Set<String>, toKeep: Set<String>) = load { state ->
-        val category = (state.screen as? Screen.Category)?.category ?: return@load state
+        val screen = state.screen as? Screen.Category ?: return@load state
+        val category = screen.category
         val shown = state.page.flatMap { group -> group.images.map { it.image.path } }.toSet()
         if (toTrash != state.marked || toTrash + toKeep != shown) return@load state
         // The dialog asked about the favourites the page showed. One the gallery marked since is a favourite
-        // nobody confirmed: show the page again, with its hearts and marks, and trash nothing.
+        // nobody confirmed: show the page again, with its hearts and marks, and trash nothing. Files have no favourites.
         val items = state.page.flatMap { group -> group.images }
         val confirmed = items.filter { it.isFavorite }.map { it.image.path }
-        if (!confirmed.containsAll(review.favoritesAmong(items.filter { it.image.path in toTrash }.map { it.image }))) {
+        if (screen.mediaType != MediaType.FILE && !confirmed.containsAll(review.favoritesAmong(items.filter { it.image.path in toTrash }.map { it.image }))) {
             return@load state.showing(pageFor(category, state), keepMarksOf = state).copy(favoriteAppeared = true)
         }
         val decision = review.applyPage(state.page, toTrash)

@@ -22,6 +22,7 @@ import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.pipeline.Coverage
 import io.github.bert0ns.anteater.pipeline.DETECTORS
 import io.github.bert0ns.anteater.pipeline.EMBEDDING_STEP
+import io.github.bert0ns.anteater.pipeline.FILE_DETECTORS
 import io.github.bert0ns.anteater.pipeline.GROUP_DETECTORS
 import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.pipeline.VIDEO_FRAMES_STEP
@@ -134,7 +135,7 @@ private fun Modifier.toggleFiles(showingFiles: Boolean, onToggleFiles: () -> Uni
 /** A detector with a category goes by the category's name; a new one without a name yet has none. */
 @Composable
 private fun stepName(id: String): String? {
-    val category = (DETECTORS.map { it.id to it.category } + GROUP_DETECTORS.map { it.id to it.category }).firstOrNull { it.first == id }?.second
+    val category = ((DETECTORS + FILE_DETECTORS).map { it.id to it.category } + GROUP_DETECTORS.map { it.id to it.category }).firstOrNull { it.first == id }?.second
     return when {
         category != null -> categoryName(category)
         id == EMBEDDING_STEP -> stringResource(R.string.settings_scan_status_embedding)

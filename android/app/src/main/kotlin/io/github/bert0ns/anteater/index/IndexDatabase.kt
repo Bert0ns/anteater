@@ -397,12 +397,20 @@ interface IndexDao {
     )
     suspend fun fileTotals(): List<StoredFileTotal>
 
-    /** The files out of the trash that hold a signal of one of [categories]. */
+    /** Blocking, as [allSignals]: the files out of the trash that hold a signal of one of [categories]. */
     @Query(
         """SELECT path, size, mtime_ns, review_state FROM images WHERE media_type = 'file' AND review_state != 'trashed'
            AND path IN (SELECT path FROM signals WHERE category IN (:categories)) ORDER BY path""",
     )
-    suspend fun flaggedFiles(categories: List<String>): List<StoredFlaggedFile>
+    fun flaggedFiles(categories: List<String>): List<StoredFlaggedFile>
+
+    /** Blocking: every signal of the paths that hold one of [categories]. */
+    @Query("SELECT * FROM signals WHERE path IN (SELECT path FROM signals WHERE category IN (:categories)) ORDER BY id")
+    fun flaggedSignals(categories: List<String>): List<SignalRow>
+
+    /** Blocking: what those paths were kept with. */
+    @Query("SELECT * FROM kept_signals WHERE path IN (SELECT path FROM signals WHERE category IN (:categories))")
+    fun flaggedKeptSignals(categories: List<String>): List<KeptSignalRow>
 
     /** Unreviewed files of [kind] (any when null) after ([size], [path]) in the order of "Largest files": largest first, then by path. */
     @Query(

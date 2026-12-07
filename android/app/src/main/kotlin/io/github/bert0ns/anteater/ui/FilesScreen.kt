@@ -95,32 +95,26 @@ fun FilesTab(
                 )
             }
         }
-        item {
-            val canOpen = count > 0
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.files_largest)) },
-                supportingContent = {
-                    val counted = pluralStringResource(R.plurals.files_count, count, count)
-                    Text(if (canOpen) stringResource(R.string.scan_joined, counted, Formatter.formatShortFileSize(LocalContext.current, bytes)) else counted)
-                },
-                // Greyed out like a category with nothing to open.
-                modifier = Modifier.clickable(enabled = canOpen, onClick = onOpen).alpha(if (canOpen) 1f else 0.5f),
-            )
-            HorizontalDivider()
-        }
-        items(categories, key = { it.category }) { summary ->
-            val canOpen = summary.count > 0
-            ListItem(
-                headlineContent = { Text(categoryName(summary.category, MediaType.FILE)) },
-                supportingContent = {
-                    val counted = pluralStringResource(R.plurals.files_count, summary.count, summary.count)
-                    Text(if (canOpen) stringResource(R.string.scan_joined, counted, Formatter.formatShortFileSize(LocalContext.current, summary.bytes)) else counted)
-                },
-                modifier = Modifier.clickable(enabled = canOpen) { onOpenCategory(summary.category) }.alpha(if (canOpen) 1f else 0.5f),
-            )
-            HorizontalDivider()
+        item { TabRow(stringResource(R.string.files_largest), count, bytes, onOpen) }
+        items(categories, key = { it.category }) { category ->
+            TabRow(categoryName(category.category, MediaType.FILE), category.count, category.bytes) { onOpenCategory(category.category) }
         }
     }
+}
+
+/** A row of the Files tab: a list of files with its count and size, greyed out when there is nothing to open. */
+@Composable
+private fun TabRow(title: String, count: Int, bytes: Long, onOpen: () -> Unit) {
+    val canOpen = count > 0
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = {
+            val counted = pluralStringResource(R.plurals.files_count, count, count)
+            Text(if (canOpen) stringResource(R.string.scan_joined, counted, Formatter.formatShortFileSize(LocalContext.current, bytes)) else counted)
+        },
+        modifier = Modifier.clickable(enabled = canOpen, onClick = onOpen).alpha(if (canOpen) 1f else 0.5f),
+    )
+    HorizontalDivider()
 }
 
 /**

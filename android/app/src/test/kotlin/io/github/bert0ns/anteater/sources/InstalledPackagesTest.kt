@@ -30,6 +30,13 @@ class InstalledPackagesTest {
     }
 
     @Test
+    fun `an APK whose manifest names no package gives none`() {
+        shadowOf(manager).setPackageArchiveInfo("/sdcard/Download/nameless.apk", PackageInfo())
+
+        assertNull(packages.archive(File("/sdcard/Download/nameless.apk")))
+    }
+
+    @Test
     fun `an APK file gives its package and version code, and one the phone cannot read none`() {
         shadowOf(manager).setPackageArchiveInfo("/sdcard/Download/chat.apk", info("app.chat", 7))
 

@@ -616,9 +616,14 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      * The files with a signal of one of [categories], as the ranker takes them: what the file categories list. Apart from
      * [indexedMedia], so the Photos and Videos tabs never load a file row.
      */
-    suspend fun flaggedFiles(categories: Set<Category>): List<IndexedMedia> = db.withTransaction {
-        dao.flaggedFiles(categories.map { it.value }).map { row ->
-            IndexedMedia(MediaRef(row.path, row.size, row.mtimeNs, MediaType.FILE), ReviewState.of(row.reviewState), signals(row.path), keptSignals(row.path))
+    suspend fun flaggedFiles(categories: Set<Category>): List<IndexedMedia> {
+        val values = categories.map { it.value }
+        return readTransaction {
+            val signals = dao.flaggedSignals(values).groupBy({ it.path }, ::signal)
+            val seen = dao.flaggedKeptSignals(values).groupBy({ it.path }) { SignalIdentity(Kind.of(it.category), it.groupId, it.role) }
+            dao.flaggedFiles(values).map { row ->
+                IndexedMedia(MediaRef(row.path, row.size, row.mtimeNs, MediaType.FILE), ReviewState.of(row.reviewState), signals[row.path].orEmpty(), seen[row.path].orEmpty().toSet())
+            }
         }
     }
 

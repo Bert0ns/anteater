@@ -27,8 +27,15 @@ interface InstalledPackages {
 
 /** Sees every installed app, which needs `QUERY_ALL_PACKAGES` in the manifest. */
 class AndroidPackages(private val manager: PackageManager) : InstalledPackages {
-    override fun archive(file: File): PackageVersion? = manager.getPackageArchiveInfo(file.path, 0)?.let { PackageVersion(it.packageName, it.longVersionCode) }
+    @Suppress("DEPRECATION") // The flags overload needs Android 13, and no flag is asked for.
+    override fun archive(file: File): PackageVersion? {
+        val info = manager.getPackageArchiveInfo(file.path, 0) ?: return null
+        // A damaged manifest can name no package, whatever the platform type says.
+        val name: String? = info.packageName
+        return name?.let { PackageVersion(it, info.longVersionCode) }
+    }
 
+    @Suppress("DEPRECATION") // As above.
     override fun installedVersion(name: String): Long? = try {
         manager.getPackageInfo(name, 0).longVersionCode
     } catch (_: PackageManager.NameNotFoundException) {

@@ -1483,6 +1483,23 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `a file category applies without asking the gallery about favourites`() {
+        recordFile("/sdcard/Download/app.apk", 30)
+        runBlocking { app.index.setSignals("/sdcard/Download/app.apk", "installed_apk", 1, listOf(Signal("installed_apk", 1, Category.INSTALLED_APK, 1f))) }
+        val trash = RecordingTrash()
+        // A gallery that would call the file a favourite: files have none, so it is never asked.
+        val model = ReviewViewModel(app, Review(app.index, trash, favorites = { setOf("/sdcard/Download/app.apk") }))
+        model.open(Category.INSTALLED_APK, MediaType.FILE)
+        settle(model) { it.state.value.marked.size == 1 }
+
+        model.applyPage(model.state.value.marked, emptySet())
+        settle(model) { it.state.value.lastDecision != null || it.state.value.favoriteAppeared }
+
+        assertFalse(model.state.value.favoriteAppeared)
+        assertEquals(listOf("/sdcard/Download/app.apk"), trash.moves.single().map { it.path })
+    }
+
+    @Test
     fun `largest files pages through the list 50 at a time`() {
         repeat(FILE_PAGE_SIZE + 1) { recordFile("/sdcard/f$it.bin", 1000L - it) }
         val model = ReviewViewModel(app)

@@ -1702,6 +1702,7 @@ class ReviewTest {
         val small = installedApk("Download/small.apk", 100)
         val big = installedApk("Download/big.apk", 900)
         installedApk("Excluded/other.apk", 500)
+        installedApk("Pictures/.thumbnails/cached.apk", 600)
         file("Download/unflagged.apk", 700)
         excludeFolder(File(volume, "Excluded").path)
 
