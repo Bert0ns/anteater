@@ -1,8 +1,11 @@
 // The Files tab of Clean and "Largest files" (docs/design.md §6.7, §8): every file not reviewed, largest first, as rows.
+// "Largest audio" (AudioScreen.kt) is built from the same parts.
 package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -13,8 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -79,38 +85,55 @@ fun FilesTab(
     categories: List<CategorySummary> = emptyList(),
     onOpenCategory: (Category) -> Unit = {},
 ) {
+    ListTab(indexed, R.string.files_after_scan, R.string.files_largest, R.plurals.files_count, summary.values.total(), onOpen, modifier) {
+        items(categories, key = { it.category }) { category ->
+            TabRow(categoryName(category.category, MediaType.FILE), R.plurals.files_count, category.count, category.bytes) { onOpenCategory(category.category) }
+        }
+    }
+}
+
+/** What the Files and Audio tabs share: the sentence until anything is [indexed], the space the largest list can free, and its row. */
+@Composable
+internal fun ListTab(
+    indexed: Boolean,
+    @StringRes beforeScan: Int,
+    @StringRes largest: Int,
+    @PluralsRes counted: Int,
+    total: FileCount,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    categories: LazyListScope.() -> Unit = {},
+) {
     LazyColumn(modifier.fillMaxSize()) {
         if (!indexed) {
-            item { Text(stringResource(R.string.files_after_scan), Modifier.padding(16.dp)) }
+            item { Text(stringResource(beforeScan), Modifier.padding(16.dp)) }
             return@LazyColumn
         }
-        val count = summary.values.sumOf { it.count }
-        val bytes = summary.values.sumOf { it.bytes }
-        if (bytes > 0) {
+        if (total.bytes > 0) {
             item {
                 Text(
-                    stringResource(R.string.freeable_total, Formatter.formatShortFileSize(LocalContext.current, bytes)),
+                    stringResource(R.string.freeable_total, Formatter.formatShortFileSize(LocalContext.current, total.bytes)),
                     Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
         }
-        item { TabRow(stringResource(R.string.files_largest), count, bytes, onOpen) }
-        items(categories, key = { it.category }) { category ->
-            TabRow(categoryName(category.category, MediaType.FILE), category.count, category.bytes) { onOpenCategory(category.category) }
-        }
+        item { TabRow(stringResource(largest), counted, total.count, total.bytes, onOpen) }
+        categories()
     }
 }
 
-/** A row of the Files tab: a list of files with its count and size, greyed out when there is nothing to open. */
+internal fun Collection<FileCount>.total() = FileCount(sumOf { it.count }, sumOf { it.bytes })
+
+/** A row of the Files or the Audio tab: a list of files with its count and size, greyed out when there is nothing to open. */
 @Composable
-private fun TabRow(title: String, count: Int, bytes: Long, onOpen: () -> Unit) {
+private fun TabRow(title: String, @PluralsRes counted: Int, count: Int, bytes: Long, onOpen: () -> Unit) {
     val canOpen = count > 0
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = {
-            val counted = pluralStringResource(R.plurals.files_count, count, count)
-            Text(if (canOpen) stringResource(R.string.scan_joined, counted, Formatter.formatShortFileSize(LocalContext.current, bytes)) else counted)
+            val files = pluralStringResource(counted, count, count)
+            Text(if (canOpen) stringResource(R.string.scan_joined, files, Formatter.formatShortFileSize(LocalContext.current, bytes)) else files)
         },
         modifier = Modifier.clickable(enabled = canOpen, onClick = onOpen).alpha(if (canOpen) 1f else 0.5f),
     )
@@ -119,8 +142,7 @@ private fun TabRow(title: String, count: Int, bytes: Long, onOpen: () -> Unit) {
 
 /**
  * "Largest files": single-choice chips by kind, then rows with the kind's icon, the name, the folder and the size, largest
- * first, [FILE_PAGE_SIZE] a page. Nothing is selected for the user, a tap selects, and a long press opens the file at full size,
- * with "Open with" (not for an APK) and the button that excludes its folder. The main button trashes the selection and says what it holds; "Keep" marks it kept.
+ * first, [FILE_PAGE_SIZE] a page. See [FileListScreen] for what a tap, a long press and the buttons do.
  */
 @Composable
 fun FilesScreen(
@@ -141,12 +163,75 @@ fun FilesScreen(
     /** A change is running: the list on screen is about to be replaced, so confirming it is off. */
     loading: Boolean = false,
 ) {
+    FileListScreen(
+        files,
+        view = { FileView(it.file.path, it.file, it.kind) },
+        listed = if (kind == null) summary.values.total() else summary[kind] ?: FileCount(0, 0),
+        counted = R.plurals.files_count,
+        noneLeft = R.string.files_none_left,
+        chips = { toTop ->
+            Choices(listOf(null) + FileKind.entries, kind, { kindName(it) }) {
+                onKind(it)
+                toTop()
+            }
+        },
+        page = page,
+        selected = selected,
+        onPage = onPage,
+        onToggle = onToggle,
+        onApply = onApply,
+        onExcludeFolder = onExcludeFolder,
+        modifier = modifier,
+        snackbar = snackbar,
+        loading = loading,
+    ) { item, isSelected, toggle, hold -> FileRow(item, isSelected, onToggle = toggle, onHold = hold) }
+}
+
+/** Single-choice filter chips in one scrolling row. The chip already on does nothing. */
+@Composable
+internal fun <T> Choices(options: List<T>, selected: T, name: @Composable (T) -> String, onSelect: (T) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (option in options) {
+            FilterChip(option == selected, { if (option != selected) onSelect(option) }, { Text(name(option)) })
+        }
+    }
+}
+
+/**
+ * The list "Largest files" and "Largest audio" share: the count and size of what is [listed], the [chips], then a page of rows,
+ * under a heading where [heading] changes. Nothing is selected for the user, a tap selects, and a long press opens the file at
+ * full size, with "Open with" (not for an APK) and the button that excludes its folder. The main button trashes the selection
+ * and says what it holds; "Keep" marks it kept.
+ */
+@Composable
+internal fun <T> FileListScreen(
+    items: List<T>,
+    view: (T) -> FileView,
+    listed: FileCount,
+    @PluralsRes counted: Int,
+    @StringRes noneLeft: Int,
+    chips: @Composable (toTop: () -> Unit) -> Unit,
+    page: Int,
+    selected: Set<String>,
+    onPage: (Int) -> Unit,
+    onToggle: (String) -> Unit,
+    onApply: (paths: Set<String>, trash: Boolean) -> Unit,
+    onExcludeFolder: (MediaRef) -> Unit,
+    modifier: Modifier,
+    snackbar: SnackbarHostState,
+    loading: Boolean,
+    /** The list starts again from its top when this changes. */
+    order: Any = Unit,
+    heading: (T) -> String? = { null },
+    row: @Composable (item: T, selected: Boolean, onToggle: () -> Unit, onHold: () -> Unit) -> Unit,
+) {
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
-    val list = rememberLazyListState()
+    val list = rememberSaveable(order, saver = LazyListState.Saver) { LazyListState() }
     val scope = rememberCoroutineScope()
-    val listed = if (kind == null) FileCount(summary.values.sumOf { it.count }, summary.values.sumOf { it.bytes }) else summary[kind] ?: FileCount(0, 0)
-    val chosen = files.filter { it.file.path in selected }
+    // The files of the page, in the order of the rows.
+    val views = items.map(view)
+    val chosen = views.filter { it.path in selected }
     var fullSize by remember { mutableStateOf<String?>(null) }
     val toggle: (String) -> Unit = {
         haptics.performHapticFeedback(Haptic.TICK.type)
@@ -155,25 +240,16 @@ fun FilesScreen(
     Column(modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (listed.count == 0) {
-                Text(stringResource(R.string.files_none_left), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(noneLeft), style = MaterialTheme.typography.bodySmall)
             } else {
                 Text(
-                    stringResource(R.string.scan_joined, pluralStringResource(R.plurals.files_count, listed.count, listed.count), Formatter.formatShortFileSize(context, listed.bytes)),
+                    stringResource(R.string.scan_joined, pluralStringResource(counted, listed.count, listed.count), Formatter.formatShortFileSize(context, listed.bytes)),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(stringResource(R.string.files_hint), style = MaterialTheme.typography.bodySmall)
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (option in listOf(null) + FileKind.entries) {
-                FilterChip(option == kind, {
-                    if (option != kind) {
-                        onKind(option)
-                        scope.launch { list.scrollToItem(0) }
-                    }
-                }, { Text(kindName(option)) })
-            }
-        }
+        chips { scope.launch { list.scrollToItem(0) } }
         LazyColumn(Modifier.weight(1f), list) {
             val paged = listed.count > FILE_PAGE_SIZE
             // A new page starts at its top.
@@ -182,15 +258,24 @@ fun FilesScreen(
                 scope.launch { list.scrollToItem(0) }
             }
             if (paged) item(key = "pages-top") { PageControls(page, listed.count, goTo, FILE_PAGE_SIZE) }
-            items(files, key = { it.file.path }) { item ->
-                FileRow(item, item.file.path in selected, onToggle = { toggle(item.file.path) }, onHold = { fullSize = item.file.path })
+            var under: String? = null
+            for ((index, item) in items.withIndex()) {
+                val title = heading(item)
+                if (title != null && title != under) {
+                    under = title
+                    item(key = "heading-$title") {
+                        Text(title, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                val path = views[index].path
+                item(key = path) { row(item, path in selected, { toggle(path) }, { fullSize = path }) }
             }
             if (paged) item(key = "pages-bottom") { PageControls(page, listed.count, goTo, FILE_PAGE_SIZE) }
         }
         AppSnackbarHost(snackbar)
         if (chosen.isNotEmpty()) {
-            val paths = chosen.mapTo(HashSet()) { it.file.path }
-            val size = Formatter.formatShortFileSize(context, chosen.sumOf { it.file.size }).replace(' ', '\u00A0')
+            val paths = chosen.mapTo(HashSet()) { it.path }
+            val size = Formatter.formatShortFileSize(context, chosen.sumOf { it.original.size }).replace(' ', '\u00A0')
             Buttons(Modifier.fillMaxWidth().padding(16.dp)) {
                 Button(onClick = {
                     haptics.performHapticFeedback(Haptic.TRASH.type)
@@ -204,11 +289,10 @@ fun FilesScreen(
         }
     }
     // A keep, a trash or an exclusion can take the file off the list while it is open.
-    LaunchedEffect(files, fullSize) {
-        if (fullSize != null && files.none { it.file.path == fullSize }) fullSize = null
+    LaunchedEffect(items, fullSize) {
+        if (fullSize != null && views.none { it.path == fullSize }) fullSize = null
     }
     fullSize?.let { start ->
-        val views = files.map { FileView(it.file.path, it.file, it.kind) }
         FileFullSize(views, start, selected, toggle, onClose = { fullSize = null }) { file ->
             // The app has no right to install packages.
             if (file.kind != FileKind.APK) OpenWithButton(file.path)
@@ -245,7 +329,7 @@ internal fun OpenWithButton(path: String) {
     }) { Text(stringResource(R.string.open_with)) }
 }
 
-/** A row of "Largest files" or of a file category: the kind's icon, the name, the folder, the size and the category's reason. A tap selects it, and a hold opens it. */
+/** A row of "Largest files", of "Largest audio" or of a file category: the file's icon, the name, the folder, the size and the category's reason. A tap selects it, and a hold opens it. */
 @Composable
 internal fun FileRow(item: FileItem, selected: Boolean, reason: String? = null, onToggle: () -> Unit, onHold: () -> Unit) {
     val file = File(item.file.path)
@@ -259,7 +343,7 @@ internal fun FileRow(item: FileItem, selected: Boolean, reason: String? = null, 
             // One text, so the reason wraps under the folder and a screen reader says both.
             Text(if (reason == null) folder else "$folder\n$reason", maxLines = if (reason == null) 1 else 3, overflow = TextOverflow.MiddleEllipsis)
         },
-        leadingContent = { Icon(painterResource(item.kind.icon), null) },
+        leadingContent = { Icon(painterResource(iconOf(item.file)), null) },
         trailingContent = {
             // The check says it is selected without the colour alone.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

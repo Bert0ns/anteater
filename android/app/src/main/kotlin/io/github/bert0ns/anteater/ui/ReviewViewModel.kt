@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
@@ -20,6 +21,7 @@ import io.github.bert0ns.anteater.pipeline.coverage
 import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
+import io.github.bert0ns.anteater.review.AudioItem
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.Decision
 import io.github.bert0ns.anteater.review.FILE_PAGE_SIZE
@@ -81,19 +83,22 @@ sealed interface Screen {
 
     /** "Largest files" (docs/design.md §6.7, §8), opened from the Files tab of Clean. */
     data object Files : Screen
+
+    /** "Largest audio" (docs/design.md §6.8, §8), opened from the Audio tab of Clean. */
+    data object Audio : Screen
 }
 
 /** The destination of the bar that this screen belongs to, and the one it goes back to. */
 val Screen.destination: Destination
     get() = when (this) {
-        Screen.Home, is Screen.Category, Screen.Videos, Screen.Files -> Destination.Clean
+        Screen.Home, is Screen.Category, Screen.Videos, Screen.Files, Screen.Audio -> Destination.Clean
         is Screen.Trash -> from
         Screen.Compress -> Destination.Compress
         Screen.Settings, Screen.Thresholds, Screen.StorageMap, Screen.SpaceFreed, Screen.Licenses -> Destination.Settings
     }
 
 /** A full screen view covers the navigation bar. */
-val Screen.coversNavigation: Boolean get() = this is Screen.Category || this == Screen.Videos || this == Screen.Files || this is Screen.Trash || this == Screen.Thresholds || this == Screen.StorageMap || this == Screen.SpaceFreed || this == Screen.Licenses
+val Screen.coversNavigation: Boolean get() = this is Screen.Category || this == Screen.Videos || this == Screen.Files || this == Screen.Audio || this is Screen.Trash || this == Screen.Thresholds || this == Screen.StorageMap || this == Screen.SpaceFreed || this == Screen.Licenses
 
 /** What the "Free now" dialog deletes: the trash items [decision] made that are still in the trash. */
 data class FreeNow(val decision: Decision, val items: List<TrashedImage>)
@@ -138,6 +143,19 @@ data class ReviewState(
     val fileKind: FileKind? = null,
     /** Paths of the files selected on "Largest files". Nothing is selected for the user. */
     val fileSelected: Set<String> = emptySet(),
+    /** What "Largest audio" holds by source, read as [fileSummary] is, for the Audio tab. */
+    val audioSummary: Map<AudioSource, FileCount> = emptyMap(),
+    /** The index holds audio, reviewed or not: before that, the Audio tab says it appears after the next scan. */
+    val audioIndexed: Boolean = false,
+    /** The page of "Largest audio" that shows, under [audioSource] and in [audioOrder]. */
+    val audio: List<AudioItem> = emptyList(),
+    val audioPage: Int = 0,
+    /** The source chip of "Largest audio", null for All. It goes back to All each time the list opens. */
+    val audioSource: AudioSource? = null,
+    /** By size, or under a day, week or month. Remembered. */
+    val audioOrder: ReviewOrder = ReviewOrder.SIZE,
+    /** Paths of the audio selected on "Largest audio". Nothing is selected for the user. */
+    val audioSelected: Set<String> = emptySet(),
     val page: List<ReviewGroup> = emptyList(),
     /** Candidates the open category has left, the page included. */
     val remaining: Int = 0,
@@ -267,7 +285,7 @@ class ReviewViewModel @JvmOverloads constructor(
         refreshJob?.cancel()
         refreshJob = load {
             val lastScan = withContext(Dispatchers.IO) { app.lastScan.report }
-            it.copy(indexEmpty = photosUnscanned(lastScan), lastScan = lastScan).withOverviews(review.overviews()).withVideos().withFileSummary()
+            it.copy(indexEmpty = photosUnscanned(lastScan), lastScan = lastScan).withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary()
         }
     }
 
@@ -287,7 +305,7 @@ class ReviewViewModel @JvmOverloads constructor(
     /** The tab Clean opens on from now on, and shows now. */
     fun selectCleanTab(tab: CleanTab) {
         app.cleanTab.tab = tab
-        if (tab == CleanTab.FILES) load { it.copy(cleanTab = tab).withFileSummary() } else queue { it.copy(cleanTab = tab) }
+        if (tab == CleanTab.FILES || tab == CleanTab.AUDIO) load { it.copy(cleanTab = tab).withFileSummary().withAudioSummary() } else queue { it.copy(cleanTab = tab) }
     }
 
     /** Opens "Largest files" on All, read again, with nothing selected for the user (docs/design.md §8). */
@@ -313,6 +331,38 @@ class ReviewViewModel @JvmOverloads constructor(
         val chosen = state.files.filter { it.file.path in paths }.map { it.file }
         val decision = if (trash) review.apply(chosen, emptyList()) else review.apply(emptyList(), chosen)
         state.copy(lastDecision = decision, fileSelected = emptySet()).withFiles()
+    }
+
+    /** Opens "Largest audio" on All, read again, with nothing selected for the user (docs/design.md §8). */
+    fun openAudio() = load {
+        it.copy(screen = Screen.Audio, lastDecision = null, lastExclusion = null, audioSource = null, audioOrder = app.reviewOrder.audio, audioPage = 0, audioSelected = emptySet()).withAudio()
+    }
+
+    /** Shows the audio of [source], or all of it, from the first page. The selection keeps only the files still listed. */
+    fun setAudioSource(source: AudioSource?) = load { if (source == it.audioSource) it else it.copy(audioSource = source, audioPage = 0).withAudio() }
+
+    /** Remembered, and the list starts again from its first page. */
+    fun setAudioOrder(order: ReviewOrder) = load { state ->
+        if (order == state.audioOrder) return@load state
+        app.reviewOrder.audio = order
+        state.copy(audioOrder = order, audioPage = 0).withAudio()
+    }
+
+    /** A page is applied as a whole, as one of "Largest files": the selection keeps only the audio on the new page. */
+    fun showAudioPage(page: Int) = load { it.copy(audioPage = page).withAudio() }
+
+    /** A file that left the list while the tap waited for a change has no selection to flip. */
+    fun toggleAudio(path: String) = queue {
+        if (it.audio.none { item -> item.file.path == path }) return@queue it
+        it.copy(audioSelected = if (path in it.audioSelected) it.audioSelected - path else it.audioSelected + path)
+    }
+
+    /** Trashes the audio in [paths], or keeps it: the selection the user saw, as on "Largest files". Audio has no favourites. */
+    fun applyAudio(paths: Set<String>, trash: Boolean) = load { state ->
+        if (state.screen != Screen.Audio || paths.isEmpty() || paths != state.audioSelected) return@load state
+        val chosen = state.audio.filter { it.file.path in paths }.map { it.file }
+        val decision = if (trash) review.apply(chosen, emptyList()) else review.apply(emptyList(), chosen)
+        state.copy(lastDecision = decision, audioSelected = emptySet()).withAudio()
     }
 
     /** Opens "Largest videos", read again: the videos change with each scan and each trash. Nothing is selected for the user. */
@@ -438,12 +488,16 @@ class ReviewViewModel @JvmOverloads constructor(
         load { if (it.screen == Screen.Settings) it.copy(storage = storage) else it }
     }
 
-    /** Hides the folder of a category's image or of a file of "Largest files", subfolders included, and shows the page again without it. */
+    /** Hides the folder of a category's image or of a file of "Largest files" or "Largest audio", subfolders included, and shows the page again without it. */
     fun excludeFolder(image: MediaRef) = load { state ->
         val category = (state.screen as? Screen.Category)?.category
-        if (category == null && state.screen != Screen.Files) return@load state
+        if (category == null && state.screen != Screen.Files && state.screen != Screen.Audio) return@load state
         val folder = review.excludeFolderOf(image)
-        val shown = if (category == null) state.withFiles() else state.showing(pageFor(category, state), keepMarksOf = state)
+        val shown = when {
+            category != null -> state.showing(pageFor(category, state), keepMarksOf = state)
+            state.screen == Screen.Audio -> state.withAudio()
+            else -> state.withFiles()
+        }
         shown.copy(lastExclusion = folder)
     }
 
@@ -461,6 +515,7 @@ class ReviewViewModel @JvmOverloads constructor(
             is Screen.Category -> undone.showing(pageFor(screen.category, state), keepMarksOf = state)
             Screen.StorageMap -> undone.copy(storageMap = storageMapRoot())
             Screen.Files -> undone.withFiles()
+            Screen.Audio -> undone.withAudio()
             Screen.Settings -> undone.copy(excludedFolders = app.index.excludedFolders())
             else -> undone
         }
@@ -503,13 +558,17 @@ class ReviewViewModel @JvmOverloads constructor(
         refreshIndexedFiles()
     }
 
-    /** Reads the "Indexed files" row again, so a switch changes how many files sit in hidden folders at once. Does nothing while the sizes are still being measured: they read the new setting. */
+    /** Reads the "Indexed audio" and "Indexed files" rows again, so a switch changes how many sit in hidden folders at once. Does nothing while the sizes are still being measured: they read the new setting. */
     private fun refreshIndexedFiles() {
         viewModelScope.launch {
-            val files = withContext(Dispatchers.Default) { review.indexedFiles() }
+            val (audio, files) = withContext(Dispatchers.Default) { review.indexedAudio() to review.indexedFiles() }
             load { state ->
                 val storage = state.storage
-                if (state.screen == Screen.Settings && storage != null) state.copy(storage = storage.copy(files = MediaTotal(files.count, files.bytes), hiddenFiles = files.hidden)) else state
+                if (state.screen == Screen.Settings && storage != null) {
+                    state.copy(storage = storage.copy(audio = MediaTotal(audio.count, audio.bytes), hiddenAudio = audio.hidden, files = MediaTotal(files.count, files.bytes), hiddenFiles = files.hidden))
+                } else {
+                    state
+                }
             }
         }
     }
@@ -575,6 +634,18 @@ class ReviewViewModel @JvmOverloads constructor(
         return copy(files = page, filePage = shownPage, fileSelected = fileSelected intersect page.mapTo(HashSet()) { it.file.path }).withFileSummary()
     }
 
+    /** The Audio tab's figures, read only while it shows, as the Files tab's. */
+    private suspend fun ReviewState.withAudioSummary(): ReviewState = if (cleanTab != CleanTab.AUDIO && screen != Screen.Audio) this else copy(audioSummary = review.audioSummary(), audioIndexed = review.hasAudio())
+
+    /** The page of "Largest audio" read again, with the tab's figures. The selection keeps the files still listed. */
+    private suspend fun ReviewState.withAudio(): ReviewState {
+        val all = review.largestAudio(audioSource, audioOrder, (audioPage + 1) * FILE_PAGE_SIZE)
+        // A keep or a trash can empty the last page: the last one left shows, from the same read.
+        val shownPage = audioPage.coerceAtMost((all.size - 1).coerceAtLeast(0) / FILE_PAGE_SIZE)
+        val page = all.drop(shownPage * FILE_PAGE_SIZE)
+        return copy(audio = page, audioPage = shownPage, audioSelected = audioSelected intersect page.mapTo(HashSet()) { it.file.path }).withAudioSummary()
+    }
+
     private fun ReviewState.withOverviews(overviews: Map<MediaType, Overview>): ReviewState {
         val photos = overviews.getValue(MediaType.IMAGE)
         return copy(categories = photos.categories, freeableBytes = photos.freeableBytes, videoCategories = overviews.getValue(MediaType.VIDEO).categories)
@@ -609,7 +680,7 @@ class ReviewViewModel @JvmOverloads constructor(
         state.copy(screen = Screen.StorageMap, storageMap = trail)
     }
 
-    private suspend fun storageMapRoot() = traceSuspend("StorageMap.build") { listOf(buildFolderTree(review.notTrashedMedia(), review.visibleFileTotals())) }
+    private suspend fun storageMapRoot() = traceSuspend("StorageMap.build") { listOf(buildFolderTree(review.notTrashedMedia(), review.visibleFileTotals(), review.visibleAudioTotals())) }
 
     fun zoomStorageMap(folder: Folder) = load { state ->
         state.copy(storageMap = state.storageMap + folder)
@@ -642,8 +713,8 @@ class ReviewViewModel @JvmOverloads constructor(
      */
     private suspend fun ReviewState.home(): ReviewState {
         val lastScan = withContext(Dispatchers.IO) { app.lastScan.report }
-        return copy(screen = Screen.Home, page = emptyList(), videoSelected = emptySet(), fileSelected = emptySet(), lastDecision = null, lastExclusion = null, skipped = emptySet(), indexEmpty = photosUnscanned(lastScan), lastScan = lastScan)
-            .withOverviews(review.overviews()).withVideos().withFileSummary()
+        return copy(screen = Screen.Home, page = emptyList(), videoSelected = emptySet(), fileSelected = emptySet(), audioSelected = emptySet(), lastDecision = null, lastExclusion = null, skipped = emptySet(), indexEmpty = photosUnscanned(lastScan), lastScan = lastScan)
+            .withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary()
     }
 
     /**
@@ -742,7 +813,8 @@ class ReviewViewModel @JvmOverloads constructor(
             }
             Screen.Videos -> changed.withVideos()
             Screen.Files -> changed.withFiles()
-            Screen.Home -> changed.withOverviews(review.overviews()).withVideos().withFileSummary()
+            Screen.Audio -> changed.withAudio()
+            Screen.Home -> changed.withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary()
             is Screen.Trash -> changed.copy(trashed = review.trashed())
             else -> changed
         }
@@ -757,6 +829,7 @@ class ReviewViewModel @JvmOverloads constructor(
         if (decision.afterShare) return@load undone.afterShareChange()
         if (state.screen == Screen.Videos) return@load undone.withVideos()
         if (state.screen == Screen.Files) return@load undone.withFiles()
+        if (state.screen == Screen.Audio) return@load undone.withAudio()
         val category = (state.screen as? Screen.Category)?.category ?: return@load undone
         undone.showing(pageFor(category, state))
     }

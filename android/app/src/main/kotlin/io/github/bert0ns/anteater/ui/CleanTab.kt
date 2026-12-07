@@ -4,7 +4,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 
 /** The tabs of Clean (docs/design.md §8). */
-enum class CleanTab { PHOTOS, VIDEOS, FILES }
+enum class CleanTab { PHOTOS, VIDEOS, AUDIO, FILES }
 
 /** The tab Clean opens on: the one the user used last. */
 class CleanTabSetting(private val preferences: SharedPreferences) {

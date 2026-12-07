@@ -82,6 +82,7 @@ fun CleanTabs(selected: CleanTab, onSelect: (CleanTab) -> Unit, modifier: Modifi
             val label = when (tab) {
                 CleanTab.PHOTOS -> R.string.tab_photos
                 CleanTab.VIDEOS -> R.string.tab_videos
+                CleanTab.AUDIO -> R.string.tab_audio
                 CleanTab.FILES -> R.string.tab_files
             }
             Tab(tab == selected, { onSelect(tab) }, text = { Text(stringResource(label)) })

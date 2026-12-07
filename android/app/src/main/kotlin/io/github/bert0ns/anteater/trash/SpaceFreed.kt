@@ -15,6 +15,7 @@ import java.time.temporal.ChronoUnit
 enum class FreedKind {
     DELETED_PHOTOS,
     DELETED_VIDEOS,
+    DELETED_AUDIO,
     DELETED_FILES,
     COMPRESSED_PHOTOS,
     COMPRESSED_VIDEOS,
@@ -24,8 +25,8 @@ enum class FreedKind {
         fun deleted(mediaType: MediaType) = when (mediaType) {
             MediaType.IMAGE -> DELETED_PHOTOS
             MediaType.VIDEO -> DELETED_VIDEOS
-            // "Deleted audio" comes with #623.
-            MediaType.AUDIO, MediaType.FILE -> DELETED_FILES
+            MediaType.AUDIO -> DELETED_AUDIO
+            MediaType.FILE -> DELETED_FILES
         }
 
         fun compressed(mediaType: MediaType) = if (mediaType == MediaType.VIDEO) COMPRESSED_VIDEOS else COMPRESSED_PHOTOS

@@ -13,9 +13,11 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteQuery
 import io.github.bert0ns.anteater.files.audioOrFile
 import io.github.bert0ns.anteater.files.fileKind
 import io.github.bert0ns.anteater.files.isAudioExtension
@@ -288,6 +290,16 @@ data class StoredKind(
     @ColumnInfo(name = "file_kind") val fileKind: String?,
 )
 
+data class StoredAudio(
+    val path: String,
+    val size: Long,
+    @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
+    /** The first day of the period the file is listed under, as `YYYY-MM-DD`, or empty with no period. */
+    val bucket: String,
+)
+
+data class StoredAudioTotal(val folder: String, val source: String, val count: Int, val bytes: Long)
+
 data class StoredFileTotal(val folder: String, @ColumnInfo(name = "file_kind") val fileKind: String?, val count: Int, val bytes: Long)
 
 data class StoredFrameTime(val path: String, @ColumnInfo(name = "time_ms") val timeMs: Long)
@@ -453,6 +465,16 @@ interface IndexDao {
            FROM images WHERE review_state = 'unreviewed' AND media_type = 'file' GROUP BY folder, file_kind""",
     )
     suspend fun unreviewedFileTotals(): List<StoredFileTotal>
+
+    /** Raw, since the source rules are SQL built from the folder lists ([io.github.bert0ns.anteater.folders.AUDIO_SOURCE_SQL]). */
+    @RawQuery
+    suspend fun largestAudio(query: SupportSQLiteQuery): List<StoredAudio>
+
+    @RawQuery
+    suspend fun audioTotals(query: SupportSQLiteQuery): List<StoredAudioTotal>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM images WHERE media_type = 'audio')")
+    suspend fun hasAudio(): Boolean
 
     @Query("SELECT path, size, mtime_ns, media_type, unreadable, duration_ms, width * height AS pixels FROM images WHERE media_type = 'video' AND review_state = 'unreviewed' ORDER BY size DESC, path")
     suspend fun unreviewedVideos(): List<StoredVideo>

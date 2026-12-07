@@ -185,13 +185,13 @@ fun CategoryList(categories: List<CategorySummary>, freeableBytes: Long, onOpen:
 
 /** The control of the category screen's top bar: one menu with the review order to choose. */
 @Composable
-fun ReviewOrderMenu(selected: ReviewOrder, options: List<ReviewOrder>, onSelect: (ReviewOrder) -> Unit) {
+fun ReviewOrderMenu(selected: ReviewOrder, options: List<ReviewOrder>, sizeTitle: Int = R.string.review_order_size, onSelect: (ReviewOrder) -> Unit) {
     var open by remember { mutableStateOf(false) }
     IconButton({ open = true }) { Icon(SortIcon, stringResource(R.string.review_order)) }
     DropdownMenu(open, { open = false }) {
         for (grouping in options) {
             DropdownMenuItem(
-                text = { Text(stringResource(grouping.title)) },
+                text = { Text(stringResource(if (grouping == ReviewOrder.SIZE) sizeTitle else grouping.title)) },
                 leadingIcon = { if (grouping == selected) Icon(Icons.Default.Check, null) },
                 onClick = {
                     open = false

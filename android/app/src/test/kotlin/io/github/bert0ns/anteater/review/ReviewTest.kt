@@ -1,6 +1,7 @@
 package io.github.bert0ns.anteater.review
 
 import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.index.ExcludedFolderRow
 import io.github.bert0ns.anteater.index.FileTotal
@@ -36,6 +37,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.util.Properties
@@ -1574,6 +1576,100 @@ class ReviewTest {
             writeBytes(ByteArray(bytes))
         }
         file.toMediaRef(MediaType.AUDIO).also { index.record(it) }
+    }
+
+    private fun voiceNote(path: String, bytes: Int, modified: String): MediaRef = runBlocking {
+        val file = File(volume, path).apply {
+            parentFile!!.mkdirs()
+            writeBytes(ByteArray(bytes))
+            setLastModified(Instant.parse("${modified}T12:00:00Z").toEpochMilli())
+        }
+        file.toMediaRef(MediaType.AUDIO).also { index.record(it) }
+    }
+
+    @Test
+    fun `largest audio lists every unreviewed audio file by size, then path, outside excluded and hidden folders`() = test {
+        val small = audio("Music/small.mp3", 10)
+        val big = audio("Music/big.wav", 300)
+        val tieB = audio("Music/b.mp3", 50)
+        val tieA = audio("Music/a.mp3", 50)
+        index.setReviewState(audio("Music/kept.mp3", 400).path, ReviewState.KEPT)
+        index.setReviewState(audio("Music/trashed.mp3", 500).path, ReviewState.TRASHED)
+        audio("Family/excluded.mp3", 600)
+        audio("WhatsApp/Backups/hidden.opus", 700)
+        file("Download/doc.pdf", 800)
+        video("Movies/clip.mp4", 900)
+        excludeFolder(File(volume, "Family").path)
+
+        assertEquals(listOf(big, tieA, tieB, small), largestAudio().map { it.file })
+        assertEquals(listOf(null, null, null, null), largestAudio().map { it.date })
+        assertEquals(listOf(big, tieA), largestAudio(limit = 2).map { it.file })
+    }
+
+    @Test
+    fun `the source chips tell voice notes and chat audio from the rest by folder and name`() = test {
+        val whatsapp = "Android/media/com.whatsapp/WhatsApp/Media"
+        val note = audio("$whatsapp/WhatsApp Voice Notes/202601/PTT-20260102-WA0001.opus", 60)
+        val business = audio("Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Voice Notes/x.opus", 50)
+        val copied = audio("Download/PTT-20260103-WA0002.opus", 40)
+        val forwarded = audio("$whatsapp/WhatsApp Audio/AUD-20260102-WA0003.m4a", 30)
+        val telegram = audio("Telegram/Telegram Audio/song.mp3", 20)
+        val music = audio("Music/PTT-song.mp3", 10)
+
+        assertEquals(listOf(note, business, copied), largestAudio(AudioSource.VOICE_NOTES).map { it.file })
+        assertEquals(listOf(forwarded, telegram), largestAudio(AudioSource.CHAT).map { it.file })
+        assertEquals(listOf(music), largestAudio(AudioSource.OTHER).map { it.file })
+        assertEquals(
+            mapOf(AudioSource.VOICE_NOTES to FileCount(3, 150), AudioSource.CHAT to FileCount(2, 50), AudioSource.OTHER to FileCount(1, 10)),
+            audioSummary(),
+        )
+    }
+
+    @Test
+    fun `the date orders take the day of a voice note's name before its mtime, newest first and then largest`() = test {
+        // A restore of a WhatsApp backup gives every voice note the mtime of the restore.
+        val old = voiceNote("Voice/PTT-20260105-WA0001.opus", 90, "2026-03-20")
+        val small = voiceNote("Music/small.mp3", 10, "2026-03-04")
+        val big = voiceNote("Music/big.mp3", 80, "2026-03-02")
+        val notADate = voiceNote("Voice/PTT-20260231-WA0002.opus", 5, "2026-02-01")
+        fun List<AudioItem>.days() = map { it.file to it.date.toString() }
+
+        assertEquals(
+            listOf(small to "2026-03-04", big to "2026-03-02", notADate to "2026-02-01", old to "2026-01-05"),
+            largestAudio(order = ReviewOrder.DAY).days(),
+        )
+        // The test's week starts as the default locale's does: the 2nd and the 4th of March 2026 are a Monday and a Wednesday.
+        assertEquals(
+            listOf(big to "2026-03-01", small to "2026-03-01"),
+            Review(index, AppTrash({ listOf(volume) }), firstDayOfWeek = { DayOfWeek.SUNDAY }).largestAudio(order = ReviewOrder.WEEK, limit = 2).days(),
+        )
+        assertEquals(
+            listOf(big to "2026-03-01", small to "2026-03-01", notADate to "2026-02-01", old to "2026-01-01"),
+            largestAudio(order = ReviewOrder.MONTH).days(),
+        )
+    }
+
+    @Test
+    fun `largest audio fills a page past more hidden audio than one read holds, and pages on without repeats`() = test {
+        repeat(250) { audio("Music/.cache/$it.mp3", 1000) }
+        repeat(220) { audio("Music/$it.mp3", 10) }
+
+        val paths = largestAudio(order = ReviewOrder.DAY, limit = 220).map { it.file.path }
+
+        assertEquals(220, paths.toSet().size)
+    }
+
+    @Test
+    fun `settings, the storage map and the hidden folder switches count audio`() = test {
+        audio("Music/a.mp3", 100)
+        audio("WhatsApp/Backups/b.opus", 40)
+        index.setReviewState(audio("Music/kept.mp3", 5).path, ReviewState.KEPT)
+        index.setReviewState(audio("Music/trashed.mp3", 500).path, ReviewState.TRASHED)
+        file("Download/a.pdf", 10)
+
+        assertEquals(IndexedFiles(count = 3, bytes = 145, hidden = 1), indexedAudio())
+        assertEquals(listOf("Music" to 105L), visibleAudioTotals().map { it.folder.removePrefix("${volume.path}/") to it.bytes })
+        assertEquals(listOf(HiddenFolderSummary("whatsapp_backups", 1, 40)), hiddenFolderSummaries())
     }
 
     @Test

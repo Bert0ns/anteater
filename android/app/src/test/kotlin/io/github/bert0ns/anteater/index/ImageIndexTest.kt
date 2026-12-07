@@ -40,6 +40,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.lang.reflect.Modifier
+import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -1545,6 +1546,9 @@ class ImageIndexTest {
         "hasFiles" to { hasFiles() },
         "largestFiles" to { largestFiles(null, null, 50) },
         "unreviewedFileTotals" to { unreviewedFileTotals() },
+        "largestAudio" to { largestAudio(null, null, DayOfWeek.MONDAY, null, 50) },
+        "audioTotals" to { audioTotals() },
+        "hasAudio" to { hasAudio() },
         "hasVideosAbove" to { hasVideosAbove(1920L * 1080) },
         "videosWaiting" to { videosWaiting() },
         "capturedAt" to { capturedAt() },

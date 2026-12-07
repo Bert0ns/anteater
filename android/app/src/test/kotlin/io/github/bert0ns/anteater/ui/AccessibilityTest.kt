@@ -278,16 +278,18 @@ class AccessibilityTest {
     }
 
     @Test
-    fun `the three tabs of the trash fit at twice the font size, with targets of 48 dp`() {
+    fun `the tabs of the trash scroll into reach at twice the font size, whole and with targets of 48 dp`() {
         RuntimeEnvironment.setFontScale(2f)
         val at = Instant.now() - Duration.ofDays(3)
         val trashed = listOf(TrashedImage(images[0], at, File("/sdcard/.anteater-trash/x/img1.jpg"), at + Duration.ofDays(30)))
         compose.setContent { TrashScreen(trashed, emptySet(), {}, { _, _ -> }, {}, {}) }
 
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        for (tab in listOf("Photos", "Videos", "Stickers")) {
-            val bounds = compose.onNodeWithText(tab).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        for (tab in listOf("Photos", "Videos", "Audio", "Files", "Stickers")) {
+            val node = compose.onNodeWithText(tab).performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+            val bounds = node.boundsInRoot
             assertTrue("$tab inside the screen: $bounds", bounds.left >= screen.left && bounds.right <= screen.right)
+            assertEquals("$tab is not cut", node.size.width.toFloat(), bounds.width, 1f)
         }
         assertTouchTargets("trash tabs, at twice the font size")
         compose.onNodeWithText("Stickers").performClick()

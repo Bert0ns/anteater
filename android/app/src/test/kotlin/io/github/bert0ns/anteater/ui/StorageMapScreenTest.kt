@@ -23,6 +23,8 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.App
 import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.folders.AudioSource
+import io.github.bert0ns.anteater.index.AudioTotal
 import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -176,6 +178,21 @@ class StorageMapScreenTest {
         compose.onNodeWithText("Other files: ${Formatter.formatShortFileSize(app, 8_000_000L)} \u2022 2 files", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Pictures").performClick()
         compose.onNodeWithText("Other files:", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a selected folder says how much of its space is audio, and says nothing when it holds none`() {
+        val mixed = buildFolderTree(
+            listOf(MediaRef("/s/Pictures/c.jpg", 1_000_000L, 0L)),
+            audioTotals = listOf(AudioTotal("/s/Music", AudioSource.OTHER, 2, 8_000_000L)),
+        )
+        assertEquals(8_000_000L, mixed.audioSize)
+        compose.setContent { StorageMapScreen(currentFolder = mixed, onZoomIn = {}) }
+
+        compose.onNodeWithText("Music").performClick()
+        compose.onNodeWithText("Audio: ${Formatter.formatShortFileSize(app, 8_000_000L)} \u2022 2 files", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Pictures").performClick()
+        compose.onNodeWithText("Audio:", substring = true).assertDoesNotExist()
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.bert0ns.anteater.ui
 
+import io.github.bert0ns.anteater.index.AudioTotal
 import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -24,12 +25,15 @@ data class MapRect(
 data class Folder(
     val name: String,
     val path: String,
-    /** Images, videos and other files together. */
+    /** Images, videos, audio and other files together. */
     val size: Long,
     val count: Int,
     /** The part of [size] and [count] that is video. */
     val videoSize: Long = 0L,
     val videoCount: Int = 0,
+    /** The part of [size] and [count] that is audio. */
+    val audioSize: Long = 0L,
+    val audioCount: Int = 0,
     /** The part of [size] and [count] that is other files (docs/design.md §8). */
     val fileSize: Long = 0L,
     val fileCount: Int = 0,
@@ -39,6 +43,8 @@ data class Folder(
     val directCount: Int get() = count - children.sumOf { it.count }
     val directVideoSize: Long get() = videoSize - children.sumOf { it.videoSize }
     val directVideoCount: Int get() = videoCount - children.sumOf { it.videoCount }
+    val directAudioSize: Long get() = audioSize - children.sumOf { it.audioSize }
+    val directAudioCount: Int get() = audioCount - children.sumOf { it.audioCount }
     val directFileSize: Long get() = fileSize - children.sumOf { it.fileSize }
     val directFileCount: Int get() = fileCount - children.sumOf { it.fileCount }
 
@@ -55,6 +61,8 @@ private class MutableFolder(
     var directCount: Int = 0
     var directVideoSize: Long = 0L
     var directVideoCount: Int = 0
+    var directAudioSize: Long = 0L
+    var directAudioCount: Int = 0
     var directFileSize: Long = 0L
     var directFileCount: Int = 0
     val subfolders = mutableMapOf<String, MutableFolder>()
@@ -69,6 +77,8 @@ private class MutableFolder(
             count = directCount + childFolders.sumOf { it.count },
             videoSize = directVideoSize + childFolders.sumOf { it.videoSize },
             videoCount = directVideoCount + childFolders.sumOf { it.videoCount },
+            audioSize = directAudioSize + childFolders.sumOf { it.audioSize },
+            audioCount = directAudioCount + childFolders.sumOf { it.audioCount },
             fileSize = directFileSize + childFolders.sumOf { it.fileSize },
             fileCount = directFileCount + childFolders.sumOf { it.fileCount },
             children = childFolders,
@@ -84,6 +94,13 @@ private class MutableFolder(
         }
     }
 
+    fun addAudio(count: Int, bytes: Long) {
+        directSize += bytes
+        directCount += count
+        directAudioSize += bytes
+        directAudioCount += count
+    }
+
     fun addFiles(count: Int, bytes: Long) {
         directSize += bytes
         directCount += count
@@ -93,11 +110,11 @@ private class MutableFolder(
 }
 
 /**
- * Builds a [Folder] tree from a list of images and videos and the [fileTotals] of the other files, which the index sums by folder.
+ * Builds a [Folder] tree from a list of images and videos, and the [fileTotals] and [audioTotals], which the index sums by folder.
  * Common single-child parent folders with no direct files are collapsed so the tree starts at the first branching point.
  */
-fun buildFolderTree(files: List<MediaRef>, fileTotals: List<FileTotal> = emptyList()): Folder {
-    if (files.isEmpty() && fileTotals.isEmpty()) return Folder.EMPTY
+fun buildFolderTree(files: List<MediaRef>, fileTotals: List<FileTotal> = emptyList(), audioTotals: List<AudioTotal> = emptyList()): Folder {
+    if (files.isEmpty() && fileTotals.isEmpty() && audioTotals.isEmpty()) return Folder.EMPTY
 
     val root = MutableFolder(name = "", path = "")
 
@@ -114,6 +131,7 @@ fun buildFolderTree(files: List<MediaRef>, fileTotals: List<FileTotal> = emptyLi
     }
     for (file in files) folderOf(file.path.substringBeforeLast('/', "")).add(file)
     for (total in fileTotals) folderOf(total.folder).addFiles(total.count, total.bytes)
+    for (total in audioTotals) folderOf(total.folder).addAudio(total.count, total.bytes)
 
     var result = root.toFolder()
     while (result.children.size == 1 && result.directCount == 0) {
