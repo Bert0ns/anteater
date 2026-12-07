@@ -74,12 +74,17 @@ import io.github.bert0ns.anteater.trash.TrashRetention
 import kotlinx.coroutines.launch
 import java.io.File
 
-/** The two tabs of Clean: Photos, the list of categories, and Videos. */
+/** The tabs of Clean: Photos, the list of categories, Videos and Files. */
 @Composable
 fun CleanTabs(selected: CleanTab, onSelect: (CleanTab) -> Unit, modifier: Modifier = Modifier) {
     PrimaryTabRow(selected.ordinal, modifier) {
         for (tab in CleanTab.entries) {
-            Tab(tab == selected, { onSelect(tab) }, text = { Text(stringResource(if (tab == CleanTab.PHOTOS) R.string.tab_photos else R.string.tab_videos)) })
+            val label = when (tab) {
+                CleanTab.PHOTOS -> R.string.tab_photos
+                CleanTab.VIDEOS -> R.string.tab_videos
+                CleanTab.FILES -> R.string.tab_files
+            }
+            Tab(tab == selected, { onSelect(tab) }, text = { Text(stringResource(label)) })
         }
     }
 }

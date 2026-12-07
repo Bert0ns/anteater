@@ -1525,6 +1525,80 @@ class ReviewTest {
         assertTrue(File(big.path).exists())
     }
 
+    private fun file(path: String, bytes: Int): MediaRef = runBlocking {
+        val file = File(volume, path).apply {
+            parentFile!!.mkdirs()
+            writeBytes(ByteArray(bytes))
+        }
+        file.toMediaRef(MediaType.FILE).also { index.record(it) }
+    }
+
+    @Test
+    fun `largest files lists every unreviewed file by size, then path, outside excluded and hidden folders`() = test {
+        val small = file("Download/small.pdf", 10)
+        val big = file("Download/big.zip", 300)
+        val tieB = file("Download/b.apk", 50)
+        val tieA = file("Download/a.mp3", 50)
+        val kept = file("Download/kept.pdf", 400)
+        val trashed = file("Download/trashed.pdf", 500)
+        file("Family/excluded.pdf", 600)
+        file("WhatsApp/Databases/msgstore.db.crypt14", 700)
+        video("Movies/clip.mp4", 800)
+        image("DCIM/a.jpg", blurry(0.9f))
+        index.setReviewState(kept.path, ReviewState.KEPT)
+        index.setReviewState(trashed.path, ReviewState.TRASHED)
+        excludeFolder(File(volume, "Family").path)
+
+        assertEquals(listOf(big, tieA, tieB, small), largestFiles().map { it.file })
+        assertEquals(listOf(FileKind.ARCHIVE, FileKind.AUDIO, FileKind.APK, FileKind.DOCUMENT), largestFiles().map { it.kind })
+        assertEquals(listOf(small), largestFiles(FileKind.DOCUMENT).map { it.file })
+        assertEquals(listOf(big, tieA), largestFiles(limit = 2).map { it.file })
+    }
+
+    @Test
+    fun `largest files fills a page past more hidden files than one read holds`() = test {
+        repeat(250) { file("Pictures/.thumbnails/$it.bin", 1000) }
+        val doc = file("Download/doc.pdf", 10)
+
+        assertEquals(listOf(doc), largestFiles().map { it.file })
+    }
+
+    @Test
+    fun `trashing a file moves it to the trash and off largest files, and undo puts it back`() = test {
+        val big = file("Download/big.zip", 300)
+        val small = file("Download/small.pdf", 10)
+
+        val decision = apply(listOf(big), emptyList())
+
+        assertEquals(listOf(big), decision.trashed)
+        assertFalse(File(big.path).exists())
+        assertEquals(listOf(small), largestFiles().map { it.file })
+        assertEquals(MediaType.FILE, trashed().single().original.mediaType)
+
+        undo(decision)
+
+        assertTrue(File(big.path).exists())
+        assertEquals(listOf(big, small), largestFiles().map { it.file })
+    }
+
+    @Test
+    fun `the file summary counts the files largest files lists, by kind`() = test {
+        file("Download/a.pdf", 10)
+        file("Documents/b.pdf", 20)
+        file("Download/c.zip", 300)
+        val kept = file("Download/kept.pdf", 400)
+        file("Family/excluded.pdf", 600)
+        file("Pictures/.thumbnails/cache.bin", 50)
+        video("Movies/clip.mp4", 800)
+        index.setReviewState(kept.path, ReviewState.KEPT)
+        excludeFolder(File(volume, "Family").path)
+
+        assertEquals(mapOf(FileKind.DOCUMENT to FileCount(2, 30), FileKind.ARCHIVE to FileCount(1, 300)), fileSummary())
+
+        shownHidden = setOf("dot_folders")
+        assertEquals(FileCount(1, 50), fileSummary()[FileKind.OTHER])
+    }
+
     @Test
     fun `hidden app folders leave out files from counts and lists until shown, without touching photos or videos`() = test {
         fun recordFile(rel: String, size: Int, type: MediaType = MediaType.FILE) = File(volume, rel).run {

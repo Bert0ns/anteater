@@ -6,6 +6,7 @@ import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -22,6 +23,8 @@ import io.github.bert0ns.anteater.pipeline.Stats
 import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.review.Decision
+import io.github.bert0ns.anteater.review.FILE_PAGE_SIZE
+import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.review.ReviewOrder
@@ -1344,6 +1347,110 @@ class ReviewViewModelTest {
 
         assertFalse(model.state.value.favoriteAppeared)
         assertEquals(listOf("/sdcard/a.mp4"), trash.moves.single().map { it.path })
+    }
+
+    private fun recordFile(path: String, size: Long) = runBlocking { app.index.record(MediaRef(path, size, 1L, MediaType.FILE)) }
+
+    private fun filePaths(model: ReviewViewModel) = model.state.value.files.map { it.file.path }
+
+    @Test
+    fun `the files are read when the Files tab opens, and the other tabs' reload leaves them alone`() {
+        recordFile("/sdcard/a.pdf", 10)
+        recordFile("/sdcard/b.zip", 20)
+        val model = ReviewViewModel(app)
+        model.selectCleanTab(CleanTab.PHOTOS)
+        model.refresh()
+        settle(model) { it.state.value.cleanTab == CleanTab.PHOTOS }
+        assertEquals(emptyMap<FileKind, FileCount>(), model.state.value.fileSummary)
+        assertFalse(model.state.value.filesIndexed)
+
+        model.selectCleanTab(CleanTab.FILES)
+        settle(model) { it.state.value.filesIndexed }
+
+        assertEquals(mapOf(FileKind.DOCUMENT to FileCount(1, 10), FileKind.ARCHIVE to FileCount(1, 20)), model.state.value.fileSummary)
+    }
+
+    @Test
+    fun `largest files opens on All with nothing selected, and a filter drops the files it hides from the selection`() {
+        recordFile("/sdcard/a.pdf", 10)
+        recordFile("/sdcard/b.zip", 20)
+        val model = ReviewViewModel(app)
+        model.openFiles()
+        settle(model) { filePaths(it).size == 2 }
+        assertEquals(Screen.Files, model.state.value.screen)
+        assertEquals(emptySet<String>(), model.state.value.fileSelected)
+        model.toggleFile("/sdcard/a.pdf")
+        model.toggleFile("/sdcard/b.zip")
+        settle(model) { it.state.value.fileSelected.size == 2 }
+
+        model.setFileKind(FileKind.DOCUMENT)
+        settle(model) { filePaths(it) == listOf("/sdcard/a.pdf") }
+        assertEquals(setOf("/sdcard/a.pdf"), model.state.value.fileSelected)
+
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Home }
+        model.openFiles()
+        settle(model) { filePaths(it).size == 2 }
+        assertNull(model.state.value.fileKind)
+        assertEquals(emptySet<String>(), model.state.value.fileSelected)
+    }
+
+    @Test
+    fun `keeping the selected files marks them kept and takes them off the list, and Undo brings them back`() {
+        recordFile("/sdcard/a.pdf", 10)
+        recordFile("/sdcard/b.zip", 20)
+        val trash = RecordingTrash()
+        val model = ReviewViewModel(app, Review(app.index, trash))
+        model.openFiles()
+        settle(model) { filePaths(it).size == 2 }
+        model.toggleFile("/sdcard/b.zip")
+        settle(model) { it.state.value.fileSelected.isNotEmpty() }
+
+        model.applyFiles(setOf("/sdcard/b.zip"), trash = false)
+        settle(model) { it.state.value.lastDecision != null }
+
+        assertEquals(emptyList<MediaRef>(), trash.moves.flatten())
+        assertEquals(listOf("/sdcard/a.pdf"), filePaths(model))
+        runBlocking { assertEquals(ReviewState.KEPT, app.index.reviewState("/sdcard/b.zip")) }
+
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { filePaths(it).size == 2 }
+    }
+
+    @Test
+    fun `trashing the selected files moves them, takes them off the list and offers Undo, which brings them back`() {
+        recordFile("/sdcard/a.pdf", 10)
+        recordFile("/sdcard/b.zip", 20)
+        val trash = RecordingTrash()
+        val model = ReviewViewModel(app, Review(app.index, trash))
+        model.openFiles()
+        settle(model) { filePaths(it).size == 2 }
+        model.toggleFile("/sdcard/b.zip")
+        settle(model) { it.state.value.fileSelected.isNotEmpty() }
+
+        model.applyFiles(setOf("/sdcard/b.zip"), trash = true)
+        settle(model) { it.state.value.lastDecision != null }
+
+        assertEquals(listOf("/sdcard/b.zip"), trash.moves.single().map { it.path })
+        assertEquals(listOf("/sdcard/a.pdf"), filePaths(model))
+        assertEquals(mapOf(FileKind.DOCUMENT to FileCount(1, 10)), model.state.value.fileSummary)
+
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { filePaths(it).size == 2 }
+
+        assertEquals(listOf("/sdcard/b.zip", "/sdcard/a.pdf"), filePaths(model))
+    }
+
+    @Test
+    fun `largest files pages through the list 50 at a time`() {
+        repeat(FILE_PAGE_SIZE + 1) { recordFile("/sdcard/f$it.bin", 1000L - it) }
+        val model = ReviewViewModel(app)
+        model.openFiles()
+        settle(model) { filePaths(it).size == FILE_PAGE_SIZE }
+
+        model.showFilePage(1)
+        settle(model) { filePaths(it) == listOf("/sdcard/f$FILE_PAGE_SIZE.bin") }
+        assertEquals(FILE_PAGE_SIZE + 1, model.state.value.fileSummary.values.sumOf { it.count })
     }
 
     @Test

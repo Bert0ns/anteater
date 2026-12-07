@@ -580,13 +580,22 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      * How many files, and how many bytes, each folder holds by kind, trash left out: the one aggregate the storage map and Settings
      * read, so they never load the file rows (docs/design.md §7). The exclusions and the hidden app folders are the caller's to apply.
      */
-    suspend fun fileTotals(): List<FileTotal> = dao.fileTotals().map { FileTotal(it.folder, it.fileKind?.let(FileKind::of) ?: FileKind.OTHER, it.count, it.bytes) }
+    suspend fun fileTotals(): List<FileTotal> = dao.fileTotals().map(::fileTotal)
 
     /**
      * Every video the user has not reviewed, largest first: not in the trash and not kept. The excluded folders are the
      * caller's to apply. [IndexedVideo.durationMs] is null until the video steps have read the file (docs/design.md §6.5).
      */
     suspend fun unreviewedVideos(): List<IndexedVideo> = dao.unreviewedVideos().map { IndexedVideo(MediaRef(it.path, it.size, it.mtimeNs, MediaType.of(it.mediaType)), it.unreadable, it.durationMs, it.pixels) }
+
+    /** Up to [limit] unreviewed files of [kind] (any when null) that come after [after] in the order of "Largest files", largest first. */
+    suspend fun largestFiles(kind: FileKind?, after: MediaRef?, limit: Int): List<Pair<MediaRef, FileKind>> = dao.largestFiles(kind?.value, after?.size ?: Long.MAX_VALUE, after?.path.orEmpty(), limit).map { MediaRef(it.path, it.size, it.mtimeNs, MediaType.FILE) to FileKind.of(it.fileKind) }
+
+    /** The unreviewed files by folder and kind, for the Files tab (docs/design.md §8). */
+    suspend fun unreviewedFileTotals(): List<FileTotal> = dao.unreviewedFileTotals().map(::fileTotal)
+
+    /** Whether the index holds a file, reviewed or not: false until a scan has recorded one. */
+    suspend fun hasFiles(): Boolean = dao.hasFiles()
 
     /** Whether the index holds a video, reviewed or not: false until a scan has found one. */
     suspend fun hasVideos(): Boolean = dao.hasVideos()
@@ -824,6 +833,8 @@ private const val HEAD_RULES_KEY = "head_rules_version"
 
 /** Under SQLite's limit on bound parameters per statement. */
 private const val SQL_VARIABLES = 500
+
+private fun fileTotal(row: StoredFileTotal) = FileTotal(row.folder, row.fileKind?.let(FileKind::of) ?: FileKind.OTHER, row.count, row.bytes)
 
 private fun ref(row: StoredRef) = MediaRef(row.path, row.size, row.mtimeNs, MediaType.of(row.mediaType))
 

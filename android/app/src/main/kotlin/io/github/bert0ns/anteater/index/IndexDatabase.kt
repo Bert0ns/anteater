@@ -262,6 +262,14 @@ data class StoredSignalId(val path: String, val id: Long)
 
 data class StoredRef(val path: String, val size: Long, @ColumnInfo(name = "mtime_ns") val mtimeNs: Long, @ColumnInfo(name = "media_type") val mediaType: String)
 
+data class StoredFile(
+    val path: String,
+    val size: Long,
+    @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
+    @ColumnInfo(name = "media_type") val mediaType: String,
+    @ColumnInfo(name = "file_kind") val fileKind: String,
+)
+
 /** A file row's path and the kind it was recorded with. */
 data class StoredKind(val path: String, @ColumnInfo(name = "file_kind") val fileKind: String?)
 
@@ -383,8 +391,27 @@ interface IndexDao {
     )
     suspend fun fileTotals(): List<StoredFileTotal>
 
+    /** Unreviewed files of [kind] (any when null) after ([size], [path]) in the order of "Largest files": largest first, then by path. */
+    @Query(
+        """SELECT path, size, mtime_ns, media_type, file_kind FROM images
+           WHERE media_type = 'file' AND review_state = 'unreviewed' AND (:kind IS NULL OR file_kind = :kind)
+           AND (size < :size OR (size = :size AND path > :path))
+           ORDER BY size DESC, path LIMIT :limit""",
+    )
+    suspend fun largestFiles(kind: String?, size: Long, path: String, limit: Int): List<StoredFile>
+
+    /** The unreviewed files by folder and kind, as [fileTotals] sums the files not in the trash. */
+    @Query(
+        """SELECT rtrim(rtrim(path, replace(path, '/', '')), '/') AS folder, file_kind, count(*) AS count, sum(size) AS bytes
+           FROM images WHERE review_state = 'unreviewed' AND media_type = 'file' GROUP BY folder, file_kind""",
+    )
+    suspend fun unreviewedFileTotals(): List<StoredFileTotal>
+
     @Query("SELECT path, size, mtime_ns, media_type, unreadable, duration_ms, width * height AS pixels FROM images WHERE media_type = 'video' AND review_state = 'unreviewed' ORDER BY size DESC, path")
     suspend fun unreviewedVideos(): List<StoredVideo>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM images WHERE media_type = 'file')")
+    suspend fun hasFiles(): Boolean
 
     @Query("SELECT EXISTS(SELECT 1 FROM images WHERE media_type = 'video')")
     suspend fun hasVideos(): Boolean

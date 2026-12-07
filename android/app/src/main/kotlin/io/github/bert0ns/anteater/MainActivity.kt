@@ -78,6 +78,8 @@ import io.github.bert0ns.anteater.ui.CompressScreen
 import io.github.bert0ns.anteater.ui.CompressViewModel
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.FavoriteRequestHost
+import io.github.bert0ns.anteater.ui.FilesScreen
+import io.github.bert0ns.anteater.ui.FilesTab
 import io.github.bert0ns.anteater.ui.Folder
 import io.github.bert0ns.anteater.ui.FreeNowDialog
 import io.github.bert0ns.anteater.ui.FreeNowVisuals
@@ -172,7 +174,7 @@ class MainActivity : ComponentActivity() {
         val screen = model.state.value.screen
         // The tap only brings the app forward over a review page, whose marks, skips and Undo leaving it would drop, and
         // over Home when it asks for Clean, which reading Home again would cost its Undo.
-        if (screen is Screen.Category || screen == Screen.Videos || screen == Screen.Home && destination == Destination.Clean) return
+        if (screen is Screen.Category || screen == Screen.Videos || screen == Screen.Files || screen == Screen.Home && destination == Destination.Clean) return
         model.selectDestination(destination)
     }
 
@@ -390,7 +392,7 @@ private fun AppContent(model: ReviewViewModel) {
     ) {
         Scaffold(
             // The category screen has its own host, above the trash button.
-            snackbarHost = { if (screen !is Screen.Category && screen != Screen.Videos) AppSnackbarHost(snackbar) },
+            snackbarHost = { if (screen !is Screen.Category && screen != Screen.Videos && screen != Screen.Files) AppSnackbarHost(snackbar) },
             topBar = {
                 TopAppBar(
                     title = {
@@ -401,6 +403,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 Screen.Compress -> stringResource(R.string.nav_compress)
                                 is Screen.Category -> categoryName(screen.category, screen.mediaType)
                                 Screen.Videos -> stringResource(R.string.videos_largest)
+                                Screen.Files -> stringResource(R.string.files_largest)
                                 is Screen.Trash -> stringResource(R.string.trash)
                                 // The bar's own label, which the #322 fix keeps short enough for a font scale of 1.5.
                                 Screen.Settings -> stringResource(R.string.nav_settings)
@@ -439,27 +442,29 @@ private fun AppContent(model: ReviewViewModel) {
                         Screen.Home -> Column(Modifier.readableWidth()) {
                             CleanTabs(state.cleanTab, model::selectCleanTab)
                             val photos = state.cleanTab == CleanTab.PHOTOS
-                            // "Scan now" on Photos and "Scan videos" on Videos; a running scan shows its progress and Stop on both tabs.
+                            // The Files tab scans as the Photos tab does: the walk of "Scan now" records the files.
+                            val scanNow = state.cleanTab != CleanTab.VIDEOS
+                            // "Scan now" on Photos and Files and "Scan videos" on Videos; a running scan shows its progress and Stop on every tab.
                             ScanStatus(
                                 progress,
-                                onScan = { if (photos) Indexing.scanNow(context) else Indexing.scanVideos(context) },
+                                onScan = { if (scanNow) Indexing.scanNow(context) else Indexing.scanVideos(context) },
                                 onStop = { scope.launch { Indexing.stop(context) } },
                                 indexEmpty = state.indexEmpty && photos,
                                 heat = rememberHeat(running = progress != null),
                                 compressing = compressing,
-                                lastScanAt = if (photos) state.lastScan?.imagesAt else state.lastScan?.videosAt,
-                                kind = if (photos) ScanKind.IMAGES else ScanKind.VIDEOS,
+                                lastScanAt = if (scanNow) state.lastScan?.imagesAt else state.lastScan?.videosAt,
+                                kind = if (scanNow) ScanKind.IMAGES else ScanKind.VIDEOS,
                                 scheduled = scheduledScan,
-                                onSchedule = { at, charging -> Indexing.schedule(context, at, if (photos) ScanKind.IMAGES else ScanKind.VIDEOS, charging) },
+                                onSchedule = { at, charging -> Indexing.schedule(context, at, if (scanNow) ScanKind.IMAGES else ScanKind.VIDEOS, charging) },
                                 onCancelSchedule = { Indexing.cancelSchedule(context, it) },
                                 daily = dailyScan,
                                 onChangeDaily = { at, charging -> Indexing.scheduleDaily(context, at, charging) },
                                 onTurnOffDaily = { Indexing.turnOffDaily(context) },
                             )
-                            if (photos) {
-                                CategoryList(state.categories, state.freeableBytes, model::open)
-                            } else {
-                                VideosTab(
+                            when (state.cleanTab) {
+                                CleanTab.PHOTOS -> CategoryList(state.categories, state.freeableBytes, model::open)
+                                CleanTab.FILES -> FilesTab(state.fileSummary, state.filesIndexed, model::openFiles)
+                                CleanTab.VIDEOS -> VideosTab(
                                     state.videos,
                                     state.videosIndexed,
                                     model::openVideos,
@@ -471,6 +476,19 @@ private fun AppContent(model: ReviewViewModel) {
                                 )
                             }
                         }
+                        Screen.Files -> FilesScreen(
+                            state.files,
+                            state.fileSummary,
+                            state.fileKind,
+                            state.filePage,
+                            state.fileSelected,
+                            model::setFileKind,
+                            model::showFilePage,
+                            model::toggleFile,
+                            model::applyFiles,
+                            snackbar = snackbar,
+                            loading = state.loading,
+                        )
                         Screen.Videos -> VideosScreen(
                             state.videos,
                             state.videoSelected,

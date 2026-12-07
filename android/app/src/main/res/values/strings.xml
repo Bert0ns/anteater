@@ -234,6 +234,21 @@
         <item quantity="other">%d videos not analysed yet</item>
     </plurals>
     <string name="videos_none_left">No more videos to review.</string>
+    <!-- The Files tab of Clean and "Largest files" (docs/design.md §6.7, §8). -->
+    <string name="files_largest">Largest files</string>
+    <string name="files_after_scan">Files appear after the next scan.</string>
+    <string name="files_none_left">No more files to review.</string>
+    <string name="files_hint">Tap a file to select it. Nothing is selected for you.</string>
+    <plurals name="files_trash">
+        <item quantity="one">Trash %1$d file, %2$s</item>
+        <item quantity="other">Trash %1$d files, %2$s</item>
+    </plurals>
+    <string name="file_kind_all">All</string>
+    <string name="file_kind_document">Documents</string>
+    <string name="file_kind_archive">Archives</string>
+    <string name="file_kind_apk">APKs</string>
+    <string name="file_kind_audio">Audio</string>
+    <string name="file_kind_other">Other</string>
     <!-- A category of the Videos tab, and its review page (docs/design.md §8). -->
     <string name="videos_category_needs_scan">Needs Scan videos</string>
     <plurals name="page_more_videos">
