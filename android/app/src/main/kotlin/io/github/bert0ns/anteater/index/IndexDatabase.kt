@@ -17,6 +17,8 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.github.bert0ns.anteater.files.audioOrFile
+import io.github.bert0ns.anteater.files.fileKind
+import io.github.bert0ns.anteater.files.isAudioExtension
 import io.github.bert0ns.anteater.model.MediaType
 
 /** Every photo or video step reads its media type only, never the file rows (docs/design.md §4). */
@@ -35,7 +37,7 @@ data class ImageRow(
     @ColumnInfo(defaultValue = "0") val unreadable: Boolean = false,
     @ColumnInfo(name = "content_hash") val contentHash: String? = null,
     @ColumnInfo(name = "perceptual_hash") val perceptualHash: String? = null,
-    /** `image`, `video` or `file`, from the source that found the file. */
+    /** `image`, `video`, `audio` or `file`, from the source that found the file and its extension. */
     @ColumnInfo(name = "media_type", defaultValue = "'image'") val mediaType: String = "image",
     // A video's own metadata (docs/design.md §7). Its capture time goes in captured_at.
     @ColumnInfo(name = "duration_ms") val durationMs: Long? = null,
@@ -48,7 +50,7 @@ data class ImageRow(
     @ColumnInfo(name = "captured_instant") val capturedInstant: Long? = null,
     /** The frame version at which a video's frames did not read: not tried again until the file or the version changes (docs/design.md §4). */
     @ColumnInfo(name = "frames_unreadable") val framesUnreadable: Int? = null,
-    /** A file's kind ([io.github.bert0ns.anteater.files.FileKind]), from its extension; null on photos and videos. */
+    /** A file's kind ([io.github.bert0ns.anteater.files.FileKind]), from its extension; null on photos, videos and audio. */
     @ColumnInfo(name = "file_kind") val fileKind: String? = null,
 )
 
@@ -404,6 +406,9 @@ interface IndexDao {
 
     @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE review_state != 'trashed' AND media_type = 'file' ORDER BY path")
     suspend fun notTrashedFiles(): List<StoredRef>
+
+    @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE review_state != 'trashed' AND media_type NOT IN ('image', 'video') ORDER BY path")
+    suspend fun notTrashedFilesAndAudio(): List<StoredRef>
 
     // The folder is the path up to its last slash, which SQLite has no function for: rtrim drops the trailing run of characters that are not a slash.
     @Query(
@@ -1015,17 +1020,22 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
  */
 val MIGRATION_13_14 = object : Migration(13, 14) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("CREATE TEMP TABLE moved (path TEXT PRIMARY KEY)")
-        db.execSQL("INSERT INTO moved SELECT path FROM images WHERE media_type = 'file' AND file_kind = 'audio' AND size > 0")
+        db.execSQL("CREATE TEMP TABLE moved (path TEXT PRIMARY KEY, media_type TEXT NOT NULL, file_kind TEXT, was_video INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO moved SELECT path, 'audio', NULL, 0 FROM images WHERE media_type = 'file' AND file_kind = 'audio' AND size > 0")
+        // A video with an audio extension is audio, or an empty file, as the walk now types it.
         db.query("SELECT path, size FROM images WHERE media_type = 'video'").use { cursor ->
             while (cursor.moveToNext()) {
                 val path = cursor.getString(0)
-                if (audioOrFile(path, cursor.getLong(1)) == MediaType.AUDIO) db.execSQL("INSERT INTO moved VALUES (?)", arrayOf(path))
+                if (!isAudioExtension(path)) continue
+                val type = audioOrFile(path, cursor.getLong(1))
+                val kind = if (type == MediaType.FILE) fileKind(path).value else null
+                db.execSQL("INSERT INTO moved VALUES (?, ?, ?, 1)", arrayOf<Any?>(path, type.value, kind))
             }
         }
         db.execSQL("UPDATE images SET file_kind = 'other' WHERE media_type = 'file' AND file_kind = 'audio' AND size = 0")
         db.execSQL(
-            """UPDATE images SET media_type = 'audio', file_kind = NULL, width = NULL, height = NULL, mime = NULL, camera_make = NULL,
+            """UPDATE images SET media_type = (SELECT media_type FROM moved WHERE moved.path = images.path),
+               file_kind = (SELECT file_kind FROM moved WHERE moved.path = images.path), width = NULL, height = NULL, mime = NULL, camera_make = NULL,
                camera_model = NULL, captured_at = NULL, unreadable = 0, content_hash = NULL, perceptual_hash = NULL, duration_ms = NULL,
                frame_rate = NULL, bitrate = NULL, has_audio = NULL, video_codec = NULL, hdr = NULL, captured_instant = NULL,
                frames_unreadable = NULL WHERE path IN (SELECT path FROM moved)""",
@@ -1036,7 +1046,13 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
         }
         db.execSQL(
             """UPDATE OR IGNORE kept_signals SET group_id = 'audio:' || substr(group_id, 6)
-               WHERE path IN (SELECT path FROM moved) AND substr(group_id, 1, 5) = 'file:'""",
+               WHERE path IN (SELECT path FROM moved WHERE media_type = 'audio') AND substr(group_id, 1, 5) = 'file:'""",
+        )
+        // A video's exact duplicate group is its bare digest: as audio it takes the prefix files and audio share.
+        db.execSQL(
+            """UPDATE OR IGNORE kept_signals SET group_id = 'audio:' || group_id
+               WHERE path IN (SELECT path FROM moved WHERE was_video = 1 AND media_type = 'audio') AND category = 'exact_duplicate'
+               AND instr(group_id, ':') = 0""",
         )
         db.execSQL("DELETE FROM group_runs WHERE detector_id = 'exact_duplicate:file'")
         db.execSQL("DROP TABLE moved")

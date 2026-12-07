@@ -520,8 +520,9 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     suspend fun groupHashFailed(detectorId: String, detectorVersion: Int): List<String> = dao.groupFingerprint(detectorId, detectorVersion)?.let { groupRun(it).drop(1) }.orEmpty()
 
     /**
-     * The paths go in the fingerprint's column, as a JSON array with it, so the schema stays as it is. The run on the other
-     * files, `<detector>:file`, moves [filesVersion] and not [version]: it changes nothing the review's ranking holds.
+     * The paths go in the fingerprint's column, as a JSON array with it, so the schema stays as it is. A run on the other
+     * files or on audio, `<detector>:file` or `<detector>:audio`, moves [filesVersion] and not [version]: it changes nothing
+     * the review's ranking holds.
      */
     suspend fun setGroupFingerprint(detectorId: String, detectorVersion: Int, fingerprint: String, hashFailed: Collection<String> = emptyList()) {
         val stored = if (hashFailed.isEmpty()) fingerprint else JSONArray(listOf(fingerprint) + hashFailed).toString()
@@ -590,8 +591,11 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     /** Every indexed image and video not in the trash, files left out, for the storage map and the figures in Settings, which apply the exclusions or not as they need (#386). */
     suspend fun notTrashedMedia(): List<MediaRef> = dao.notTrashedMedia().map(::ref)
 
-    /** Every indexed file not in the trash, photos and videos left out. */
+    /** Every indexed file not in the trash, photos, videos and audio left out. */
     suspend fun notTrashedFiles(): List<MediaRef> = dao.notTrashedFiles().map(::ref)
+
+    /** Every indexed file and audio file not in the trash: what the hidden app folder rules apply to. */
+    suspend fun notTrashedFilesAndAudio(): List<MediaRef> = dao.notTrashedFilesAndAudio().map(::ref)
 
     /**
      * How many files, and how many bytes, each folder holds by kind, trash left out: the one aggregate the storage map and Settings

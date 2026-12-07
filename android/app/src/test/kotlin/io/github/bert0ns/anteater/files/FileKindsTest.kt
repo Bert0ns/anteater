@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater.files
 import io.github.bert0ns.anteater.model.MediaType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FileKindsTest {
@@ -54,6 +55,12 @@ class FileKindsTest {
     @Test
     fun `an empty audio file stays a file for the empty and temporary category`() {
         assertEquals(MediaType.FILE, audioOrFile("/storage/emulated/0/PTT-20240101-WA0001.opus", 0))
+    }
+
+    @Test
+    fun `an audio extension is one whatever the file holds, an empty file too`() {
+        assertTrue(isAudioExtension("/storage/emulated/0/Recordings/empty.M4A"))
+        assertFalse(isAudioExtension("/storage/emulated/0/Movies/clip.mp4"))
     }
 
     @Test

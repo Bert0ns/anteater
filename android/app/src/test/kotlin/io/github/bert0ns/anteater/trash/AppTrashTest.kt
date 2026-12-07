@@ -574,6 +574,19 @@ class AppTrashTest {
     }
 
     @Test
+    fun `a compressed video with an audio extension stays a video, since its copy is one`() = test {
+        val recording = File(photo("Recordings/voice.m4a", "ftyp").path).toMediaRef(MediaType.VIDEO)
+        moveToTrash(listOf(recording))
+        val origin = File(trashed().single().file.parentFile, "origin.properties")
+        val props = Properties().apply { origin.inputStream().use(::load) }
+        props["compressed_size"] = "2"
+        props["compressed_mtime_ns"] = "1"
+        origin.outputStream().use { props.store(it, null) }
+
+        assertEquals(MediaType.VIDEO, trashed().single().original.mediaType)
+    }
+
+    @Test
     fun `corrupted or truncated origin properties is skipped without crashing`() = test {
         val trashRoot = File(volume, TRASH_FOLDER).apply { mkdirs() }
 

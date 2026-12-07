@@ -145,9 +145,9 @@ def file_kinds(source: str, constant_re) -> dict[str, str]:
     return kinds | prefixed("files", source, constant_re)
 
 
-# The MediaType enum up to its first blank line, then one entry: its name and the value the index's
-# media_type column stores.
-LAB_MEDIA_TYPES_ENUM = re.compile(r"^class MediaType\(Enum\):\n(.*?)\n\n\n", re.M | re.S)
+# The MediaType enum (the lab's class body runs to the next line that is not indented, or to the end
+# of the file), then one entry: its name and the value the index's media_type column stores.
+LAB_MEDIA_TYPES_ENUM = re.compile(r"^class MediaType\(Enum\):\n(.*?)(?=^\S|\Z)", re.M | re.S)
 ANDROID_MEDIA_TYPES_ENUM = re.compile(r"^enum class MediaType\b.*?\{\n(.*?)\n\s*;", re.M | re.S)
 MEDIA_TYPE_ENTRY = re.compile(r'^\s+([A-Z]+)(?: = |\()"(\w+)"', re.M)
 
@@ -209,8 +209,13 @@ def main() -> int:
     android |= brand_values((ANDROID / "sources/MediaSource.kt").read_text())
     lab |= file_kinds((LAB / "files.py").read_text(), LAB_CONSTANT)
     android |= file_kinds((ANDROID / "files/FileKinds.kt").read_text(), ANDROID_CONSTANT)
-    lab |= media_types((LAB / "model.py").read_text(), LAB_MEDIA_TYPES_ENUM)
-    android |= media_types((ANDROID / "model/Model.kt").read_text(), ANDROID_MEDIA_TYPES_ENUM)
+    lab_types = media_types((LAB / "model.py").read_text(), LAB_MEDIA_TYPES_ENUM)
+    android_types = media_types((ANDROID / "model/Model.kt").read_text(), ANDROID_MEDIA_TYPES_ENUM)
+    if not lab_types or not android_types:
+        print("parity: no media types found, so the paths or patterns in this script are stale")
+        return 1
+    lab |= lab_types
+    android |= android_types
     lab |= hidden_folder_values((LAB / "folders.py").read_text())
     android |= hidden_folder_values((ANDROID / "folders/Folders.kt").read_text())
     if not lab or not android:

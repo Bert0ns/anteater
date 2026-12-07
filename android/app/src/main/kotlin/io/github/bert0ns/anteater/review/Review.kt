@@ -614,8 +614,8 @@ class Review(
         return IndexedFiles(totals.sumOf { it.count }, totals.sumOf { it.bytes }, totals.filter { isHidden("${it.folder}/", roots, shown) }.sumOf { it.count })
     }
 
-    /** Non-trashed files matching each preset hidden-folder rule, for Settings (docs/design.md §8). */
-    suspend fun hiddenFolderSummaries(): List<HiddenFolderSummary> = hiddenFolderSummaries(index.notTrashedFiles(), roots())
+    /** Non-trashed files and audio matching each preset hidden-folder rule, for Settings (docs/design.md §8). */
+    suspend fun hiddenFolderSummaries(): List<HiddenFolderSummary> = hiddenFolderSummaries(index.notTrashedFilesAndAudio(), roots())
 
     private suspend fun singles(category: Category, candidates: List<Candidate>, grouping: ReviewOrder, favorites: Set<String>): List<ReviewGroup> {
         val groups = candidates.map {

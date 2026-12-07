@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS images (
     -- The frame version at which a video's frames did not read: not tried again until the file or
     -- the version changes (docs/design.md, section 4).
     frames_unreadable INTEGER,
-    -- A file's kind (files.FileKind), from its extension; empty on photos and videos.
+    -- A file's kind (files.FileKind), from its extension; empty on photos, videos and audio.
     file_kind TEXT
 );
 -- Every photo or video step reads its media type only, never the file rows.
@@ -251,7 +251,7 @@ class ImageIndex:
         return [_ref(*row) for row in rows]
 
     def file_kind(self, path: Path) -> FileKind | None:
-        """The kind a file row was recorded with, None for a photo or a video."""
+        """The kind a file row was recorded with, None for a photo, a video or an audio file."""
         row = self._db.execute("SELECT file_kind FROM images WHERE path = ?", (str(path),))
         found = row.fetchone()
         _require(found, path)

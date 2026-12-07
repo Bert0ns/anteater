@@ -41,7 +41,10 @@ private val AUDIO = AUDIO_EXTENSIONS.split(" ").toSet()
  * The media type of a file that is neither a photo nor a video: [MediaType.AUDIO] for a non-empty file with an audio extension,
  * [MediaType.FILE] for any other, so an empty one stays in the empty files category.
  */
-fun audioOrFile(path: String, size: Long): MediaType = if (size > 0 && extension(File(path).name) in AUDIO) MediaType.AUDIO else MediaType.FILE
+fun audioOrFile(path: String, size: Long): MediaType = if (size > 0 && isAudioExtension(path)) MediaType.AUDIO else MediaType.FILE
+
+/** Whether the file at [path] has an audio extension, ignoring case and whatever the file holds. */
+fun isAudioExtension(path: String): Boolean = extension(File(path).name) in AUDIO
 
 /** The kind of the file at [path], from its extension alone, ignoring case. */
 fun fileKind(path: String): FileKind = KINDS[extension(File(path).name)] ?: FileKind.OTHER

@@ -453,10 +453,11 @@ class AppTrash(
         // An item written before the trash recorded media types holds an image. An unknown type, from a later build, reads as one
         // too: skipping the item would hide its file from the screen and from the retention for good.
         val recorded = MediaType.entries.firstOrNull { it.value == origin.getProperty("media_type") } ?: MediaType.IMAGE
-        // Audio trashed before audio had a media type of its own (#622) was a file, or a video when its head named a video
-        // brand: it restores as the audio the scan now records.
-        val mediaType = if (recorded != MediaType.IMAGE && audioOrFile(path, size) == MediaType.AUDIO) MediaType.AUDIO else recorded
         val compressedSize = origin.getProperty("compressed_size")?.toLongOrNull()
+        // Audio trashed before audio had a media type of its own (#622) was a file, or a video when its head named a video
+        // brand: it restores as the audio the scan now records. A compressed video stays one: its copy is a video.
+        val remaps = recorded == MediaType.FILE || recorded == MediaType.VIDEO && compressedSize == null
+        val mediaType = if (remaps && audioOrFile(path, size) == MediaType.AUDIO) MediaType.AUDIO else recorded
         val compressedMtimeNs = origin.getProperty("compressed_mtime_ns")?.toLongOrNull()
         val compressedPath = origin.getProperty("compressed_path") ?: path
         TrashedImage(

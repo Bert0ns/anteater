@@ -667,12 +667,13 @@ class MediaStoreSourceTest {
     }
 
     @Test
-    fun `leaves out a video at a path with an audio extension, since the walk found it audio`() {
+    fun `leaves out a video at a path with an audio extension, an empty one too, since the walk types them`() {
         val recording = writeBytes("Recordings/voice.m4a", ftyp("isom"))
         val webAudio = writeBytes("Download/voice.weba", WEBM)
+        val empty = writeBytes("Recordings/empty.m4a", ByteArray(0))
         val clip = writeBytes("Movies/real.mp4", ftyp("isom"))
         FakeMedia.paths = emptyList()
-        FakeMedia.videos = listOf(recording to "video/mp4", webAudio to "video/webm", clip to "video/mp4")
+        FakeMedia.videos = listOf(recording to "video/mp4", webAudio to "video/webm", empty to "video/mp4", clip to "video/mp4")
         Robolectric.setupContentProvider(FakeMedia::class.java, MediaStore.AUTHORITY)
         val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
         val known = listOf(recording, webAudio).associateWith { File(it).toMediaRef(MediaType.AUDIO) }

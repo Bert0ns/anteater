@@ -251,7 +251,7 @@ class IndexMigrationTest {
     }
 
     @Test
-    fun `version 13 opens with audio files and videos with an audio extension as audio, and empty ones left as files`() {
+    fun `version 13 opens with audio files and videos with an audio extension as audio, and empty ones as files`() {
         createDatabase(context, 13).use {
             fun row(path: String, size: Long, type: String, kind: String?, state: String = "unreviewed", unreadable: Int = 0) = it.execSQL(
                 "INSERT INTO images (path, size, mtime_ns, review_state, media_type, file_kind, unreadable) VALUES (?, ?, 1, ?, ?, ?, ?)",
@@ -261,6 +261,7 @@ class IndexMigrationTest {
             row("/Music/copy.mp3", 10, "file", "audio")
             row("/Music/empty.opus", 0, "file", "audio")
             row("/Recordings/voice.m4a", 20, "video", null, unreadable = 1)
+            row("/Recordings/empty.m4a", 0, "video", null, unreadable = 1)
             row("/Download/notes.pdf", 5, "file", "document")
             row("/Download/notes copy.pdf", 5, "file", "document")
             row("/DCIM/clip.mp4", 900, "video", null)
@@ -275,6 +276,8 @@ class IndexMigrationTest {
             it.execSQL("INSERT INTO analyses (path, detector_id, detector_version) VALUES ('/Recordings/voice.m4a', 'forwarded', 1)")
             it.execSQL("INSERT INTO kept_signals (path, category, group_id, role) VALUES ('/Music/song.mp3', 'exact_duplicate', 'file:abc', 'inferior')")
             it.execSQL("INSERT INTO kept_detectors (path, detector_id) VALUES ('/Music/song.mp3', 'exact_duplicate')")
+            it.execSQL("INSERT INTO kept_signals (path, category, group_id, role) VALUES ('/Recordings/voice.m4a', 'exact_duplicate', 'ghi', 'inferior')")
+            it.execSQL("INSERT INTO kept_signals (path, category, group_id, role) VALUES ('/DCIM/clip.mp4', 'exact_duplicate', 'jkl', 'inferior')")
             it.execSQL("INSERT INTO group_runs (detector_id, detector_version, fingerprint) VALUES ('exact_duplicate:file', 1, 'f1')")
             it.execSQL("INSERT INTO group_runs (detector_id, detector_version, fingerprint) VALUES ('exact_duplicate', 1, 'f2')")
         }
@@ -286,13 +289,14 @@ class IndexMigrationTest {
                     it.images(setOf(MediaType.AUDIO)).map { ref -> ref.path },
                 )
                 assertEquals(
-                    listOf("/Download/notes copy.pdf", "/Download/notes.pdf", "/Music/empty.opus"),
+                    listOf("/Download/notes copy.pdf", "/Download/notes.pdf", "/Music/empty.opus", "/Recordings/empty.m4a"),
                     it.images(setOf(MediaType.FILE)).map { ref -> ref.path },
                 )
                 assertEquals(listOf("/DCIM/clip.mp4"), it.images(setOf(MediaType.VIDEO)).map { ref -> ref.path })
                 assertNull(it.fileKind("/Music/song.mp3"))
                 assertNull(it.fileKind("/Recordings/voice.m4a"))
                 assertEquals(FileKind.OTHER, it.fileKind("/Music/empty.opus"))
+                assertEquals(FileKind.OTHER, it.fileKind("/Recordings/empty.m4a"))
                 // A video step marked the recording unreadable: as audio it starts over.
                 assertEquals(emptyList<String>(), it.unreadable())
                 // The moved rows lose what was found about them as files or videos, and keep their review state.
@@ -301,6 +305,9 @@ class IndexMigrationTest {
                 assertFalse(it.isAnalyzed("/Music/copy.mp3", "exact_duplicate", 1))
                 assertFalse(it.isAnalyzed("/Recordings/voice.m4a", "forwarded", 1))
                 assertEquals(setOf("audio:abc"), it.keptSignals("/Music/song.mp3").map { identity -> identity.group }.toSet())
+                // A former video's exact duplicate group was its bare digest: as audio it takes the prefix.
+                assertEquals(setOf("audio:ghi"), it.keptSignals("/Recordings/voice.m4a").map { identity -> identity.group }.toSet())
+                assertEquals(setOf("jkl"), it.keptSignals("/DCIM/clip.mp4").map { identity -> identity.group }.toSet())
                 // The files that stay keep theirs, and their group run starts over.
                 assertEquals(1, it.signals("/Download/notes.pdf").size)
                 assertNull(it.groupFingerprint("exact_duplicate:file", 1))

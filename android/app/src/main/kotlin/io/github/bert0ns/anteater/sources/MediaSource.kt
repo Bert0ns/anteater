@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.tracing.trace
 import io.github.bert0ns.anteater.files.audioOrFile
+import io.github.bert0ns.anteater.files.isAudioExtension
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
@@ -213,12 +214,13 @@ class MediaStoreSource(private val resolver: ContentResolver, private val volume
                     duplicates++
                     return@mapNotNull null
                 }
+                // A video at a path with an audio extension is the walk's to type: audio, or a file when it is empty.
+                if (type == MediaType.VIDEO && isAudioExtension(path)) return@mapNotNull null
                 val file = File(path)
                 if (isSkipped(volumes.firstOrNull(file::startsWith) ?: File("/"), file)) return@mapNotNull null
                 try {
                     if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) return@mapNotNull null
                     val ref = file.toMediaRef(type)
-                    if (type == MediaType.VIDEO && audioOrFile(ref.path, ref.size) == MediaType.AUDIO) return@mapNotNull null
                     // The head is read again only for a video the walk found a file, which is a few files.
                     ref.takeUnless { type == MediaType.VIDEO && earlier?.let { it.size == ref.size && it.mtimeNs == ref.mtimeNs } == true && isAudioOnly(file) }
                 } catch (_: IOException) {

@@ -2,7 +2,13 @@ from pathlib import Path
 
 import pytest
 
-from anteater_lab.files import AUDIO_EXTENSIONS, FileKind, audio_or_file, file_kind
+from anteater_lab.files import (
+    AUDIO_EXTENSIONS,
+    FileKind,
+    audio_or_file,
+    file_kind,
+    is_audio_extension,
+)
 from anteater_lab.model import MediaType
 
 
@@ -49,6 +55,11 @@ def test_a_file_with_an_audio_extension_is_audio(extension):
 
 def test_an_empty_audio_file_stays_a_file_for_the_empty_and_temporary_category():
     assert audio_or_file(Path("/sdcard/PTT-20240101-WA0001.opus"), 0) is MediaType.FILE
+
+
+def test_an_audio_extension_is_one_whatever_the_file_holds():
+    assert is_audio_extension(Path("/sdcard/Recordings/empty.M4A"))
+    assert not is_audio_extension(Path("/sdcard/Movies/clip.mp4"))
 
 
 @pytest.mark.parametrize("name", ["report.pdf", "clip.mp4", "README", ".opus"])

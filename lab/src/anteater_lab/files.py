@@ -40,7 +40,12 @@ _AUDIO = frozenset(AUDIO_EXTENSIONS.split())
 def audio_or_file(path: Path, size: int) -> MediaType:
     """The media type of a file that is neither a photo nor a video: AUDIO for a non-empty file with
     an audio extension, FILE for any other, so an empty one stays in the empty files category."""
-    return MediaType.AUDIO if size > 0 and extension(path.name) in _AUDIO else MediaType.FILE
+    return MediaType.AUDIO if size > 0 and is_audio_extension(path) else MediaType.FILE
+
+
+def is_audio_extension(path: Path) -> bool:
+    """Whether the file has an audio extension, ignoring case and whatever the file holds."""
+    return extension(path.name) in _AUDIO
 
 
 def file_kind(path: Path) -> FileKind:
