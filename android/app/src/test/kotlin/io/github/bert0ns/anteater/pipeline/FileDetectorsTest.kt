@@ -98,6 +98,22 @@ class FileDetectorsTest {
     }
 
     @Test
+    fun `the normal scan flags empty and temporary files and stores nothing for the others`() {
+        val part = file("Download/movie.part")
+        val empty = file("Download/empty.txt").apply { writeText("") }
+        val notes = file("Download/notes.txt")
+        val nomedia = file("Download/.nomedia").apply { writeText("") }
+
+        assertEquals(2, scan().detectorRuns)
+
+        assertEquals(listOf(Category.EMPTY_TEMPORARY), kinds(part))
+        assertEquals(listOf(Category.EMPTY_TEMPORARY), kinds(empty))
+        assertEquals(emptyList<Kind>(), kinds(notes))
+        assertEquals(emptyList<Kind>(), kinds(nomedia))
+        assertEquals(0, scan().detectorRuns)
+    }
+
+    @Test
     fun `Scan videos never runs the file detectors`() {
         installed["chat"] = 5
         val apk = file("Download/chat.apk")

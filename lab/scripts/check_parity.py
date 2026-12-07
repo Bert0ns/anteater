@@ -4,10 +4,10 @@ Run it from anywhere: python3 lab/scripts/check_parity.py
 
 It reads the sources with regular expressions, so it needs no dependencies. Per detector (matched
 by id) it compares the version, the media types it accepts (images only when it declares none) and
-every numeric constant with an UPPER_CASE name; for the ranker, the thresholds, the video
-thresholds, the sensitivity presets' tables, the protection weights and its constants. Everything
-must exist on both sides, except what LAB_ONLY (detectors not ported yet), ANDROID_ONLY (detectors
-the lab cannot run) and ONE_SIDED (implementation details) list.
+every numeric constant with an UPPER_CASE name and every list of extensions; for the ranker, the
+thresholds, the video thresholds, the sensitivity presets' tables, the protection weights and its
+constants. Everything must exist on both sides, except what LAB_ONLY (detectors not ported yet),
+ANDROID_ONLY (detectors the lab cannot run) and ONE_SIDED (implementation details) list.
 It also compares the ids of the detectors a sticker skips, SKIPPED_ON_STICKERS in each pipeline,
 the constants of the frames sampled from a video (frames.py and frames/Frames.kt), those of the
 walk, HEAD_RULES_VERSION among them (sources.py and sources/MediaSource.kt), the extension table
@@ -45,6 +45,8 @@ ANDROID_CONSTANT = re.compile(
 # A declaration up to the bracket that closes its set, so one the formatter wraps is read whole.
 LAB_MEDIA_TYPES = re.compile(r"^\s+media_types\b[^=\n]*=\s*(?:frozenset\(\s*)?\{([^}]*)\}", re.M)
 ANDROID_MEDIA_TYPES = re.compile(r"\boverride val mediaTypes\b[^=]*=\s*setOf\(([^)]*)\)")
+# A list of extensions in one string, which the numbers above leave out.
+EXTENSION_LIST = re.compile(r'\b([A-Z_]+_EXTENSIONS) = "([^"]*)"')
 SKIPPED = re.compile(r"^(?:val )?SKIPPED_ON_STICKERS\b.*$", re.M)
 # The tables of the ranker besides THRESHOLDS: the videos' and the sensitivity presets'.
 OTHER_THRESHOLDS = re.compile(
@@ -79,6 +81,8 @@ def values(source: str, id_re, version_re, constant_re, owner=None) -> dict[str,
         declared = (LAB_MEDIA_TYPES if id_re is LAB_ID else ANDROID_MEDIA_TYPES).search(source)
         types = set(re.findall(r"MediaType\.(\w+)", declared.group(1))) if declared else {"IMAGE"}
         found[f"{owner}.media_types"] = ",".join(sorted(t.lower() for t in types))
+        for name, extensions in EXTENSION_LIST.findall(source):
+            found[f"{owner}.{name}"] = " ".join(sorted(extensions.split()))
     return found
 
 

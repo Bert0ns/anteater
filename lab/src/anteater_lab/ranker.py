@@ -30,6 +30,7 @@ THRESHOLDS = {
     Category.FORWARDED: 0.5,
     Category.STICKER: 0.5,
     Category.TAKES: 0.5,
+    Category.EMPTY_TEMPORARY: 0.5,
 }
 """Score a signal needs to make an image a candidate. Picked by the maintainer from the
 evaluation report's sweep, for recall (docs/design.md, 10). Keep them equal to the app's."""

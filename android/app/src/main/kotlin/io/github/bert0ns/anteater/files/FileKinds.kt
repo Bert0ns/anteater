@@ -34,7 +34,7 @@ private val KINDS = EXTENSIONS.flatMap { (kind, extensions) -> extensions.split(
 fun fileKind(path: String): FileKind = KINDS[extension(File(path).name)] ?: FileKind.OTHER
 
 /** What follows the last dot, lowercase. A name that starts with its only dot, such as `.nomedia`, has none. */
-private fun extension(name: String): String {
+internal fun extension(name: String): String {
     val dot = name.lastIndexOf('.')
     return if (dot > 0) name.substring(dot + 1).lowercase() else ""
 }

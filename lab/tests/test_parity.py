@@ -296,3 +296,17 @@ def test_only_the_android_only_threshold_is_skipped(monkeypatch):
     monkeypatch.setattr(parity, "ANDROID_ONLY", {"d"})
     problems = parity.mismatches({}, {"ranker.Category.E": "0.5"})
     assert problems == ["ranker.Category.E: lab missing, android 0.5"]
+
+
+def test_a_different_temporary_extension_list_is_a_mismatch():
+    lab = '    id = "d"\nTEMPORARY_EXTENSIONS = "tmp part"\n'
+    android = 'override val id = "d"\nconst val TEMPORARY_EXTENSIONS = "part tmp swp"\n'
+
+    found_lab = parity.values(lab, parity.LAB_ID, parity.LAB_VERSION, parity.LAB_CONSTANT)
+    found_android = parity.values(
+        android, parity.ANDROID_ID, parity.ANDROID_VERSION, parity.ANDROID_CONSTANT
+    )
+
+    assert parity.mismatches(found_lab, found_android) == [
+        "d.TEMPORARY_EXTENSIONS: lab part tmp, android part swp tmp"
+    ]

@@ -16,6 +16,7 @@ import io.github.bert0ns.anteater.detectors.BlurDetector
 import io.github.bert0ns.anteater.detectors.BurstDetector
 import io.github.bert0ns.anteater.detectors.Detector
 import io.github.bert0ns.anteater.detectors.DocumentDetector
+import io.github.bert0ns.anteater.detectors.EmptyTemporaryDetector
 import io.github.bert0ns.anteater.detectors.ExactDuplicateDetector
 import io.github.bert0ns.anteater.detectors.ExposureDetector
 import io.github.bert0ns.anteater.detectors.FaceDetector
@@ -91,7 +92,7 @@ val DETECTORS: List<Detector> = listOf(
 )
 
 /** The detectors of files, run in the last phase of the normal scan (docs/design.md §5). */
-val FILE_DETECTORS: List<Detector> = listOf(InstalledApkDetector())
+val FILE_DETECTORS: List<Detector> = listOf(EmptyTemporaryDetector(), InstalledApkDetector())
 
 /**
  * The detectors that read no embedding and still skip a sticker. A sticker is listed under STICKER only and its signal there already gives

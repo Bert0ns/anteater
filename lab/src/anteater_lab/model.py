@@ -23,6 +23,7 @@ class Category(Enum):
     STICKER = "sticker"
     TAKES = "takes"
     SHORT_CLIPS = "short_clips"
+    EMPTY_TEMPORARY = "empty_temporary"
 
 
 class Protection(Enum):

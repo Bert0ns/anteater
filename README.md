@@ -57,7 +57,7 @@ Holding a tile opens the video in the app (Media3 ExoPlayer), where it starts mu
 
 ### Files
 
-The Files tab of Clean lists every other file, largest first. Below that list, "Installed APKs" holds the `.apk` files whose app is already installed at the same or a newer version.
+The Files tab of Clean lists every other file, largest first. Below that list, "Empty and temporary files" holds the files of 0 bytes and the unfinished or temporary ones (`.part`, `.crdownload`, `.tmp` and the like), and "Installed APKs" holds the `.apk` files whose app is already installed at the same or a newer version.
 
 ### Compression
 

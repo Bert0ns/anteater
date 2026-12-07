@@ -95,6 +95,7 @@
     <string name="category_sticker">Sticker di WhatsApp</string>
     <string name="category_takes">Riprese dello stesso momento</string>
     <string name="category_short_clips">Clip brevi</string>
+    <string name="category_empty_temporary">File vuoti e temporanei</string>
     <string name="category_installed_apk">APK già installati</string>
     <string name="category_coming_soon">In arrivo</string>
     <plurals name="candidates">
@@ -407,6 +408,8 @@
     <string name="reason_forwarded_exif">Nessun dato della fotocamera, come un\'immagine inoltrata</string>
     <string name="reason_forwarded">Sembra inoltrata da un\'app di messaggistica</string>
     <string name="reason_sticker">In una cartella di sticker</string>
+    <string name="reason_empty_file">File vuoto</string>
+    <string name="reason_temporary_file">File temporaneo o incompleto</string>
     <string name="reason_installed_apk">La sua app è installata</string>
     <string name="reason_installed_apk_same">Questa versione è installata</string>
     <string name="reason_installed_apk_newer">È installata una versione più recente</string>

@@ -38,6 +38,9 @@ enum class Category(override val value: String) : Kind {
     TAKES("takes"),
     SHORT_CLIPS("short_clips"),
 
+    /** Files only. */
+    EMPTY_TEMPORARY("empty_temporary"),
+
     /** Files only, and Android only: the lab cannot see the installed packages. */
     INSTALLED_APK("installed_apk"),
 }
