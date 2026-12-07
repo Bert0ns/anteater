@@ -1454,6 +1454,30 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `emptying the last page of largest files shows the one before, and the active chip keeps the page`() {
+        repeat(FILE_PAGE_SIZE + 1) { recordFile("/sdcard/f$it.bin", 1000L - it) }
+        val last = "/sdcard/f$FILE_PAGE_SIZE.bin"
+        val model = ReviewViewModel(app)
+        model.openFiles()
+        settle(model) { filePaths(it).size == FILE_PAGE_SIZE }
+        model.showFilePage(1)
+        settle(model) { filePaths(it) == listOf(last) }
+        model.toggleFile(last)
+        settle(model) { it.state.value.fileSelected.isNotEmpty() }
+
+        model.setFileKind(null) // the chip already on: the page and the selection stay
+        settle(model) { true }
+        assertEquals(1, model.state.value.filePage)
+        assertEquals(setOf(last), model.state.value.fileSelected)
+
+        model.applyFiles(setOf(last), trash = false)
+        settle(model) { it.state.value.lastDecision != null }
+
+        assertEquals(0, model.state.value.filePage)
+        assertEquals(FILE_PAGE_SIZE, filePaths(model).size)
+    }
+
+    @Test
     fun `Clean opens on the tab the user used last`() {
         val model = ReviewViewModel(app)
         model.selectCleanTab(CleanTab.VIDEOS)

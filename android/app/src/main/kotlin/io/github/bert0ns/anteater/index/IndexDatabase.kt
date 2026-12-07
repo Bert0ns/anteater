@@ -266,8 +266,7 @@ data class StoredFile(
     val path: String,
     val size: Long,
     @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
-    @ColumnInfo(name = "media_type") val mediaType: String,
-    @ColumnInfo(name = "file_kind") val fileKind: String,
+    @ColumnInfo(name = "file_kind") val fileKind: String?,
 )
 
 /** A file row's path and the kind it was recorded with. */
@@ -393,7 +392,7 @@ interface IndexDao {
 
     /** Unreviewed files of [kind] (any when null) after ([size], [path]) in the order of "Largest files": largest first, then by path. */
     @Query(
-        """SELECT path, size, mtime_ns, media_type, file_kind FROM images
+        """SELECT path, size, mtime_ns, file_kind FROM images
            WHERE media_type = 'file' AND review_state = 'unreviewed' AND (:kind IS NULL OR file_kind = :kind)
            AND (size < :size OR (size = :size AND path > :path))
            ORDER BY size DESC, path LIMIT :limit""",

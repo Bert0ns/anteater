@@ -293,7 +293,7 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /** Shows the files of [kind], or all of them, from the first page. The selection keeps only the files still listed. */
-    fun setFileKind(kind: FileKind?) = load { it.copy(fileKind = kind, filePage = 0).withFiles() }
+    fun setFileKind(kind: FileKind?) = load { if (kind == it.fileKind) it else it.copy(fileKind = kind, filePage = 0).withFiles() }
 
     /** A page is applied as a whole, as a category's: the selection keeps only the files on the new page. */
     fun showFilePage(page: Int) = load { it.copy(filePage = page).withFiles() }
@@ -562,10 +562,11 @@ class ReviewViewModel @JvmOverloads constructor(
 
     /** The page of "Largest files" read again, with the tab's figures. The selection keeps the files still listed. */
     private suspend fun ReviewState.withFiles(): ReviewState {
-        val page = review.largestFiles(fileKind, (filePage + 1) * FILE_PAGE_SIZE).drop(filePage * FILE_PAGE_SIZE)
-        // A keep or a trash can empty the last page: the one before it shows.
-        if (page.isEmpty() && filePage > 0) return copy(filePage = filePage - 1).withFiles()
-        return copy(files = page, fileSelected = fileSelected intersect page.mapTo(HashSet()) { it.file.path }).withFileSummary()
+        val all = review.largestFiles(fileKind, (filePage + 1) * FILE_PAGE_SIZE)
+        // A keep or a trash can empty the last page: the last one left shows, from the same read.
+        val shownPage = filePage.coerceAtMost((all.size - 1).coerceAtLeast(0) / FILE_PAGE_SIZE)
+        val page = all.drop(shownPage * FILE_PAGE_SIZE)
+        return copy(files = page, filePage = shownPage, fileSelected = fileSelected intersect page.mapTo(HashSet()) { it.file.path }).withFileSummary()
     }
 
     private fun ReviewState.withOverviews(overviews: Map<MediaType, Overview>): ReviewState {

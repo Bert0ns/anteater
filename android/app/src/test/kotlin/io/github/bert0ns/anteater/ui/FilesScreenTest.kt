@@ -52,7 +52,7 @@ class FilesScreenTest {
 
         compose.onNodeWithText("2 files · 1.5 GB").assertExists()
         compose.onNodeWithText("backup.zip").assertIsOff()
-        compose.onNodeWithText("/sdcard/Download").assertExists()
+        compose.onNodeWithText("Download").assertExists()
         compose.onNodeWithText("2.0 MB").assertExists()
         compose.onNodeWithText("Keep").assertDoesNotExist()
     }
@@ -84,14 +84,14 @@ class FilesScreenTest {
     }
 
     @Test
-    fun `the chips filter by kind, with All for every kind`() {
+    fun `a chip filters by kind, and the chip already on does nothing`() {
         val kinds = mutableListOf<FileKind?>()
         show(onKind = { kinds += it })
 
+        compose.onNodeWithText("All").performClick() // on already
         compose.onNodeWithText("Archives").performClick()
-        compose.onNodeWithText("All").performClick()
 
-        assertEquals(listOf(FileKind.ARCHIVE, null), kinds)
+        assertEquals(listOf(FileKind.ARCHIVE), kinds)
     }
 
     @Test

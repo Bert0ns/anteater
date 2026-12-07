@@ -185,8 +185,8 @@ class Ranker:
         score lowered by the candidate's protection. A video's or a file's score is also
         multiplied by its size, so of two equal ones the larger comes first, and an image's size
         plays no part (docs/design.md, 6.6). A list's order holds only within one media type,
-        since a video's key is in bytes and an image's is not. A sticker is listed under STICKER
-        only."""
+        since the key of a video or a file is in bytes and an image's is not. A sticker is listed
+        under STICKER only."""
         groups = defaultdict(list)
         for candidate in ranked:
             categories = {s.category for s in candidate.reasons}

@@ -589,7 +589,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     suspend fun unreviewedVideos(): List<IndexedVideo> = dao.unreviewedVideos().map { IndexedVideo(MediaRef(it.path, it.size, it.mtimeNs, MediaType.of(it.mediaType)), it.unreadable, it.durationMs, it.pixels) }
 
     /** Up to [limit] unreviewed files of [kind] (any when null) that come after [after] in the order of "Largest files", largest first. */
-    suspend fun largestFiles(kind: FileKind?, after: MediaRef?, limit: Int): List<Pair<MediaRef, FileKind>> = dao.largestFiles(kind?.value, after?.size ?: Long.MAX_VALUE, after?.path.orEmpty(), limit).map { MediaRef(it.path, it.size, it.mtimeNs, MediaType.FILE) to FileKind.of(it.fileKind) }
+    suspend fun largestFiles(kind: FileKind?, after: MediaRef?, limit: Int): List<Pair<MediaRef, FileKind>> = dao.largestFiles(kind?.value, after?.size ?: Long.MAX_VALUE, after?.path.orEmpty(), limit).map { MediaRef(it.path, it.size, it.mtimeNs, MediaType.FILE) to (it.fileKind?.let(FileKind::of) ?: FileKind.OTHER) }
 
     /** The unreviewed files by folder and kind, for the Files tab (docs/design.md §8). */
     suspend fun unreviewedFileTotals(): List<FileTotal> = dao.unreviewedFileTotals().map(::fileTotal)

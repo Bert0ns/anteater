@@ -46,7 +46,7 @@ Files that are neither photos nor videos pile up too: PDFs downloaded twice, APK
 
 ## 4. Finding images and videos on Android
 
-This section describes how the scan finds images, as built today. It finds videos the same way, and [Videos in the scan](#videos-in-the-scan), at the end of the section, says what differs. [Files in the scan](#files-in-the-scan), after it, covers every other file (#472), which the scan records and the app does not show yet.
+This section describes how the scan finds images, as built today. It finds videos the same way, and [Videos in the scan](#videos-in-the-scan), at the end of the section, says what differs. [Files in the scan](#files-in-the-scan), after it, covers every other file (#472), which the scan records, the trash holds (#603), Settings and the storage map count (#604) and the Files tab lists (#605).
 
 Two layers:
 

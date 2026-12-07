@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
@@ -128,7 +129,12 @@ fun FilesScreen(
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (option in listOf(null) + FileKind.entries) {
-                FilterChip(option == kind, { onKind(option) }, { Text(kindName(option)) })
+                FilterChip(option == kind, {
+                    if (option != kind) {
+                        onKind(option)
+                        scope.launch { list.scrollToItem(0) }
+                    }
+                }, { Text(kindName(option)) })
             }
         }
         LazyColumn(Modifier.weight(1f), list) {
@@ -171,15 +177,22 @@ private fun FileRow(item: FileItem, selected: Boolean, onToggle: () -> Unit) {
     val file = File(item.file.path)
     ListItem(
         headlineContent = { Text(file.name, maxLines = 2, overflow = TextOverflow.MiddleEllipsis) },
-        supportingContent = { Text(file.parent.orEmpty(), maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
-        leadingContent = { Icon(painterResource(item.kind.icon), kindName(item.kind)) },
-        trailingContent = { Text(Formatter.formatShortFileSize(LocalContext.current, item.file.size)) },
+        // The folder from the volume's root, as Settings shows folders.
+        supportingContent = { Text(storageRelative("${file.parent}/").trimEnd('/'), maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
+        leadingContent = { Icon(painterResource(item.kind.icon), null) },
+        trailingContent = {
+            // The check says it is selected without the colour alone.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(Formatter.formatShortFileSize(LocalContext.current, item.file.size))
+                if (selected) SelectedCheck()
+            }
+        },
         colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
         modifier = Modifier.toggleable(selected, role = Role.Checkbox, onValueChange = { onToggle() }),
     )
 }
 
-/** The chip's and the icon's name of a kind, "All" for null. */
+/** The chip's name of a kind, "All" for null. */
 @Composable
 private fun kindName(kind: FileKind?): String = stringResource(
     when (kind) {
