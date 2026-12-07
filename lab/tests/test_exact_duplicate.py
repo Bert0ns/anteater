@@ -87,8 +87,8 @@ def test_file_gone_since_the_scan_is_skipped(tmp_path):
     assert set(run([a, b, gone])) == {a, b}
 
 
-def test_the_detector_accepts_images_and_videos():
-    assert accepted_media_types(ExactDuplicateDetector()) == {MediaType.IMAGE, MediaType.VIDEO}
+def test_the_detector_accepts_images_videos_and_files():
+    assert accepted_media_types(ExactDuplicateDetector()) == set(MediaType)
 
 
 def test_identical_videos_form_a_group_with_the_camera_copy_as_the_best(tmp_path):
@@ -129,3 +129,44 @@ def test_a_video_beside_a_pair_of_images_of_its_size_stays_out_of_their_group(tm
     clip = write(tmp_path, "c.mp4", b"same bytes", MediaType.VIDEO)
 
     assert set(run([one, two, clip])) == {one, two}
+
+
+def test_identical_files_form_a_group(tmp_path):
+    first = write(tmp_path, "Download/a.pdf", b"report", MediaType.FILE)
+    second = write(tmp_path, "Download/sub/a (1).pdf", b"report", MediaType.FILE)
+
+    signals = run([second, first])
+
+    assert signals[first][0].evidence[ROLE_KEY] == Role.BEST
+    assert signals[second][0].evidence[ROLE_KEY] == Role.INFERIOR
+
+
+def test_empty_files_are_not_copies_and_are_never_hashed(tmp_path):
+    a = write(tmp_path, "a.tmp", b"", MediaType.FILE)
+    b = write(tmp_path, "b.tmp", b"", MediaType.FILE)
+    hashed = []
+
+    def content_hash(image):
+        hashed.append(image)
+        return "same"
+
+    assert run([a, b], AnalysisContext(content_hash=content_hash)) == {}
+    assert hashed == []
+
+
+def test_two_photos_and_two_files_of_the_same_bytes_are_two_groups(tmp_path):
+    photos = [write(tmp_path, name, b"same bytes") for name in ("a.jpg", "b.jpg")]
+    files = [write(tmp_path, n, b"same bytes", MediaType.FILE) for n in ("a.pdf", "b.pdf")]
+
+    signals = run(photos + files)
+
+    groups = [signals[image][0].evidence[GROUP_KEY] for image in photos + files]
+    assert groups[0] == groups[1] != groups[2] == groups[3]
+    assert sum(s[0].evidence[ROLE_KEY] == Role.BEST for s in signals.values()) == 2
+
+
+def test_a_file_is_never_grouped_with_a_photo(tmp_path):
+    photo = write(tmp_path, "a.jpg", b"same bytes")
+    document = write(tmp_path, "b.pdf", b"same bytes", MediaType.FILE)
+
+    assert run([photo, document]) == {}

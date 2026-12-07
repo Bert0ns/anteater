@@ -511,10 +511,18 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     /** The paths whose content hash failed in the run that stored the fingerprint. */
     suspend fun groupHashFailed(detectorId: String, detectorVersion: Int): List<String> = dao.groupFingerprint(detectorId, detectorVersion)?.let { groupRun(it).drop(1) }.orEmpty()
 
-    /** The paths go in the fingerprint's column, as a JSON array with it, so the schema stays as it is. */
-    suspend fun setGroupFingerprint(detectorId: String, detectorVersion: Int, fingerprint: String, hashFailed: Collection<String> = emptyList()) = write {
+    /**
+     * The paths go in the fingerprint's column, as a JSON array with it, so the schema stays as it is. The run on the other
+     * files, `<detector>:file`, moves [filesVersion] and not [version]: it changes nothing the review's ranking holds.
+     */
+    suspend fun setGroupFingerprint(detectorId: String, detectorVersion: Int, fingerprint: String, hashFailed: Collection<String> = emptyList()) {
         val stored = if (hashFailed.isEmpty()) fingerprint else JSONArray(listOf(fingerprint) + hashFailed).toString()
-        dao.putGroupRun(GroupRunRow(detectorId, detectorVersion, stored))
+        val files = detectorId.endsWith(":${MediaType.FILE.value}")
+        try {
+            dao.putGroupRun(GroupRunRow(detectorId, detectorVersion, stored))
+        } finally {
+            bump(Touched(media = !files, files = files))
+        }
     }
 
     suspend fun isAnalyzed(path: String, detectorId: String, detectorVersion: Int): Boolean = dao.analyses(path, detectorId, detectorVersion) > 0

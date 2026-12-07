@@ -576,6 +576,7 @@
     <string name="excluded_folder_snackbar">Cartella %1$s esclusa, con le sue sottocartelle</string>
     <string name="excluded_copy">Un\'altra copia è in una cartella esclusa</string>
     <string name="trashed_best_copy">La copia migliore è nel cestino</string>
+    <string name="hidden_best_copy">La copia migliore è in una cartella nascosta delle app</string>
     <string name="remove">Rimuovi</string>
     <string name="nav_clean">Pulisci</string>
     <string name="nav_compress">Comprimi</string>

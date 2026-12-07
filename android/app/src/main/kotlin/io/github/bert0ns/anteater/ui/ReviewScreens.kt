@@ -449,6 +449,9 @@ fun CategoryScreen(
                             if (group.hasTrashedBestCopy) {
                                 Text(stringResource(R.string.trashed_best_copy), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
                             }
+                            if (group.hasHiddenBestCopy) {
+                                Text(stringResource(R.string.hidden_best_copy), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
+                            }
                         }
                     }
                 }

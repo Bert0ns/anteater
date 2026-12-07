@@ -100,8 +100,50 @@ class ExactDuplicateDetectorTest {
     }
 
     @Test
-    fun `it accepts images and videos`() {
-        assertEquals(setOf(MediaType.IMAGE, MediaType.VIDEO), ExactDuplicateDetector().mediaTypes)
+    fun `it accepts images, videos and files`() {
+        assertEquals(MediaType.entries.toSet(), ExactDuplicateDetector().mediaTypes)
+    }
+
+    @Test
+    fun `identical documents form a group`() {
+        val first = write("Download/a.pdf", "report", MediaType.FILE)
+        val second = write("Download/sub/a (1).pdf", "report", MediaType.FILE)
+
+        val signals = run(listOf(second, first))
+
+        assertEquals(Role.BEST.value, signals.evidence(first, ROLE_KEY))
+        assertEquals(Role.INFERIOR.value, signals.evidence(second, ROLE_KEY))
+    }
+
+    @Test
+    fun `empty files are not copies and are never hashed`() {
+        val hashed = mutableListOf<MediaRef>()
+        val context = AnalysisContext(contentHash = {
+            hashed += it
+            "same"
+        })
+
+        assertEquals(emptyMap<MediaRef, List<Signal>>(), run(listOf(write("a.tmp", "", MediaType.FILE), write("b.tmp", "", MediaType.FILE)), context))
+        assertEquals(emptyList<MediaRef>(), hashed)
+    }
+
+    @Test
+    fun `two photos and two files of the same bytes are two groups`() {
+        val photos = listOf(write("a.jpg", "same bytes"), write("b.jpg", "same bytes"))
+        val files = listOf(write("a.pdf", "same bytes", MediaType.FILE), write("b.pdf", "same bytes", MediaType.FILE))
+
+        val signals = run(photos + files)
+
+        val groups = (photos + files).map { signals.evidence(it, GROUP_KEY) }
+        assertEquals(groups[0], groups[1])
+        assertEquals(groups[2], groups[3])
+        assertNotEquals(groups[0], groups[2])
+        assertEquals(2, signals.keys.count { signals.evidence(it, ROLE_KEY) == Role.BEST.value })
+    }
+
+    @Test
+    fun `a file is never grouped with a photo`() {
+        assertEquals(emptyMap<MediaRef, List<Signal>>(), run(listOf(write("a.jpg", "same bytes"), write("b.pdf", "same bytes", MediaType.FILE))))
     }
 
     @Test

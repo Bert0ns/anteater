@@ -856,6 +856,77 @@ class PipelineTest {
         assertTrue(exactGroups().any { copy.path in it && clip.path in it })
     }
 
+    private fun document(path: String, text: String) = File(root, path).apply {
+        parentFile!!.mkdirs()
+        writeText(text)
+    }
+
+    @Test
+    fun `a normal run groups identical files in its last step and hashes only the ones that share a size`() {
+        // One copy in a folder the review hides: the detector sees every file, so showing the folder needs no scan.
+        val first = document("Download/a.pdf", "%PDF report")
+        val second = document(".cache/a.pdf", "%PDF report")
+        document("Download/notes.txt", "no other file has this size")
+        val hashed = ConcurrentLinkedQueue<String>()
+        val steps = mutableListOf<String>()
+        val pipeline = Pipeline(index, contentHasher = { contentHash(it).also { _ -> hashed += it.path } })
+
+        val stats = runBlocking { pipeline.run(source) { step, _, _ -> steps += step } }
+
+        assertEquals(emptyList<Failure>(), stats.failures)
+        assertEquals(listOf(setOf(first.path, second.path)), exactGroups())
+        assertEquals(setOf(first.path, second.path), hashed.toSet())
+        assertEquals("exact_duplicate", steps.last())
+        assertEquals("the scan keeps its five phases", Indexing.PHASES, Indexing.phaseNumber(steps.last()))
+        assertEquals(listOf("groupDetectors", "fileGroups"), stats.phaseMs.keys.toList().takeLast(2))
+        assertTrue("exact_duplicate:file" in run(pipeline).skippedGroupDetectors)
+    }
+
+    @Test
+    fun `files all deleted and then put back as they were are grouped again`() {
+        val files = listOf(document("Download/a.pdf", "%PDF report"), document("Download/b.pdf", "%PDF report"))
+        // Whole seconds, so the files put back have the very mtime the first scan read.
+        val mtime = 1_700_000_000_000
+        files.forEach { it.setLastModified(mtime) }
+        val pipeline = Pipeline(index, detectors = emptyList(), groupDetectors = listOf(ExactDuplicateDetector()))
+        run(pipeline)
+        files.forEach { it.delete() }
+        run(pipeline)
+        files.forEach { file ->
+            file.writeText("%PDF report")
+            file.setLastModified(mtime)
+        }
+
+        run(pipeline)
+
+        assertEquals(listOf(files.map { it.path }.toSet()), exactGroups())
+    }
+
+    @Test
+    fun `a scan with only new files leaves the photos' and videos' ranking as it was`() {
+        photos()
+        run()
+        val version = index.version
+        document("Download/a.pdf", "%PDF report")
+        document("Download/b.pdf", "%PDF report")
+
+        val stats = run()
+
+        assertTrue("exact_duplicate:file" in stats.ranGroupDetectors)
+        assertEquals(version, index.version)
+    }
+
+    @Test
+    fun `a run for videos alone never hashes a file`() {
+        document("Download/a.pdf", "%PDF report")
+        document("Download/b.pdf", "%PDF report")
+
+        val stats = runBlocking { Pipeline(index, videoMetadataReader = ::readVideo).run(source, images = false, videos = true) }
+
+        assertEquals(emptyList<Set<String>>(), exactGroups())
+        assertFalse(stats.ranGroupDetectors.any { it.endsWith(":file") })
+    }
+
     @Test
     fun `a video scan stopped in the middle of a batch keeps the batches before it, and the next one reads the rest`() {
         repeat(7) { File(root, "DCIM/Camera/$it.mp4").apply { parentFile!!.mkdirs() }.writeBytes(byteArrayOf(0, 0, 0, 0x18) + "ftypisom".toByteArray() + ByteArray(12)) }

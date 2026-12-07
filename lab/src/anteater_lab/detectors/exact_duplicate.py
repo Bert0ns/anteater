@@ -9,13 +9,14 @@ from anteater_lab.model import GROUP_KEY, ROLE_KEY, Category, MediaRef, MediaTyp
 
 
 class ExactDuplicateDetector:
-    """Groups files by type and size first, and hashes only the ones that share both, so a video
-    with no twin is never read and a group never mixes images and videos."""
+    """Groups by media type and size first, and hashes only what shares both, so a video with no
+    twin is never read and a group never mixes images, videos and other files. A file of 0 bytes
+    is left out: two empty files are not copies of anything."""
 
     id = "exact_duplicate"
     version = 1
     category = Category.EXACT_DUPLICATE
-    media_types = frozenset({MediaType.IMAGE, MediaType.VIDEO})
+    media_types = frozenset({MediaType.IMAGE, MediaType.VIDEO, MediaType.FILE})
 
     def analyze(
         self, images: Sequence[MediaRef], context: AnalysisContext
@@ -24,22 +25,24 @@ class ExactDuplicateDetector:
         for image in images:
             by_size[image.media_type, image.size].append(image)
         by_hash = defaultdict(list)
-        for same_size in by_size.values():
-            if len(same_size) < 2:
+        for (media_type, size), same_size in by_size.items():
+            if len(same_size) < 2 or (media_type is MediaType.FILE and size == 0):
                 continue
             for image in same_size:
                 try:
-                    by_hash[context.content_hash(image)].append(image)
+                    by_hash[image.media_type, context.content_hash(image)].append(image)
                 except OSError:
                     continue  # unreadable or gone since the scan
         result = {}
-        for digest, copies in by_hash.items():
+        for (media_type, digest), copies in by_hash.items():
             if len(copies) < 2:
                 continue
+            # Photos and videos keep the digest as their group id, which their kept signals hold.
+            group = f"{media_type.value}:{digest}" if media_type is MediaType.FILE else digest
             best = min(copies, key=_preference)
             for image in copies:
                 role, score = (Role.BEST, 0.0) if image == best else (Role.INFERIOR, 1.0)
-                evidence = {GROUP_KEY: digest, ROLE_KEY: role}
+                evidence = {GROUP_KEY: group, ROLE_KEY: role}
                 result[image] = [
                     Signal(self.id, self.version, Category.EXACT_DUPLICATE, score, evidence)
                 ]

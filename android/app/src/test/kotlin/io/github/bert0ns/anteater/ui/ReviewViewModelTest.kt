@@ -1391,6 +1391,29 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `the Files tab shows the copies among the files, and its review comes back to it`() {
+        recordFile("/sdcard/Download/a.pdf", 10)
+        recordFile("/sdcard/Download/Old/a.pdf", 10)
+        runBlocking {
+            for ((path, role) in listOf("/sdcard/Download/a.pdf" to Role.BEST, "/sdcard/Download/Old/a.pdf" to Role.INFERIOR)) {
+                val score = if (role == Role.BEST) 0f else 1f
+                app.index.setSignals(path, "exact_duplicate", 1, listOf(Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, score, mapOf(GROUP_KEY to "g", ROLE_KEY to role.value))))
+            }
+        }
+        val model = ReviewViewModel(app)
+        model.selectCleanTab(CleanTab.FILES)
+        settle(model) { state -> state.state.value.fileCategories.any { it.count == 1 } }
+
+        model.open(Category.EXACT_DUPLICATE, MediaType.FILE)
+        settle(model) { it.state.value.page.isNotEmpty() }
+        assertEquals(setOf("/sdcard/Download/Old/a.pdf"), model.state.value.marked)
+
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Home }
+        assertEquals(1, model.state.value.fileCategories.single { it.category == Category.EXACT_DUPLICATE }.count)
+    }
+
+    @Test
     fun `largest files opens on All with nothing selected, and a filter drops the files it hides from the selection`() {
         recordFile("/sdcard/a.pdf", 10)
         recordFile("/sdcard/b.zip", 20)
@@ -1468,7 +1491,7 @@ class ReviewViewModelTest {
         val trash = RecordingTrash()
         val model = ReviewViewModel(app, Review(app.index, trash))
         model.selectCleanTab(CleanTab.FILES)
-        settle(model) { it.state.value.fileCategories.singleOrNull()?.count == 1 }
+        settle(model) { it.state.value.fileCategories.find { c -> c.category == Category.INSTALLED_APK }?.count == 1 }
 
         model.open(Category.INSTALLED_APK, MediaType.FILE)
         settle(model) { it.state.value.marked == setOf("/sdcard/Download/app.apk") }
@@ -1479,7 +1502,7 @@ class ReviewViewModelTest {
         assertEquals(emptyList<ReviewGroup>(), model.state.value.page)
 
         model.back()
-        settle(model) { it.state.value.screen == Screen.Home && it.state.value.fileCategories.single().count == 0 }
+        settle(model) { it.state.value.screen == Screen.Home && it.state.value.fileCategories.single { c -> c.category == Category.INSTALLED_APK }.count == 0 }
     }
 
     @Test

@@ -1,6 +1,6 @@
 """Analysis pipeline: scan → metadata → detectors that read no embedding → embeddings →
-detectors that read one → group detectors, then the video steps when a run asks for them: the
-video metadata, then the frames.
+detectors that read one → group detectors, on the images and then on the other files, then the video
+steps when a run asks for them: the video metadata, then the frames.
 
 Every step stores its results as it goes and skips what the index already holds for the
 same detector version, so an interrupted run resumes where it stopped and a second run on
@@ -280,6 +280,8 @@ def _image_steps(
         stats,
         progress,
     )
+    # The other files go through no step but this one, which ends a normal run (section 5).
+    _group_steps(MediaType.FILE, found, index, group_detectors, (), None, {}, stats, progress)
 
 
 def _group_steps(
@@ -295,8 +297,8 @@ def _group_steps(
     frames: dict[Path, list[np.ndarray]] | None = None,
 ) -> None:
     """Runs the group detectors that accept `media_type` on the files of that type, so a group
-    never mixes images and videos, and an image run and a video run each keep their own
-    fingerprint: neither runs the other's detectors again. `frames` holds the videos' stored
+    never mixes types, and the runs on images, videos and other files each keep their own
+    fingerprint: none runs another's detectors again. `frames` holds the videos' stored
     frames, in the order of their times."""
     frames = frames or {}
     # Read once: a query per video would be slow on a large library, as it was for the images.
@@ -354,7 +356,12 @@ def _group_steps(
         # The images keep the run they had, which a video run must not overwrite.
         images = media_type is MediaType.IMAGE
         run_id = detector.id if images else f"{detector.id}:{media_type.value}"
-        step = detector.id if images else VIDEO_GROUPS_STEP
+        step = VIDEO_GROUPS_STEP if video else detector.id
+        # A run that finds no file has no work, unless an earlier one left a fingerprint to
+        # replace: the same files put back must run again.
+        no_files = media_type is MediaType.FILE and not inputs
+        if no_files and index.group_fingerprint(run_id, detector.version) is None:
+            continue
         # A detector that reads more than its files, such as the photos beside a clip, adds its
         # own inputs: a new photo runs it again and no other group detector.
         extra = getattr(detector, "inputs_key", None)

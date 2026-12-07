@@ -15,35 +15,38 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Groups files by type and size first, and hashes only the ones that share both, so a video with no twin is never read and
- * a group never mixes images and videos.
+ * Groups by media type and size first, and hashes only what shares both, so a video with no twin is never read and a group
+ * never mixes images, videos and other files. A file of 0 bytes is left out: two empty files are not copies of anything.
  */
 class ExactDuplicateDetector : GroupDetector {
     override val id = "exact_duplicate"
     override val version = 1
     override val category = Category.EXACT_DUPLICATE
-    override val mediaTypes = setOf(MediaType.IMAGE, MediaType.VIDEO)
+    override val mediaTypes = setOf(MediaType.IMAGE, MediaType.VIDEO, MediaType.FILE)
 
     override suspend fun analyze(images: List<MediaRef>, context: AnalysisContext): Map<MediaRef, List<Signal>> {
-        val byHash = LinkedHashMap<String, MutableList<MediaRef>>()
-        for (sameSize in images.groupBy { it.mediaType to it.size }.values) {
-            if (sameSize.size < 2) continue
+        val byHash = LinkedHashMap<Pair<MediaType, String>, MutableList<MediaRef>>()
+        for ((key, sameSize) in images.groupBy { it.mediaType to it.size }) {
+            if (sameSize.size < 2 || key == MediaType.FILE to 0L) continue
             for (image in sameSize) {
                 val digest = try {
                     context.contentHash(image)
                 } catch (_: IOException) {
                     continue // unreadable or gone since the scan
                 }
-                byHash.getOrPut(digest) { mutableListOf() } += image
+                byHash.getOrPut(image.mediaType to digest) { mutableListOf() } += image
             }
         }
         val result = LinkedHashMap<MediaRef, List<Signal>>()
-        for ((digest, copies) in byHash) {
+        for ((key, copies) in byHash) {
             if (copies.size < 2) continue
+            val (mediaType, digest) = key
+            // Photos and videos keep the digest as their group id, which their kept signals hold.
+            val group = if (mediaType == MediaType.FILE) "${mediaType.value}:$digest" else digest
             val best = copies.minWith(PREFERENCE)
             for (image in copies) {
                 val (role, score) = if (image == best) Role.BEST to 0f else Role.INFERIOR to 1f
-                val evidence = mapOf(GROUP_KEY to digest, ROLE_KEY to role.value)
+                val evidence = mapOf(GROUP_KEY to group, ROLE_KEY to role.value)
                 result[image] = listOf(Signal(id, version, Category.EXACT_DUPLICATE, score, evidence))
             }
         }

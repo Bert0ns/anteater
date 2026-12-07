@@ -204,6 +204,42 @@ class FilesScreenTest {
     }
 
     @Test
+    fun `a file duplicate group lists its best copy unmarked, and a long press opens it at full size`() {
+        val best = MediaRef("/sdcard/Documents/report.pdf", 2_000_000, 0, MediaType.FILE)
+        val copy = MediaRef("/sdcard/Download/report copy.pdf", 2_000_000, 0, MediaType.FILE)
+        val duplicate = Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, 1f)
+        val group = ReviewGroup(
+            "g",
+            listOf(
+                ReviewItem(best, suggestTrash = false, isCandidate = false, isBest = true, reasons = listOf(duplicate)),
+                ReviewItem(copy, suggestTrash = true, isCandidate = true, score = 1f, reasons = listOf(duplicate)),
+            ),
+        )
+        compose.setContent {
+            var marked by remember { mutableStateOf(setOf(copy.path)) }
+            CategoryScreen(listOf(group), 1, marked, true, { marked = if (it.path in marked) marked - it.path else marked + it.path }, { _, _ -> }, {}, mediaType = MediaType.FILE, category = Category.EXACT_DUPLICATE)
+        }
+
+        compose.onNodeWithText("report.pdf").assertIsOff()
+        compose.onNodeWithText("report copy.pdf").assertIsOn()
+        compose.onNodeWithText("report.pdf").performTouchInput { longClick() }
+
+        compose.onNodeWithText("Open with").assertExists()
+        compose.onNodeWithText("Selected").assertIsOff()
+    }
+
+    @Test
+    fun `a group whose best copy is in a hidden app folder says so`() {
+        val copy = ReviewItem(files[1].file, suggestTrash = false, isCandidate = true)
+        compose.setContent {
+            CategoryScreen(listOf(ReviewGroup("g", listOf(copy), hasHiddenBestCopy = true)), 1, emptySet(), grouped = true, onToggle = {}, onApply = { _, _ -> }, onSkip = {}, mediaType = MediaType.FILE)
+        }
+
+        compose.onNodeWithText("The best copy is in a hidden app folder").assertExists()
+        compose.onNodeWithText("Nothing is marked for you. Tap a file to mark it for the trash, hold it to see it full size.").assertExists()
+    }
+
+    @Test
     fun `a long press in a file category opens the file at full size with its reason, to unmark or exclude`() {
         val apk = MediaRef("/sdcard/Download/chat.apk", 3_000_000, 0, MediaType.FILE)
         val reason = Signal("installed_apk", 1, Category.INSTALLED_APK, 1f)
