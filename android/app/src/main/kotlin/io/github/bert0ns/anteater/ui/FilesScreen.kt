@@ -291,7 +291,6 @@ private fun kindName(kind: FileKind?): String = stringResource(
         FileKind.DOCUMENT -> R.string.file_kind_document
         FileKind.ARCHIVE -> R.string.file_kind_archive
         FileKind.APK -> R.string.file_kind_apk
-        FileKind.AUDIO -> R.string.file_kind_audio
         FileKind.OTHER -> R.string.file_kind_other
     },
 )

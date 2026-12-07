@@ -49,16 +49,19 @@ class ReviewState(Enum):
 
 
 class MediaType(Enum):
-    """What a file holds, as the index's `media_type` column stores it. FILE is every file that is
-    neither a photo nor a video: the walk records it, and no photo or video step reads it."""
+    """What a file holds, as the index's `media_type` column stores it. AUDIO is a non-empty file
+    with an audio extension, and FILE every other file that is neither a photo nor a video: the
+    walk records both, and no photo or video step reads them (docs/design.md, section 4)."""
 
     IMAGE = "image"
     VIDEO = "video"
+    AUDIO = "audio"
     FILE = "file"
 
 
 PHOTOS_AND_VIDEOS = frozenset({MediaType.IMAGE, MediaType.VIDEO})
-"""What the Photos and Videos tabs and every photo or video step read: never a file row."""
+"""What the Photos and Videos tabs and every photo or video step read: never a file or audio row.
+A media type outside it is a file or audio, which no photo or video step reads."""
 
 
 @dataclass(frozen=True)

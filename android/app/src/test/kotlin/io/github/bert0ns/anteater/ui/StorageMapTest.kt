@@ -44,7 +44,7 @@ class StorageMapTest {
             listOf(
                 FileTotal("/sd/DCIM", FileKind.DOCUMENT, 2, 300L),
                 FileTotal("/sd/DCIM", FileKind.ARCHIVE, 1, 200L),
-                FileTotal("/sd/DCIM/Trips", FileKind.AUDIO, 3, 50L),
+                FileTotal("/sd/DCIM/Trips", FileKind.OTHER, 3, 50L),
             ),
         )
 

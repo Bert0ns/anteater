@@ -731,6 +731,25 @@ class ReviewTest {
     }
 
     @Test
+    fun `restored audio is audio again, also when the trash recorded it as a file before audio had its type`() = test {
+        val song = audio("Music/song.mp3", 10)
+        val voice = audio("Music/voice.opus", 20)
+        apply(listOf(song, voice), emptyList())
+        val origin = File(trashed().single { it.original == voice }.file.parentFile, "origin.properties")
+        val props = Properties().apply { origin.inputStream().use(::load) }
+        props["media_type"] = "file" // as a build before #622 wrote it
+        origin.outputStream().use { props.store(it, null) }
+        index.forget(listOf(voice.path))
+
+        assertEquals(setOf(song, voice), restore(trashed().map { it.original }).toSet())
+
+        assertEquals(listOf(song, voice), index.images(setOf(MediaType.AUDIO)))
+        assertEquals(emptyList<MediaRef>(), index.images(setOf(MediaType.FILE)))
+        assertEquals(ReviewState.KEPT, index.reviewState(song.path))
+        assertEquals(ReviewState.UNREVIEWED, index.reviewState(voice.path))
+    }
+
+    @Test
     fun `restoring a compressed photo keeps its review state, and purging its copy keeps the row`() = test {
         val image = image("a.jpg", blurry(0.9f))
         index.setReviewState(image.path, ReviewState.KEPT)
@@ -1113,6 +1132,22 @@ class ReviewTest {
         assertEquals(before, overview())
         index.excludeFolder("/elsewhere")
         assertEquals(0, overview().categories.single { it.category == Category.BLURRY }.count)
+    }
+
+    @Test
+    fun `audio neither invalidates the photos' ranking nor shows in a page before it has its own`() = test {
+        val a = image("a.jpg", blurry(0.9f))
+        val before = overview()
+        trashUnseen(a)
+
+        val song = audio("Music/song.mp3", 10)
+        audio("Music/copy.mp3", 10)
+        index.setSignals(song.path, "exact_duplicate", 1, listOf(duplicate("g", Role.INFERIOR)))
+        index.setReviewState(song.path, ReviewState.UNREVIEWED)
+
+        assertEquals(emptyList<ReviewGroup>(), page(Category.EXACT_DUPLICATE, mediaType = MediaType.AUDIO).groups)
+        assertEquals(emptyList<ReviewGroup>(), page(Category.EXACT_DUPLICATE, mediaType = MediaType.FILE).groups)
+        assertEquals(before, overview())
     }
 
     @Test
@@ -1533,24 +1568,33 @@ class ReviewTest {
         file.toMediaRef(MediaType.FILE).also { index.record(it) }
     }
 
+    private fun audio(path: String, bytes: Int): MediaRef = runBlocking {
+        val file = File(volume, path).apply {
+            parentFile!!.mkdirs()
+            writeBytes(ByteArray(bytes))
+        }
+        file.toMediaRef(MediaType.AUDIO).also { index.record(it) }
+    }
+
     @Test
     fun `largest files lists every unreviewed file by size, then path, outside excluded and hidden folders`() = test {
         val small = file("Download/small.pdf", 10)
         val big = file("Download/big.zip", 300)
         val tieB = file("Download/b.apk", 50)
-        val tieA = file("Download/a.mp3", 50)
+        val tieA = file("Download/a.bin", 50)
         val kept = file("Download/kept.pdf", 400)
         val trashed = file("Download/trashed.pdf", 500)
         file("Family/excluded.pdf", 600)
         file("WhatsApp/Databases/msgstore.db.crypt14", 700)
         video("Movies/clip.mp4", 800)
+        audio("Music/song.mp3", 900)
         image("DCIM/a.jpg", blurry(0.9f))
         index.setReviewState(kept.path, ReviewState.KEPT)
         index.setReviewState(trashed.path, ReviewState.TRASHED)
         excludeFolder(File(volume, "Family").path)
 
         assertEquals(listOf(big, tieA, tieB, small), largestFiles().map { it.file })
-        assertEquals(listOf(FileKind.ARCHIVE, FileKind.AUDIO, FileKind.APK, FileKind.DOCUMENT), largestFiles().map { it.kind })
+        assertEquals(listOf(FileKind.ARCHIVE, FileKind.OTHER, FileKind.APK, FileKind.DOCUMENT), largestFiles().map { it.kind })
         assertEquals(listOf(small), largestFiles(FileKind.DOCUMENT).map { it.file })
         assertEquals(listOf(big, tieA), largestFiles(limit = 2).map { it.file })
     }
@@ -1611,9 +1655,10 @@ class ReviewTest {
         val dotFile = recordFile("Pictures/.thumbnails/cache.bin", 50)
         val doc = recordFile("Download/report.pdf", 100)
         val trashedDot = recordFile("Pictures/.thumbnails/trashed.bin", 999)
+        val voice = recordFile("Pictures/.thumbnails/voice.opus", 70, MediaType.AUDIO)
         val photo = image("Pictures/.thumbnails/pic.jpg", blurry(0.9f))
         val clip = recordFile("WhatsApp/Backups/clip.mp4", 400, MediaType.VIDEO)
-        index.recordAll(listOf(db, dotDb, dotFile, doc, trashedDot, clip))
+        index.recordAll(listOf(db, dotDb, dotFile, doc, trashedDot, clip, voice))
         index.setReviewState(trashedDot.path, ReviewState.TRASHED)
 
         // Photos and videos in hidden folders are never hidden.
@@ -1622,7 +1667,7 @@ class ReviewTest {
         assertEquals(
             listOf(
                 HiddenFolderSummary("whatsapp_databases", count = 2, bytes = 500),
-                HiddenFolderSummary("dot_folders", count = 2, bytes = 250),
+                HiddenFolderSummary("dot_folders", count = 3, bytes = 320),
             ),
             hiddenFolderSummaries(),
         )
@@ -1693,14 +1738,14 @@ class ReviewTest {
     }
 
     @Test
-    fun `a selection of files alone never asks the gallery for its favourites`() = runBlocking {
+    fun `a selection of files and audio alone never asks the gallery for its favourites`() = runBlocking {
         var asked = 0
         val review = Review(index, AppTrash({ listOf(volume) }), favorites = {
             asked++
             emptySet()
         })
 
-        review.favoritesAmong(listOf(file("Download/a.pdf", 10)))
+        review.favoritesAmong(listOf(file("Download/a.pdf", 10), audio("Music/a.mp3", 10)))
         assertEquals(0, asked)
 
         review.favoritesAmong(listOf(image("a.jpg")))

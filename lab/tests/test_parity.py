@@ -218,6 +218,56 @@ def test_the_file_kinds_are_compared_by_extension_whatever_their_order():
     assert parity.mismatches(found_lab, found_android) == ["files.APK: lab apk xapk, android apk"]
 
 
+def test_the_audio_extensions_are_compared_whatever_their_order():
+    lab = 'AUDIO_EXTENSIONS = "mp3 opus weba"\n'
+    android = 'private const val AUDIO_EXTENSIONS = "opus mp3"\n'
+
+    found = parity.mismatches(
+        parity.file_kinds(lab, parity.LAB_CONSTANT),
+        parity.file_kinds(android, parity.ANDROID_CONSTANT),
+    )
+
+    assert found == ["files.AUDIO_EXTENSIONS: lab mp3 opus weba, android mp3 opus"]
+
+
+def test_the_media_types_are_compared_by_value():
+    lab = (
+        "class MediaType(Enum):\n"
+        '    """Doc."""\n\n'
+        '    IMAGE = "image"\n'
+        '    AUDIO = "audio"\n'
+        '    FILE = "file"\n\n\n'
+        'OTHER = "x"\n'
+    )
+    android = (
+        "enum class MediaType(val value: String) {\n"
+        '    IMAGE("image"),\n'
+        '    FILE("file"),\n'
+        "    ;\n"
+        "}\n"
+    )
+
+    found = parity.mismatches(
+        parity.media_types(lab, parity.LAB_MEDIA_TYPES_ENUM),
+        parity.media_types(android, parity.ANDROID_MEDIA_TYPES_ENUM),
+    )
+
+    assert found == ["model.MediaType.AUDIO: lab audio, android missing"]
+
+
+def test_a_media_type_enum_at_the_end_of_the_file_is_read_whole():
+    lab = 'class MediaType(Enum):\n    """Doc."""\n\n    IMAGE = "image"\n    AUDIO = "audio"\n'
+
+    found = parity.media_types(lab, parity.LAB_MEDIA_TYPES_ENUM)
+
+    assert found == {"model.MediaType.IMAGE": "image", "model.MediaType.AUDIO": "audio"}
+
+
+def test_media_types_that_are_not_found_are_empty():
+    assert parity.media_types("class Other:\n    pass\n", parity.LAB_MEDIA_TYPES_ENUM) == {}
+    assert parity.media_types("enum class Other { A }\n", parity.ANDROID_MEDIA_TYPES_ENUM) == {}
+
+
 def test_the_sources_compare_their_head_rules_version():
     lab = 'HEAD_RULES_VERSION = 1\n_HEAD_SIZE = 64\n"""Doc."""\n'
     android = "const val HEAD_RULES_VERSION = 2\nprivate const val HEAD_SIZE = 64\n"

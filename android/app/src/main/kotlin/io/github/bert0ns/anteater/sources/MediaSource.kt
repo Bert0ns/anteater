@@ -5,8 +5,11 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.tracing.trace
+import io.github.bert0ns.anteater.files.audioOrFile
+import io.github.bert0ns.anteater.files.isAudioExtension
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.trash.TRASH_FOLDER
 import kotlinx.coroutines.Dispatchers
@@ -23,16 +26,18 @@ import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * Bump on every change that lets [mediaType] accept more, such as a new format or HEIF brand: the next walk reads the head of
- * every file row again, and a file that is now a photo or a video changes its media type (docs/design.md §4).
+ * every file and audio row again, and a file that is now a photo or a video changes its media type (docs/design.md §4).
+ * Version 3 (#622) let an audio extension win over a video brand.
  */
-const val HEAD_RULES_VERSION = 2
+const val HEAD_RULES_VERSION = 3
 
 interface MediaSource {
     fun scan(): Flow<MediaRef>
 
     /**
      * [scan], free to leave out a path in [known] before any work on it. [MergedMediaSource] passes what the earlier sources
-     * yielded, whose refs it keeps over a later one's, except a file's, which a photo or a video at the same path replaces.
+     * yielded, whose refs it keeps over a later one's, except a file's or an audio file's, which a photo or a video at the same
+     * path replaces.
      */
     fun scan(known: Map<String, MediaRef>): Flow<MediaRef> = scan()
 
@@ -55,7 +60,7 @@ interface MediaSource {
  *
  * Hidden folders and folders with a `.nomedia` file are included: that is where messaging apps
  * keep media the gallery never shows. Photos and videos are recognized by their content, not their extension, and every
- * other file is yielded as a [MediaType.FILE]. A file that [indexed] has with the same path, size and mtime keeps the media
+ * other file is yielded as [MediaType.AUDIO] or [MediaType.FILE] ([audioOrFile]). A file that [indexed] has with the same path, size and mtime keeps the media
  * type the index has: the index took it, from this walk or from MediaStore, so its head is not read again.
  * Symlinks are skipped so no file is yielded twice, and so are FIFOs and other special files,
  * which would block or fail on read. Left out on purpose: the app trash, files in the system
@@ -122,7 +127,7 @@ class FilesystemMediaSource(
                     }
                     val type = mediaType(head)
                     if (type == null) unknownBrand(head)?.let { brand -> unknownBrands.merge(brand, 1, Int::plus) }
-                    found = found.copy(mediaType = type ?: MediaType.FILE)
+                    found = found.copy(mediaType = walkedType(type, found))
                 }
                 emit(found)
             }
@@ -133,6 +138,15 @@ class FilesystemMediaSource(
         counts = mapOf("folders" to folderCount, "entries" to entryCount, "sniffed" to sniffCount, "unknownContainers" to unknownBrands.values.sum()) +
             unknownBrands.mapKeys { (brand, _) -> "unknownBrand '$brand'" }
     }.flowOn(Dispatchers.IO)
+}
+
+/**
+ * An audio extension wins over a video brand, so an `.m4a` that names `isom` or a `.weba` is audio and not an unreadable video.
+ * A photo stays a photo (docs/design.md §4).
+ */
+private fun walkedType(headType: MediaType?, found: MediaRef): MediaType {
+    val other = audioOrFile(found.path, found.size)
+    return if (headType == MediaType.IMAGE || headType == MediaType.VIDEO && other == MediaType.FILE) headType else other
 }
 
 private val SKIPPED_PREFIXES = listOf(".trashed-", ".pending-")
@@ -155,7 +169,8 @@ internal fun isSkipped(root: File, file: File): Boolean {
  * container the deep scan takes, by the MIME type MediaStore gave it. It walks no folder, so it reports no
  * walked root. [volumes] tell which folder is the root of a path. A video an earlier source found as a file with the same
  * size and mtime, and whose head names an audio brand (`M4A `, `M4B `, `M4P `, `F4A `), is left out: the walk found it is
- * no video, and MediaStore lists it all the same. Nothing else is left out. An image row is yielded, since MediaStore is
+ * no video, and MediaStore lists it all the same. So is a video at a path with an audio extension, which the walk takes as
+ * audio whatever its brand. Nothing else is left out. An image row is yielded, since MediaStore is
  * how a DNG, BMP or TIFF reaches the index after the walk found it a file, and so is a video whose brand the walk does not
  * know: each replaces the walk's file at its path.
  */
@@ -195,10 +210,12 @@ class MediaStoreSource(private val resolver: ContentResolver, private val volume
             paths.sortedBy { it.first }.mapNotNull { (path, type) ->
                 currentCoroutineContext().ensureActive()
                 val earlier = known[path]
-                if (earlier != null && earlier.mediaType != MediaType.FILE) {
+                if (earlier != null && earlier.mediaType in PHOTOS_AND_VIDEOS) {
                     duplicates++
                     return@mapNotNull null
                 }
+                // A video at a path with an audio extension is the walk's to type: audio, or a file when it is empty.
+                if (type == MediaType.VIDEO && isAudioExtension(path)) return@mapNotNull null
                 val file = File(path)
                 if (isSkipped(volumes.firstOrNull(file::startsWith) ?: File("/"), file)) return@mapNotNull null
                 try {
@@ -217,7 +234,7 @@ class MediaStoreSource(private val resolver: ContentResolver, private val volume
 }
 
 /**
- * Every file any source finds, once, except a file a later source finds to be a photo or a video, which comes again with
+ * Every file any source finds, once, except a file or audio file a later source finds to be a photo or a video, which comes again with
  * that media type: the index records the last ref it gets for a path. Each source builds its refs with [toMediaRef], so
  * the same file has the same path, size and mtime whichever source finds it.
  */
@@ -238,7 +255,7 @@ class MergedMediaSource(private val sources: List<MediaSource>) : MediaSource {
             // A copy: the source may still read it while this adds the paths it yields.
             source.scan(HashMap(seen)).collect {
                 val earlier = seen[it.path]
-                if (earlier == null || earlier.mediaType == MediaType.FILE && it.mediaType != MediaType.FILE) {
+                if (earlier == null || earlier.mediaType !in PHOTOS_AND_VIDEOS && it.mediaType in PHOTOS_AND_VIDEOS) {
                     seen[it.path] = it
                     emit(it)
                 } else {

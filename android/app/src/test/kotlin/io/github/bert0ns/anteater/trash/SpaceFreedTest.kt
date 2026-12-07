@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater.trash
 import android.content.Context
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
+import io.github.bert0ns.anteater.model.MediaType
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +69,12 @@ class SpaceFreedTest {
 
         val saved = context.getSharedPreferences("space_freed", Context.MODE_PRIVATE).all
         assertEquals(mapOf("days" to """[[${today.toEpochDay()},"DELETED_PHOTOS",4]]"""), saved)
+    }
+
+    @Test
+    fun `deleted audio counts with the deleted files until it has a kind of its own`() {
+        assertEquals(FreedKind.DELETED_FILES, FreedKind.deleted(MediaType.AUDIO))
+        assertEquals(FreedKind.DELETED_FILES, FreedKind.deleted(MediaType.FILE))
     }
 
     @Test

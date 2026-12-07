@@ -109,7 +109,8 @@ def _scan(
         zone=zone,
     )
     print(
-        f"\r\033[K{stats.images} images, {stats.videos} videos, {stats.files} files, "
+        f"\r\033[K{stats.images} images, {stats.videos} videos, {stats.audio} audio, "
+        f"{stats.files} files, "
         f"{stats.new_or_changed} new or changed, "
         f"{stats.forgotten} gone, {stats.unreadable} unreadable, "
         f"{stats.detector_runs} detector runs, {stats.skipped} waiting for embeddings"

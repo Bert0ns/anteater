@@ -22,6 +22,7 @@ import io.github.bert0ns.anteater.compress.VideoInfo
 import io.github.bert0ns.anteater.compress.VideoStatus
 import io.github.bert0ns.anteater.files.FILE_KINDS_VERSION
 import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.files.audioOrFile
 import io.github.bert0ns.anteater.folders.isExcluded
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
@@ -81,10 +82,10 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      */
     val filesVersion: Long get() = fileWrites.get()
 
-    /** Which rows a write touched: a photo or video row moves [version], a file row [filesVersion]. */
+    /** Which rows a write touched: a photo or video row moves [version], a file or audio row [filesVersion]. */
     private class Touched(var media: Boolean = false, var files: Boolean = false) {
         fun note(mediaType: String?) {
-            if (mediaType == MediaType.FILE.value) files = true else media = true
+            if (mediaType == null || MediaType.of(mediaType) in PHOTOS_AND_VIDEOS) media = true else files = true
         }
     }
 
@@ -179,8 +180,10 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     }
 
     /**
-     * When [FILE_KINDS_VERSION] is above the one the rows were recorded with, recomputes the kind of every file row from its
-     * path, which reads no file. It touches file rows only, so it leaves [version] alone.
+     * When [FILE_KINDS_VERSION] is above the one the rows were recorded with, recomputes the media type and kind of every file
+     * and audio row from its path and size, which reads no file. A row that moves between [MediaType.FILE] and
+     * [MediaType.AUDIO] loses its results, which were about the other media type, and the groups it was kept with take the new
+     * media type's prefix. It touches file and audio rows only, so it leaves [version] alone.
      */
     suspend fun updateFileKinds() {
         if ((dao.meta(FILE_KINDS_KEY) ?: 0) >= FILE_KINDS_VERSION) return
@@ -188,9 +191,14 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
         try {
             db.withTransaction {
                 for (row in dao.fileKinds()) {
-                    val kind = kindOf(row.path).value
-                    if (kind == row.fileKind) continue
-                    dao.setFileKind(row.path, kind)
+                    val type = audioOrFile(row.path, row.size)
+                    val kind = if (type == MediaType.FILE) kindOf(row.path).value else null
+                    if (type.value == row.mediaType && kind == row.fileKind) continue
+                    dao.setFileKind(row.path, type.value, kind)
+                    if (type.value != row.mediaType) {
+                        dao.deleteAnalyses(row.path)
+                        dao.renameKeptGroups(row.path, "${row.mediaType}:", "${type.value}:")
+                    }
                     changed++
                 }
                 dao.putMeta(IndexMetaRow(FILE_KINDS_KEY, FILE_KINDS_VERSION))
@@ -202,12 +210,12 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
 
     /**
      * What the walk need not sniff again: every row, but only the photos and videos while [HEAD_RULES_VERSION] is above the
-     * one the file rows were sniffed with, so the walk reads the head of every file again.
+     * one the file and audio rows were sniffed with, so the walk reads the head of every file and audio file again.
      */
     suspend fun indexedForWalk(): List<MediaRef> = if ((dao.meta(HEAD_RULES_KEY) ?: 0) >= HEAD_RULES_VERSION) images() else images(PHOTOS_AND_VIDEOS)
 
     /**
-     * Stores [HEAD_RULES_VERSION] after a walk that listed the roots in [walked] in full, when every file row lies under one
+     * Stores [HEAD_RULES_VERSION] after a walk that listed the roots in [walked] in full, when every file and audio row lies under one
      * of them: the walk read the head of each with these rules. A file row elsewhere, such as on a card that is not mounted,
      * keeps the version back. No row changes with it, and a version already stored is not written again.
      */
@@ -512,12 +520,13 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     suspend fun groupHashFailed(detectorId: String, detectorVersion: Int): List<String> = dao.groupFingerprint(detectorId, detectorVersion)?.let { groupRun(it).drop(1) }.orEmpty()
 
     /**
-     * The paths go in the fingerprint's column, as a JSON array with it, so the schema stays as it is. The run on the other
-     * files, `<detector>:file`, moves [filesVersion] and not [version]: it changes nothing the review's ranking holds.
+     * The paths go in the fingerprint's column, as a JSON array with it, so the schema stays as it is. A run on the other
+     * files or on audio, `<detector>:file` or `<detector>:audio`, moves [filesVersion] and not [version]: it changes nothing
+     * the review's ranking holds.
      */
     suspend fun setGroupFingerprint(detectorId: String, detectorVersion: Int, fingerprint: String, hashFailed: Collection<String> = emptyList()) {
         val stored = if (hashFailed.isEmpty()) fingerprint else JSONArray(listOf(fingerprint) + hashFailed).toString()
-        val files = detectorId.endsWith(":${MediaType.FILE.value}")
+        val files = MediaType.entries.any { it !in PHOTOS_AND_VIDEOS && detectorId.endsWith(":${it.value}") }
         try {
             dao.putGroupRun(GroupRunRow(detectorId, detectorVersion, stored))
         } finally {
@@ -582,8 +591,11 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     /** Every indexed image and video not in the trash, files left out, for the storage map and the figures in Settings, which apply the exclusions or not as they need (#386). */
     suspend fun notTrashedMedia(): List<MediaRef> = dao.notTrashedMedia().map(::ref)
 
-    /** Every indexed file not in the trash, photos and videos left out. */
+    /** Every indexed file not in the trash, photos, videos and audio left out. */
     suspend fun notTrashedFiles(): List<MediaRef> = dao.notTrashedFiles().map(::ref)
+
+    /** Every indexed file and audio file not in the trash: what the hidden app folder rules apply to. */
+    suspend fun notTrashedFilesAndAudio(): List<MediaRef> = dao.notTrashedFilesAndAudio().map(::ref)
 
     /**
      * How many files, and how many bytes, each folder holds by kind, trash left out: the one aggregate the storage map and Settings
@@ -844,7 +856,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     }
 
     companion object {
-        fun open(context: Context, name: String = "index.sqlite"): ImageIndex = ImageIndex(Room.databaseBuilder(context, IndexDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build())
+        fun open(context: Context, name: String = "index.sqlite"): ImageIndex = ImageIndex(Room.databaseBuilder(context, IndexDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build())
     }
 }
 

@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.trash.TRASH_FOLDER
 import kotlinx.coroutines.flow.Flow
@@ -70,7 +71,7 @@ class MediaSourceTest {
     /** The photos and videos the walk finds, without the other files it yields too. */
     private fun scanned(): List<String> = runBlocking { FilesystemMediaSource(root).scan().toList() }.photosAndVideos()
 
-    private fun List<MediaRef>.photosAndVideos() = filter { it.mediaType != MediaType.FILE }.map { File(it.path).relativeTo(root).path }
+    private fun List<MediaRef>.photosAndVideos() = filter { it.mediaType in PHOTOS_AND_VIDEOS }.map { File(it.path).relativeTo(root).path }
 
     @Test
     fun `finds every supported format`() {
@@ -306,6 +307,38 @@ class MediaSourceTest {
         assertEquals(listOf(photo.toMediaRef(), notes.toMediaRef(MediaType.FILE)), found)
     }
 
+    private fun typesFound(): List<Pair<String, MediaType>> = runBlocking { FilesystemMediaSource(root).scan().toList() }.map { File(it.path).name to it.mediaType }
+
+    @Test
+    fun `an audio extension makes a file audio whatever video brand its head names`() {
+        write("PTT-20240101-WA0001.opus", ascii("OggS") + ZEROS)
+        write("song.MP3", ascii("ID3") + ZEROS)
+        write("recording.m4a", ftyp("isom", "isom", "mp42"))
+        write("note.m4a", ftyp("mp42", "mp42", "isom"))
+        write("voice.weba", WEBM)
+        write("track.mka.ogg", MKV)
+
+        assertEquals(
+            listOf("PTT-20240101-WA0001.opus", "note.m4a", "recording.m4a", "song.MP3", "track.mka.ogg", "voice.weba").map { it to MediaType.AUDIO },
+            typesFound(),
+        )
+    }
+
+    @Test
+    fun `a photo with an audio extension stays a photo, and an empty audio file a file`() {
+        write("cover.mp3", JPEG)
+        write("empty.opus", ByteArray(0))
+
+        assertEquals(listOf("cover.mp3" to MediaType.IMAGE, "empty.opus" to MediaType.FILE), typesFound())
+    }
+
+    @Test
+    fun `an audio brand without an audio extension stays a file`() {
+        write("audio.mp4", ftyp("M4A ", "M4A ", "isom"))
+
+        assertEquals(listOf("audio.mp4" to MediaType.FILE), typesFound())
+    }
+
     @Test
     fun `skips a nomedia file, whatever its case`() {
         write("WhatsApp Voice Notes/.nomedia", ByteArray(0))
@@ -451,14 +484,30 @@ class MediaSourceTest {
             override val walkedRoots = emptyList<File>()
             override fun scan(): Flow<MediaRef> = flowOf(*refs)
         }
-        val walk = source(MediaRef("/raw.dng", 1, 1, MediaType.FILE), MediaRef("/a.jpg", 1, 1), MediaRef("/notes.txt", 1, 1, MediaType.FILE))
-        val mediaStore = source(MediaRef("/raw.dng", 1, 1), MediaRef("/a.jpg", 1, 1, MediaType.FILE), MediaRef("/notes.txt", 1, 1, MediaType.FILE))
+        val walk = source(MediaRef("/raw.dng", 1, 1, MediaType.FILE), MediaRef("/a.jpg", 1, 1), MediaRef("/notes.txt", 1, 1, MediaType.FILE), MediaRef("/cover.mp3", 1, 1, MediaType.AUDIO))
+        val mediaStore = source(
+            MediaRef("/raw.dng", 1, 1),
+            MediaRef("/a.jpg", 1, 1, MediaType.FILE),
+            MediaRef("/notes.txt", 1, 1, MediaType.FILE),
+            MediaRef("/cover.mp3", 1, 1),
+            MediaRef("/cover.mp3", 1, 1, MediaType.AUDIO),
+        )
         val merged = MergedMediaSource(listOf(walk, mediaStore))
 
         val found = runBlocking { merged.scan().toList() }
 
-        assertEquals(listOf("/raw.dng" to MediaType.FILE, "/a.jpg" to MediaType.IMAGE, "/notes.txt" to MediaType.FILE, "/raw.dng" to MediaType.IMAGE), found.map { it.path to it.mediaType })
-        assertEquals(2, merged.counts["duplicates"])
+        assertEquals(
+            listOf(
+                "/raw.dng" to MediaType.FILE,
+                "/a.jpg" to MediaType.IMAGE,
+                "/notes.txt" to MediaType.FILE,
+                "/cover.mp3" to MediaType.AUDIO,
+                "/raw.dng" to MediaType.IMAGE,
+                "/cover.mp3" to MediaType.IMAGE,
+            ),
+            found.map { it.path to it.mediaType },
+        )
+        assertEquals(3, merged.counts["duplicates"])
     }
 
     @Test
@@ -615,6 +664,23 @@ class MediaStoreSourceTest {
         val found = runBlocking { MediaStoreSource(resolver, listOf(root)).scan(known.associateBy { it.path }).toList() }
 
         assertEquals(listOf(changed, fresh), found.map { it.path })
+    }
+
+    @Test
+    fun `leaves out a video at a path with an audio extension, an empty one too, since the walk types them`() {
+        val recording = writeBytes("Recordings/voice.m4a", ftyp("isom"))
+        val webAudio = writeBytes("Download/voice.weba", WEBM)
+        val empty = writeBytes("Recordings/empty.m4a", ByteArray(0))
+        val clip = writeBytes("Movies/real.mp4", ftyp("isom"))
+        FakeMedia.paths = emptyList()
+        FakeMedia.videos = listOf(recording to "video/mp4", webAudio to "video/webm", empty to "video/mp4", clip to "video/mp4")
+        Robolectric.setupContentProvider(FakeMedia::class.java, MediaStore.AUTHORITY)
+        val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
+        val known = listOf(recording, webAudio).associateWith { File(it).toMediaRef(MediaType.AUDIO) }
+
+        val found = runBlocking { MediaStoreSource(resolver, listOf(root)).scan(known).toList() }
+
+        assertEquals(listOf(clip to MediaType.VIDEO), found.map { it.path to it.mediaType })
     }
 
     @Test

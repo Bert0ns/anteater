@@ -456,6 +456,20 @@ def test_only_conservative_asks_a_short_clip_for_more_than_its_length(preset, li
     assert candidate.is_candidate is listed
 
 
+def test_hidden_app_folders_leave_out_audio_too():
+    root = Path("/storage/emulated/0")
+    voice = IndexedMedia(MediaRef(root / "WhatsApp/Backups/PTT-1.opus", 100, 0, MediaType.AUDIO))
+    song = IndexedMedia(MediaRef(root / "Music/song.mp3", 100, 0, MediaType.AUDIO))
+
+    assert names(Ranker().rank([voice, song], roots=[root])) == ["song.mp3"]
+    assert set(
+        names(Ranker().rank([voice, song], roots=[root], shown_hidden={"whatsapp_backups"}))
+    ) == {
+        "PTT-1.opus",
+        "song.mp3",
+    }
+
+
 def test_hidden_app_folders_leave_out_files_only_until_every_matching_rule_is_shown():
     root = Path("/storage/emulated/0")
 

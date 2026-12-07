@@ -555,6 +555,19 @@ class TrashScreenTest {
     }
 
     @Test
+    fun `trashed audio is a row in the Files tab until it has a tab of its own, and opens full size`() {
+        val song = pdf.copy(original = MediaRef("/sdcard/Music/song.mp3", 412_000_000, 0, MediaType.AUDIO), file = File("/sdcard/.anteater-trash/a/song.mp3"))
+        compose.setContent { TrashScreen(trashed + song, emptySet(), {}, { _, _ -> }, {}, {}) }
+
+        compose.onNodeWithText("Files").performClick()
+        compose.onNodeWithText("1 file").assertExists()
+        compose.onNodeWithContentDescription("song.mp3", substring = true).performTouchInput { longClick() }
+
+        compose.onNodeWithText("song.mp3").assertExists()
+        compose.onNodeWithText("Music").assertExists()
+    }
+
+    @Test
     fun `holding a file opens it full size with its days left, and nothing to open or exclude it with`() {
         var held: TrashedImage? = null
         compose.setContent { TrashScreen(listOf(pdf), emptySet(), { held = it }, { _, _ -> }, {}, {}) }

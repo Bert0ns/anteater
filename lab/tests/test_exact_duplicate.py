@@ -88,7 +88,8 @@ def test_file_gone_since_the_scan_is_skipped(tmp_path):
 
 
 def test_the_detector_accepts_images_videos_and_files():
-    assert accepted_media_types(ExactDuplicateDetector()) == set(MediaType)
+    # Audio comes with #625.
+    assert accepted_media_types(ExactDuplicateDetector()) == set(MediaType) - {MediaType.AUDIO}
 
 
 def test_identical_videos_form_a_group_with_the_camera_copy_as_the_best(tmp_path):

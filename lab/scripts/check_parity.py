@@ -11,9 +11,10 @@ ANDROID_ONLY (detectors the lab cannot run) and ONE_SIDED (implementation detail
 It also compares the ids of the detectors a sticker skips, SKIPPED_ON_STICKERS in each pipeline,
 the constants of the frames sampled from a video (frames.py and frames/Frames.kt), those of the
 walk, HEAD_RULES_VERSION among them, and its brand lists (sources.py and
-sources/MediaSource.kt), the extension table
-of the file kinds with its FILE_KINDS_VERSION (files.py and files/FileKinds.kt), and the hidden
-app folder rules (folders.py and folders/Folders.kt): their ids and the folders they match.
+sources/MediaSource.kt), the extension table of the file kinds and the audio extensions with its
+FILE_KINDS_VERSION (files.py and files/FileKinds.kt), the values of MediaType (model.py and
+model/Model.kt), and the hidden app folder rules (folders.py and folders/Folders.kt): their ids and
+the folders they match.
 """
 
 import re
@@ -137,12 +138,25 @@ def prefixed(owner: str, source: str, constant_re) -> dict[str, str]:
 
 
 def file_kinds(source: str, constant_re) -> dict[str, str]:
-    """The extensions of each file kind, sorted, as "files.<KIND>", and the file's numbers."""
-    kinds = {
-        f"files.{kind}": " ".join(sorted(extensions.split()))
-        for kind, extensions in FILE_KIND.findall(source)
-    }
+    """The extensions of each file kind and of AUDIO_EXTENSIONS, sorted, as "files.<NAME>", and
+    the file's numbers."""
+    lists = FILE_KIND.findall(source) + EXTENSION_LIST.findall(source)
+    kinds = {f"files.{name}": " ".join(sorted(extensions.split())) for name, extensions in lists}
     return kinds | prefixed("files", source, constant_re)
+
+
+# The MediaType enum (the lab's class body runs to the next line that is not indented, or to the end
+# of the file), then one entry: its name and the value the index's media_type column stores.
+LAB_MEDIA_TYPES_ENUM = re.compile(r"^class MediaType\(Enum\):\n(.*?)(?=^\S|\Z)", re.M | re.S)
+ANDROID_MEDIA_TYPES_ENUM = re.compile(r"^enum class MediaType\b.*?\{\n(.*?)\n\s*;", re.M | re.S)
+MEDIA_TYPE_ENTRY = re.compile(r'^\s+([A-Z]+)(?: = |\()"(\w+)"', re.M)
+
+
+def media_types(source: str, enum_re) -> dict[str, str]:
+    """The values of the MediaType enum, as "model.MediaType.<NAME>"."""
+    found = enum_re.search(source)
+    entries = MEDIA_TYPE_ENTRY.findall(found.group(1)) if found else []
+    return {f"model.MediaType.{name}": value for name, value in entries}
 
 
 HIDDEN_FOLDER_LISTS = ("HIDDEN_RULES", "WHATSAPP_FOLDERS", "WHATSAPP_RULE_FOLDERS")
@@ -195,6 +209,13 @@ def main() -> int:
     android |= brand_values((ANDROID / "sources/MediaSource.kt").read_text())
     lab |= file_kinds((LAB / "files.py").read_text(), LAB_CONSTANT)
     android |= file_kinds((ANDROID / "files/FileKinds.kt").read_text(), ANDROID_CONSTANT)
+    lab_types = media_types((LAB / "model.py").read_text(), LAB_MEDIA_TYPES_ENUM)
+    android_types = media_types((ANDROID / "model/Model.kt").read_text(), ANDROID_MEDIA_TYPES_ENUM)
+    if not lab_types or not android_types:
+        print("parity: no media types found, so the paths or patterns in this script are stale")
+        return 1
+    lab |= lab_types
+    android |= android_types
     lab |= hidden_folder_values((LAB / "folders.py").read_text())
     android |= hidden_folder_values((ANDROID / "folders/Folders.kt").read_text())
     if not lab or not android:

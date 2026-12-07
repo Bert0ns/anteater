@@ -117,6 +117,7 @@ import io.github.bert0ns.anteater.files.fileKind
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileItem
 import io.github.bert0ns.anteater.review.ReviewGroup
@@ -365,7 +366,7 @@ fun CategoryScreen(
 ) {
     val videos = mediaType == MediaType.VIDEO
     // Files have no picture: rows and a full size view as in "Largest files".
-    val files = mediaType == MediaType.FILE
+    val files = mediaType !in PHOTOS_AND_VIDEOS
     val locale = LocalConfiguration.current.locales[0]
     val haptics = LocalHapticFeedback.current
     var askFavorites by remember { mutableStateOf(false) }

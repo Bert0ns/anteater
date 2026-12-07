@@ -292,7 +292,6 @@
     <string name="file_kind_document">Documenti</string>
     <string name="file_kind_archive">Archivi</string>
     <string name="file_kind_apk">APK</string>
-    <string name="file_kind_audio">Audio</string>
     <string name="file_kind_other">Altro</string>
     <!-- A category of the Videos tab, and its review page (docs/design.md §8). -->
     <string name="videos_category_needs_scan">Richiede Scansiona i video</string>

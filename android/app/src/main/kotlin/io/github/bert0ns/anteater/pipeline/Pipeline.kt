@@ -56,6 +56,7 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.FrameMeasures
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.sources.InstalledPackages
@@ -195,6 +196,8 @@ data class Stats(
     var videos: Int = 0,
     /** The files the walk found that are neither photos nor videos. */
     var files: Int = 0,
+    /** The audio files the walk found (docs/design.md §4). */
+    var audio: Int = 0,
     var newOrChanged: Int = 0,
     var forgotten: Int = 0,
     var unreadable: Int = 0,
@@ -353,6 +356,7 @@ class Pipeline(
         stats.images = media.count { it.mediaType == MediaType.IMAGE }
         stats.videos = media.count { it.mediaType == MediaType.VIDEO }
         stats.files = media.count { it.mediaType == MediaType.FILE }
+        stats.audio = media.count { it.mediaType == MediaType.AUDIO }
         // An image forgotten, trashed or moved since the walk failed because of that, and the user can do nothing about it.
         val statesNow = index.reviewStates()
         stats.failures.removeAll { it.path.isNotEmpty() && (!File(it.path).isFile || statesNow[it.path].let { state -> state == null || state == ReviewState.TRASHED }) }
@@ -428,9 +432,9 @@ class Pipeline(
     private suspend fun groupSteps(mediaType: MediaType, found: Set<String>, embeddings: Map<String, FloatArray>, model: String, blur: Detector?, stats: Stats, progress: Progress, frames: Map<String, List<FloatArray>> = emptyMap()) {
         val media = index.images(setOf(mediaType)).filter { it.path in found }
         val video = mediaType == MediaType.VIDEO
-        val otherFiles = mediaType == MediaType.FILE
+        val otherFiles = mediaType !in PHOTOS_AND_VIDEOS
         // Nothing to do without a detector for files that has files to read, or an earlier run's fingerprint to replace: the same files put back must run again.
-        if (otherFiles && groupDetectors.none { MediaType.FILE in it.mediaTypes && (media.isNotEmpty() || index.groupFingerprint("${it.id}:${mediaType.value}", it.version) != null) }) return
+        if (otherFiles && groupDetectors.none { mediaType in it.mediaTypes && (media.isNotEmpty() || index.groupFingerprint("${it.id}:${mediaType.value}", it.version) != null) }) return
         // The exact detector skips an image whose content hash fails: the run stores those paths with its fingerprint.
         val hashFailed = mutableSetOf<String>()
         // Read once: a query per image took seconds on a 10,000-image library.
@@ -466,6 +470,7 @@ class Pipeline(
         val phaseName = when (mediaType) {
             MediaType.IMAGE -> "groupDetectors"
             MediaType.VIDEO -> "videoGroups"
+            MediaType.AUDIO -> "audioGroups"
             MediaType.FILE -> "fileGroups"
         }
         phase(phaseName, stats) {

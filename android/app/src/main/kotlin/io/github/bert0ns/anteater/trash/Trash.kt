@@ -5,8 +5,10 @@ import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.storage.StorageManager
 import android.util.Log
+import io.github.bert0ns.anteater.files.audioOrFile
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.sources.FavoriteRequests
 import io.github.bert0ns.anteater.sources.queryFavoritesAmong
@@ -156,8 +158,8 @@ class AppTrash(
     internal var mover: (File, File) -> Unit = { from, to -> Files.move(from.toPath(), to.toPath()) }
 
     override suspend fun moveToTrash(images: List<MediaRef>): List<TrashedImage> = io {
-        // A file is never a gallery favourite, so MediaStore is not asked about it.
-        val flagged = flagged(images.filter { it.mediaType != MediaType.FILE }.map { it.path })
+        // A file or audio file is never a gallery favourite, so MediaStore is not asked about it.
+        val flagged = flagged(images.filter { it.mediaType in PHOTOS_AND_VIDEOS }.map { it.path })
         val moved = images.mapNotNull { image ->
             val favorite = image.path in flagged
             val now = clock.instant()
@@ -450,8 +452,12 @@ class AppTrash(
         val purgeAt = maxOf(trashedAt, seenAt) + retention()
         // An item written before the trash recorded media types holds an image. An unknown type, from a later build, reads as one
         // too: skipping the item would hide its file from the screen and from the retention for good.
-        val mediaType = MediaType.entries.firstOrNull { it.value == origin.getProperty("media_type") } ?: MediaType.IMAGE
+        val recorded = MediaType.entries.firstOrNull { it.value == origin.getProperty("media_type") } ?: MediaType.IMAGE
         val compressedSize = origin.getProperty("compressed_size")?.toLongOrNull()
+        // Audio trashed before audio had a media type of its own (#622) was a file, or a video when its head named a video
+        // brand: it restores as the audio the scan now records. A compressed video stays one: its copy is a video.
+        val remaps = recorded == MediaType.FILE || recorded == MediaType.VIDEO && compressedSize == null
+        val mediaType = if (remaps && audioOrFile(path, size) == MediaType.AUDIO) MediaType.AUDIO else recorded
         val compressedMtimeNs = origin.getProperty("compressed_mtime_ns")?.toLongOrNull()
         val compressedPath = origin.getProperty("compressed_path") ?: path
         TrashedImage(
