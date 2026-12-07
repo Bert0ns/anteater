@@ -484,6 +484,48 @@ class AppTrashTest {
         assertTrue(trashed().isEmpty())
     }
 
+    private fun file(path: String, bytes: String = "pdf bytes"): MediaRef = File(photo(path, bytes).path).toMediaRef(MediaType.FILE)
+
+    @Test
+    fun `a file moves to the trash and back as a file, with the same mtime, and expires with the retention`() = test {
+        val pdf = file("Download/report.pdf")
+        val old = file("Download/old.zip")
+
+        val item = moveToTrash(listOf(pdf, old)).first()
+        assertEquals("file", Properties().apply { File(item.file.parentFile, "origin.properties").inputStream().use(::load) }.getProperty("media_type"))
+        assertEquals(setOf(pdf, old), trashed().map { it.original }.toSet())
+        assertEquals(listOf(pdf), restore(listOf(pdf)))
+        assertEquals(pdf, File(pdf.path).toMediaRef(MediaType.FILE))
+        clock.now += Duration.ofDays(31)
+
+        assertEquals(listOf(old), purgeExpired().purged)
+        assertTrue(trashed().isEmpty())
+    }
+
+    @Test
+    fun `refuses to move a file named as the trash's own marks`() = test {
+        val marks = listOf(file("Download/space-counted"), file("Download/swap-failed"))
+
+        assertEquals(emptyList<TrashedImage>(), moveToTrash(marks))
+
+        assertTrue(marks.all { File(it.path).isFile })
+        assertTrue(trashed().isEmpty())
+    }
+
+    @Test
+    fun `moving and restoring files asks MediaStore about no favourites`() = test {
+        val pdf = file("Download/report.pdf")
+        val photo = photo("DCIM/Camera/a.jpg")
+        favorites = { setOf(pdf.path) }
+
+        moveToTrash(listOf(pdf, photo))
+        restore(listOf(pdf))
+
+        assertEquals(listOf(listOf(photo.path)), asked)
+        assertFalse(trashed().any { it.favorite })
+        assertTrue(favoritesRestored.isEmpty())
+    }
+
     @Test
     fun `corrupted or truncated origin properties is skipped without crashing`() = test {
         val trashRoot = File(volume, TRASH_FOLDER).apply { mkdirs() }

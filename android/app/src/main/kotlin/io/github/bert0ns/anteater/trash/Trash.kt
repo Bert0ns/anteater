@@ -155,7 +155,8 @@ class AppTrash(
     internal var mover: (File, File) -> Unit = { from, to -> Files.move(from.toPath(), to.toPath()) }
 
     override suspend fun moveToTrash(images: List<MediaRef>): List<TrashedImage> = io {
-        val flagged = flagged(images.map { it.path })
+        // A file is never a gallery favourite, so MediaStore is not asked about it.
+        val flagged = flagged(images.filter { it.mediaType != MediaType.FILE }.map { it.path })
         val moved = images.mapNotNull { image ->
             val favorite = image.path in flagged
             val now = clock.instant()
@@ -370,7 +371,7 @@ class AppTrash(
     /** Returns the item folder the file went to, or null if it stayed where it was. */
     private fun move(image: MediaRef, compressedCopy: MediaRef? = null, favorite: Boolean = false, now: Instant = clock.instant()): File? {
         val file = File(image.path)
-        if (file.name == ORIGIN) return null
+        if (file.name in OWN_NAMES) return null
         if (!file.isFile || runCatching { file.toMediaRef(image.mediaType) }.getOrNull() != image) return null
         val root = rootOf(file) ?: return null
         val folder = File(root, UUID.randomUUID().toString())
@@ -474,9 +475,12 @@ class AppTrash(
         private const val TAG = "trash"
         private const val ORIGIN = "origin.properties"
 
-        /** The marks of an item folder. No media file has these names, having no extension. */
+        /** The marks of an item folder. */
         private const val COUNTED = "space-counted"
         private const val SWAP_FAILED = "swap-failed"
+
+        /** The names of the trash's own files in an item folder. A file with no extension can be trashed, so these are refused. */
+        private val OWN_NAMES = setOf(ORIGIN, COUNTED, SWAP_FAILED)
 
         /** Item reads at once: enough for the file system to serve several, few enough to leave IO threads to the tiles. */
         private const val READS = 6

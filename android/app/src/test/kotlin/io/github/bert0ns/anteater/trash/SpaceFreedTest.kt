@@ -74,7 +74,7 @@ class SpaceFreedTest {
     fun `the totals by kind list every kind`() {
         val byKind = listOf(freed(2, 3), freed(0, 4), freed(0, 9, FreedKind.COMPRESSED_VIDEOS)).bytesByKind()
 
-        assertEquals(mapOf(FreedKind.DELETED_PHOTOS to 7L, FreedKind.DELETED_VIDEOS to 0L, FreedKind.COMPRESSED_PHOTOS to 0L, FreedKind.COMPRESSED_VIDEOS to 9L), byKind)
+        assertEquals(mapOf(FreedKind.DELETED_PHOTOS to 7L, FreedKind.DELETED_VIDEOS to 0L, FreedKind.DELETED_FILES to 0L, FreedKind.COMPRESSED_PHOTOS to 0L, FreedKind.COMPRESSED_VIDEOS to 9L), byKind)
     }
 
     @Test

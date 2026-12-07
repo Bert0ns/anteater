@@ -15,12 +15,17 @@ import java.time.temporal.ChronoUnit
 enum class FreedKind {
     DELETED_PHOTOS,
     DELETED_VIDEOS,
+    DELETED_FILES,
     COMPRESSED_PHOTOS,
     COMPRESSED_VIDEOS,
     ;
 
     companion object {
-        fun deleted(mediaType: MediaType) = if (mediaType == MediaType.VIDEO) DELETED_VIDEOS else DELETED_PHOTOS
+        fun deleted(mediaType: MediaType) = when (mediaType) {
+            MediaType.IMAGE -> DELETED_PHOTOS
+            MediaType.VIDEO -> DELETED_VIDEOS
+            MediaType.FILE -> DELETED_FILES
+        }
 
         fun compressed(mediaType: MediaType) = if (mediaType == MediaType.VIDEO) COMPRESSED_VIDEOS else COMPRESSED_PHOTOS
     }

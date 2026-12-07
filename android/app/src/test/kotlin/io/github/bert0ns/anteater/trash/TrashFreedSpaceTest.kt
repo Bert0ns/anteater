@@ -85,6 +85,16 @@ class TrashFreedSpaceTest {
     }
 
     @Test
+    fun `a purged file counts as a deleted file`() = test {
+        val pdf = file("a.pdf", 50, MediaType.FILE)
+        moveToTrash(listOf(pdf))
+
+        purge(listOf(pdf))
+
+        assertEquals(listOf(Freed(first, FreedKind.DELETED_FILES, 50)), told)
+    }
+
+    @Test
     fun `purging named items and expired ones count too, each once`() = test {
         val (named, expired) = moveToTrash(listOf(file("a.jpg", 100), file("b.jpg", 20)))
 
