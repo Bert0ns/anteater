@@ -158,6 +158,7 @@
     <string name="tab_stickers">Stickers</string>
     <string name="trash_empty_photos">No photos in the trash.</string>
     <string name="trash_empty_videos">No videos in the trash.</string>
+    <string name="trash_empty_files">No files in the trash.</string>
     <string name="trash_empty_stickers">No stickers in the trash.</string>
     <string name="trash_hint">Tap to select, hold to see full size.</string>
     <string name="days_left">%1$dd left</string>
@@ -178,6 +179,10 @@
     <plurals name="trash_section_videos">
         <item quantity="one">%d video</item>
         <item quantity="other">%d videos</item>
+    </plurals>
+    <plurals name="trash_section_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
     </plurals>
     <plurals name="trash_section_stickers">
         <item quantity="one">%d WhatsApp sticker</item>
@@ -214,6 +219,7 @@
     <!-- The two tabs of Clean, and "Largest videos", the first row of the Videos tab (docs/design.md §8). -->
     <string name="tab_photos">Photos</string>
     <string name="tab_videos">Videos</string>
+    <string name="tab_files">Files</string>
     <string name="videos_largest">Largest videos</string>
     <plurals name="videos_count">
         <item quantity="one">%d video</item>
@@ -495,6 +501,7 @@
     <string name="space_freed_by_source">Where it came from</string>
     <string name="space_freed_deleted_photos">Deleted photos</string>
     <string name="space_freed_deleted_videos">Deleted videos</string>
+    <string name="space_freed_deleted_files">Deleted files</string>
     <string name="space_freed_compressed_photos">Compressed photos</string>
     <string name="space_freed_compressed_videos">Compressed videos</string>
     <string name="space_freed_over_time">Over time</string>
