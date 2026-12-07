@@ -56,6 +56,28 @@ class OpenWithTest {
     }
 
     @Test
+    fun `a folder, or a file of a folder whose name only starts like a volume's, cannot`() {
+        val sibling = file("volume2/report.pdf")
+        val directory = file("volume/Download/report.pdf").parentFile!!
+
+        assertNull(openableFile(sibling.path, volumes))
+        assertNull(openableFile(directory.path, volumes))
+    }
+
+    @Test
+    fun `a link is judged by the file it points to`() {
+        fun link(name: String, target: File) = File(folder.root, "volume/$name").also { Files.createSymbolicLink(it.toPath(), target.toPath()) }
+        val apk = file("volume/payload.apk")
+        val upper = file("volume/OTHER.APK")
+        val trashed = file("volume/$TRASH_FOLDER/1/report.pdf")
+
+        assertNull(openableFile(apk.path, volumes))
+        assertNull(openableFile(link("note.pdf", apk).path, volumes))
+        assertNull(openableFile(link("upper.pdf", upper).path, volumes))
+        assertNull(openableFile(link("old.pdf", trashed).path, volumes))
+    }
+
+    @Test
     fun `the intent views the file with the type of its extension and a grant to read it`() {
         val uri = FileProvider.getUriForFile(context, fileAuthority(context), File("/storage/1234-ABCD/Download/Report.PDF"))
 

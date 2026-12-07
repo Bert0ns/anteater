@@ -208,15 +208,25 @@ fun FilesScreen(
     }
 }
 
-/** A toast says so when the file cannot be opened. */
+/** A toast says so when the file cannot be opened. A tap while the file is being prepared does nothing. */
 @Composable
 private fun OpenWithButton(path: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var opening by remember { mutableStateOf(false) }
     val failed = stringResource(R.string.open_with_failed)
-    Button({ scope.launch { if (!openWith(context, path)) Toast.makeText(context, failed, Toast.LENGTH_SHORT).show() } }) {
-        Text(stringResource(R.string.open_with))
-    }
+    Button({
+        if (!opening) {
+            opening = true
+            scope.launch {
+                try {
+                    if (!openWith(context, path)) Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
+                } finally {
+                    opening = false
+                }
+            }
+        }
+    }) { Text(stringResource(R.string.open_with)) }
 }
 
 /** A row of "Largest files": the kind's icon, the name, the folder and the size. A tap selects it, and a hold opens it. */
