@@ -303,9 +303,10 @@ class Review(
 
     /**
      * The first [limit] files of "Largest audio" (docs/design.md §6.8): every unreviewed audio file of [source] (any when null)
-     * outside the excluded and the hidden folders, largest first and then by path, or by the day, week or month of [order].
+     * outside the excluded and the hidden folders, largest first and then by path, or by the day, week or month of [order]. With
+     * [after], the last file of a page, the files that come after it in that order: the next page costs what the first does.
      */
-    suspend fun largestAudio(source: AudioSource? = null, order: ReviewOrder = ReviewOrder.SIZE, limit: Int = FILE_PAGE_SIZE): List<AudioItem> = withContext(Dispatchers.Default) {
+    suspend fun largestAudio(source: AudioSource? = null, order: ReviewOrder = ReviewOrder.SIZE, limit: Int = FILE_PAGE_SIZE, after: AudioItem? = null): List<AudioItem> = withContext(Dispatchers.Default) {
         val period = when (order) {
             ReviewOrder.DAY -> ChronoUnit.DAYS
             ReviewOrder.WEEK -> ChronoUnit.WEEKS
@@ -313,21 +314,21 @@ class Review(
             ReviewOrder.OFF, ReviewOrder.SIZE -> null
         }
         val firstDay = firstDayOfWeek()
-        visible(limit, { it: IndexedAudio -> it.ref.path }) { after, count -> index.largestAudio(source, period, firstDay, after, count) }.map { AudioItem(it.ref, it.date) }
+        visible(limit, { it: IndexedAudio -> it.ref.path }, after?.let { IndexedAudio(it.file, it.date) }) { last, count -> index.largestAudio(source, period, firstDay, last, count) }.map { AudioItem(it.ref, it.date) }
     }
 
     /**
      * The first [limit] rows of a list the index pages, outside the excluded and the hidden folders: [read] gives the rows after
-     * the last one of the read before. The hidden folders are matched here (docs/design.md §4), so SQL alone cannot page.
+     * the last one of the read before, and [start] names the row the first read comes after. The hidden folders are matched here (docs/design.md §4), so SQL alone cannot page.
      */
-    private suspend fun <T> visible(limit: Int, path: (T) -> String, read: suspend (after: T?, count: Int) -> List<T>): List<T> {
+    private suspend fun <T> visible(limit: Int, path: (T) -> String, start: T? = null, read: suspend (after: T?, count: Int) -> List<T>): List<T> {
         val excluded = index.excludedFolders()
         val roots = roots()
         val shown = shownHidden()
         // A far page is one read when nothing is left out.
         val count = maxOf(FILE_READ, limit)
         val page = mutableListOf<T>()
-        var after: T? = null
+        var after = start
         while (page.size < limit) {
             val rows = read(after, count)
             page += rows.filterNot { isExcluded(path(it), excluded) || isHidden(path(it), roots, shown) }.take(limit - page.size)

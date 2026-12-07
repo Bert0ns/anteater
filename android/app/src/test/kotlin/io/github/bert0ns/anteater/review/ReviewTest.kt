@@ -1660,6 +1660,34 @@ class ReviewTest {
     }
 
     @Test
+    fun `largest audio goes on from the last file of a page, in the size order and in a date order`() = test {
+        val big = voiceNote("Music/big.mp3", 90, "2026-01-02")
+        val tieA = voiceNote("Music/a.mp3", 50, "2026-03-04")
+        val tieB = voiceNote("Music/b.mp3", 50, "2026-03-02")
+        val small = voiceNote("Music/small.mp3", 10, "2026-02-01")
+        audio("Music/.cache/hidden.mp3", 70)
+        suspend fun pages(order: ReviewOrder): List<MediaRef> {
+            val seen = mutableListOf<AudioItem>()
+            do {
+                val page = largestAudio(order = order, limit = 1, after = seen.lastOrNull())
+                seen += page
+            } while (page.isNotEmpty())
+            return seen.map { it.file }
+        }
+
+        assertEquals(listOf(big, tieA, tieB, small), pages(ReviewOrder.SIZE))
+        assertEquals(listOf(tieA, tieB, small, big), pages(ReviewOrder.MONTH))
+    }
+
+    @Test
+    fun `a voice note name counts in any case`() = test {
+        val lower = voiceNote("Download/ptt-20260105-wa0001.opus", 10, "2026-03-20")
+
+        assertEquals(listOf(lower), largestAudio(AudioSource.VOICE_NOTES).map { it.file })
+        assertEquals("2026-01-05", largestAudio(order = ReviewOrder.DAY).single().date.toString())
+    }
+
+    @Test
     fun `settings, the storage map and the hidden folder switches count audio`() = test {
         audio("Music/a.mp3", 100)
         audio("WhatsApp/Backups/b.opus", 40)

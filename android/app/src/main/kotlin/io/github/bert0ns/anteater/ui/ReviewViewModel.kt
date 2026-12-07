@@ -149,7 +149,8 @@ data class ReviewState(
     val audioIndexed: Boolean = false,
     /** The page of "Largest audio" that shows, under [audioSource] and in [audioOrder]. */
     val audio: List<AudioItem> = emptyList(),
-    val audioPage: Int = 0,
+    /** The last file of each page before the one that shows: a page is read from there, not from the top. */
+    val audioStarts: List<AudioItem> = emptyList(),
     /** The source chip of "Largest audio", null for All. It goes back to All each time the list opens. */
     val audioSource: AudioSource? = null,
     /** By size, or under a day, week or month. Remembered. */
@@ -219,7 +220,9 @@ data class ReviewState(
     val sharedFavorite: MediaRef? = null,
     /** Counts the trashes after a share and their undos, which change files the Compress page lists. */
     val shareChanges: Int = 0,
-)
+) {
+    val audioPage: Int get() = audioStarts.size
+}
 
 class ReviewViewModel @JvmOverloads constructor(
     application: Application,
@@ -335,21 +338,31 @@ class ReviewViewModel @JvmOverloads constructor(
 
     /** Opens "Largest audio" on All, read again, with nothing selected for the user (docs/design.md §8). */
     fun openAudio() = load {
-        it.copy(screen = Screen.Audio, lastDecision = null, lastExclusion = null, audioSource = null, audioOrder = app.reviewOrder.audio, audioPage = 0, audioSelected = emptySet()).withAudio()
+        it.copy(screen = Screen.Audio, lastDecision = null, lastExclusion = null, audioSource = null, audioOrder = app.reviewOrder.audio, audioStarts = emptyList(), audioSelected = emptySet()).withAudio()
     }
 
     /** Shows the audio of [source], or all of it, from the first page. The selection keeps only the files still listed. */
-    fun setAudioSource(source: AudioSource?) = load { if (source == it.audioSource) it else it.copy(audioSource = source, audioPage = 0).withAudio() }
+    fun setAudioSource(source: AudioSource?) = load { if (source == it.audioSource) it else it.copy(audioSource = source, audioStarts = emptyList()).withAudio() }
 
     /** Remembered, and the list starts again from its first page. */
     fun setAudioOrder(order: ReviewOrder) = load { state ->
         if (order == state.audioOrder) return@load state
         app.reviewOrder.audio = order
-        state.copy(audioOrder = order, audioPage = 0).withAudio()
+        state.copy(audioOrder = order, audioStarts = emptyList()).withAudio()
     }
 
-    /** A page is applied as a whole, as one of "Largest files": the selection keeps only the audio on the new page. */
-    fun showAudioPage(page: Int) = load { it.copy(audioPage = page).withAudio() }
+    /**
+     * The next page or an earlier one, the only ones the screen asks for. A page is applied as a whole, as one of "Largest files":
+     * the selection keeps only the audio on the new page. The tab's figures do not change, so they are not read again.
+     */
+    fun showAudioPage(page: Int) = load {
+        val starts = when {
+            page < it.audioPage -> it.audioStarts.take(page)
+            page == it.audioPage + 1 && it.audio.isNotEmpty() -> it.audioStarts + it.audio.last()
+            else -> return@load it
+        }
+        it.copy(audioStarts = starts).withAudioRows()
+    }
 
     /** A file that left the list while the tap waited for a change has no selection to flip. */
     fun toggleAudio(path: String) = queue {
@@ -495,7 +508,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val folder = review.excludeFolderOf(image)
         val shown = when {
             category != null -> state.showing(pageFor(category, state), keepMarksOf = state)
-            state.screen == Screen.Audio -> state.withAudio()
+            state.screen == Screen.Audio -> state.recountingAudioPages().withAudio()
             else -> state.withFiles()
         }
         shown.copy(lastExclusion = folder)
@@ -515,7 +528,7 @@ class ReviewViewModel @JvmOverloads constructor(
             is Screen.Category -> undone.showing(pageFor(screen.category, state), keepMarksOf = state)
             Screen.StorageMap -> undone.copy(storageMap = storageMapRoot())
             Screen.Files -> undone.withFiles()
-            Screen.Audio -> undone.withAudio()
+            Screen.Audio -> undone.recountingAudioPages().withAudio()
             Screen.Settings -> undone.copy(excludedFolders = app.index.excludedFolders())
             else -> undone
         }
@@ -638,12 +651,24 @@ class ReviewViewModel @JvmOverloads constructor(
     private suspend fun ReviewState.withAudioSummary(): ReviewState = if (cleanTab != CleanTab.AUDIO && screen != Screen.Audio) this else copy(audioSummary = review.audioSummary(), audioIndexed = review.hasAudio())
 
     /** The page of "Largest audio" read again, with the tab's figures. The selection keeps the files still listed. */
-    private suspend fun ReviewState.withAudio(): ReviewState {
-        val all = review.largestAudio(audioSource, audioOrder, (audioPage + 1) * FILE_PAGE_SIZE)
-        // A keep or a trash can empty the last page: the last one left shows, from the same read.
-        val shownPage = audioPage.coerceAtMost((all.size - 1).coerceAtLeast(0) / FILE_PAGE_SIZE)
-        val page = all.drop(shownPage * FILE_PAGE_SIZE)
-        return copy(audio = page, audioPage = shownPage, audioSelected = audioSelected intersect page.mapTo(HashSet()) { it.file.path }).withAudioSummary()
+    private suspend fun ReviewState.withAudio(): ReviewState = withAudioRows().withAudioSummary()
+
+    private suspend fun ReviewState.withAudioRows(): ReviewState {
+        var starts = audioStarts
+        var page = review.largestAudio(audioSource, audioOrder, after = starts.lastOrNull())
+        // A keep or a trash can empty the last page: the last one left shows.
+        while (page.isEmpty() && starts.isNotEmpty()) {
+            starts = starts.dropLast(1)
+            page = review.largestAudio(audioSource, audioOrder, after = starts.lastOrNull())
+        }
+        return copy(audio = page, audioStarts = starts, audioSelected = audioSelected intersect page.mapTo(HashSet()) { it.file.path })
+    }
+
+    /** Excluding a folder, or its Undo, changes the pages before this one too: they are counted again from the top. */
+    private suspend fun ReviewState.recountingAudioPages(): ReviewState {
+        if (audioPage == 0) return this
+        val before = review.largestAudio(audioSource, audioOrder, audioPage * FILE_PAGE_SIZE)
+        return copy(audioStarts = before.chunked(FILE_PAGE_SIZE).filter { it.size == FILE_PAGE_SIZE }.map { it.last() })
     }
 
     private fun ReviewState.withOverviews(overviews: Map<MediaType, Overview>): ReviewState {

@@ -23,8 +23,17 @@ import io.github.bert0ns.anteater.files.fileKind
 import io.github.bert0ns.anteater.files.isAudioExtension
 import io.github.bert0ns.anteater.model.MediaType
 
-/** Every photo or video step reads its media type only, never the file rows (docs/design.md §4). */
-@Entity(tableName = "images", indices = [Index("media_type", "path", name = "images_by_media_type")])
+/**
+ * Every photo or video step reads its media type only, never the file rows (docs/design.md §4). The second index is the order of
+ * the largest lists, so a page of "Largest audio" reads its own rows and sorts none (§6.8).
+ */
+@Entity(
+    tableName = "images",
+    indices = [
+        Index("media_type", "path", name = "images_by_media_type"),
+        Index("media_type", "review_state", "size", "path", orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.DESC, Index.Order.ASC], name = "images_by_size"),
+    ],
+)
 data class ImageRow(
     @PrimaryKey val path: String,
     val size: Long,
@@ -883,7 +892,7 @@ interface IndexDao {
         ImageRow::class, AnalysisRow::class, SignalRow::class, KeptSignalRow::class, KeptDetectorRow::class, EmbeddingRow::class,
         FrameEmbeddingRow::class, FrameMeasuresRow::class, GroupRunRow::class, ExcludedFolderRow::class, IndexMetaRow::class, JpegRow::class, VideoRow::class,
     ],
-    version = 14,
+    version = 15,
 )
 abstract class IndexDatabase : RoomDatabase() {
     abstract fun dao(): IndexDao
@@ -1078,5 +1087,12 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
         )
         db.execSQL("DELETE FROM group_runs WHERE detector_id = 'exact_duplicate:file'")
         db.execSQL("DROP TABLE moved")
+    }
+}
+
+/** The index of the largest lists (docs/design.md §6.8). */
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS `images_by_size` ON `images` (`media_type` ASC, `review_state` ASC, `size` DESC, `path` ASC)")
     }
 }

@@ -1,9 +1,13 @@
 package io.github.bert0ns.anteater.ui
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -13,6 +17,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -106,6 +112,44 @@ class AudioScreenTest {
     }
 
     @Test
+    fun `a list can add a bar above its buttons, hear about a trash and a full size view, and give a view of its own`() {
+        val events = mutableListOf<String>()
+        compose.setContent {
+            FileListScreen(
+                listOf(song),
+                view = { FileView(it.path, it, FileKind.OTHER) },
+                listed = FileCount(1, song.size),
+                counted = R.plurals.audio_count,
+                noneLeft = R.string.audio_none_left,
+                chips = {},
+                page = 0,
+                selected = setOf(song.path),
+                onPage = {},
+                onToggle = {},
+                onApply = { _, trash -> events += "apply $trash" },
+                onExcludeFolder = {},
+                modifier = Modifier,
+                snackbar = remember { SnackbarHostState() },
+                loading = false,
+                aboveButtons = { Text("player") },
+                beforeTrash = { events += "before ${it.size}" },
+                onOpenFullSize = { events += "open $it" },
+                fullSizeView = { _, start, _, _, close, _ -> Button(close) { Text("own view of $start") } },
+            ) { item, _, _, hold -> Button(hold) { Text("row ${item.size}") } }
+        }
+
+        val player = compose.onNodeWithText("player").fetchSemanticsNode().boundsInRoot
+        assertTrue(player.bottom <= compose.onNodeWithText("Keep").fetchSemanticsNode().boundsInRoot.top)
+        compose.onNodeWithText("Keep").performClick()
+        compose.onNodeWithText("Trash 1 file, 5.0\u00A0MB").performClick()
+        compose.onNodeWithText("row ${song.size}").performClick()
+        compose.onNodeWithText("own view of ${song.path}").performClick()
+
+        compose.onNodeWithText("own view of ${song.path}").assertDoesNotExist()
+        assertEquals(listOf("apply false", "before 1", "apply true", "open ${song.path}"), events)
+    }
+
+    @Test
     fun `the tab says audio comes with the next scan until some is indexed, then counts it`() {
         var indexed by mutableStateOf(false)
         compose.setContent { AudioTab(summary, indexed, {}) }
@@ -123,7 +167,7 @@ class AudioScreenTest {
         var tab = CleanTab.PHOTOS
         compose.setContent { CleanTabs(tab, { tab = it }) }
 
-        val tabs = listOf("Photos", "Videos", "Audio", "Files").map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.left }
+        val tabs = listOf("Photos", "Videos", "Audio", "Files").map { compose.onNodeWithText(it).fetchSemanticsNode().positionInRoot.x }
         compose.onNodeWithText("Audio").performClick()
 
         assertEquals(tabs.sorted(), tabs)

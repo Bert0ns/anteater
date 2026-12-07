@@ -634,33 +634,8 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      * inside it. The day of a file is the one in its voice note name when it has one, since a restored backup resets the mtime,
      * and its mtime's otherwise. It only orders the list (D5).
      */
-    suspend fun largestAudio(source: AudioSource?, period: ChronoUnit?, firstDayOfWeek: DayOfWeek, after: IndexedAudio?, limit: Int): List<IndexedAudio> {
-        // A name's date counts only when it is a real one: SQLite before 3.46 gives `2026-02-31` back as it is.
-        val day = "coalesce(CASE WHEN date($VOICE_NOTE_DATE_SQL, '+0 days') = $VOICE_NOTE_DATE_SQL THEN $VOICE_NOTE_DATE_SQL END, date(mtime_ns / 1000000000, 'unixepoch', 'localtime'), '1970-01-01')"
-        val bucket = when (period) {
-            null -> "''"
-            ChronoUnit.DAYS -> day
-            // SQLite's %w counts the days from Sunday, 0.
-            ChronoUnit.WEEKS -> "date($day, '-' || ((strftime('%w', $day) - ${firstDayOfWeek.value % 7} + 7) % 7) || ' days')"
-            ChronoUnit.MONTHS -> "substr($day, 1, 7) || '-01'"
-            else -> error("Largest audio has no period of $period")
-        }
-        val args = mutableListOf<Any>()
-        var filter = "media_type = 'audio' AND review_state = 'unreviewed'"
-        if (source != null) {
-            filter += " AND ($AUDIO_SOURCE_SQL) = ?"
-            args += source.name
-        }
-        var from = "SELECT path, size, mtime_ns, $bucket AS bucket FROM images WHERE $filter"
-        if (after != null) {
-            val last = after.date?.toString().orEmpty()
-            from = "SELECT * FROM ($from) WHERE bucket < ? OR (bucket = ? AND (size < ? OR (size = ? AND path > ?)))"
-            args.addAll(listOf(last, last, after.ref.size, after.ref.size, after.ref.path))
-        }
-        args += limit
-        return dao.largestAudio(SimpleSQLiteQuery("$from ORDER BY bucket DESC, size DESC, path LIMIT ?", args.toTypedArray()))
-            .map { IndexedAudio(MediaRef(it.path, it.size, it.mtimeNs, MediaType.AUDIO), it.bucket.takeIf(String::isNotEmpty)?.let(LocalDate::parse)) }
-    }
+    suspend fun largestAudio(source: AudioSource?, period: ChronoUnit?, firstDayOfWeek: DayOfWeek, after: IndexedAudio?, limit: Int): List<IndexedAudio> = dao.largestAudio(largestAudioQuery(source, period, firstDayOfWeek, after, limit))
+        .map { IndexedAudio(MediaRef(it.path, it.size, it.mtimeNs, MediaType.AUDIO), it.bucket.takeIf(String::isNotEmpty)?.let(LocalDate::parse)) }
 
     /**
      * The audio by folder and source, trash left out, and only the unreviewed with [unreviewedOnly]: what the Audio tab, Settings and
@@ -920,8 +895,44 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     }
 
     companion object {
-        fun open(context: Context, name: String = "index.sqlite"): ImageIndex = ImageIndex(Room.databaseBuilder(context, IndexDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build())
+        fun open(context: Context, name: String = "index.sqlite"): ImageIndex = ImageIndex(Room.databaseBuilder(context, IndexDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15).build())
     }
+}
+
+/**
+ * The query of [ImageIndex.largestAudio]. The size order walks `images_by_size` from the row [after] names, so a far page costs
+ * what the first does. A date order computes the period of every row, so it reads all the audio, whichever the page.
+ */
+internal fun largestAudioQuery(source: AudioSource?, period: ChronoUnit?, firstDayOfWeek: DayOfWeek, after: IndexedAudio?, limit: Int): SimpleSQLiteQuery {
+    // A name's date counts only when it is a real one: SQLite before 3.46 gives `2026-02-31` back as it is.
+    val day = "coalesce(CASE WHEN date($VOICE_NOTE_DATE_SQL, '+0 days') = $VOICE_NOTE_DATE_SQL THEN $VOICE_NOTE_DATE_SQL END, " +
+        "date(mtime_ns / 1000000000, 'unixepoch', 'localtime'), '1970-01-01')"
+    val bucket = when (period) {
+        null -> "''"
+        ChronoUnit.DAYS -> day
+        // SQLite's %w counts the days from Sunday, 0.
+        ChronoUnit.WEEKS -> "date($day, '-' || ((strftime('%w', $day) - ${firstDayOfWeek.value % 7} + 7) % 7) || ' days')"
+        ChronoUnit.MONTHS -> "substr($day, 1, 7) || '-01'"
+        else -> error("Largest audio has no period of $period")
+    }
+    val args = mutableListOf<Any>()
+    var sql = "SELECT path, size, mtime_ns, $bucket AS bucket FROM images WHERE media_type = 'audio' AND review_state = 'unreviewed'"
+    if (source != null) {
+        sql += " AND ($AUDIO_SOURCE_SQL) = ?"
+        args.add(source.name)
+    }
+    if (after != null && period == null) {
+        // The first condition is what the index seeks to.
+        sql += " AND size <= ? AND (size < ? OR path > ?)"
+        args.addAll(listOf(after.ref.size, after.ref.size, after.ref.path))
+    } else if (after != null) {
+        val last = after.date.toString()
+        sql = "SELECT * FROM ($sql) WHERE bucket < ? OR (bucket = ? AND (size < ? OR (size = ? AND path > ?)))"
+        args.addAll(listOf(last, last, after.ref.size, after.ref.size, after.ref.path))
+    }
+    args.add(limit)
+    val order = if (period == null) "size DESC, path" else "bucket DESC, size DESC, path"
+    return SimpleSQLiteQuery("$sql ORDER BY $order LIMIT ?", args.toTypedArray())
 }
 
 /** The lab writes Python's `isoformat()`: seconds always, no fraction for EXIF times. */

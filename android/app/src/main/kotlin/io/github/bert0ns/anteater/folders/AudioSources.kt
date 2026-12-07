@@ -11,8 +11,8 @@ private val VOICE_NOTE_FOLDERS = listOf("whatsapp voice notes", "whatsapp busine
 /** SQL for the name of the file at `path`: what follows the last slash. */
 private const val FILE_NAME_SQL = "replace(path, rtrim(path, replace(path, '/', '')), '')"
 
-/** SQL that holds for a name that starts `PTT-YYYYMMDD-`, as WhatsApp names a voice note. */
-internal const val VOICE_NOTE_NAME_SQL = "$FILE_NAME_SQL GLOB 'PTT-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-*'"
+/** SQL that holds for a name that starts `PTT-YYYYMMDD-`, in any case, as WhatsApp names a voice note. */
+internal const val VOICE_NOTE_NAME_SQL = "upper($FILE_NAME_SQL) GLOB 'PTT-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-*'"
 
 /** SQL for the date in such a name, as `YYYY-MM-DD`, and null for any other name. */
 internal const val VOICE_NOTE_DATE_SQL =

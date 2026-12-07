@@ -69,6 +69,8 @@ class IndexSchemaTest {
             // Android only: compression has no lab counterpart (docs/design.md §9).
             actual.remove("jpegs")
             actual.remove("videos")
+            // Android only too: the order of the largest lists, which the lab does not have (§6.8).
+            actual["images"] = actual.getValue("images").filterNot { it.getOrNull(1) == "images_by_size" }
 
             assertEquals(expected, actual)
         }

@@ -1464,6 +1464,50 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `largest audio pages forward and back, and a page that empties shows the one before`() {
+        // 51 files, larger first by number: the second page holds the smallest alone.
+        for (n in 1..51) recordAudio("/sdcard/Music/%02d.mp3".format(n), 1000L - n)
+        val model = ReviewViewModel(app)
+        model.openAudio()
+        settle(model) { audioPaths(it).size == 50 }
+
+        model.showAudioPage(1)
+        model.showAudioPage(1) // a second tap on the same arrow
+        settle(model) { audioPaths(it) == listOf("/sdcard/Music/51.mp3") }
+        assertEquals(1, model.state.value.audioPage)
+
+        model.showAudioPage(0)
+        settle(model) { audioPaths(it).size == 50 }
+        assertEquals(0, model.state.value.audioPage)
+        model.showAudioPage(1)
+        settle(model) { audioPaths(it).size == 1 }
+
+        model.toggleAudio("/sdcard/Music/51.mp3")
+        settle(model) { it.state.value.audioSelected.size == 1 }
+        model.applyAudio(model.state.value.audioSelected, trash = false)
+        settle(model) { audioPaths(it).size == 50 }
+        assertEquals(0, model.state.value.audioPage)
+    }
+
+    @Test
+    fun `excluding a folder on a later page of largest audio counts the pages again`() {
+        for (n in 1..60) recordAudio("/sdcard/Big/%02d.mp3".format(n), 1000L - n)
+        for (n in 1..60) recordAudio("/sdcard/Small/%02d.mp3".format(n), 100L - n)
+        val model = ReviewViewModel(app)
+        model.openAudio()
+        settle(model) { audioPaths(it).size == 50 }
+        model.showAudioPage(1)
+        settle(model) { it.state.value.audioPage == 1 }
+
+        model.excludeFolder(MediaRef("/sdcard/Big/01.mp3", 999, 1L, MediaType.AUDIO))
+        settle(model) { it.state.value.lastExclusion != null }
+
+        // The 60 files left make two pages, and this one is still the second.
+        assertEquals(1, model.state.value.audioPage)
+        assertEquals((51..60).map { "/sdcard/Small/%02d.mp3".format(it) }, audioPaths(model))
+    }
+
+    @Test
     fun `the order of largest audio is remembered`() {
         recordAudio("/sdcard/Music/song.mp3", 10)
         val model = ReviewViewModel(app)

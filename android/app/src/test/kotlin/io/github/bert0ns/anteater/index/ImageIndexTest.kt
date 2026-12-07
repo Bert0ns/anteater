@@ -1562,6 +1562,21 @@ class ImageIndexTest {
     )
 
     @Test
+    fun `the size order of largest audio reads its index and sorts nothing, from the top and from a cursor`() = test {
+        val cursor = IndexedAudio(MediaRef("/sdcard/a.mp3", 10, 0, MediaType.AUDIO), null)
+        for (after in listOf(null, cursor)) {
+            val query = largestAudioQuery(null, null, DayOfWeek.MONDAY, after, 50)
+            val args = if (after == null) arrayOf<Any>(50) else arrayOf<Any>(10, 10, "/sdcard/a.mp3", 50)
+            val plan = database.openHelper.readableDatabase.query("EXPLAIN QUERY PLAN ${query.sql}", args).use { c ->
+                generateSequence { if (c.moveToNext()) c.getString(c.getColumnIndexOrThrow("detail")) else null }.joinToString("; ")
+            }
+
+            assertTrue(plan, "images_by_size" in plan)
+            assertTrue(plan, "TEMP B-TREE" !in plan)
+        }
+    }
+
+    @Test
     fun `every public method is known as a read or a write`() {
         val methods = ImageIndex::class.java.declaredMethods
             .filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic && '$' !in it.name }

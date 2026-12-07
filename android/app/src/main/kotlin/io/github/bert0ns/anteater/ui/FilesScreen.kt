@@ -11,6 +11,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -190,12 +192,22 @@ fun FilesScreen(
 /** Single-choice filter chips in one scrolling row. The chip already on does nothing. */
 @Composable
 internal fun <T> Choices(options: List<T>, selected: T, name: @Composable (T) -> String, onSelect: (T) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (option in options) {
             FilterChip(option == selected, { if (option != selected) onSelect(option) }, { Text(name(option)) })
         }
     }
 }
+
+/** The full size view of a list, shaped as [FileFullSize], so a list with a view of its own can give it. */
+internal typealias FullSizeFiles = @Composable (
+    files: List<FileView>,
+    start: String,
+    selected: Set<String>,
+    onToggle: (String) -> Unit,
+    onClose: () -> Unit,
+    actions: @Composable ColumnScope.(FileView) -> Unit,
+) -> Unit
 
 /**
  * The list "Largest files" and "Largest audio" share: the count and size of what is [listed], the [chips], then a page of rows,
@@ -223,6 +235,13 @@ internal fun <T> FileListScreen(
     /** The list starts again from its top when this changes. */
     order: Any = Unit,
     heading: (T) -> String? = { null },
+    /** Shown above the buttons, such as a player. */
+    aboveButtons: @Composable () -> Unit = {},
+    /** Called with the selection before it goes to the trash, so whatever holds one of those files can let it go. */
+    beforeTrash: (Set<String>) -> Unit = {},
+    /** Called with the file whose full size view opens. */
+    onOpenFullSize: (String) -> Unit = {},
+    fullSizeView: FullSizeFiles = { files, start, marked, onMark, close, actions -> FileFullSize(files, start, marked, onMark, close, actions) },
     row: @Composable (item: T, selected: Boolean, onToggle: () -> Unit, onHold: () -> Unit) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -268,17 +287,23 @@ internal fun <T> FileListScreen(
                     }
                 }
                 val path = views[index].path
-                item(key = path) { row(item, path in selected, { toggle(path) }, { fullSize = path }) }
+                val hold = {
+                    onOpenFullSize(path)
+                    fullSize = path
+                }
+                item(key = path) { row(item, path in selected, { toggle(path) }, hold) }
             }
             if (paged) item(key = "pages-bottom") { PageControls(page, listed.count, goTo, FILE_PAGE_SIZE) }
         }
         AppSnackbarHost(snackbar)
+        aboveButtons()
         if (chosen.isNotEmpty()) {
             val paths = chosen.mapTo(HashSet()) { it.path }
             val size = Formatter.formatShortFileSize(context, chosen.sumOf { it.original.size }).replace(' ', '\u00A0')
             Buttons(Modifier.fillMaxWidth().padding(16.dp)) {
                 Button(onClick = {
                     haptics.performHapticFeedback(Haptic.TRASH.type)
+                    beforeTrash(paths)
                     onApply(paths, true)
                 }, enabled = !loading) { Text(pluralStringResource(R.plurals.files_trash, chosen.size, chosen.size, size)) }
                 OutlinedButton(onClick = {
@@ -293,7 +318,7 @@ internal fun <T> FileListScreen(
         if (fullSize != null && views.none { it.path == fullSize }) fullSize = null
     }
     fullSize?.let { start ->
-        FileFullSize(views, start, selected, toggle, onClose = { fullSize = null }) { file ->
+        fullSizeView(views, start, selected, toggle, { fullSize = null }) { file ->
             // The app has no right to install packages.
             if (file.kind != FileKind.APK) OpenWithButton(file.path)
             TextButton(

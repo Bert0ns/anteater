@@ -25,7 +25,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.compress.Batch
@@ -35,12 +37,15 @@ import io.github.bert0ns.anteater.compress.CompressionLevel
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Marker
+import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
+import io.github.bert0ns.anteater.review.AudioItem
 import io.github.bert0ns.anteater.review.CategorySummary
+import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
 import io.github.bert0ns.anteater.review.ReviewOrder
@@ -275,6 +280,41 @@ class AccessibilityTest {
         assertEquals(1, restored)
         compose.onNodeWithText("Delete 1").performClick()
         compose.onNodeWithText("Delete 1 image for good?").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the tabs of Clean scroll into reach at twice the font size, each label on one line and with targets of 48 dp`() {
+        RuntimeEnvironment.setFontScale(2f)
+        compose.setContent { Box(Modifier.padding(16.dp)) { CleanTabs(CleanTab.PHOTOS, {}) } }
+
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for (tab in listOf("Photos", "Videos", "Audio", "Files")) {
+            val node = compose.onNodeWithText(tab).performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+            val bounds = node.boundsInRoot
+            assertTrue("$tab inside the screen: $bounds", bounds.left >= screen.left && bounds.right <= screen.right)
+            assertEquals("$tab is not cut", node.size.width.toFloat(), bounds.width, 1f)
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(tab, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertEquals("$tab is on one line", 1, layouts.single().lineCount)
+        }
+        assertTouchTargets("the tabs of Clean, at twice the font size")
+    }
+
+    @Test
+    fun `largest audio still works at twice the font size`() {
+        RuntimeEnvironment.setFontScale(2f)
+        val song = MediaRef("/sdcard/Music/a rather long name of a song.mp3", 5_000_000, 0, MediaType.AUDIO)
+        var kept = 0
+        compose.setContent { AudioScreen(listOf(AudioItem(song)), mapOf(AudioSource.OTHER to FileCount(1, song.size)), null, ReviewOrder.SIZE, 0, setOf(song.path), {}, {}, {}, { _, _ -> kept++ }, {}) }
+
+        for (chip in listOf("All", "Voice notes", "Chat audio", "Other")) compose.onNodeWithText(chip).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("a rather long name", substring = true).assertIsDisplayed()
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val keep = compose.onNodeWithText("Keep").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("$keep inside the screen", keep.right <= screen.right && keep.bottom <= screen.bottom)
+        assertTouchTargets("largest audio, at twice the font size")
+        compose.onNodeWithText("Keep").performClick()
+        assertEquals(1, kept)
     }
 
     @Test

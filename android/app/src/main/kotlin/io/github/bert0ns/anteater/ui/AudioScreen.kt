@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import io.github.bert0ns.anteater.R
-import io.github.bert0ns.anteater.files.fileKind
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.review.AudioItem
@@ -50,7 +50,8 @@ fun AudioScreen(
     val locale = LocalConfiguration.current.locales[0]
     FileListScreen(
         audio,
-        view = { FileView(it.file.path, it.file, fileKind(it.file.path)) },
+        // Audio has no kind of its own.
+        view = { FileView(it.file.path, it.file, FileKind.OTHER) },
         listed = if (source == null) summary.values.total() else summary[source] ?: FileCount(0, 0),
         counted = R.plurals.audio_count,
         noneLeft = R.string.audio_none_left,
@@ -71,7 +72,7 @@ fun AudioScreen(
         loading = loading,
         order = order,
         heading = { item -> item.date?.let { order.label(it, locale) } },
-    ) { item, isSelected, toggle, hold -> FileRow(FileItem(item.file, fileKind(item.file.path)), isSelected, onToggle = toggle, onHold = hold) }
+    ) { item, isSelected, toggle, hold -> FileRow(FileItem(item.file, FileKind.OTHER), isSelected, onToggle = toggle, onHold = hold) }
 }
 
 /** The chip's name of a source, "All" for null. */
