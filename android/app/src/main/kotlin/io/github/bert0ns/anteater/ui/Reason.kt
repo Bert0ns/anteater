@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.detectors.DocumentDetector
+import io.github.bert0ns.anteater.detectors.EmptyTemporaryDetector
 import io.github.bert0ns.anteater.detectors.ForwardedDetector
 import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.model.Category
@@ -109,6 +110,7 @@ fun reasonOf(signal: Signal): Reason? {
             )
             contributions.maxBy { it.second }.first
         }
+        Category.EMPTY_TEMPORARY -> Reason(if (EmptyTemporaryDetector.EMPTY_KEY in evidence) R.string.reason_empty_file else R.string.reason_temporary_file)
         Category.INSTALLED_APK -> {
             val apk = evidence[InstalledApkDetector.VERSION_KEY]?.toLongOrNull()
             val installed = evidence[InstalledApkDetector.INSTALLED_VERSION_KEY]?.toLongOrNull()

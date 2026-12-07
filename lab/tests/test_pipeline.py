@@ -922,7 +922,7 @@ def test_only_the_document_and_forwarded_detectors_read_embeddings():
 
 
 def test_every_category_has_a_detector():
-    detectors = [*pipeline.DETECTORS, *pipeline.GROUP_DETECTORS]
+    detectors = [*pipeline.DETECTORS, *pipeline.GROUP_DETECTORS, *pipeline.FILE_DETECTORS]
 
     assert {d.category for d in detectors} - {None} == set(Category)
 

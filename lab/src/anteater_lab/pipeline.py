@@ -1,6 +1,7 @@
 """Analysis pipeline: scan → metadata → detectors that read no embedding → embeddings →
-detectors that read one → group detectors, on the images and then on the other files, then the video
-steps when a run asks for them: the video metadata, then the frames.
+detectors that read one → group detectors, on the images, then the detectors of files and the group
+detectors on the other files, then the video steps when a run asks for them: the video metadata,
+then the frames.
 
 Every step stores its results as it goes and skips what the index already holds for the
 same detector version, so an interrupted run resumes where it stopped and a second run on
@@ -27,6 +28,7 @@ from anteater_lab.detectors.base import Photo, accepted_media_types
 from anteater_lab.detectors.blur import BlurDetector
 from anteater_lab.detectors.burst import BurstDetector
 from anteater_lab.detectors.document import DocumentDetector
+from anteater_lab.detectors.empty_temporary import EmptyTemporaryDetector
 from anteater_lab.detectors.exact_duplicate import ExactDuplicateDetector
 from anteater_lab.detectors.exposure import ExposureDetector
 from anteater_lab.detectors.faces import FaceDetector
@@ -62,6 +64,9 @@ DETECTORS: list[Detector] = [
     FaceDetector(),
     StickerDetector(),
 ]
+FILE_DETECTORS: list[EmptyTemporaryDetector] = [EmptyTemporaryDetector()]
+"""The detectors of files, run in the last phase of a normal run (docs/design.md, 5). Each says
+which files it reads (`accepts`)."""
 GROUP_DETECTORS: list[GroupDetector] = [
     ExactDuplicateDetector(),
     NearDuplicateDetector(),
@@ -280,8 +285,25 @@ def _image_steps(
         stats,
         progress,
     )
-    # The other files go through no step but this one, which ends a normal run (section 5).
+    # The other files go through no step but these two, which end a normal run (section 5).
+    _file_detectors(found, index, stats)
     _group_steps(MediaType.FILE, found, index, group_detectors, (), None, {}, stats, progress)
+
+
+def _file_detectors(found: set[Path], index: ImageIndex, stats: Stats) -> None:
+    """Runs the detectors of files on the files each accepts and has not analyzed. Nothing is
+    stored for the others, since a phone holds tens of thousands."""
+    for file in index.images({MediaType.FILE}):
+        if file.path not in found:
+            continue
+        for detector in FILE_DETECTORS:
+            if not detector.accepts(file) or index.is_analyzed(
+                file.path, detector.id, detector.version
+            ):
+                continue
+            signals = detector.analyze(file, AnalysisContext())
+            index.set_signals(file.path, detector.id, detector.version, signals)
+            stats.detector_runs += 1
 
 
 def _group_steps(

@@ -1765,7 +1765,7 @@ class ReviewTest {
         file("Download/unflagged.apk", 700)
         excludeFolder(File(volume, "Excluded").path)
 
-        assertEquals(listOf(CategorySummary(Category.EXACT_DUPLICATE, 0), CategorySummary(Category.INSTALLED_APK, 2, bytes = 1000)), fileCategories())
+        assertEquals(listOf(CategorySummary(Category.EXACT_DUPLICATE, 0), CategorySummary(Category.EMPTY_TEMPORARY, 0), CategorySummary(Category.INSTALLED_APK, 2, bytes = 1000)), fileCategories())
         val page = page(Category.INSTALLED_APK, mediaType = MediaType.FILE)
         assertEquals(listOf(big, small), shown(page))
         assertEquals(2, page.remaining)
@@ -1781,9 +1781,18 @@ class ReviewTest {
 
         assertEquals(listOf(gone), decision.trashed)
         assertEquals(listOf(kept), decision.kept)
-        assertEquals(listOf(CategorySummary(Category.EXACT_DUPLICATE, 0), CategorySummary(Category.INSTALLED_APK, 0)), fileCategories())
+        assertEquals(listOf(CategorySummary(Category.EXACT_DUPLICATE, 0), CategorySummary(Category.EMPTY_TEMPORARY, 0), CategorySummary(Category.INSTALLED_APK, 0)), fileCategories())
         undo(decision)
         assertEquals(listOf(gone, kept), shown(page(Category.INSTALLED_APK, mediaType = MediaType.FILE)))
+    }
+
+    @Test
+    fun `an empty file is listed and trashed, though it frees nothing`() = test {
+        val empty = file("Download/empty.txt", 0)
+        index.setSignals(empty.path, "empty_temporary", 1, listOf(Signal("empty_temporary", 1, Category.EMPTY_TEMPORARY, 1f)))
+
+        assertEquals(1, fileCategories().single { it.category == Category.EMPTY_TEMPORARY }.count)
+        assertEquals(listOf(empty), applyPage(page(Category.EMPTY_TEMPORARY, mediaType = MediaType.FILE), setOf(empty.path)).trashed)
     }
 
     @Test

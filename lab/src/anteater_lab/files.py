@@ -32,10 +32,10 @@ _KINDS = {ext: kind for kind, extensions in _EXTENSIONS.items() for ext in exten
 
 def file_kind(path: Path) -> FileKind:
     """The kind of the file, from its extension alone, ignoring case."""
-    return _KINDS.get(_extension(path.name), FileKind.OTHER)
+    return _KINDS.get(extension(path.name), FileKind.OTHER)
 
 
-def _extension(name: str) -> str:
+def extension(name: str) -> str:
     """What follows the last dot, lowercase. A name that starts with its only dot, such as
     `.nomedia`, has none."""
     stem, dot, extension = name.rpartition(".")

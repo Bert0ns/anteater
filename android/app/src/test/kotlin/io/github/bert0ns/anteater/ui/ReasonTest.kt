@@ -55,6 +55,12 @@ class ReasonTest {
     }
 
     @Test
+    fun `an empty file and a temporary one say which they are`() {
+        assertEquals("Empty file", line(Category.EMPTY_TEMPORARY, "empty" to "yes"))
+        assertEquals("Temporary or unfinished file", line(Category.EMPTY_TEMPORARY, "extension" to "part"))
+    }
+
+    @Test
     fun `sticker names its folder`() {
         assertEquals("In a sticker folder", line(Category.STICKER, "sticker_folder" to "yes"))
     }
