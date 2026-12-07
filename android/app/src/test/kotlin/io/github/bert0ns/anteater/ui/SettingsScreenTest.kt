@@ -339,6 +339,26 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun `settings shows the indexed files with their space and how many sit in hidden app folders`() {
+        val storage = StorageUse(app = null, cache = null, index = 0, embeddings = 0, trash = 0, images = NO_MEDIA, videos = NO_MEDIA, files = MediaTotal(25_305, 3_200_000_000L), hiddenFiles = 24_049)
+        compose.setContent { SettingsScreen(storage = storage) }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Indexed files"))
+        compose.onNodeWithText("25305 files · ${Formatter.formatShortFileSize(context, 3_200_000_000L)}").assertExists()
+        compose.onNodeWithText("24049 in hidden app folders").assertExists()
+    }
+
+    @Test
+    fun `settings says nothing about hidden app folders when none holds a file`() {
+        val storage = StorageUse(app = null, cache = null, index = 0, embeddings = 0, trash = 0, images = NO_MEDIA, videos = NO_MEDIA, files = MediaTotal(3, 300L))
+        compose.setContent { SettingsScreen(storage = storage) }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Indexed files"))
+        compose.onNodeWithText("3 files · ${Formatter.formatShortFileSize(context, 300L)}").assertExists()
+        compose.onNodeWithText("in hidden app folders", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `settings hides the app and cache lines when Android does not say`() {
         compose.setContent { SettingsScreen(storage = StorageUse(app = null, cache = null, index = 1_000_000, embeddings = 0, trash = 0, images = NO_MEDIA, videos = NO_MEDIA)) }
 

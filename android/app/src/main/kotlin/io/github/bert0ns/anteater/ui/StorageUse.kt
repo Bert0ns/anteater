@@ -26,12 +26,17 @@ data class StorageUse(
     /** Every indexed image and video not in the trash. Unlike the storage map, these count the files in excluded folders, which stay in the index (docs/design.md §6.3). */
     val images: MediaTotal,
     val videos: MediaTotal,
+    /** Every indexed file not in the trash, excluded and hidden folders included. */
+    val files: MediaTotal = MediaTotal(0, 0L),
+    /** How many of the [files] sit in a hidden app folder. */
+    val hiddenFiles: Int = 0,
 )
 
 suspend fun measureStorage(app: AnteaterApp, review: Review): StorageUse {
     val stats = withContext(Dispatchers.IO) { appStats(app) }
     val embeddings = app.index.embeddingBytes()
     val (videos, images) = app.index.notTrashedMedia().partition { it.mediaType == MediaType.VIDEO }
+    val files = review.indexedFiles()
     return StorageUse(
         app = stats?.appBytes,
         cache = stats?.cacheBytes,
@@ -40,6 +45,8 @@ suspend fun measureStorage(app: AnteaterApp, review: Review): StorageUse {
         trash = withContext(Dispatchers.IO) { review.trashed().sumOf { it.file.length() } },
         images = MediaTotal(images.size, images.sumOf { it.size }),
         videos = MediaTotal(videos.size, videos.sumOf { it.size }),
+        files = MediaTotal(files.count, files.bytes),
+        hiddenFiles = files.hidden,
     )
 }
 

@@ -1,5 +1,7 @@
 package io.github.bert0ns.anteater.ui
 
+import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import org.junit.Assert.assertEquals
@@ -33,6 +35,36 @@ class StorageMapTest {
         val trips = tree.children.single()
         assertEquals(5_000L, trips.videoSize)
         assertEquals(1, trips.videoCount)
+    }
+
+    @Test
+    fun `a folder counts its other files with the images and keeps their size apart`() {
+        val tree = buildFolderTree(
+            listOf(ref("/sd/DCIM/a.jpg", 1000L)),
+            listOf(
+                FileTotal("/sd/DCIM", FileKind.DOCUMENT, 2, 300L),
+                FileTotal("/sd/DCIM", FileKind.ARCHIVE, 1, 200L),
+                FileTotal("/sd/DCIM/Trips", FileKind.AUDIO, 3, 50L),
+            ),
+        )
+
+        assertEquals(1_550L, tree.size)
+        assertEquals(7, tree.count)
+        assertEquals(550L, tree.fileSize)
+        assertEquals(6, tree.fileCount)
+        assertEquals(500L, tree.directFileSize)
+        assertEquals(3, tree.directFileCount)
+        val trips = tree.children.single()
+        assertEquals(50L, trips.fileSize)
+        assertEquals(3, trips.fileCount)
+    }
+
+    @Test
+    fun `a map of other files alone is not empty`() {
+        val tree = buildFolderTree(emptyList(), listOf(FileTotal("/sd/Download", FileKind.DOCUMENT, 2, 300L)))
+
+        assertEquals("/sd/Download", tree.path)
+        assertEquals(2, tree.count)
     }
 
     @Test
