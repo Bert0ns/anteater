@@ -23,6 +23,8 @@ import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.SignalIdentity
 import io.github.bert0ns.anteater.pipeline.DETECTOR_CATEGORIES
+import io.github.bert0ns.anteater.pipeline.FILE_CATEGORIES
+import io.github.bert0ns.anteater.pipeline.FILE_ONLY_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.VIDEO_DETECTOR_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.VIDEO_ONLY_CATEGORIES
 import io.github.bert0ns.anteater.ranker.Candidate
@@ -254,7 +256,7 @@ class Review(
     private fun summarize(all: Map<Category, List<Candidate>>, mediaType: MediaType): Overview {
         val byCategory = all.mapValues { (_, candidates) -> candidates.of(mediaType) }
         val listed = when (mediaType) {
-            MediaType.IMAGE -> Category.entries - VIDEO_ONLY_CATEGORIES
+            MediaType.IMAGE -> Category.entries - VIDEO_ONLY_CATEGORIES - FILE_ONLY_CATEGORIES
             MediaType.VIDEO -> Category.entries.filter { it in videoDetectorCategories }
             MediaType.FILE -> emptyList()
         }
@@ -306,6 +308,18 @@ class Review(
             .groupBy { it.kind }
             .mapValues { (_, rows) -> FileCount(rows.sumOf { it.count }, rows.sumOf { it.bytes }) }
     }
+
+    /** The categories that have a file detector, with their candidate count and size, as the Files tab lists them. */
+    suspend fun fileCategories(): List<CategorySummary> = withContext(Dispatchers.Default) {
+        val byCategory = fileCandidates()
+        FILE_CATEGORIES.map { category ->
+            val candidates = byCategory[category].orEmpty()
+            CategorySummary(category, candidates.size, bytes = candidates.sumOf { it.image.ref.size })
+        }
+    }
+
+    /** The candidates among the files, read on each call: only a file with a signal is loaded. */
+    private suspend fun fileCandidates(): Map<Category, List<Candidate>> = Ranker.byCategory(rank(thresholds(), videoThresholds(), index.flaggedFiles(FILE_CATEGORIES), index.excludedFolders(), roots(), shownHidden()))
 
     /** Whether a scan has recorded a file: until then the Files tab says files appear after the next scan. */
     suspend fun hasFiles(): Boolean = index.hasFiles()
@@ -390,6 +404,7 @@ class Review(
      */
     suspend fun page(category: Category, skipped: Set<String> = emptySet(), grouping: ReviewOrder = ReviewOrder.OFF, mediaType: MediaType = MediaType.IMAGE): Page = withContext(Dispatchers.Default) {
         traceSuspend("Review.page") {
+            if (mediaType == MediaType.FILE) return@traceSuspend filePage(category, skipped)
             val ranking = ranking()
             val candidates = ranking.byCategory[category].orEmpty().of(mediaType)
             val (hidden, groups) = (
@@ -414,6 +429,12 @@ class Review(
             val skippedCandidates = hidden.sumOf { group -> group.images.count { it.isCandidate } }
             Page(page, candidates.size - skippedCandidates)
         }
+    }
+
+    /** A page of a file category: one file a group, [FILE_PAGE_SIZE] rows, in the ranker's order, largest first. */
+    private suspend fun filePage(category: Category, skipped: Set<String>): Page {
+        val (hidden, shown) = singles(category, fileCandidates()[category].orEmpty(), ReviewOrder.OFF, emptySet()).partition { it.id in skipped }
+        return Page(shown.take(FILE_PAGE_SIZE), shown.size)
     }
 
     /**

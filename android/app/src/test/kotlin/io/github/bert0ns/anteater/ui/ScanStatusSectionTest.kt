@@ -88,6 +88,16 @@ class ScanStatusSectionTest {
     }
 
     @Test
+    fun `a failure of a file detector goes by its category's name`() {
+        val report = ScanReport(1_700_000_000_000, unreadable = 0, failures = mapOf("installed_apk" to 1), files = listOf(FailedFile("installed_apk", "broken.apk")))
+        show(coverage, report)
+
+        scrollTo("1 failure in the last scan")
+        compose.onNodeWithText("1 failure in the last scan").performClick()
+        scrollTo("Installed APKs", substring = true)
+    }
+
+    @Test
     fun `before a scan finishes it says so`() {
         show(coverage, null)
 

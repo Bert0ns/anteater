@@ -126,6 +126,8 @@ data class ReviewState(
      * reload of the other tabs, which do not read file rows (#597 decision 8).
      */
     val fileSummary: Map<FileKind, FileCount> = emptyMap(),
+    /** The categories of the Files tab, read with [fileSummary]. */
+    val fileCategories: List<CategorySummary> = emptyList(),
     /** The index holds a file, reviewed or not: before that, the Files tab says files appear after the next scan. */
     val filesIndexed: Boolean = false,
     /** The page of "Largest files" that shows, under [fileKind]. */
@@ -561,7 +563,7 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /** The Files tab's figures, read only while it shows: the other tabs never read file rows (#597 decision 8). */
-    private suspend fun ReviewState.withFileSummary(): ReviewState = if (cleanTab != CleanTab.FILES && screen != Screen.Files) this else copy(fileSummary = review.fileSummary(), filesIndexed = review.hasFiles())
+    private suspend fun ReviewState.withFileSummary(): ReviewState = if (cleanTab != CleanTab.FILES && screen != Screen.Files) this else copy(fileSummary = review.fileSummary(), fileCategories = review.fileCategories(), filesIndexed = review.hasFiles())
 
     /** The page of "Largest files" read again, with the tab's figures. The selection keeps the files still listed. */
     private suspend fun ReviewState.withFiles(): ReviewState {
@@ -687,14 +689,15 @@ class ReviewViewModel @JvmOverloads constructor(
      * confirmation of a page that is no longer on screen, like a second tap during an apply, does nothing.
      */
     fun applyPage(toTrash: Set<String>, toKeep: Set<String>) = load { state ->
-        val category = (state.screen as? Screen.Category)?.category ?: return@load state
+        val screen = state.screen as? Screen.Category ?: return@load state
+        val category = screen.category
         val shown = state.page.flatMap { group -> group.images.map { it.image.path } }.toSet()
         if (toTrash != state.marked || toTrash + toKeep != shown) return@load state
         // The dialog asked about the favourites the page showed. One the gallery marked since is a favourite
-        // nobody confirmed: show the page again, with its hearts and marks, and trash nothing.
+        // nobody confirmed: show the page again, with its hearts and marks, and trash nothing. Files have no favourites.
         val items = state.page.flatMap { group -> group.images }
         val confirmed = items.filter { it.isFavorite }.map { it.image.path }
-        if (!confirmed.containsAll(review.favoritesAmong(items.filter { it.image.path in toTrash }.map { it.image }))) {
+        if (screen.mediaType != MediaType.FILE && !confirmed.containsAll(review.favoritesAmong(items.filter { it.image.path in toTrash }.map { it.image }))) {
             return@load state.showing(pageFor(category, state), keepMarksOf = state).copy(favoriteAppeared = true)
         }
         val decision = review.applyPage(state.page, toTrash)

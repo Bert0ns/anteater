@@ -17,6 +17,7 @@ import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.FrameMeasures
 import io.github.bert0ns.anteater.model.GROUP_KEY
+import io.github.bert0ns.anteater.model.IndexedMedia
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
@@ -106,6 +107,44 @@ class ImageIndexTest {
                 writer.join()
             }
             assertEquals(ReviewState.KEPT, runBlocking { file.indexedMedia() }.single().reviewState)
+        }
+        context.deleteDatabase(SNAPSHOT_TEST)
+    }
+
+    @Test
+    fun `flaggedFiles does not wait for a write in progress either`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase(SNAPSHOT_TEST)
+        val db = Room.databaseBuilder(context, IndexDatabase::class.java, SNAPSHOT_TEST).build()
+        val apk = MediaRef("/Download/app.apk", 10, 1, MediaType.FILE)
+        val signal = Signal("installed_apk", 1, Category.INSTALLED_APK, 1f)
+        ImageIndex(db).use { file ->
+            runBlocking {
+                file.record(apk)
+                file.setSignals(apk.path, "installed_apk", 1, listOf(signal))
+            }
+            val writing = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val writer = thread {
+                val sql = db.openHelper.writableDatabase
+                sql.beginTransactionNonExclusive()
+                try {
+                    sql.execSQL("UPDATE images SET review_state = 'kept'")
+                    writing.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    sql.setTransactionSuccessful()
+                } finally {
+                    sql.endTransaction()
+                }
+            }
+            try {
+                assertTrue(writing.await(5, TimeUnit.SECONDS))
+                val read = runBlocking { withTimeout(5_000) { file.flaggedFiles(setOf(Category.INSTALLED_APK)) } }
+                assertEquals(listOf(IndexedMedia(apk, ReviewState.UNREVIEWED, listOf(signal))), read)
+            } finally {
+                release.countDown()
+                writer.join()
+            }
         }
         context.deleteDatabase(SNAPSHOT_TEST)
     }
@@ -1436,6 +1475,7 @@ class ImageIndexTest {
         "shortClipInputs" to { shortClipInputs("mobileclip2_s0", 1, 1) },
         "allVideoMetadata" to { allVideoMetadata() },
         "indexedMedia" to { indexedMedia() },
+        "flaggedFiles" to { flaggedFiles(setOf(Category.INSTALLED_APK)) },
         "getVersion" to { version },
     )
 

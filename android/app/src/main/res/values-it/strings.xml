@@ -95,6 +95,7 @@
     <string name="category_sticker">Sticker di WhatsApp</string>
     <string name="category_takes">Riprese dello stesso momento</string>
     <string name="category_short_clips">Clip brevi</string>
+    <string name="category_installed_apk">APK già installati</string>
     <string name="category_coming_soon">In arrivo</string>
     <plurals name="candidates">
         <item quantity="one">%d immagine da controllare</item>
@@ -307,6 +308,19 @@
     <string name="review_hint_videos">I video segnati vanno nel cestino.</string>
     <string name="review_hint_unmarked_videos">Nessun video è segnato in anticipo. Tocca un video per segnarlo per il cestino, tienilo premuto per vederlo a schermo intero.</string>
     <string name="review_done_videos">Non ci sono altri video da controllare. Quelli saltati tornano quando riapri questa categoria.</string>
+    <plurals name="page_more_files">
+        <item quantity="one">%1$d di %2$d file</item>
+        <item quantity="other">%1$d di %2$d file</item>
+        <item quantity="many">%1$d di %2$d di file</item>
+    </plurals>
+    <plurals name="page_last_files">
+        <item quantity="one">L\'ultimo file</item>
+        <item quantity="other">Gli ultimi %2$d file</item>
+        <item quantity="many">Gli ultimi %2$d di file</item>
+    </plurals>
+    <string name="review_hint_files">I file segnati vanno nel cestino. Toccane uno per tenerlo, tienilo premuto per vederlo a schermo intero.</string>
+    <string name="review_hint_unmarked_files">Nessun file è segnato in anticipo. Tocca un file per segnarlo per il cestino, tienilo premuto per vederlo a schermo intero.</string>
+    <string name="review_done_files">Non ci sono altri file da rivedere. Quelli saltati tornano quando riapri questa categoria.</string>
     <string name="videos_hint">Tocca un video per selezionarlo, tienilo premuto per vederlo a schermo intero. Nessun video è selezionato in anticipo.</string>
     <plurals name="videos_trash">
         <item quantity="one">Cestina %1$d video, %2$s</item>
@@ -393,6 +407,9 @@
     <string name="reason_forwarded_exif">Nessun dato della fotocamera, come un\'immagine inoltrata</string>
     <string name="reason_forwarded">Sembra inoltrata da un\'app di messaggistica</string>
     <string name="reason_sticker">In una cartella di sticker</string>
+    <string name="reason_installed_apk">La sua app è installata</string>
+    <string name="reason_installed_apk_same">Questa versione è installata</string>
+    <string name="reason_installed_apk_newer">È installata una versione più recente</string>
     <plurals name="reason_take">
         <item quantity="one">Una di %1$d riprese dello stesso momento</item>
         <item quantity="many">Una di %1$d riprese dello stesso momento</item>

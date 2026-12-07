@@ -25,6 +25,7 @@ import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.isExcluded
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
+import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.FrameMeasures
 import io.github.bert0ns.anteater.model.IndexedMedia
 import io.github.bert0ns.anteater.model.Kind
@@ -610,6 +611,21 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     suspend fun capturedAt(): Map<String, LocalDateTime> = dao.capturedAt().mapNotNull { row ->
         runCatching { LocalDateTime.parse(row.capturedAt) }.getOrNull()?.let { row.path to it }
     }.toMap()
+
+    /**
+     * The files with a signal of one of [categories], as the ranker takes them: what the file categories list. Apart from
+     * [indexedMedia], so the Photos and Videos tabs never load a file row.
+     */
+    suspend fun flaggedFiles(categories: Set<Category>): List<IndexedMedia> {
+        val values = categories.map { it.value }
+        return readTransaction {
+            val signals = dao.flaggedSignals(values).groupBy({ it.path }, ::signal)
+            val seen = dao.flaggedKeptSignals(values).groupBy({ it.path }) { SignalIdentity(Kind.of(it.category), it.groupId, it.role) }
+            dao.flaggedFiles(values).map { row ->
+                IndexedMedia(MediaRef(row.path, row.size, row.mtimeNs, MediaType.FILE), ReviewState.of(row.reviewState), signals[row.path].orEmpty(), seen[row.path].orEmpty().toSet())
+            }
+        }
+    }
 
     /**
      * Every image and video with its review state and signals, as the ranker takes them. The review lists a video only in the

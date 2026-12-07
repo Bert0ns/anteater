@@ -37,6 +37,9 @@ enum class Category(override val value: String) : Kind {
     STICKER("sticker"),
     TAKES("takes"),
     SHORT_CLIPS("short_clips"),
+
+    /** Files only, and Android only: the lab cannot see the installed packages. */
+    INSTALLED_APK("installed_apk"),
 }
 
 /** Hints that an image is a memory. They lower it in the review order, never remove it. */

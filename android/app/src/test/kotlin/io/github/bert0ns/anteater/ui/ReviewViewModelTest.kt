@@ -27,6 +27,7 @@ import io.github.bert0ns.anteater.review.FILE_PAGE_SIZE
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
+import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.sources.FakeMediaStore
 import io.github.bert0ns.anteater.trash.AppTrash
@@ -1458,6 +1459,44 @@ class ReviewViewModelTest {
         settle(model) { filePaths(it).size == 2 }
 
         assertEquals(listOf("/sdcard/b.zip", "/sdcard/a.pdf"), filePaths(model))
+    }
+
+    @Test
+    fun `a file category opens from the Files tab with its APKs marked, and Back shows the tab's new count`() {
+        recordFile("/sdcard/Download/app.apk", 30)
+        runBlocking { app.index.setSignals("/sdcard/Download/app.apk", "installed_apk", 1, listOf(Signal("installed_apk", 1, Category.INSTALLED_APK, 1f))) }
+        val trash = RecordingTrash()
+        val model = ReviewViewModel(app, Review(app.index, trash))
+        model.selectCleanTab(CleanTab.FILES)
+        settle(model) { it.state.value.fileCategories.singleOrNull()?.count == 1 }
+
+        model.open(Category.INSTALLED_APK, MediaType.FILE)
+        settle(model) { it.state.value.marked == setOf("/sdcard/Download/app.apk") }
+
+        model.applyPage(model.state.value.marked, emptySet())
+        settle(model) { it.state.value.lastDecision != null }
+        assertEquals(listOf("/sdcard/Download/app.apk"), trash.moves.single().map { it.path })
+        assertEquals(emptyList<ReviewGroup>(), model.state.value.page)
+
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Home && it.state.value.fileCategories.single().count == 0 }
+    }
+
+    @Test
+    fun `a file category applies without asking the gallery about favourites`() {
+        recordFile("/sdcard/Download/app.apk", 30)
+        runBlocking { app.index.setSignals("/sdcard/Download/app.apk", "installed_apk", 1, listOf(Signal("installed_apk", 1, Category.INSTALLED_APK, 1f))) }
+        val trash = RecordingTrash()
+        // A gallery that would call the file a favourite: files have none, so it is never asked.
+        val model = ReviewViewModel(app, Review(app.index, trash, favorites = { setOf("/sdcard/Download/app.apk") }))
+        model.open(Category.INSTALLED_APK, MediaType.FILE)
+        settle(model) { it.state.value.marked.size == 1 }
+
+        model.applyPage(model.state.value.marked, emptySet())
+        settle(model) { it.state.value.lastDecision != null || it.state.value.favoriteAppeared }
+
+        assertFalse(model.state.value.favoriteAppeared)
+        assertEquals(listOf("/sdcard/Download/app.apk"), trash.moves.single().map { it.path })
     }
 
     @Test

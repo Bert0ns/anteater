@@ -29,6 +29,7 @@ val THRESHOLDS: Map<Category, Float> = mapOf(
     Category.FORWARDED to 0.5f,
     Category.STICKER to 0.5f,
     Category.TAKES to 0.5f,
+    Category.INSTALLED_APK to 0.5f,
 )
 
 /**

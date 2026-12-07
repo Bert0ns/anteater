@@ -12,6 +12,7 @@ import io.github.bert0ns.anteater.model.FrameMeasures
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.sources.InstalledPackages
 import java.io.File
 import java.time.LocalDateTime
 import io.github.bert0ns.anteater.hashing.contentHash as hashFile
@@ -52,6 +53,8 @@ data class AnalysisContext(
     val storedInputs: suspend () -> String = { "" },
     /** Known screen resolutions as (short side, long side). */
     val screenSizes: Set<Pair<Int, Int>> = SCREEN_SIZES,
+    /** The apps installed on the phone and the ones APK files hold. Android only. */
+    val packages: InstalledPackages = InstalledPackages.NONE,
 )
 
 /** A camera photo, as a video detector that looks for a photo beside a clip sees it. */
@@ -99,6 +102,12 @@ interface Detector {
 
     /** The media types the pipeline gives it, images only unless it says more. Keep it equal to the lab's `media_types`. */
     val mediaTypes: Set<MediaType> get() = IMAGES_ONLY
+
+    /**
+     * Whether a detector of files reads this one. The pipeline gives it no other file and stores nothing for one, since a
+     * phone holds tens of thousands. Asked of files only. Android only.
+     */
+    fun accepts(media: MediaRef): Boolean = true
 
     suspend fun analyze(image: MediaRef, context: AnalysisContext): List<Signal>
 }

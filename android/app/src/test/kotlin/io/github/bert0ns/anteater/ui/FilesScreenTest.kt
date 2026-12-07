@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,10 +15,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.FileItem
+import io.github.bert0ns.anteater.review.ReviewGroup
+import io.github.bert0ns.anteater.review.ReviewItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -157,5 +163,66 @@ class FilesScreenTest {
         compose.onNodeWithText("Files").performClick()
 
         assertEquals(CleanTab.FILES, tab)
+    }
+
+    @Test
+    fun `the tab lists the file categories under Largest files, and opens one with files in it`() {
+        val opened = mutableListOf<Category>()
+        compose.setContent { FilesTab(summary, true, {}, categories = listOf(CategorySummary(Category.INSTALLED_APK, 2, bytes = 3_000_000)), onOpenCategory = { opened += it }) }
+
+        compose.onNodeWithText("2 files · 3.0 MB").assertExists()
+        compose.onNodeWithText("Installed APKs").performClick()
+
+        assertEquals(listOf(Category.INSTALLED_APK), opened)
+    }
+
+    @Test
+    fun `a file category with nothing to open is greyed out`() {
+        compose.setContent { FilesTab(summary, true, {}, categories = listOf(CategorySummary(Category.INSTALLED_APK, 0))) }
+
+        compose.onNodeWithText("Installed APKs").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `the review of a file category shows marked rows with their reason, and applies them`() {
+        val apk = MediaRef("/sdcard/Download/chat.apk", 3_000_000, 0, MediaType.FILE)
+        val reason = Signal("installed_apk", 1, Category.INSTALLED_APK, 1f, mapOf("version_code" to "5", "installed_version_code" to "9"))
+        val page = listOf(ReviewGroup(apk.path, listOf(ReviewItem(apk, suggestTrash = true, isCandidate = true, score = 1f, reasons = listOf(reason)))))
+        var trashed: Set<String>? = null
+        compose.setContent {
+            var marked by remember { mutableStateOf(setOf(apk.path)) }
+            CategoryScreen(page, 1, marked, false, { marked = if (it.path in marked) marked - it.path else marked + it.path }, { toTrash, _ -> trashed = toTrash }, {}, mediaType = MediaType.FILE, category = Category.INSTALLED_APK)
+        }
+
+        compose.onNodeWithText("The last file").assertExists()
+        compose.onNodeWithText("Marked files go to the trash. Tap one to keep it, hold it to see it full size.").assertExists()
+        compose.onNodeWithText("Download\nA newer version is installed").assertExists()
+        compose.onNodeWithText("chat.apk").assertIsOn()
+        compose.onNodeWithText("Trash 1, keep 0").performClick()
+
+        assertEquals(setOf(apk.path), trashed)
+    }
+
+    @Test
+    fun `a long press in a file category opens the file at full size with its reason, to unmark or exclude`() {
+        val apk = MediaRef("/sdcard/Download/chat.apk", 3_000_000, 0, MediaType.FILE)
+        val reason = Signal("installed_apk", 1, Category.INSTALLED_APK, 1f)
+        val page = listOf(ReviewGroup(apk.path, listOf(ReviewItem(apk, suggestTrash = true, isCandidate = true, score = 1f, reasons = listOf(reason)))))
+        val excluded = mutableListOf<MediaRef>()
+        compose.setContent {
+            var marked by remember { mutableStateOf(setOf(apk.path)) }
+            CategoryScreen(page, 1, marked, false, { marked = if (it.path in marked) marked - it.path else marked + it.path }, { _, _ -> }, {}, onExcludeFolder = { excluded += it }, mediaType = MediaType.FILE, category = Category.INSTALLED_APK)
+        }
+
+        compose.onNodeWithText("chat.apk").performTouchInput { longClick() }
+
+        compose.onNodeWithText("Its app is installed").assertExists()
+        compose.onNodeWithText("Open with").assertDoesNotExist() // an APK
+        compose.onNodeWithText("Selected").assertIsOn()
+        compose.onNodeWithText("Selected").performClick()
+        compose.onNodeWithText("Trash 0, keep 1").assertExists()
+        compose.onNodeWithText("Never suggest this folder or its subfolders").performClick()
+        assertEquals(listOf(apk), excluded)
+        compose.onNodeWithText("Selected").assertDoesNotExist()
     }
 }

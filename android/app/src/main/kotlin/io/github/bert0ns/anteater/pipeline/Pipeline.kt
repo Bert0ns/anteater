@@ -1,5 +1,5 @@
 // Analysis pipeline: scan → metadata → detectors that read no embedding → embeddings, with the detectors
-// that read one beside them → group detectors, then the video steps when a run asks for them: the video metadata, then the frames.
+// that read one beside them → group detectors, the detectors of files, then the video steps when a run asks for them: the video metadata, then the frames.
 // Mirrors lab/src/anteater_lab/pipeline.py, which runs the embeddings and those detectors one after the other.
 package io.github.bert0ns.anteater.pipeline
 
@@ -21,6 +21,7 @@ import io.github.bert0ns.anteater.detectors.ExposureDetector
 import io.github.bert0ns.anteater.detectors.FaceDetector
 import io.github.bert0ns.anteater.detectors.ForwardedDetector
 import io.github.bert0ns.anteater.detectors.GroupDetector
+import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.detectors.MissingEmbedding
 import io.github.bert0ns.anteater.detectors.NearDuplicateDetector
 import io.github.bert0ns.anteater.detectors.Photo
@@ -56,6 +57,7 @@ import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.sources.InstalledPackages
 import io.github.bert0ns.anteater.sources.MediaSource
 import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.trash.Trash
@@ -88,6 +90,12 @@ val DETECTORS: List<Detector> = listOf(
     StickerDetector(),
 )
 
+/** The detectors of files, run in the last phase of the normal scan (docs/design.md §5). */
+val FILE_DETECTORS: List<Detector> = listOf(InstalledApkDetector())
+
+/** The categories that have a detector for files: the ones the Files tab lists (docs/design.md §8). */
+val FILE_CATEGORIES: Set<Category> = FILE_DETECTORS.mapNotNull { it.category }.toSet()
+
 /**
  * The detectors that read no embedding and still skip a sticker. A sticker is listed under STICKER only and its signal there already gives
  * the highest likelihood, so blur and exposure cannot change its place, and faces were not shown to order stickers (docs/design.md §5).
@@ -106,6 +114,9 @@ val DETECTOR_CATEGORIES: Set<Category> =
 val VIDEO_ONLY_CATEGORIES: Set<Category> =
     GROUP_DETECTORS.filter { MediaType.IMAGE !in it.mediaTypes }.mapNotNull { it.category }.toSet() -
         (DETECTORS.filter { MediaType.IMAGE in it.mediaTypes }.mapNotNull { it.category } + GROUP_DETECTORS.filter { MediaType.IMAGE in it.mediaTypes }.mapNotNull { it.category }).toSet()
+
+/** The categories whose detectors take only files, which the Photos tab leaves out too. */
+val FILE_ONLY_CATEGORIES: Set<Category> = FILE_CATEGORIES - DETECTOR_CATEGORIES
 
 /** The categories that have a detector for videos: the ones the Videos tab lists (docs/design.md §8). */
 val VIDEO_DETECTOR_CATEGORIES: Set<Category> =
@@ -239,6 +250,9 @@ class Pipeline(
     internal val storeBatch: Int = STORE_BATCH,
     /** Files whose metadata and JPEG headers are read at once. */
     internal val readers: Int = parallelism.coerceIn(MIN_READERS, MAX_READERS),
+    private val fileDetectors: List<Detector> = FILE_DETECTORS,
+    /** What the installed APKs detector asks. Without it, it flags nothing. */
+    private val packages: InstalledPackages = InstalledPackages.NONE,
 ) {
     /**
      * Analyzes every image the source finds. Images it no longer finds leave the index, except
@@ -248,8 +262,8 @@ class Pipeline(
      * Only images under a root the source walked can be gone: an absent SD card or an unreadable
      * folder is not a deletion.
      *
-     * Every run walks and records images and videos. [images] and [videos] pick the steps after the walk (docs/design.md §4):
-     * the image steps alone for "Scan now", the video steps alone for "Scan videos", and both, videos after every image
+     * Every run walks and records images, videos and files. [images] and [videos] pick the steps after the walk (docs/design.md §4):
+     * the image steps, which end with the detectors of files, alone for "Scan now", the video steps alone for "Scan videos", and both, videos after every image
      * step, for a night pass once "Scan videos" has run. A run that does both calls [imagesDone] with the stats so far once
      * the image steps end, so a stop in the video steps does not lose that the photos were scanned.
      */
@@ -317,7 +331,10 @@ class Pipeline(
         }
         stats.forgotten = gone.size
 
-        if (images) imageSteps(found, stats, progress)
+        if (images) {
+            imageSteps(found, stats, progress)
+            fileSteps(found, stats, progress)
+        }
         if (images && videos) imagesDone(counted(found, stats))
         if (videos) videoSteps(found, stats, progress)
         counted(found, stats)
@@ -368,6 +385,35 @@ class Pipeline(
         // Embeddings change what group detectors can see: a run with them is a different run.
         val model = embedder?.let { "${it.id}:${it.version}:${embeddings.size}" }.orEmpty()
         groupSteps(MediaType.IMAGE, found, embeddings, model, detectors.firstOrNull { it.category == Category.BLURRY }, stats, progress)
+    }
+
+    /**
+     * Runs the detectors of files, in the last phase of the normal scan. What they say can change with the file untouched,
+     * such as when its app is installed or removed, so they run on every scan and only what changed is written.
+     */
+    private suspend fun fileSteps(found: Set<String>, stats: Stats, progress: Progress) {
+        if (fileDetectors.isEmpty()) return
+        val files = index.images(setOf(MediaType.FILE)).filter { it.path in found }
+        val work = fileDetectors.map { detector -> detector to files.filter(detector::accepts) }.filter { it.second.isNotEmpty() }
+        if (work.isEmpty()) return
+        val context = AnalysisContext(packages = packages)
+        phase("fileDetectors", stats) {
+            for ((detector, accepted) in work) {
+                progress(detector.id, 0, accepted.size)
+                val signals = LinkedHashMap<String, List<Signal>>()
+                for ((i, file) in accepted.withIndex()) {
+                    currentCoroutineContext().ensureActive()
+                    attempt { detector.analyze(file, context) }.fold(
+                        { signals[file.path] = it },
+                        { stats.failures += Failure(file.path, detector.id, failureMessage(it)) },
+                    )
+                    progress(detector.id, i + 1, accepted.size)
+                }
+                // A row can go while the scan runs: the next scan stores what this one could not.
+                attempt { stats.detectorRuns += index.setGroupSignals(detector.id, detector.version, signals) }
+                    .onFailure { stats.failures += Failure("", detector.id, failureMessage(it)) }
+            }
+        }
     }
 
     /**
