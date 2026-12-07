@@ -448,6 +448,18 @@ class ReviewViewModel @JvmOverloads constructor(
     fun setHiddenFolder(rule: String, hidden: Boolean) {
         app.hiddenFolders.setShown(rule, !hidden)
         queue { it.copy(shownHiddenFolders = app.hiddenFolders.shown) }
+        refreshIndexedFiles()
+    }
+
+    /** Reads the "Indexed files" row again, so a switch changes how many files sit in hidden folders at once. Does nothing while the sizes are still being measured: they read the new setting. */
+    private fun refreshIndexedFiles() {
+        viewModelScope.launch {
+            val files = withContext(Dispatchers.Default) { review.indexedFiles() }
+            load { state ->
+                val storage = state.storage
+                if (state.screen == Screen.Settings && storage != null) state.copy(storage = storage.copy(files = MediaTotal(files.count, files.bytes), hiddenFiles = files.hidden)) else state
+            }
+        }
     }
 
     fun cancelRetention() = queue { it.copy(pendingRetention = null) }
@@ -533,7 +545,7 @@ class ReviewViewModel @JvmOverloads constructor(
         state.copy(screen = Screen.StorageMap, storageMap = trail)
     }
 
-    private suspend fun storageMapRoot() = traceSuspend("StorageMap.build") { listOf(buildFolderTree(review.notTrashedMedia())) }
+    private suspend fun storageMapRoot() = traceSuspend("StorageMap.build") { listOf(buildFolderTree(review.notTrashedMedia(), review.visibleFileTotals())) }
 
     fun zoomStorageMap(folder: Folder) = load { state ->
         state.copy(storageMap = state.storageMap + folder)

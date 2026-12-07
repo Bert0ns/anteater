@@ -48,6 +48,9 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.atomic.AtomicLong
 import io.github.bert0ns.anteater.files.fileKind as kindOf
 
+/** The [count] files of one [kind] that sit directly in [folder], and their [bytes]. */
+data class FileTotal(val folder: String, val kind: FileKind, val count: Int, val bytes: Long)
+
 /** A video as "Largest videos" lists it. [pixels] is its width times its height, null until the video steps have read them. */
 data class IndexedVideo(val ref: MediaRef, val unreadable: Boolean, val durationMs: Long?, val pixels: Long? = null)
 
@@ -572,6 +575,12 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
 
     /** Every indexed file not in the trash, photos and videos left out. */
     suspend fun notTrashedFiles(): List<MediaRef> = dao.notTrashedFiles().map(::ref)
+
+    /**
+     * How many files, and how many bytes, each folder holds by kind, trash left out: the one aggregate the storage map and Settings
+     * read, so they never load the file rows (docs/design.md §7). The exclusions and the hidden app folders are the caller's to apply.
+     */
+    suspend fun fileTotals(): List<FileTotal> = dao.fileTotals().map { FileTotal(it.folder, it.fileKind?.let(FileKind::of) ?: FileKind.OTHER, it.count, it.bytes) }
 
     /**
      * Every video the user has not reviewed, largest first: not in the trash and not kept. The excluded folders are the

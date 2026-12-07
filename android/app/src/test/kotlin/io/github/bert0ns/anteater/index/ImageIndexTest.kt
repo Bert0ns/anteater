@@ -133,6 +133,32 @@ class ImageIndexTest {
     }
 
     @Test
+    fun `fileTotals sums the files by folder and kind, leaving out photos, videos and the trash`() = test {
+        val trashedFile = MediaRef("/docs/old.pdf", 12, 2, MediaType.FILE)
+        recordAll(
+            listOf(
+                PHOTO,
+                VIDEO,
+                trashedFile,
+                MediaRef("/docs/a.pdf", 10, 1, MediaType.FILE),
+                MediaRef("/docs/b.pdf", 20, 1, MediaType.FILE),
+                MediaRef("/docs/c.zip", 5, 1, MediaType.FILE),
+                MediaRef("/docs/sub/d.pdf", 7, 1, MediaType.FILE),
+            ),
+        )
+        setReviewState(trashedFile.path, ReviewState.TRASHED)
+
+        assertEquals(
+            setOf(
+                FileTotal("/docs", FileKind.DOCUMENT, 2, 30),
+                FileTotal("/docs", FileKind.ARCHIVE, 1, 5),
+                FileTotal("/docs/sub", FileKind.DOCUMENT, 1, 7),
+            ),
+            fileTotals().toSet(),
+        )
+    }
+
+    @Test
     fun `notTrashedMedia holds the videos as well, and leaves out the trashed ones`() = test {
         recordAll(listOf(PHOTO, VIDEO))
         assertEquals(listOf(PHOTO, VIDEO), notTrashedMedia())
@@ -1396,6 +1422,7 @@ class ImageIndexTest {
         "notTrashed" to { notTrashed() },
         "notTrashedMedia" to { notTrashedMedia() },
         "notTrashedFiles" to { notTrashedFiles() },
+        "fileTotals" to { fileTotals() },
         "unreviewedVideos" to { unreviewedVideos() },
         "hasVideos" to { hasVideos() },
         "hasVideosAbove" to { hasVideosAbove(1920L * 1080) },

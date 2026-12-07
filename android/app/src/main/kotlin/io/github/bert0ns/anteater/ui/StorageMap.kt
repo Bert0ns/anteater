@@ -1,5 +1,6 @@
 package io.github.bert0ns.anteater.ui
 
+import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import kotlin.math.max
@@ -23,18 +24,23 @@ data class MapRect(
 data class Folder(
     val name: String,
     val path: String,
-    /** Images and videos together. */
+    /** Images, videos and other files together. */
     val size: Long,
     val count: Int,
     /** The part of [size] and [count] that is video. */
     val videoSize: Long = 0L,
     val videoCount: Int = 0,
+    /** The part of [size] and [count] that is other files (docs/design.md §8). */
+    val fileSize: Long = 0L,
+    val fileCount: Int = 0,
     val children: List<Folder> = emptyList(),
 ) {
     val directSize: Long get() = size - children.sumOf { it.size }
     val directCount: Int get() = count - children.sumOf { it.count }
     val directVideoSize: Long get() = videoSize - children.sumOf { it.videoSize }
     val directVideoCount: Int get() = videoCount - children.sumOf { it.videoCount }
+    val directFileSize: Long get() = fileSize - children.sumOf { it.fileSize }
+    val directFileCount: Int get() = fileCount - children.sumOf { it.fileCount }
 
     companion object {
         val EMPTY = Folder(name = "", path = "", size = 0L, count = 0)
@@ -49,6 +55,8 @@ private class MutableFolder(
     var directCount: Int = 0
     var directVideoSize: Long = 0L
     var directVideoCount: Int = 0
+    var directFileSize: Long = 0L
+    var directFileCount: Int = 0
     val subfolders = mutableMapOf<String, MutableFolder>()
 
     fun toFolder(): Folder {
@@ -61,6 +69,8 @@ private class MutableFolder(
             count = directCount + childFolders.sumOf { it.count },
             videoSize = directVideoSize + childFolders.sumOf { it.videoSize },
             videoCount = directVideoCount + childFolders.sumOf { it.videoCount },
+            fileSize = directFileSize + childFolders.sumOf { it.fileSize },
+            fileCount = directFileCount + childFolders.sumOf { it.fileCount },
             children = childFolders,
         )
     }
@@ -73,32 +83,37 @@ private class MutableFolder(
             directVideoCount += 1
         }
     }
+
+    fun addFiles(count: Int, bytes: Long) {
+        directSize += bytes
+        directCount += count
+        directFileSize += bytes
+        directFileCount += count
+    }
 }
 
 /**
- * Builds a [Folder] tree from a list of images and videos. Common single-child parent
- * folders with no direct files are collapsed so the tree starts at the first branching point.
+ * Builds a [Folder] tree from a list of images and videos and the [fileTotals] of the other files, which the index sums by folder.
+ * Common single-child parent folders with no direct files are collapsed so the tree starts at the first branching point.
  */
-fun buildFolderTree(files: List<MediaRef>): Folder {
-    if (files.isEmpty()) return Folder.EMPTY
+fun buildFolderTree(files: List<MediaRef>, fileTotals: List<FileTotal> = emptyList()): Folder {
+    if (files.isEmpty() && fileTotals.isEmpty()) return Folder.EMPTY
 
     val root = MutableFolder(name = "", path = "")
-    for (file in files) {
-        val parts = file.path.split('/').filter { it.isNotEmpty() }
-        if (parts.size <= 1) {
-            root.add(file)
-        } else {
-            val folderSegments = parts.dropLast(1)
-            var current = root
-            var currentPath = ""
-            val isAbsolute = file.path.startsWith("/")
-            for (segment in folderSegments) {
-                currentPath = if (currentPath.isEmpty() && !isAbsolute) segment else "$currentPath/$segment"
-                current = current.subfolders.getOrPut(segment) { MutableFolder(segment, currentPath) }
-            }
-            current.add(file)
+
+    // The folder of [path], made if need be: a file's own path ends in its name, a folder's does not.
+    fun folderOf(path: String): MutableFolder {
+        var current = root
+        var currentPath = ""
+        val isAbsolute = path.startsWith("/")
+        for (segment in path.split('/').filter { it.isNotEmpty() }) {
+            currentPath = if (currentPath.isEmpty() && !isAbsolute) segment else "$currentPath/$segment"
+            current = current.subfolders.getOrPut(segment) { MutableFolder(segment, currentPath) }
         }
+        return current
     }
+    for (file in files) folderOf(file.path.substringBeforeLast('/', "")).add(file)
+    for (total in fileTotals) folderOf(total.folder).addFiles(total.count, total.bytes)
 
     var result = root.toFolder()
     while (result.children.size == 1 && result.directCount == 0) {

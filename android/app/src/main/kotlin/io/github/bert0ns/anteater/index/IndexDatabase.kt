@@ -265,6 +265,8 @@ data class StoredRef(val path: String, val size: Long, @ColumnInfo(name = "mtime
 /** A file row's path and the kind it was recorded with. */
 data class StoredKind(val path: String, @ColumnInfo(name = "file_kind") val fileKind: String?)
 
+data class StoredFileTotal(val folder: String, @ColumnInfo(name = "file_kind") val fileKind: String?, val count: Int, val bytes: Long)
+
 data class StoredFrameTime(val path: String, @ColumnInfo(name = "time_ms") val timeMs: Long)
 
 data class StoredVideo(
@@ -373,6 +375,13 @@ interface IndexDao {
 
     @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE review_state != 'trashed' AND media_type = 'file' ORDER BY path")
     suspend fun notTrashedFiles(): List<StoredRef>
+
+    // The folder is the path up to its last slash, which SQLite has no function for: rtrim drops the trailing run of characters that are not a slash.
+    @Query(
+        """SELECT rtrim(rtrim(path, replace(path, '/', '')), '/') AS folder, file_kind, count(*) AS count, sum(size) AS bytes
+           FROM images WHERE review_state != 'trashed' AND media_type = 'file' GROUP BY folder, file_kind""",
+    )
+    suspend fun fileTotals(): List<StoredFileTotal>
 
     @Query("SELECT path, size, mtime_ns, media_type, unreadable, duration_ms, width * height AS pixels FROM images WHERE media_type = 'video' AND review_state = 'unreviewed' ORDER BY size DESC, path")
     suspend fun unreviewedVideos(): List<StoredVideo>

@@ -22,6 +22,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.App
+import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.ReviewState
@@ -160,6 +162,20 @@ class StorageMapScreenTest {
         compose.onNodeWithText("Video: ${Formatter.formatShortFileSize(app, 8_000_000L)} \u2022 1 video", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Pictures").performClick()
         compose.onNodeWithText("Video:", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a selected folder says how much of its space is other files, and says nothing when it holds none`() {
+        val mixed = buildFolderTree(
+            listOf(MediaRef("/s/Pictures/c.jpg", 1_000_000L, 0L)),
+            listOf(FileTotal("/s/Download", FileKind.DOCUMENT, 2, 8_000_000L)),
+        )
+        compose.setContent { StorageMapScreen(currentFolder = mixed, onZoomIn = {}) }
+
+        compose.onNodeWithText("Download").performClick()
+        compose.onNodeWithText("Other files: ${Formatter.formatShortFileSize(app, 8_000_000L)} \u2022 2 files", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Pictures").performClick()
+        compose.onNodeWithText("Other files:", substring = true).assertDoesNotExist()
     }
 
     @Test

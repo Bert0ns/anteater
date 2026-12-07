@@ -1,7 +1,9 @@
 package io.github.bert0ns.anteater.review
 
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.index.ExcludedFolderRow
+import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.index.memoryIndex
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -1557,6 +1559,34 @@ class ReviewTest {
 
         shownHidden = setOf("whatsapp_databases", "dot_folders")
         assertEquals(setOf(db, dotDb, dotFile, doc), notTrashedFiles().toSet())
+    }
+
+    @Test
+    fun `file totals for the map leave out excluded and hidden folders, and Settings counts every file and the hidden ones apart`() = test {
+        fun recordFile(rel: String, size: Int) = File(volume, rel).run {
+            parentFile!!.mkdirs()
+            writeBytes(ByteArray(size))
+            toMediaRef(MediaType.FILE)
+        }
+        val db = recordFile("WhatsApp/Databases/msgstore.db.crypt14", 300)
+        val dot = recordFile("Pictures/.thumbnails/cache.bin", 50)
+        val doc = recordFile("Download/report.pdf", 100)
+        val excludedDoc = recordFile("Download/Old/old.pdf", 10)
+        val trashed = recordFile("Download/gone.pdf", 999)
+        index.recordAll(listOf(db, dot, doc, excludedDoc, trashed))
+        index.setReviewState(trashed.path, ReviewState.TRASHED)
+        index.excludeFolder("${volume.path}/Download/Old")
+
+        assertEquals(
+            listOf(FileTotal("${volume.path}/Download", FileKind.DOCUMENT, 1, 100)),
+            visibleFileTotals(),
+        )
+        assertEquals(IndexedFiles(count = 4, bytes = 460, hidden = 2), indexedFiles())
+
+        // A rule the user turned off no longer hides its files.
+        shownHidden = setOf("whatsapp_databases")
+        assertEquals(setOf("Download", "WhatsApp/Databases"), visibleFileTotals().map { it.folder.removePrefix("${volume.path}/") }.toSet())
+        assertEquals(IndexedFiles(count = 4, bytes = 460, hidden = 1), indexedFiles())
     }
 
     @Test

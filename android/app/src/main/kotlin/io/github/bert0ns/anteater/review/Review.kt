@@ -8,6 +8,7 @@ import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.folders.hiddenFolderSummaries
 import io.github.bert0ns.anteater.folders.isExcluded
 import io.github.bert0ns.anteater.folders.isHidden
+import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
@@ -166,6 +167,9 @@ private class Ranking(
     val roots: List<String>,
     val shownHidden: Set<String>,
 )
+
+/** The files Settings reports: [count] and [bytes] of every file out of the trash, [hidden] of them in a hidden app folder. */
+data class IndexedFiles(val count: Int, val bytes: Long, val hidden: Int)
 
 /** What the index holds about the groups of one category, minus what the review never lists (see [Review.groups]). */
 private data class GroupMembers(
@@ -494,6 +498,23 @@ class Review(
         val roots = roots()
         val shown = shownHidden()
         return index.notTrashedFiles().filterNot { isExcluded(it.path, excluded) || isHidden(it.path, roots, shown) }
+    }
+
+    /** The files the storage map counts, by folder and kind: neither in the trash, in an excluded folder nor in a hidden app folder (docs/design.md §8). */
+    suspend fun visibleFileTotals(): List<FileTotal> {
+        val excluded = index.excludedFolders()
+        val roots = roots()
+        val shown = shownHidden()
+        // "$folder/" stands in for a file's path: both rules look at the folders above it.
+        return index.fileTotals().filterNot { isExcluded("${it.folder}/", excluded) || isHidden("${it.folder}/", roots, shown) }
+    }
+
+    /** Every file not in the trash, excluded and hidden folders included, and how many of them sit in a hidden app folder, for Settings (docs/design.md §8). */
+    suspend fun indexedFiles(): IndexedFiles {
+        val totals = index.fileTotals()
+        val roots = roots()
+        val shown = shownHidden()
+        return IndexedFiles(totals.sumOf { it.count }, totals.sumOf { it.bytes }, totals.filter { isHidden("${it.folder}/", roots, shown) }.sumOf { it.count })
     }
 
     /** Non-trashed files matching each preset hidden-folder rule, for Settings (docs/design.md §8). */

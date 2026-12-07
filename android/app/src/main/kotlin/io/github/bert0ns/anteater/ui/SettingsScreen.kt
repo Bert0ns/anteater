@@ -297,6 +297,17 @@ fun SettingsScreen(
         if (storage != null) {
             item { Size(R.string.settings_storage_images, mediaTotal(R.plurals.category_images, storage.images)) }
             item { Size(R.string.settings_storage_videos, mediaTotal(R.plurals.videos_count, storage.videos)) }
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_storage_files)) },
+                    supportingContent = {
+                        Column {
+                            Text(mediaTotal(R.plurals.files_count, storage.files))
+                            if (storage.hiddenFiles > 0) Text(pluralStringResource(R.plurals.settings_storage_files_hidden, storage.hiddenFiles, storage.hiddenFiles))
+                        }
+                    },
+                )
+            }
             storage.app?.let { item { Size(R.string.settings_storage_app, size(it)) } }
             item { Size(R.string.settings_storage_index, stringResource(R.string.settings_storage_index_size, size(storage.index))) }
             storage.cache?.let { item { Size(R.string.settings_storage_cache, size(it)) } }

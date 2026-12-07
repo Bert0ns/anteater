@@ -415,6 +415,11 @@
     <string name="settings_storage_trash">Files in the trash</string>
     <string name="settings_storage_images">Indexed images</string>
     <string name="settings_storage_videos">Indexed videos</string>
+    <string name="settings_storage_files">Indexed files</string>
+    <plurals name="settings_storage_files_hidden">
+        <item quantity="one">%d in hidden app folders</item>
+        <item quantity="other">%d in hidden app folders</item>
+    </plurals>
     <string name="settings_embeddings_size">About %s, an estimate</string>
     <string name="settings_delete_embeddings">Delete the analysis data</string>
     <plurals name="settings_embeddings_stored">
@@ -515,6 +520,10 @@
     <plurals name="storage_map_video">
         <item quantity="one">Video: %1$s \u2022 %2$d video</item>
         <item quantity="other">Video: %1$s \u2022 %2$d videos</item>
+    </plurals>
+    <plurals name="storage_map_other_files">
+        <item quantity="one">Other files: %1$s \u2022 %2$d file</item>
+        <item quantity="other">Other files: %1$s \u2022 %2$d files</item>
     </plurals>
     <!-- Compress -->
     <string name="close">Close</string>
