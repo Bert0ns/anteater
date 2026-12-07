@@ -2,7 +2,9 @@
 package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
+import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,8 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -25,22 +27,35 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.review.FILE_PAGE_SIZE
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.FileItem
@@ -88,8 +103,8 @@ fun FilesTab(summary: Map<FileKind, FileCount>, indexed: Boolean, onOpen: () -> 
 
 /**
  * "Largest files": single-choice chips by kind, then rows with the kind's icon, the name, the folder and the size, largest
- * first, [FILE_PAGE_SIZE] a page. Nothing is selected for the user, a tap selects, and a long press does nothing until the
- * full size view of a file ships. The main button trashes the selection and says what it holds; "Keep" marks it kept.
+ * first, [FILE_PAGE_SIZE] a page. Nothing is selected for the user, a tap selects, and a long press opens the file at full size,
+ * with "Open with" (not for an APK) and the button that excludes its folder. The main button trashes the selection and says what it holds; "Keep" marks it kept.
  */
 @Composable
 fun FilesScreen(
@@ -103,6 +118,7 @@ fun FilesScreen(
     onToggle: (String) -> Unit,
     /** Gets the selection the user saw, so an apply is of what they confirmed: trashed, or kept. */
     onApply: (paths: Set<String>, trash: Boolean) -> Unit,
+    onExcludeFolder: (MediaRef) -> Unit,
     modifier: Modifier = Modifier,
     /** Shown right above the buttons, which a snackbar at the bottom of the screen would cover. */
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
@@ -115,6 +131,11 @@ fun FilesScreen(
     val scope = rememberCoroutineScope()
     val listed = if (kind == null) FileCount(summary.values.sumOf { it.count }, summary.values.sumOf { it.bytes }) else summary[kind] ?: FileCount(0, 0)
     val chosen = files.filter { it.file.path in selected }
+    var fullSize by remember { mutableStateOf<String?>(null) }
+    val toggle: (String) -> Unit = {
+        haptics.performHapticFeedback(Haptic.TICK.type)
+        onToggle(it)
+    }
     Column(modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (listed.count == 0) {
@@ -146,10 +167,7 @@ fun FilesScreen(
             }
             if (paged) item(key = "pages-top") { PageControls(page, listed.count, goTo, FILE_PAGE_SIZE) }
             items(files, key = { it.file.path }) { item ->
-                FileRow(item, item.file.path in selected) {
-                    haptics.performHapticFeedback(Haptic.TICK.type)
-                    onToggle(item.file.path)
-                }
+                FileRow(item, item.file.path in selected, onToggle = { toggle(item.file.path) }, onHold = { fullSize = item.file.path })
             }
             if (paged) item(key = "pages-bottom") { PageControls(page, listed.count, goTo, FILE_PAGE_SIZE) }
         }
@@ -169,12 +187,44 @@ fun FilesScreen(
             }
         }
     }
+    // A keep, a trash or an exclusion can take the file off the list while it is open.
+    LaunchedEffect(files, fullSize) {
+        if (fullSize != null && files.none { it.file.path == fullSize }) fullSize = null
+    }
+    fullSize?.let { start ->
+        val views = files.map { FileView(it.file.path, it.file, it.kind) }
+        FileFullSize(views, start, selected, toggle, onClose = { fullSize = null }) { file ->
+            // The app has no right to install packages.
+            if (file.kind != FileKind.APK) OpenWithButton(file.path)
+            TextButton(
+                onClick = {
+                    fullSize = null
+                    haptics.performHapticFeedback(Haptic.KEEP.type)
+                    onExcludeFolder(file.original)
+                },
+                colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+            ) { Text(stringResource(R.string.exclude_folder)) }
+        }
+    }
 }
 
-/** A row of "Largest files": the kind's icon, the name, the folder and the size. A tap selects it. */
+/** A toast says so when the file cannot be opened. */
 @Composable
-private fun FileRow(item: FileItem, selected: Boolean, onToggle: () -> Unit) {
+private fun OpenWithButton(path: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val failed = stringResource(R.string.open_with_failed)
+    Button({ scope.launch { if (!openWith(context, path)) Toast.makeText(context, failed, Toast.LENGTH_SHORT).show() } }) {
+        Text(stringResource(R.string.open_with))
+    }
+}
+
+/** A row of "Largest files": the kind's icon, the name, the folder and the size. A tap selects it, and a hold opens it. */
+@Composable
+private fun FileRow(item: FileItem, selected: Boolean, onToggle: () -> Unit, onHold: () -> Unit) {
     val file = File(item.file.path)
+    val toggle = stringResource(if (selected) R.string.action_deselect else R.string.action_select)
+    val open = stringResource(R.string.action_open_full_size)
     ListItem(
         headlineContent = { Text(file.name, maxLines = 2, overflow = TextOverflow.MiddleEllipsis) },
         // The folder from the volume's root, as Settings shows folders.
@@ -188,7 +238,18 @@ private fun FileRow(item: FileItem, selected: Boolean, onToggle: () -> Unit) {
             }
         },
         colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
-        modifier = Modifier.toggleable(selected, role = Role.Checkbox, onValueChange = { onToggle() }),
+        modifier = Modifier
+            .combinedClickable(onClick = onToggle, onClickLabel = toggle, onLongClick = onHold, onLongClickLabel = open)
+            .semantics {
+                role = Role.Checkbox
+                toggleableState = ToggleableState(selected)
+                customActions = listOf(
+                    CustomAccessibilityAction(open) {
+                        onHold()
+                        true
+                    },
+                )
+            },
     )
 }
 

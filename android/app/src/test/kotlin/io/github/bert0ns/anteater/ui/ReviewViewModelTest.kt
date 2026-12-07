@@ -1371,6 +1371,25 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `excluding a folder from largest files takes its files off the list, and Undo brings them back`() {
+        recordFile("/sdcard/Family/a.pdf", 10)
+        recordFile("/sdcard/b.zip", 20)
+        val model = ReviewViewModel(app)
+        model.openFiles()
+        settle(model) { filePaths(it).size == 2 }
+        model.toggleFile("/sdcard/b.zip")
+
+        model.excludeFolder(MediaRef("/sdcard/Family/a.pdf", 10, 1L, MediaType.FILE))
+        settle(model) { filePaths(it) == listOf("/sdcard/b.zip") }
+        assertEquals("/sdcard/Family", model.state.value.lastExclusion)
+        assertEquals(setOf("/sdcard/b.zip"), model.state.value.fileSelected)
+
+        model.undoExclusion()
+        settle(model) { filePaths(it).size == 2 }
+        assertEquals(setOf("/sdcard/b.zip"), model.state.value.fileSelected)
+    }
+
+    @Test
     fun `largest files opens on All with nothing selected, and a filter drops the files it hides from the selection`() {
         recordFile("/sdcard/a.pdf", 10)
         recordFile("/sdcard/b.zip", 20)

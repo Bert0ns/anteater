@@ -435,11 +435,13 @@ class ReviewViewModel @JvmOverloads constructor(
         load { if (it.screen == Screen.Settings) it.copy(storage = storage) else it }
     }
 
-    /** Hides the image's folder, subfolders included, and shows the page again without it. */
+    /** Hides the folder of a category's image or of a file of "Largest files", subfolders included, and shows the page again without it. */
     fun excludeFolder(image: MediaRef) = load { state ->
-        val category = (state.screen as? Screen.Category)?.category ?: return@load state
+        val category = (state.screen as? Screen.Category)?.category
+        if (category == null && state.screen != Screen.Files) return@load state
         val folder = review.excludeFolderOf(image)
-        state.showing(pageFor(category, state), keepMarksOf = state).copy(lastExclusion = folder)
+        val shown = if (category == null) state.withFiles() else state.showing(pageFor(category, state), keepMarksOf = state)
+        shown.copy(lastExclusion = folder)
     }
 
     /** Hides the folder from the storage map and from the review, subfolders included. The map starts again from its root. */
@@ -455,6 +457,7 @@ class ReviewViewModel @JvmOverloads constructor(
         when (val screen = state.screen) {
             is Screen.Category -> undone.showing(pageFor(screen.category, state), keepMarksOf = state)
             Screen.StorageMap -> undone.copy(storageMap = storageMapRoot())
+            Screen.Files -> undone.withFiles()
             Screen.Settings -> undone.copy(excludedFolders = app.index.excludedFolders())
             else -> undone
         }

@@ -486,6 +486,7 @@ private fun AppContent(model: ReviewViewModel) {
                             model::showFilePage,
                             model::toggleFile,
                             model::applyFiles,
+                            model::excludeFolder,
                             Modifier.readableWidth(),
                             snackbar = snackbar,
                             loading = state.loading,

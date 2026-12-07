@@ -7,7 +7,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -127,8 +126,7 @@ fun TrashScreen(
             Text(stringResource(activeTab.empty), Modifier.weight(1f).padding(16.dp))
         } else {
             // How long the trash keeps images is in Settings. Here the hint says how to look before restoring.
-            // A file has no full size view yet, so its tab says only how to select.
-            Text(stringResource(if (activeTab == TrashTab.FILES) R.string.trash_hint_files else R.string.trash_hint), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.trash_hint), Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
             // A grid per tab, so a scroll position does not carry over from one tab to the next.
             key(activeTab) {
                 LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.weight(1f), rememberLazyGridState()) {
@@ -141,8 +139,8 @@ fun TrashScreen(
                             }
                         }
                     }
-                    // A file has no full size view yet (#472), so holding it does nothing.
-                    if (activeTab == TrashTab.FILES) trashFiles(currentItems, selected, onSelect) else trashItems(currentItems, selected, onSelect) { fullSize = it }
+                    val onHold: (TrashedImage) -> Unit = { fullSize = it }
+                    if (activeTab == TrashTab.FILES) trashFiles(currentItems, selected, onSelect, onHold) else trashItems(currentItems, selected, onSelect, onHold)
                 }
             }
         }
@@ -184,7 +182,15 @@ fun TrashScreen(
     LaunchedEffect(currentItems, fullSize) {
         if (fullSize != null && fullSize !in currentItems) fullSize = null
     }
-    fullSize?.let { start ->
+    // A trashed file shows its days left, and nothing opens it or excludes its folder from here.
+    fullSize?.takeIf { it.original.mediaType == MediaType.FILE }?.let { start ->
+        val byPath = currentItems.associateBy { it.file.path }
+        val views = currentItems.map { FileView(it.file.path, it.original, fileKind(it.original.path)) }
+        FileFullSize(views, start.file.path, selected, onToggle = { path -> byPath[path]?.let(onSelect) }, onClose = { fullSize = null }) { file ->
+            byPath[file.path]?.let { DaysLeft(it) }
+        }
+    }
+    fullSize?.takeIf { it.original.mediaType != MediaType.FILE }?.let { start ->
         val close = { fullSize = null }
         val playback = rememberVideoPlayback()
         // A video that leaves the trash while it plays leaves the pager's page where it was, so no swipe stops it.
@@ -212,10 +218,15 @@ fun TrashScreen(
                     VideoControls(playback, item.file, "Trash.fullSize", length, unreadable = read == NO_LENGTH)
                     Text(videoDetails(item.original.size, length?.let(::formatLength)), color = Color.White, style = MaterialTheme.typography.bodyMedium)
                 }
-                Text(pluralStringResource(R.plurals.trash_tile_days_left, daysLeft(item).toInt(), daysLeft(item)), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                DaysLeft(item)
             }
         }
     }
+}
+
+@Composable
+private fun DaysLeft(item: TrashedImage) {
+    Text(pluralStringResource(R.plurals.trash_tile_days_left, daysLeft(item).toInt(), daysLeft(item)), color = Color.White, style = MaterialTheme.typography.bodyMedium)
 }
 
 private val TrashedImage.isVideo get() = original.mediaType == MediaType.VIDEO
@@ -274,7 +285,7 @@ private fun LazyGridScope.trashItems(trashed: List<TrashedImage>, selected: Set<
 }
 
 /** A file is a row: its kind's icon, its name, its size and its days left. */
-private fun LazyGridScope.trashFiles(trashed: List<TrashedImage>, selected: Set<String>, onSelect: (TrashedImage) -> Unit) {
+private fun LazyGridScope.trashFiles(trashed: List<TrashedImage>, selected: Set<String>, onSelect: (TrashedImage) -> Unit, onHold: (TrashedImage) -> Unit) {
     items(trashed, key = { it.file.path }, span = { GridItemSpan(maxLineSpan) }) { item ->
         val daysLeft = daysLeft(item)
         val isSelected = item.file.path in selected
@@ -282,15 +293,22 @@ private fun LazyGridScope.trashFiles(trashed: List<TrashedImage>, selected: Set<
         val size = Formatter.formatShortFileSize(LocalContext.current, item.original.size)
         val spokenDays = pluralStringResource(R.plurals.trash_tile_days_left, daysLeft.toInt(), daysLeft)
         val description = stringResource(R.string.tile_description, name, "$size. $spokenDays")
+        val open = stringResource(R.string.action_open_full_size)
         val content = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
         val secondary = if (isSelected) content else MaterialTheme.colorScheme.onSurfaceVariant
         Row(
             Modifier.fillMaxWidth()
                 .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                .clickable(role = Role.Checkbox) { onSelect(item) }
+                .combinedClickable(role = Role.Checkbox, onClick = { onSelect(item) }, onLongClick = { onHold(item) }, onLongClickLabel = open)
                 .clearAndSetSemantics {
                     contentDescription = description
                     this.selected = isSelected
+                    customActions = listOf(
+                        CustomAccessibilityAction(open) {
+                            onHold(item)
+                            true
+                        },
+                    )
                 }
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

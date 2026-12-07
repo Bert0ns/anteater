@@ -649,20 +649,20 @@ internal fun BoxScope.FullSizeToggle(checked: Boolean, label: String, checkedCol
 }
 
 /**
- * The dark translucent bar at the bottom of the full size view, readable on a white image: [content], then the folder
- * of [path] and a favourite's [heart]. The folder's name is enough to place a photo, where its path took two lines.
+ * The dark translucent bar at the bottom of the full size view, readable on a white image: the [folder] of [path] and a
+ * favourite's [heart], then [content]. The folder's name is enough to place a photo, where its path took two lines.
  * A button beside the heart opens the file's details, which a swipe up opens too, for whoever does not swipe (#568).
  * A tap on a photo, or a vertical swipe on a video, hides or shows the bar (#473, #567). With a [playback], for a video, it also
  * fades out while the video plays ([BarAutoHide]). A touch exploration service keeps it on screen.
  */
 @Composable
-internal fun BoxScope.FullSizeBar(path: String, favorite: Boolean, heart: @Composable () -> Unit = { if (favorite) FavoriteHeart() }, playback: VideoPlayback? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun BoxScope.FullSizeBar(path: String, favorite: Boolean, heart: @Composable () -> Unit = { if (favorite) FavoriteHeart() }, playback: VideoPlayback? = null, folder: String = File(path).parentFile?.name.orEmpty(), content: @Composable ColumnScope.() -> Unit) {
     if (playback != null) BarAutoHide(playback)
     val bar = LocalFullSizeBar.current
     AnimatedVisibility(bar.shown, Modifier.align(Alignment.BottomStart), enter = fadeIn(), exit = fadeOut()) {
         Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(File(path).parentFile?.name.orEmpty(), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                Text(folder, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.labelMedium)
                 IconButton({ bar.details = true }) { Icon(Icons.Default.Info, stringResource(R.string.file_details), tint = Color.White) }
                 heart()
             }

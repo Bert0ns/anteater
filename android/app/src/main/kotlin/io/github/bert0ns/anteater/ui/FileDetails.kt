@@ -2,6 +2,7 @@
 package io.github.bert0ns.anteater.ui
 
 import android.content.ContentResolver
+import android.content.Context
 import android.provider.MediaStore
 import android.text.format.DateUtils
 import android.text.format.Formatter
@@ -126,6 +127,9 @@ private fun mediaStoreDetails(resolver: ContentResolver, path: String): FileDeta
  */
 internal val LocalFileDetails = staticCompositionLocalOf<suspend (String, String) -> FileDetails> { { path, original -> readFileDetails(path, original, null, null) } }
 
+/** The day and time of [millis] as the full size views write them. */
+internal fun formatDate(context: Context, millis: Long): String = DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
+
 /** The bottom sheet with the details of the file at [path], under the name and the folder of [original]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,7 +137,7 @@ internal fun FileDetailsSheet(path: String, original: String, onClose: () -> Uni
     val read = LocalFileDetails.current
     val details by produceState(FileDetails(), path, original) { value = read(path, original) }
     val context = LocalContext.current
-    fun date(millis: Long) = DateUtils.formatDateTime(context, millis, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
+    fun date(millis: Long) = formatDate(context, millis)
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.file_details), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
