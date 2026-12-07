@@ -19,6 +19,8 @@ _HEIF_BRANDS = {
 _VIDEO_BRANDS = {
     b"isom", b"iso2", b"iso3", b"iso4", b"iso5", b"iso6", b"mp41", b"mp42", b"avc1", b"mmp4",
     b"XAVC", b"qt  ", b"3gp4", b"3gp5", b"3gp6", b"3gp7", b"3g2a", b"M4V ", b"M4VH", b"M4VP",
+    b"iso7", b"iso8", b"iso9", b"mp4v", b"av01", b"hev1", b"hvc1", b"dash", b"msnv", b"f4v ",
+    b"3gp8", b"3gp9", b"3g2b", b"3g2c", b"3gr6", b"3gs6", b"3ge6", b"3gg6",
 }  # fmt: skip
 _NOT_VIDEO_BRANDS = {b"M4A ", b"M4B ", b"M4P ", b"F4A ", b"crx "}
 """Major brands of what is known not to be a video: audio, and Canon's raw photos. The walk turns
@@ -29,7 +31,7 @@ _HEAD_SIZE = 64
 """Enough for the magic bytes of every format and the brand list of a typical ftyp box."""
 
 
-HEAD_RULES_VERSION = 1
+HEAD_RULES_VERSION = 2
 """Bump on every change that lets `_media_type` accept more, such as a new format or HEIF brand:
 the next walk reads the head of every file row again, and a file that is now a photo or a video
 changes its media type (docs/design.md, section 4)."""

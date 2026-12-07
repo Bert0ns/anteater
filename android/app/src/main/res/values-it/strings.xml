@@ -501,6 +501,7 @@
     <string name="settings_hidden_folders_hint">I file in queste cartelle restano fuori dalle liste dei file a meno che non disattivi l\'opzione. Foto e video vengono comunque scansionati.</string>
     <string name="hidden_rule_whatsapp_databases">Database di WhatsApp (backup delle chat)</string>
     <string name="hidden_rule_whatsapp_backups">Backup di WhatsApp</string>
+    <string name="hidden_rule_whatsapp_sticker_backups">Backup degli sticker di WhatsApp</string>
     <string name="hidden_rule_dot_folders">Cartelle che iniziano con un punto</string>
     <plurals name="files_count">
         <item quantity="one">%d file</item>

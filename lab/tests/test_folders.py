@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from anteater_lab.folders import HIDDEN_RULES, hidden_rules, is_hidden
 
 ROOT = Path("/storage/emulated/0")
@@ -11,8 +13,34 @@ def rules(path: str) -> list[str]:
     return hidden_rules(Path(path), ROOTS)
 
 
-def test_the_rules_are_the_three_of_the_design():
-    assert HIDDEN_RULES == ("whatsapp_databases", "whatsapp_backups", "dot_folders")
+def test_the_rules_are_the_four_of_the_design():
+    assert HIDDEN_RULES == (
+        "whatsapp_databases",
+        "whatsapp_backups",
+        "whatsapp_sticker_backups",
+        "dot_folders",
+    )
+
+
+@pytest.mark.parametrize(
+    "folder",
+    [
+        "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Backup Excluded Stickers",
+        "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Backup Excluded Stickers",
+        "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/"
+        "WhatsApp Business Backup Excluded Stickers",
+        "WhatsApp/Media/WhatsApp Backup Excluded Stickers",
+        "WhatsApp Business/Media/WhatsApp Business Backup Excluded Stickers",
+    ],
+)
+def test_whatsapp_sticker_backups(folder):
+    assert rules(f"{ROOT}/{folder}/STK-1.webp") == ["whatsapp_sticker_backups"]
+
+
+def test_only_the_excluded_stickers_folder_under_media_is_a_sticker_backup():
+    base = "/storage/emulated/0/WhatsApp"
+    assert rules(f"{base}/Media/WhatsApp Stickers/a.webp") == []
+    assert rules(f"{base}/WhatsApp Backup Excluded Stickers/a.webp") == []
 
 
 def test_whatsapp_databases_and_backups_under_android_media():
