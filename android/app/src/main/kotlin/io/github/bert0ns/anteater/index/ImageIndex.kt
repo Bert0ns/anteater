@@ -696,7 +696,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
             val signals = dao.flaggedSignals(mediaType.value, values).groupBy({ it.path }, ::signal)
             val seen = dao.flaggedKeptSignals(mediaType.value, values).groupBy({ it.path }) { SignalIdentity(Kind.of(it.category), it.groupId, it.role) }
             dao.flaggedFiles(mediaType.value, values).map { row ->
-                IndexedMedia(MediaRef(row.path, row.size, row.mtimeNs, mediaType), ReviewState.of(row.reviewState), signals[row.path].orEmpty(), seen[row.path].orEmpty().toSet())
+                IndexedMedia(MediaRef(row.path, row.size, row.mtimeNs, mediaType), ReviewState.of(row.reviewState), signals[row.path].orEmpty(), seen[row.path].orEmpty().toSet(), durationMs = row.durationMs)
             }
         }
     }

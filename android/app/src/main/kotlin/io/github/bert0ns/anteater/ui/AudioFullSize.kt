@@ -1,7 +1,6 @@
 // The full size view of an audio file (docs/design.md §8, #624): FileFullSize's view, with the file's own player in a bar that stays.
 package io.github.bert0ns.anteater.ui
 
-import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -61,7 +60,7 @@ internal fun AudioFullSize(
         val original = File(file.original.path)
         FullSizeBar(original.path, favorite = false, folder = storageRelative("${original.parent}/").trimEnd('/')) {
             Text(original.name, color = Color.White, style = MaterialTheme.typography.titleMedium)
-            val size = Formatter.formatShortFileSize(context, file.original.size)
+            val size = durationAndSize(durationMs(file.path) ?: rememberAudioLength(File(file.path)), file.original.size)
             val date = formatDate(context, file.original.mtimeNs / 1_000_000)
             Text(stringResource(R.string.scan_joined, size, date), color = Color.White, style = MaterialTheme.typography.bodyMedium)
             if (playback.failed == file.path || !canPlayAudio(file.path)) {

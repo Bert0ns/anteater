@@ -1957,6 +1957,17 @@ class ReviewTest {
     }
 
     @Test
+    fun `an audio category carries the duration the scan read, and none before it does`() = test {
+        val best = audio("Music/a.opus", 10, "audio:g", Role.BEST)
+        val copy = audio("Music/Old/a.opus", 10, "audio:g", Role.INFERIOR)
+        index.batch(listOf(copy.path)) { index.setDuration(copy.path, 4_200) }
+
+        val items = page(Category.EXACT_DUPLICATE, mediaType = MediaType.AUDIO).groups.single().images
+
+        assertEquals(listOf(best to null, copy to 4_200L), items.map { it.image to it.durationMs })
+    }
+
+    @Test
     fun `trashing an audio copy empties its category, and undo brings it back`() = test {
         audio("Music/a.mp3", 10, "audio:g", Role.BEST)
         val copy = audio("Music/Old/a.mp3", 10, "audio:g", Role.INFERIOR)

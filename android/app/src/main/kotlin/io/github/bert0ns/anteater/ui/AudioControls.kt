@@ -2,6 +2,7 @@
 package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
+import android.util.LruCache
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,8 +48,11 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.metadata.readAudioDurationMs
 import io.github.bert0ns.anteater.model.MediaRef
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -70,7 +74,7 @@ internal fun AudioPlayButton(path: String, durationMs: Long?, playback: AudioPla
 }
 
 /**
- * A row of an audio list: the Play/Pause button, the name, the folder, the size and a category's [reason] (the days left in the trash). A tap selects it
+ * A row of an audio list: the Play/Pause button, the name, the folder, the duration when known, the size and a category's [reason] (the days left in the trash). A tap selects it
  * and a hold opens it full size. For a screen reader the row is a checkbox, with "Open full size" as a custom action, and the
  * Play/Pause button is a separate stop.
  */
@@ -98,7 +102,7 @@ internal fun AudioRow(
         leadingContent = { AudioPlayButton(playPath, durationMs, playback) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(Formatter.formatShortFileSize(LocalContext.current, file.size))
+                Text(durationAndSize(durationMs, file.size))
                 if (selected) SelectedCheck()
             }
         },
@@ -209,3 +213,28 @@ internal fun AudioTimeline(playback: AudioPlayback, path: String, durationMs: Lo
 }
 
 private const val AUDIO_POSITION_INTERVAL_MS = 250L
+
+/**
+ * An audio file's duration beside its size, "00:42 · 180 kB", or the size alone while the duration is unknown (docs/design.md §4).
+ * A length of 0 is no length: it shows the size alone, never "00:00".
+ */
+@Composable
+internal fun durationAndSize(durationMs: Long?, size: Long): String = listOfNotNull(durationMs?.takeIf { it > 0 }?.let(::formatLength), Formatter.formatShortFileSize(LocalContext.current, size)).joinToString(" · ")
+
+private val audioLengths = LruCache<String, Long>(500)
+
+/**
+ * The length of an audio file the index has none for, such as a trashed one, read from the file with the scan's reader, or null
+ * until it is read or when it cannot be. Kept by path, as a video tile keeps its length.
+ */
+@Composable
+internal fun rememberAudioLength(file: File): Long? {
+    val read = remember(file) { mutableStateOf(audioLengths[file.path]) }
+    LaunchedEffect(file) {
+        if (read.value != null) return@LaunchedEffect
+        val millis = withContext(Dispatchers.IO) { runCatching { readAudioDurationMs(file) }.getOrNull() } ?: NO_LENGTH
+        audioLengths.put(file.path, millis)
+        read.value = millis
+    }
+    return read.value?.takeIf { it != NO_LENGTH }
+}

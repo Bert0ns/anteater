@@ -282,6 +282,8 @@ data class StoredFlaggedFile(
     val size: Long,
     @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
     @ColumnInfo(name = "review_state") val reviewState: String,
+    /** An audio file's length once the scan has read it (docs/design.md §4), always null for a file. */
+    @ColumnInfo(name = "duration_ms") val durationMs: Long? = null,
 )
 
 data class StoredFile(
@@ -443,7 +445,7 @@ interface IndexDao {
 
     /** Blocking, as [allSignals]: the files or audio that hold a signal of one of [categories], the trashed ones too, since a group says when its best copy is there. */
     @Query(
-        """SELECT path, size, mtime_ns, review_state FROM images WHERE media_type = :mediaType
+        """SELECT path, size, mtime_ns, review_state, duration_ms FROM images WHERE media_type = :mediaType
            AND path IN (SELECT path FROM signals WHERE category IN (:categories)) ORDER BY path""",
     )
     fun flaggedFiles(mediaType: String, categories: List<String>): List<StoredFlaggedFile>

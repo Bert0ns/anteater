@@ -472,7 +472,7 @@ fun CategoryScreen(
                     }
                     if (playback != null) {
                         val reason = item.reasons.firstNotNullOfOrNull(::reasonOf)?.text()
-                        AudioRow(item.image, null, item.image.path in marked, playback, reason, onToggle = onTap) {
+                        AudioRow(item.image, item.durationMs, item.image.path in marked, playback, reason, onToggle = onTap) {
                             playback.stop()
                             fullSize = item.image
                         }
@@ -571,7 +571,7 @@ private fun FileCategoryFullSize(
             colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
         ) { Text(stringResource(R.string.exclude_folder)) }
     }
-    if (audio) AudioFullSize(views, start.path, marked, toggle, onClose, actions = actions) else FileFullSize(views, start.path, marked, toggle, onClose, actions)
+    if (audio) AudioFullSize(views, start.path, marked, toggle, onClose, durationMs = { byPath[it]?.durationMs }, actions = actions) else FileFullSize(views, start.path, marked, toggle, onClose, actions)
 }
 
 /**

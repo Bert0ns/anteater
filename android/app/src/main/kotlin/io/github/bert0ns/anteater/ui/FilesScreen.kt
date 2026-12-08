@@ -361,7 +361,7 @@ internal fun OpenWithButton(path: String) {
 
 /** A row of "Largest files", of "Largest audio" or of a file or audio category: the file's icon, the name, the folder, the size and the category's reason. A tap selects it, and a hold opens it. */
 @Composable
-internal fun FileRow(item: FileItem, selected: Boolean, reason: String? = null, onToggle: () -> Unit, onHold: () -> Unit, durationMs: Long? = null) {
+internal fun FileRow(item: FileItem, selected: Boolean, reason: String? = null, onToggle: () -> Unit, onHold: () -> Unit) {
     val file = File(item.file.path)
     val toggle = stringResource(if (selected) R.string.action_deselect else R.string.action_select)
     val open = stringResource(R.string.action_open_full_size)
@@ -377,7 +377,7 @@ internal fun FileRow(item: FileItem, selected: Boolean, reason: String? = null, 
         trailingContent = {
             // The check says it is selected without the colour alone.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(durationAndSize(durationMs, item.file.size))
+                Text(Formatter.formatShortFileSize(LocalContext.current, item.file.size))
                 if (selected) SelectedCheck()
             }
         },
@@ -396,10 +396,6 @@ internal fun FileRow(item: FileItem, selected: Boolean, reason: String? = null, 
             },
     )
 }
-
-/** An audio file's duration beside its size, "00:42 · 180 kB", or the size alone until the scan has read the duration (docs/design.md §4). */
-@Composable
-internal fun durationAndSize(durationMs: Long?, size: Long): String = listOfNotNull(durationMs?.let(::formatLength), Formatter.formatShortFileSize(LocalContext.current, size)).joinToString(" · ")
 
 /** The chip's name of a kind, "All" for null. */
 @Composable
