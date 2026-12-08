@@ -12,6 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.audio.TeeAudioProcessor.AudioBufferSink
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
@@ -191,5 +192,5 @@ internal class FakePlayer(private val lengthMs: Long = 61_000, looper: Looper = 
 internal class Players(private val lengthMs: Long = 61_000) {
     /** Filled from the loops' thread as well as the main one. */
     val made: MutableList<FakePlayer> = java.util.concurrent.CopyOnWriteArrayList()
-    val factory: (Context, Looper) -> Player = { _, looper -> FakePlayer(lengthMs, looper).also(made::add) }
+    val factory: (Context, Looper, AudioBufferSink?) -> Player = { _, looper, _ -> FakePlayer(lengthMs, looper).also(made::add) }
 }

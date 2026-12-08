@@ -72,7 +72,12 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.media3.exoplayer.audio.TeeAudioProcessor.AudioBufferSink
 import androidx.tracing.trace
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.tracing.OpenSection
@@ -86,16 +91,31 @@ internal const val STRIP_FRAMES = 5
 
 /**
  * The players of a full size view and of the loops in a grid (docs/design.md §8), made on [Looper], which every call on
- * them must then come from. A test hands in others.
+ * them must then come from. The [AudioBufferSink], when there is one, also gets the decoded sound (the audio spectrum, #635).
+ * A test hands in others.
  */
-internal val LocalPlayerFactory = staticCompositionLocalOf<(Context, Looper) -> Player> { ::exoPlayer }
+internal val LocalPlayerFactory = staticCompositionLocalOf<(Context, Looper, AudioBufferSink?) -> Player> { ::exoPlayer }
 
 /** Whether the page that reads it is the one the pager has come to rest on, so not one that is only being swiped past. */
 internal val LocalPageSettled = compositionLocalOf { false }
 
 // setLooper is marked unstable, though Media3 documents it as the way to play off the main thread.
 @OptIn(UnstableApi::class)
-private fun exoPlayer(context: Context, looper: Looper): Player = ExoPlayer.Builder(context).setLooper(looper).build()
+private fun exoPlayer(context: Context, looper: Looper, sound: AudioBufferSink?): Player {
+    val builder = ExoPlayer.Builder(context).setLooper(looper)
+    if (sound != null) {
+        builder.setRenderersFactory(
+            object : DefaultRenderersFactory(context) {
+                override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                    .setAudioProcessors(arrayOf(TeeAudioProcessor(sound)))
+                    .build()
+            },
+        )
+    }
+    return builder.build()
+}
 
 private val MOVIE_SOUND = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
 
@@ -416,7 +436,7 @@ internal fun heldSpeed(start: Float, upPx: Float, tickPx: Float): Float = ((star
 internal fun rememberVideoPlayback(startMuted: Boolean = true, loops: LoopPlayers? = null): VideoPlayback {
     val context = LocalContext.current.applicationContext
     val factory = LocalPlayerFactory.current
-    val playback = remember(context, factory, startMuted, loops) { VideoPlayback(startMuted, loops ?: LoopPlayers()) { factory(context, Looper.getMainLooper()) } }
+    val playback = remember(context, factory, startMuted, loops) { VideoPlayback(startMuted, loops ?: LoopPlayers()) { factory(context, Looper.getMainLooper(), null) } }
     DisposableEffect(playback) { onDispose { playback.release() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { playback.pause() }
     DisposableEffect(playback) {

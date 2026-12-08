@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
+import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +27,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.TeeAudioProcessor.AudioBufferSink
 import androidx.tracing.trace
 import java.io.File
 
@@ -207,12 +210,14 @@ internal class AudioPlayback(private val advance: Boolean, private val create: (
 /**
  * The [AudioPlayback] of the screen that calls this: released when the screen leaves, and paused when the app leaves the
  * screen or headphones come out. [advance] is on for a list, whose files play one after the other, and off for AudioFullSize.
+ * [sound], AudioFullSize's spectrum, also gets what the player plays.
  */
+@OptIn(UnstableApi::class) // the tee's sink, see AudioSpectrum
 @Composable
-internal fun rememberAudioPlayback(advance: Boolean): AudioPlayback {
+internal fun rememberAudioPlayback(advance: Boolean, sound: AudioBufferSink? = null): AudioPlayback {
     val context = LocalContext.current.applicationContext
     val factory = LocalPlayerFactory.current
-    val playback = remember(context, factory, advance) { AudioPlayback(advance) { factory(context, Looper.getMainLooper()) } }
+    val playback = remember(context, factory, advance, sound) { AudioPlayback(advance) { factory(context, Looper.getMainLooper(), sound) } }
     DisposableEffect(playback) { onDispose { playback.release() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { playback.pause() }
     DisposableEffect(playback) {

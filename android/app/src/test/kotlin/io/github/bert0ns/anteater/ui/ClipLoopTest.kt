@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [36])
 class ClipLoopTest {
     private val players = Players()
-    private val loop = ClipLoop { players.factory(ApplicationProvider.getApplicationContext(), it) }
+    private val loop = ClipLoop { players.factory(ApplicationProvider.getApplicationContext(), it, null) }
     private val clip = File("/sdcard/DCIM/Camera/clip.mp4")
 
     /** Runs what the loops' thread holds, then what it posted back to the main thread. */
@@ -55,7 +55,7 @@ class ClipLoopTest {
     @Test
     fun `a loop counts its player from its play until its release has ended on the loops' thread`() {
         val counting = LoopPlayers()
-        val loop = ClipLoop(players = counting) { players.factory(ApplicationProvider.getApplicationContext(), it) }
+        val loop = ClipLoop(players = counting) { players.factory(ApplicationProvider.getApplicationContext(), it, null) }
         var started = false
         loop.play(clip, null)
         loop.play(clip, null) // the same player

@@ -2,11 +2,13 @@ package io.github.bert0ns.anteater.ui
 
 import android.content.Intent
 import android.media.AudioManager
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
@@ -14,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.Lifecycle
+import androidx.media3.common.C
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -36,6 +40,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.sin
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36]) // Compose tests reach InputManager.getInstance, which SDK 37 removed
@@ -247,7 +255,55 @@ class AudioControlsTest {
         compose.onNodeWithContentDescription("Play audio").assertDoesNotExist()
     }
 
+    @Test
+    fun `the full size view shows the spectrum while the file plays and the icon while it is paused or can't play`() {
+        fullSize(listOf(FileView(one.path, one, FileKind.OTHER)), one.path)
+        compose.onNodeWithTag(ICON, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(SPECTRUM, useUnmergedTree = true).assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Play audio").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(SPECTRUM, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(ICON, useUnmergedTree = true).assertDoesNotExist()
+
+        compose.onNodeWithContentDescription("Pause audio").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(ICON, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(SPECTRUM, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a file that can't play shows the icon`() {
+        fullSize(listOf(FileView(song.path, song, FileKind.OTHER)), song.path)
+
+        compose.onNodeWithTag(ICON, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(SPECTRUM, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the spectrum plays the sound it is given, says nothing to TalkBack, and gives way to the icon when animations are removed`() {
+        var animations by mutableStateOf(true)
+        val spectrum = AudioSpectrum()
+        spectrum.flush(44_100, 1, C.ENCODING_PCM_16BIT)
+        val tone = ByteBuffer.allocate(SPECTRUM_SAMPLES * 2).order(ByteOrder.nativeOrder())
+        repeat(SPECTRUM_SAMPLES) { tone.putShort((sin(2 * PI * 1_000 * it / 44_100) * 16_000).toInt().toShort()) }
+        tone.flip()
+        spectrum.handleBuffer(tone)
+        compose.setContent { key(animations) { AudioPicture(playing = true, spectrum, speed = 1f) } }
+        compose.waitForIdle()
+        compose.onNodeWithTag(SPECTRUM, useUnmergedTree = true).assertExists().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+        assertNull(spectrum.next()) // the screen took the window
+
+        Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        animations = false
+        compose.waitForIdle()
+        compose.onNodeWithTag(ICON, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(SPECTRUM, useUnmergedTree = true).assertDoesNotExist()
+    }
+
     private companion object {
+        const val ICON = "audioIcon"
+        const val SPECTRUM = "audioSpectrum"
         const val STOP = "Stop playing"
         const val CANT_PLAY = "Can't play this audio file."
     }

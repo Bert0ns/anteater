@@ -175,7 +175,7 @@ private fun VideoCompareSlider(video: CompressibleVideo, playback: PreviewPlayba
 private fun rememberPreviewPlayback(original: File, clip: VideoPreview.Ready, loops: LoopPlayers): PreviewPlayback {
     val context = LocalContext.current.applicationContext
     val factory = LocalPlayerFactory.current
-    val playback = remember(original, clip, factory) { PreviewPlayback(original, clip) { factory(context, Looper.getMainLooper()) } }
+    val playback = remember(original, clip, factory) { PreviewPlayback(original, clip) { factory(context, Looper.getMainLooper(), null) } }
     DisposableEffect(playback) {
         loops.afterRelease(playback::start)
         onDispose { playback.release() }
