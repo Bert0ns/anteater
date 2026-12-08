@@ -28,7 +28,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.audio.TeeAudioProcessor.AudioBufferSink
 import androidx.tracing.trace
 import java.io.File
 
@@ -48,9 +47,10 @@ private val AUDIO_SOUND = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setC
  * plays, plays one file at a time with audio focus, never loops, and [release]s it when its screen leaves. The speed is the
  * session's: it stays across files until the playback is released. With [advance], a file that ends starts the next playable
  * one of the [queue], as a list does; without it, as in the full size view, a file that ends stays at its end.
+ * [onReset] runs when what the player hears no longer follows on from before: a new file, a seek or a stop.
  * Everything runs on the main thread, where the player is made.
  */
-internal class AudioPlayback(private val advance: Boolean, private val create: () -> Player) {
+internal class AudioPlayback(private val advance: Boolean, private val onReset: () -> Unit = {}, private val create: () -> Player) {
     private var player: Player? = null
 
     /** The paths the list shows, in order, which a file that ends advances through. */
@@ -111,6 +111,7 @@ internal class AudioPlayback(private val advance: Boolean, private val create: (
             it.setAudioAttributes(AUDIO_SOUND, true)
             player = it
         }
+        onReset()
         if (loaded == path) {
             player.seekTo(atMs)
         } else {
@@ -130,7 +131,10 @@ internal class AudioPlayback(private val advance: Boolean, private val create: (
         if (playing) {
             player.playWhenReady = false
         } else {
-            if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+            if (player.playbackState == Player.STATE_ENDED) {
+                onReset()
+                player.seekTo(0)
+            }
             player.playWhenReady = true
         }
         sync()
@@ -139,6 +143,7 @@ internal class AudioPlayback(private val advance: Boolean, private val create: (
     /** Moves [path] to [ms], and starts it there when it is not the file loaded. */
     fun seekTo(path: String, ms: Long) {
         if (loaded != path) return play(path, ms)
+        onReset()
         player?.seekTo(ms)
         sync()
     }
@@ -174,6 +179,7 @@ internal class AudioPlayback(private val advance: Boolean, private val create: (
 
     /** Lets go of the file, and of a "Can't play", and keeps the player for the next one. */
     fun stop() {
+        onReset()
         player?.run {
             trace("Audio.stop") {
                 stop()
@@ -210,14 +216,14 @@ internal class AudioPlayback(private val advance: Boolean, private val create: (
 /**
  * The [AudioPlayback] of the screen that calls this: released when the screen leaves, and paused when the app leaves the
  * screen or headphones come out. [advance] is on for a list, whose files play one after the other, and off for AudioFullSize.
- * [sound], AudioFullSize's spectrum, also gets what the player plays.
+ * [sound], AudioFullSize's spectrum, also gets what the player plays, and forgets it on a new file, a seek or a stop.
  */
 @OptIn(UnstableApi::class) // the tee's sink, see AudioSpectrum
 @Composable
-internal fun rememberAudioPlayback(advance: Boolean, sound: AudioBufferSink? = null): AudioPlayback {
+internal fun rememberAudioPlayback(advance: Boolean, sound: AudioSpectrum? = null): AudioPlayback {
     val context = LocalContext.current.applicationContext
     val factory = LocalPlayerFactory.current
-    val playback = remember(context, factory, advance, sound) { AudioPlayback(advance) { factory(context, Looper.getMainLooper(), sound) } }
+    val playback = remember(context, factory, advance, sound) { AudioPlayback(advance, { sound?.clear() }) { factory(context, Looper.getMainLooper(), sound) } }
     DisposableEffect(playback) { onDispose { playback.release() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { playback.pause() }
     DisposableEffect(playback) {

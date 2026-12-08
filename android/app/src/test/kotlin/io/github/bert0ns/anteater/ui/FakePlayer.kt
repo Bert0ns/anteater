@@ -192,5 +192,8 @@ internal class FakePlayer(private val lengthMs: Long = 61_000, looper: Looper = 
 internal class Players(private val lengthMs: Long = 61_000) {
     /** Filled from the loops' thread as well as the main one. */
     val made: MutableList<FakePlayer> = java.util.concurrent.CopyOnWriteArrayList()
-    val factory: (Context, Looper, AudioBufferSink?) -> Player = { _, looper, _ -> FakePlayer(lengthMs, looper).also(made::add) }
+
+    /** The sink each player was made with, in the order of [made]. */
+    val sinks: MutableList<AudioBufferSink?> = java.util.concurrent.CopyOnWriteArrayList()
+    val factory: (Context, Looper, AudioBufferSink?) -> Player = { _, looper, sink -> FakePlayer(lengthMs, looper).also { sinks.add(sink) }.also(made::add) }
 }

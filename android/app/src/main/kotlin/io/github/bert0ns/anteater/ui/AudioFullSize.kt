@@ -38,7 +38,9 @@ internal fun AudioFullSize(
     actions: @Composable ColumnScope.(FileView) -> Unit,
 ) {
     val context = LocalContext.current
-    val spectrum = remember { AudioSpectrum() }
+    // With animations removed there is no spectrum, so the player has no tee and no FFT runs.
+    val animations = rememberAnimations()
+    val spectrum = remember(animations) { if (animations) AudioSpectrum() else null }
     val playback = rememberAudioPlayback(advance = false, spectrum)
     val paths = files.map { it.path }
     // A file that leaves the list while it plays, by a trash or an exclusion, stops.
@@ -76,7 +78,7 @@ internal fun AudioFullSize(
 
 /** The page behind the bar: the audio icon, or the spectrum while the file plays. A tap plays or pauses the file, and a swipe down closes the view. */
 @Composable
-private fun AudioPage(path: String, playback: AudioPlayback, spectrum: AudioSpectrum, onClose: () -> Unit) {
+private fun AudioPage(path: String, playback: AudioPlayback, spectrum: AudioSpectrum?, onClose: () -> Unit) {
     val bar = LocalFullSizeBar.current
     val playable = canPlayAudio(path) && playback.failed != path
     val tap = stringResource(if (playback.loaded == path && playback.playing) R.string.audio_pause else R.string.audio_play)

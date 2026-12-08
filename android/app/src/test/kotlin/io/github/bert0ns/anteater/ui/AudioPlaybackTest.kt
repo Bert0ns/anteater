@@ -24,6 +24,23 @@ class AudioPlaybackTest {
     private fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
 
     @Test
+    fun `a new file, a seek and a stop reset what the spectrum has heard, and a pause keeps it`() {
+        var resets = 0
+        val playback = AudioPlayback(advance = false, onReset = { resets++ }) { FakePlayer().also(players::add) }
+
+        playback.play(one)
+        assertEquals(1, resets)
+        playback.seekTo(one, 5_000)
+        assertEquals(2, resets)
+        playback.toggle(one)
+        assertEquals(2, resets)
+        playback.play(two)
+        assertEquals(3, resets)
+        playback.stop()
+        assertEquals(4, resets)
+    }
+
+    @Test
     fun `nothing makes a player until a file plays`() {
         list.setQueue(listOf(one, two))
         list.cycleSpeed()
