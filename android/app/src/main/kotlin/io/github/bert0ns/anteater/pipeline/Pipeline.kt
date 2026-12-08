@@ -27,6 +27,7 @@ import io.github.bert0ns.anteater.detectors.MissingEmbedding
 import io.github.bert0ns.anteater.detectors.NearDuplicateDetector
 import io.github.bert0ns.anteater.detectors.Photo
 import io.github.bert0ns.anteater.detectors.ScreenshotDetector
+import io.github.bert0ns.anteater.detectors.ShortAudioDetector
 import io.github.bert0ns.anteater.detectors.ShortClipsDetector
 import io.github.bert0ns.anteater.detectors.StickerDetector
 import io.github.bert0ns.anteater.detectors.TakesDetector
@@ -93,8 +94,8 @@ val DETECTORS: List<Detector> = listOf(
     StickerDetector(),
 )
 
-/** The detectors of files, run in the last phase of the normal scan (docs/design.md §5). */
-val FILE_DETECTORS: List<Detector> = listOf(EmptyTemporaryDetector(), InstalledApkDetector())
+/** The detectors of single files and audio, run in the last phase of the normal scan, after the audio durations are read (docs/design.md §5). */
+val FILE_DETECTORS: List<Detector> = listOf(EmptyTemporaryDetector(), InstalledApkDetector(), ShortAudioDetector())
 
 /**
  * The detectors that read no embedding and still skip a sticker. A sticker is listed under STICKER only and its signal there already gives
@@ -117,14 +118,14 @@ val VIDEO_ONLY_CATEGORIES: Set<Category> =
 
 /** The categories that have a detector for files, in the order of [Category]: the ones the Files tab lists (docs/design.md §8). */
 val FILE_CATEGORIES: Set<Category> =
-    (FILE_DETECTORS.mapNotNull { it.category } + GROUP_DETECTORS.filter { MediaType.FILE in it.mediaTypes }.mapNotNull { it.category }).sorted().toSet()
+    (FILE_DETECTORS.filter { MediaType.FILE in it.mediaTypes }.mapNotNull { it.category } + GROUP_DETECTORS.filter { MediaType.FILE in it.mediaTypes }.mapNotNull { it.category }).sorted().toSet()
 
 /** The categories that have a detector for audio: the ones the Audio tab lists (docs/design.md §8). */
 val AUDIO_CATEGORIES: Set<Category> =
-    GROUP_DETECTORS.filter { MediaType.AUDIO in it.mediaTypes }.mapNotNull { it.category }.sorted().toSet()
+    (FILE_DETECTORS.filter { MediaType.AUDIO in it.mediaTypes }.mapNotNull { it.category } + GROUP_DETECTORS.filter { MediaType.AUDIO in it.mediaTypes }.mapNotNull { it.category }).sorted().toSet()
 
-/** The categories whose detectors take only files, which the Photos tab leaves out too. */
-val FILE_ONLY_CATEGORIES: Set<Category> = FILE_CATEGORIES - DETECTOR_CATEGORIES
+/** The categories whose detectors take only files or audio, which the Photos tab leaves out too. */
+val FILE_ONLY_CATEGORIES: Set<Category> = (FILE_CATEGORIES + AUDIO_CATEGORIES) - DETECTOR_CATEGORIES
 
 /** The categories that have a detector for videos: the ones the Videos tab lists (docs/design.md §8). */
 val VIDEO_DETECTOR_CATEGORIES: Set<Category> =
@@ -351,8 +352,9 @@ class Pipeline(
 
         if (images) {
             imageSteps(found, stats, progress)
-            fileSteps(found, stats, progress)
+            // The durations come first: SHORT_AUDIO reads them.
             audioDurations(found, stats, progress)
+            fileSteps(found, stats, progress)
             // The group detectors of the other files and of the audio, such as their exact duplicates, end the normal scan (docs/design.md §5).
             groupSteps(MediaType.FILE, found, emptyMap(), "", null, stats, progress)
             groupSteps(MediaType.AUDIO, found, emptyMap(), "", null, stats, progress)
@@ -411,15 +413,19 @@ class Pipeline(
     }
 
     /**
-     * Runs the detectors of files, in the last phase of the normal scan. What they say can change with the file untouched,
-     * such as when its app is installed or removed, so they run on every scan and only what changed is written.
+     * Runs the detectors of files and audio, in the last phase of the normal scan. What they say can change with the file untouched,
+     * such as when its app is installed or removed, so they run on every scan and only what changed is written. An audio file is
+     * analyzed once its duration is known, so a later scan that reads it analyzes it then.
      */
     private suspend fun fileSteps(found: Set<String>, stats: Stats, progress: Progress) {
         if (fileDetectors.isEmpty()) return
-        val files = index.images(setOf(MediaType.FILE)).filter { it.path in found }
-        val work = fileDetectors.map { detector -> detector to files.filter(detector::accepts) }.filter { it.second.isNotEmpty() }
+        val types = fileDetectors.flatMap { it.mediaTypes }.toSet()
+        val durations = if (MediaType.AUDIO in types) index.audioDurations() else emptyMap()
+        val files = index.images(types).filter { it.path in found && (it.mediaType != MediaType.AUDIO || it.path in durations) }
+        val work = fileDetectors.map { detector -> detector to files.filter { it.mediaType in detector.mediaTypes && detector.accepts(it) } }
+            .filter { it.second.isNotEmpty() }
         if (work.isEmpty()) return
-        val context = AnalysisContext(packages = packages)
+        val context = AnalysisContext(packages = packages, duration = { durations[it.path] })
         phase("fileDetectors", stats) {
             for ((detector, accepted) in work) {
                 progress(detector.id, 0, accepted.size)

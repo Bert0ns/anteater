@@ -5,10 +5,10 @@ Run it from anywhere: python3 lab/scripts/check_parity.py
 It reads the sources with regular expressions, so it needs no dependencies. Per detector (matched
 by id) it compares the version, the media types it accepts (images only when it declares none, and
 it fails on a declaration it cannot read) and every numeric constant with an UPPER_CASE name and
-every list of extensions; for the ranker, the thresholds, the video thresholds, the sensitivity
-presets' tables, the protection weights and its constants. Everything must exist on both sides,
-except what LAB_ONLY (detectors not ported yet), ANDROID_ONLY (detectors the lab cannot run) and
-ONE_SIDED (implementation details) list.
+every list of extensions or folder names; for the ranker, the thresholds, the video and audio
+thresholds, the sensitivity presets' tables, the protection weights and its constants. Everything
+must exist on both sides, except what LAB_ONLY (detectors not ported yet), ANDROID_ONLY (detectors
+the lab cannot run) and ONE_SIDED (implementation details) list.
 It also compares the ids of the detectors a sticker skips, SKIPPED_ON_STICKERS in each pipeline,
 the constants of the frames sampled from a video (frames.py and frames/Frames.kt), those of the
 walk, HEAD_RULES_VERSION among them, and its brand lists (sources.py and
@@ -62,12 +62,14 @@ ANDROID_MEDIA_TYPES = re.compile(
     rf"(?:(MediaType\.entries\.toSet\(\))|setOf\({LISTED}\))[ \t]*(?://.*)?$",
     re.M,
 )
-# A list of extensions in one string, which the numbers above leave out.
-EXTENSION_LIST = re.compile(r'\b([A-Z_]+_EXTENSIONS) = "([^"]*)"')
+# A list of extensions or folder names in one string, which the numbers above leave out.
+EXTENSION_LIST = re.compile(r'\b([A-Z_]+_(?:EXTENSIONS|FOLDERS)) = "([^"]*)"')
 SKIPPED = re.compile(r"^(?:val )?SKIPPED_ON_STICKERS\b.*$", re.M)
-# The tables of the ranker besides THRESHOLDS: the videos' and the sensitivity presets'.
+# The tables of the ranker besides THRESHOLDS: the videos', the audio's and the sensitivity
+# presets'.
 OTHER_THRESHOLDS = re.compile(
-    r"^(?:val )?(VIDEO_THRESHOLDS|(?:CONSERVATIVE|AGGRESSIVE)(?:_VIDEO)?_THRESHOLDS)\b"
+    r"^(?:val )?((?:VIDEO|AUDIO)_THRESHOLDS"
+    r"|(?:CONSERVATIVE|AGGRESSIVE)(?:_VIDEO|_AUDIO)?_THRESHOLDS)\b"
     r"[^=\n]*=.*?^[)}]",
     re.M | re.S,
 )

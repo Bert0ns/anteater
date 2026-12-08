@@ -46,6 +46,13 @@ the photos' slider, which could hide it without a word (docs/design.md, 6.1 and 
 not listed here has one threshold for both. Picked from the sweep of the video labels
 (docs/design.md, 5). Keep them equal to the app's."""
 
+AUDIO_THRESHOLDS = {
+    Category.SHORT_AUDIO: 0.5,
+}
+"""The threshold of a category for audio, as `VIDEO_THRESHOLDS` is for videos. SHORT_AUDIO's is the
+lowest score it gives, so the default lists every audio file under the maintainer's 4.5 s cut
+(docs/design.md, 5). Keep them equal to the app's."""
+
 CONSERVATIVE_THRESHOLDS = {
     Category.NEAR_DUPLICATE: 0.7,
     Category.BURST: 0.6,
@@ -60,6 +67,9 @@ CONSERVATIVE_VIDEO_THRESHOLDS = {
     Category.BAD_EXPOSURE: 0.7,
     Category.SHORT_CLIPS: 0.45,
 }
+CONSERVATIVE_AUDIO_THRESHOLDS = {
+    Category.SHORT_AUDIO: 0.65,
+}
 AGGRESSIVE_THRESHOLDS = {
     Category.NEAR_DUPLICATE: 0.3,
     Category.BLURRY: 0.2,
@@ -73,8 +83,8 @@ AGGRESSIVE_VIDEO_THRESHOLDS = {
     Category.SHORT_CLIPS: 0.2,
 }
 """Where the sensitivity presets differ from the defaults: a category a preset does not list keeps
-its default, so a retuned default reaches that preset too (docs/design.md, 6.1). Keep them equal to
-the app's."""
+its default, so a retuned default reaches that preset too (docs/design.md, 6.1). No aggressive
+table for audio: SHORT_AUDIO's default already lists all it flags. Keep them equal to the app's."""
 
 
 class Preset(StrEnum):
@@ -86,14 +96,20 @@ class Preset(StrEnum):
     """A longer review that misses less."""
 
 
-def preset_thresholds(preset: Preset) -> tuple[dict[Category, float], dict[Category, float]]:
-    """The photos' thresholds and the videos' of a preset, as `Ranker` takes them."""
-    photos, videos = {
-        Preset.CONSERVATIVE: (CONSERVATIVE_THRESHOLDS, CONSERVATIVE_VIDEO_THRESHOLDS),
-        Preset.BALANCED: ({}, {}),
-        Preset.AGGRESSIVE: (AGGRESSIVE_THRESHOLDS, AGGRESSIVE_VIDEO_THRESHOLDS),
+def preset_thresholds(
+    preset: Preset,
+) -> tuple[dict[Category, float], dict[Category, float], dict[Category, float]]:
+    """The photos' thresholds, the videos' and the audio's of a preset, as `Ranker` takes them."""
+    photos, videos, audio = {
+        Preset.CONSERVATIVE: (
+            CONSERVATIVE_THRESHOLDS,
+            CONSERVATIVE_VIDEO_THRESHOLDS,
+            CONSERVATIVE_AUDIO_THRESHOLDS,
+        ),
+        Preset.BALANCED: ({}, {}, {}),
+        Preset.AGGRESSIVE: (AGGRESSIVE_THRESHOLDS, AGGRESSIVE_VIDEO_THRESHOLDS, {}),
     }[preset]
-    return THRESHOLDS | photos, VIDEO_THRESHOLDS | videos
+    return THRESHOLDS | photos, VIDEO_THRESHOLDS | videos, AUDIO_THRESHOLDS | audio
 
 
 PROTECTION_WEIGHTS = {Protection.FACES: 0.5, Protection.FAVORITE: 0.8, Protection.ALBUM: 0.6}
@@ -129,9 +145,11 @@ class Ranker:
         self,
         thresholds: Mapping[Category, float] = THRESHOLDS,
         video_thresholds: Mapping[Category, float] = VIDEO_THRESHOLDS,
+        audio_thresholds: Mapping[Category, float] = AUDIO_THRESHOLDS,
     ) -> None:
         self.thresholds = thresholds
         self.video_thresholds = {**thresholds, **video_thresholds}
+        self.audio_thresholds = {**thresholds, **audio_thresholds}
 
     def rank(
         self,
@@ -207,7 +225,11 @@ class Ranker:
         return dict(groups)
 
     def _limits(self, image: IndexedMedia) -> Mapping[Category, float]:
-        return self.video_thresholds if image.ref.media_type is MediaType.VIDEO else self.thresholds
+        if image.ref.media_type is MediaType.VIDEO:
+            return self.video_thresholds
+        if image.ref.media_type is MediaType.AUDIO:
+            return self.audio_thresholds
+        return self.thresholds
 
 
 def _passes(signal: Signal, limits: Mapping[Category, float]) -> bool:

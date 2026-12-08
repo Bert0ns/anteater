@@ -65,6 +65,7 @@
     <string name="category_takes">Takes of one moment</string>
     <string name="category_short_clips">Short clips</string>
     <string name="category_empty_temporary">Empty and temporary files</string>
+    <string name="category_short_audio">Short audio</string>
     <string name="category_installed_apk">Installed APKs</string>
     <string name="category_coming_soon">Coming soon</string>
     <plurals name="candidates">
@@ -388,6 +389,7 @@
     <string name="reason_take_plain">One of several takes of one moment</string>
     <string name="reason_short_take">A short take, then a longer one of the same moment</string>
     <string name="reason_short_clip">A short clip</string>
+    <string name="reason_short_audio">A very short recording</string>
     <string name="reason_short_clip_photo">A short clip taken within a minute of a photo</string>
     <string name="reason_short_clip_gif">A short clip with no sound and a low resolution, like a GIF</string>
     <string name="settings_about">About</string>
@@ -459,6 +461,21 @@
     <string name="thresholds_reset">Reset to defaults</string>
     <!-- What a screen reader says of a slider under "Videos", so it differs from the one of the same category under "Photos". -->
     <string name="thresholds_slider_videos">%1$s, videos</string>
+    <!-- The same under "Audio". -->
+    <string name="thresholds_slider_audio">%1$s, audio</string>
+    <!-- The counts under "Audio" on the thresholds screen. -->
+    <plurals name="candidates_audio">
+        <item quantity="one">%d audio file to review</item>
+        <item quantity="other">%d audio files to review</item>
+    </plurals>
+    <plurals name="thresholds_more_audio">
+        <item quantity="one">%d audio file more than at the default</item>
+        <item quantity="other">%d audio files more than at the default</item>
+    </plurals>
+    <plurals name="thresholds_fewer_audio">
+        <item quantity="one">%d audio file fewer than at the default</item>
+        <item quantity="other">%d audio files fewer than at the default</item>
+    </plurals>
     <string name="settings_excluded_folders">Excluded folders</string>
     <string name="settings_no_excluded_folders">No folders are excluded. Exclude one from the storage map, or from an image or video at full size.</string>
     <string name="settings_hidden_folders">Hidden app folders</string>

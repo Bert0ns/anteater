@@ -612,6 +612,10 @@ private fun AppContent(model: ReviewViewModel) {
                             videoDefaultCounts = state.videoDefaultCounts,
                             onChangeVideo = model::setVideoThreshold,
                             onPreset = model::applyPreset,
+                            audioThresholds = state.audioThresholds,
+                            audioCounts = state.audioThresholdCounts,
+                            audioDefaultCounts = state.audioDefaultCounts,
+                            onChangeAudio = model::setAudioThreshold,
                         )
                         Screen.StorageMap -> StorageMapScreen(
                             currentFolder = state.storageMap.lastOrNull() ?: Folder.EMPTY,

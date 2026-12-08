@@ -10,7 +10,13 @@ import numpy as np
 
 from anteater_lab import hashing
 from anteater_lab.imaging import Pixels
-from anteater_lab.metadata import ImageMetadata, VideoMetadata, read_metadata, read_video_metadata
+from anteater_lab.metadata import (
+    ImageMetadata,
+    VideoMetadata,
+    read_audio_duration_ms,
+    read_metadata,
+    read_video_metadata,
+)
 from anteater_lab.model import Category, FrameMeasures, MediaRef, MediaType, Signal
 from anteater_lab.screens import SCREEN_SIZES
 
@@ -79,6 +85,8 @@ class AnalysisContext:
     which change when they do. Cheap queries: a detector that is up to date loads nothing."""
     screen_sizes: Collection[tuple[int, int]] = SCREEN_SIZES
     """Known screen resolutions as (short side, long side)."""
+    duration: Callable[[MediaRef], int | None] = lambda audio: read_audio_duration_ms(audio.path)
+    """An audio file's duration in milliseconds, None when it has none."""
     pixels: Callable[[MediaRef], Pixels] = lambda image: Pixels(image.path)
     """The image's pixels. The pipeline gives the detectors of one image the same `Pixels`, so
     they share what it loads, and drops it with the image. By default each call loads anew."""

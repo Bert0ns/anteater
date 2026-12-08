@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater.review
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.bert0ns.anteater.model.Category
+import io.github.bert0ns.anteater.ranker.AUDIO_THRESHOLDS
 import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
@@ -13,7 +14,7 @@ import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
  * lab's. A threshold is at least [MIN]: a best copy of a duplicate or burst group has score 0, and
  * only a threshold above 0 keeps it from being suggested (§7). A category in [FIXED] always has its
  * default: a stored override from an older version is ignored. The categories of [VIDEO_THRESHOLDS] have a second threshold for
- * videos, stored under a key of its own, so the photos' slider never reaches a video (§8).
+ * videos, stored under a key of its own, so the photos' slider never reaches a video (§8), and those of [AUDIO_THRESHOLDS] one for audio.
  */
 class Thresholds(private val preferences: SharedPreferences) {
     val values: Map<Category, Float>
@@ -41,20 +42,36 @@ class Thresholds(private val preferences: SharedPreferences) {
         }
     }
 
+    /** The thresholds of the audio, for the categories that have one. */
+    val audioValues: Map<Category, Float>
+        get() = AUDIO_THRESHOLDS.mapValues { (category, default) -> preferences.getFloat(audioKey(category), default).takeIf { it in RANGE } ?: default }
+
+    fun setAudio(category: Category, value: Float) {
+        require(category in AUDIO_THRESHOLDS) { "$category has no threshold for audio" }
+        require(value in RANGE) { "not a threshold: $value" }
+        preferences.edit {
+            if (value == AUDIO_THRESHOLDS[category]) remove(audioKey(category)) else putFloat(audioKey(category), value)
+        }
+    }
+
     /** Sets every slider to the [preset]'s value. What equals a default is not stored, so Balanced is [reset]. */
     fun apply(preset: Preset) {
         for ((category, value) in preset.thresholds) if (category !in FIXED) this[category] = value
         for ((category, value) in preset.videoThresholds) setVideo(category, value)
+        for ((category, value) in preset.audioThresholds) setAudio(category, value)
     }
 
     fun reset() = preferences.edit {
         THRESHOLDS.keys.forEach { remove(key(it)) }
         VIDEO_THRESHOLDS.keys.forEach { remove(videoKey(it)) }
+        AUDIO_THRESHOLDS.keys.forEach { remove(audioKey(it)) }
     }
 
     private fun key(category: Category) = "threshold_${category.name}"
 
     private fun videoKey(category: Category) = "video_threshold_${category.name}"
+
+    private fun audioKey(category: Category) = "audio_threshold_${category.name}"
 
     companion object {
         const val MIN = 0.05f

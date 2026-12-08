@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater.review
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.model.Category
+import io.github.bert0ns.anteater.ranker.AUDIO_THRESHOLDS
 import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
@@ -139,9 +140,29 @@ class ThresholdsTest {
     }
 
     @Test
+    fun `an audio threshold is stored apart, set by a preset, and reset with the others`() {
+        Thresholds(preferences).setAudio(Category.SHORT_AUDIO, 0.8f)
+        assertEquals(mapOf(Category.SHORT_AUDIO to 0.8f), Thresholds(preferences).audioValues)
+        assertEquals(THRESHOLDS, Thresholds(preferences).values)
+
+        Thresholds(preferences).apply(Preset.CONSERVATIVE)
+        assertEquals(Preset.CONSERVATIVE.audioThresholds, Thresholds(preferences).audioValues)
+
+        Thresholds(preferences).reset()
+        assertEquals(AUDIO_THRESHOLDS, Thresholds(preferences).audioValues)
+        assertEquals(emptyMap<String, Any>(), preferences.all)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `a category with no audio detector has no audio threshold to set`() {
+        Thresholds(preferences).setAudio(Category.BLURRY, 0.5f)
+    }
+
+    @Test
     fun `balanced replaces every override with the defaults`() {
         Thresholds(preferences).apply(Preset.CONSERVATIVE)
         Thresholds(preferences)[Category.BLURRY] = 0.75f
+        Thresholds(preferences).setAudio(Category.SHORT_AUDIO, 0.9f)
 
         Thresholds(preferences).apply(Preset.BALANCED)
 

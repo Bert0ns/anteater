@@ -41,6 +41,9 @@ enum class Category(override val value: String) : Kind {
     /** Files only. */
     EMPTY_TEMPORARY("empty_temporary"),
 
+    /** Audio only. */
+    SHORT_AUDIO("short_audio"),
+
     /** Files only, and Android only: the lab cannot see the installed packages. */
     INSTALLED_APK("installed_apk"),
 }

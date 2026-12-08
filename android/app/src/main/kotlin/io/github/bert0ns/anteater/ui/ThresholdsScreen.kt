@@ -35,6 +35,7 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.DETECTOR_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.VIDEO_ONLY_CATEGORIES
+import io.github.bert0ns.anteater.ranker.AUDIO_THRESHOLDS
 import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
@@ -42,9 +43,9 @@ import io.github.bert0ns.anteater.review.Thresholds
 import kotlin.math.roundToInt
 
 /**
- * The score a signal needs to make an image a candidate, per category (docs/design.md §6.1), in the two sections Clean has. A
- * slider shows under "Videos" only for a category whose video score is graded, which has a threshold of its own, so the photos'
- * slider never hides a video without a word (§8).
+ * The score a signal needs to make an image a candidate, per category (docs/design.md §6.1), in a section for photos, videos and
+ * audio. A slider shows under "Videos" only for a category whose video score is graded, which has a threshold of its own, so the
+ * photos' slider never hides a video without a word (§8). "Audio" holds the categories of [AUDIO_THRESHOLDS] the same way.
  */
 @Composable
 fun ThresholdsScreen(
@@ -59,6 +60,10 @@ fun ThresholdsScreen(
     videoDefaultCounts: Map<Category, Int> = emptyMap(),
     onChangeVideo: (Category, Float) -> Unit = { _, _ -> },
     onPreset: (Preset) -> Unit = {},
+    audioThresholds: Map<Category, Float> = AUDIO_THRESHOLDS,
+    audioCounts: Map<Category, Int> = emptyMap(),
+    audioDefaultCounts: Map<Category, Int> = emptyMap(),
+    onChangeAudio: (Category, Float) -> Unit = { _, _ -> },
 ) {
     val haptics = LocalHapticFeedback.current
     LazyColumn(modifier.fillMaxSize()) {
@@ -67,8 +72,9 @@ fun ThresholdsScreen(
             Text(stringResource(R.string.thresholds_direction), Modifier.padding(16.dp))
         }
         item {
-            // One choice for both sections: the preset the sliders match, if any.
-            Presets(Preset.entries.firstOrNull { it.thresholds == thresholds && it.videoThresholds == videoThresholds }, {
+            // One choice for every section: the preset the sliders match, if any.
+            val selected = Preset.entries.firstOrNull { it.thresholds == thresholds && it.videoThresholds == videoThresholds && it.audioThresholds == audioThresholds }
+            Presets(selected, {
                 haptics.performHapticFeedback(Haptic.TICK.type)
                 onPreset(it)
             })
@@ -80,6 +86,10 @@ fun ThresholdsScreen(
         item { SectionHeader(stringResource(R.string.tab_videos)) }
         items(Category.entries.filter { it in VIDEO_THRESHOLDS }, key = { "video-$it" }) { category ->
             ThresholdRow(category, videoThresholds[category] ?: VIDEO_THRESHOLDS.getValue(category), videoCounts[category] ?: 0, videoDefaultCounts[category], onChangeVideo, haptics, MediaType.VIDEO)
+        }
+        item { SectionHeader(stringResource(R.string.tab_audio)) }
+        items(Category.entries.filter { it in AUDIO_THRESHOLDS }, key = { "audio-$it" }) { category ->
+            ThresholdRow(category, audioThresholds[category] ?: AUDIO_THRESHOLDS.getValue(category), audioCounts[category] ?: 0, audioDefaultCounts[category], onChangeAudio, haptics, MediaType.AUDIO)
         }
         item {
             OutlinedButton({
@@ -125,8 +135,12 @@ private fun ThresholdRow(category: Category, value: Float, count: Int, defaultCo
     val change = count - (defaultCount ?: count)
     var shown by remember(value) { mutableFloatStateOf(value) }
     val name = categoryName(category, mediaType)
-    // Two sliders of one category stand under the two sections: a screen reader tells them apart.
-    val description = if (mediaType == MediaType.VIDEO) stringResource(R.string.thresholds_slider_videos, name) else name
+    // Sliders of one category stand under several sections: a screen reader tells them apart.
+    val description = when (mediaType) {
+        MediaType.VIDEO -> stringResource(R.string.thresholds_slider_videos, name)
+        MediaType.AUDIO -> stringResource(R.string.thresholds_slider_audio, name)
+        else -> name
+    }
     ListItem(
         headlineContent = { Text(name) },
         supportingContent = {
@@ -145,11 +159,15 @@ private fun ThresholdRow(category: Category, value: Float, count: Int, defaultCo
                     colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
                     modifier = Modifier.semantics { contentDescription = description },
                 )
-                val videos = mediaType == MediaType.VIDEO
-                Text(pluralStringResource(if (videos) R.plurals.candidates_videos else R.plurals.candidates, count, count))
+                val (listed, more, fewer) = when (mediaType) {
+                    MediaType.VIDEO -> Triple(R.plurals.candidates_videos, R.plurals.thresholds_more_videos, R.plurals.thresholds_fewer_videos)
+                    MediaType.AUDIO -> Triple(R.plurals.candidates_audio, R.plurals.thresholds_more_audio, R.plurals.thresholds_fewer_audio)
+                    else -> Triple(R.plurals.candidates, R.plurals.thresholds_more, R.plurals.thresholds_fewer)
+                }
+                Text(pluralStringResource(listed, count, count))
                 when {
-                    change > 0 -> Text(pluralStringResource(if (videos) R.plurals.thresholds_more_videos else R.plurals.thresholds_more, change, change))
-                    change < 0 -> Text(pluralStringResource(if (videos) R.plurals.thresholds_fewer_videos else R.plurals.thresholds_fewer, -change, -change))
+                    change > 0 -> Text(pluralStringResource(more, change, change))
+                    change < 0 -> Text(pluralStringResource(fewer, -change, -change))
                 }
             }
         },

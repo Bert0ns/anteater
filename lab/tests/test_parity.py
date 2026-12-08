@@ -429,6 +429,45 @@ def test_a_different_temporary_extension_list_is_a_mismatch():
     ]
 
 
+def test_a_different_list_of_excluded_folders_is_a_mismatch():
+    lab = '    id = "d"\nEXCLUDED_FOLDERS = "ringtones alarms"\n'
+    android = 'override val id = "d"\nconst val EXCLUDED_FOLDERS = "alarms notifications"\n'
+
+    found_lab = parity.values(lab, parity.LAB_ID, parity.LAB_VERSION, parity.LAB_CONSTANT)
+    found_android = parity.values(
+        android, parity.ANDROID_ID, parity.ANDROID_VERSION, parity.ANDROID_CONSTANT
+    )
+
+    assert parity.mismatches(found_lab, found_android) == [
+        "d.EXCLUDED_FOLDERS: lab alarms ringtones, android alarms notifications"
+    ]
+
+
+def test_the_audio_tables_are_compared_apart_from_the_photos():
+    lab = (
+        "THRESHOLDS = {\n    Category.BLURRY: 0.4,\n}\n"
+        "AUDIO_THRESHOLDS = {\n    Category.SHORT_AUDIO: 0.5,\n}\n"
+        "CONSERVATIVE_AUDIO_THRESHOLDS = {\n    Category.SHORT_AUDIO: 0.65,\n}\n"
+    )
+    android = (
+        "val THRESHOLDS: Map<Category, Float> = mapOf(\n    Category.BLURRY to 0.4f,\n)\n"
+        "val AUDIO_THRESHOLDS: Map<Category, Float> = mapOf(\n"
+        "    Category.SHORT_AUDIO to 0.5f,\n)\n"
+        "val CONSERVATIVE_AUDIO_THRESHOLDS: Map<Category, Float> = mapOf(\n"
+        "    Category.SHORT_AUDIO to 0.7f,\n)\n"
+    )
+
+    found_lab = parity.values(lab, parity.LAB_ID, parity.LAB_VERSION, parity.LAB_CONSTANT, "ranker")
+    found_android = parity.values(
+        android, parity.ANDROID_ID, parity.ANDROID_VERSION, parity.ANDROID_CONSTANT, "ranker"
+    )
+
+    assert found_lab["ranker.audio.Category.SHORT_AUDIO"] == "0.5"
+    assert parity.mismatches(found_lab, found_android) == [
+        "ranker.conservative_audio.Category.SHORT_AUDIO: lab 0.65, android 0.7"
+    ]
+
+
 def test_the_ogg_tails_are_read_from_each_side():
     lab = parity.audio_duration("OGG_TAILS = (8 * 1024, 128 * 1024)\n", parity.LAB_CONSTANT)
     android = parity.audio_duration(

@@ -96,6 +96,7 @@
     <string name="category_takes">Riprese dello stesso momento</string>
     <string name="category_short_clips">Clip brevi</string>
     <string name="category_empty_temporary">File vuoti e temporanei</string>
+    <string name="category_short_audio">Audio brevi</string>
     <string name="category_installed_apk">APK già installati</string>
     <string name="category_coming_soon">In arrivo</string>
     <plurals name="candidates">
@@ -441,6 +442,7 @@
     <string name="reason_take_plain">Una di più riprese dello stesso momento</string>
     <string name="reason_short_take">Una ripresa breve, poi una più lunga dello stesso momento</string>
     <string name="reason_short_clip">Una clip breve</string>
+    <string name="reason_short_audio">Una registrazione brevissima</string>
     <string name="reason_short_clip_photo">Una clip breve girata a meno di un minuto da una foto</string>
     <string name="reason_short_clip_gif">Una clip breve senza audio e a bassa risoluzione, come una GIF</string>
     <string name="settings_about">Informazioni</string>
@@ -515,6 +517,22 @@
     </plurals>
     <string name="thresholds_reset">Ripristina i valori predefiniti</string>
     <string name="thresholds_slider_videos">%1$s, video</string>
+    <string name="thresholds_slider_audio">%1$s, audio</string>
+    <plurals name="candidates_audio">
+        <item quantity="one">%d audio da controllare</item>
+        <item quantity="other">%d audio da controllare</item>
+        <item quantity="many">%d di audio da controllare</item>
+    </plurals>
+    <plurals name="thresholds_more_audio">
+        <item quantity="one">%d audio in più rispetto al valore predefinito</item>
+        <item quantity="other">%d audio in più rispetto al valore predefinito</item>
+        <item quantity="many">%d di audio in più rispetto al valore predefinito</item>
+    </plurals>
+    <plurals name="thresholds_fewer_audio">
+        <item quantity="one">%d audio in meno rispetto al valore predefinito</item>
+        <item quantity="other">%d audio in meno rispetto al valore predefinito</item>
+        <item quantity="many">%d di audio in meno rispetto al valore predefinito</item>
+    </plurals>
     <string name="settings_excluded_folders">Cartelle escluse</string>
     <string name="settings_no_excluded_folders">Nessuna cartella è esclusa. Escludine una dalla mappa dell\'archiviazione o da un\'immagine o un video a schermo intero.</string>
     <string name="settings_hidden_folders">Cartelle nascoste delle app</string>

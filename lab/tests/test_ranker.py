@@ -12,8 +12,14 @@ from anteater_lab.model import (
     ReviewState,
     Signal,
 )
+from anteater_lab.ranker import (
+    AUDIO_THRESHOLDS,
+    VIDEO_THRESHOLDS,
+    Preset,
+    Ranker,
+    preset_thresholds,
+)
 from anteater_lab.ranker import THRESHOLDS as DEFAULT_THRESHOLDS
-from anteater_lab.ranker import VIDEO_THRESHOLDS, Preset, Ranker, preset_thresholds
 
 THRESHOLDS = {Category.BLURRY: 0.5, Category.SCREENSHOT: 0.8, Category.EXACT_DUPLICATE: 0.5}
 
@@ -413,10 +419,14 @@ def test_a_kept_short_clip_stays_kept_when_a_photo_or_a_mistake_raises_its_score
 
 
 def test_balanced_is_the_default_thresholds():
-    assert preset_thresholds(Preset.BALANCED) == (DEFAULT_THRESHOLDS, VIDEO_THRESHOLDS)
+    assert preset_thresholds(Preset.BALANCED) == (
+        DEFAULT_THRESHOLDS,
+        VIDEO_THRESHOLDS,
+        AUDIO_THRESHOLDS,
+    )
 
 
-@pytest.mark.parametrize("media", [0, 1], ids=["photos", "videos"])
+@pytest.mark.parametrize("media", [0, 1, 2], ids=["photos", "videos", "audio"])
 def test_the_presets_are_ordered_and_stay_on_the_sliders_steps(media):
     low, middle, high = (
         preset_thresholds(p)[media]
@@ -434,7 +444,7 @@ def test_no_preset_moves_a_category_that_scores_only_0_or_1():
     fixed = (Category.STICKER, Category.EXACT_DUPLICATE, Category.TAKES)
 
     for preset in Preset:
-        photos, _ = preset_thresholds(preset)
+        photos, _, _ = preset_thresholds(preset)
         assert all(photos[c] == DEFAULT_THRESHOLDS[c] for c in fixed)
 
 
@@ -507,3 +517,32 @@ def test_hidden_app_folders_leave_out_files_only_until_every_matching_rule_is_sh
             Ranker().rank(items, roots=[root], shown_hidden={"whatsapp_databases", "dot_folders"})
         )
     ) == {item.ref.path.name for item in items}
+
+
+@pytest.mark.parametrize(
+    ("preset", "listed"),
+    [(Preset.CONSERVATIVE, False), (Preset.BALANCED, True), (Preset.AGGRESSIVE, True)],
+)
+def test_only_conservative_leaves_out_short_audio_of_3_to_4_5_seconds(preset, listed):
+    four_seconds = Signal("short_audio", 1, Category.SHORT_AUDIO, 1 - 4000 / 9000)
+    one_second = Signal("short_audio", 1, Category.SHORT_AUDIO, 1 - 1000 / 9000)
+    notes = [
+        IndexedMedia(MediaRef(Path(f"{name}.opus"), 1, 0, MediaType.AUDIO), signals=(signal,))
+        for name, signal in (("four", four_seconds), ("one", one_second))
+    ]
+
+    ranked = {c.image.ref.path.name: c for c in Ranker(*preset_thresholds(preset)).rank(notes)}
+
+    assert ranked["one.opus"].is_candidate
+    assert ranked["four.opus"].is_candidate is listed
+
+
+def test_audio_is_held_to_its_own_thresholds():
+    signal = Signal("short_audio", 1, Category.SHORT_AUDIO, 0.6)
+    audio = IndexedMedia(MediaRef(Path("a.opus"), 1, 0, MediaType.AUDIO), signals=(signal,))
+
+    (kept,) = Ranker(audio_thresholds={Category.SHORT_AUDIO: 0.7}).rank([audio])
+    (listed,) = Ranker(audio_thresholds={Category.SHORT_AUDIO: 0.6}).rank([audio])
+
+    assert not kept.is_candidate
+    assert listed.is_candidate

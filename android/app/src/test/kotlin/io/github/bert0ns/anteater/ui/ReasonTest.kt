@@ -159,6 +159,11 @@ class ReasonTest {
     }
 
     @Test
+    fun `short audio says it is a very short recording`() {
+        assertEquals("A very short recording", line(Category.SHORT_AUDIO, "duration_ms" to "1500"))
+    }
+
+    @Test
     fun `a short clip says the piece that added the most`() {
         assertEquals("A short clip", line(Category.SHORT_CLIPS, "duration_chance" to "0.400"))
         assertEquals("A short clip taken within a minute of a photo", line(Category.SHORT_CLIPS, "duration_chance" to "0.360", "photo_chance" to "0.500"))

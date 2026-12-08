@@ -103,13 +103,13 @@ The page shows one image at a time from a sample of 500 (`--size`). Half of the 
 
 `--videos` labels the videos in the index instead, one at a time: the page plays each one, and `space` plays or pauses it. The labels go to the same file, with their media type, and keys wait while a label is saved, since the server hashes the whole video.
 
-`--audio` labels the audio files in the index instead, one at a time, with a player: `space` plays or pauses it. Run `scan` first, which reads each file's duration. No detector flags audio yet, so the sample takes files from each duration band in turn (under 1 s, 1-2 s, 2-3 s, 3-5 s, 5-10 s, 10-30 s, 30 s and more, and unknown when the duration did not read), so the few short clips get as many labels as the many long voice notes. Label a file delete if you would throw it away, whatever its length. Then:
+`--audio` labels the audio files in the index instead, one at a time, with a player: `space` plays or pauses it. Run `scan` first, which reads each file's duration. The sample takes files from each duration band in turn, not from what `SHORT_AUDIO` flags (under 1 s, 1-2 s, 2-3 s, 3-5 s, 5-10 s, 10-30 s, 30 s and more, and unknown when the duration did not read), so the few short clips get as many labels as the many long voice notes. Label a file delete if you would throw it away, whatever its length. Then:
 
 ```bash
 uv run python scripts/study_short_audio.py --out data/short_audio_study.txt
 ```
 
-prints, for voice notes and for the other audio apart, how many files each band holds and how many of its labeled files are deletes and keeps, then, for each cut from 1 s to 30 s, the share of labeled deletes shorter than it, the keeps it would flag too, and the files it would flag in the whole index. It prints counts only, no paths, so the report can be pasted into issue #626: the `SHORT_AUDIO` thresholds are chosen on it. About 200 labels (`--size 200`) give each band some 25.
+prints, for voice notes and for the other audio apart, how many files each band holds and how many of its labeled files are deletes and keeps, then, for each cut from 1 s to 30 s, the share of labeled deletes shorter than it, the keeps it would flag too, and the files it would flag in the whole index. It prints counts only, no paths, so the report can be pasted into an issue. The maintainer set the `SHORT_AUDIO` cut at 4.5 s without it (`docs/design.md` §5); it stays for checking a change to the cut. About 200 labels (`--size 200`) give each band some 25.
 
 With `--clusters`, similar images in the sample (by MobileCLIP embedding) come first, as grids of up to 48: click an image to leave it out, then one key labels the rest. The images left out and those alike to no other are shown one by one afterwards, or in a later session.
 
