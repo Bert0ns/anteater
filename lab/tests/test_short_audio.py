@@ -8,7 +8,7 @@ from anteater_lab.detectors.base import AnalysisContext
 from anteater_lab.detectors.short_audio import SHORT_AUDIO_MAX_MS, ShortAudioDetector
 from anteater_lab.index import ImageIndex
 from anteater_lab.model import Category, IndexedMedia, MediaRef, MediaType
-from anteater_lab.ranker import AUDIO_THRESHOLDS, Ranker
+from anteater_lab.ranker import AUDIO_THRESHOLDS, Preset, Ranker, preset_thresholds
 
 DETECTOR = ShortAudioDetector()
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "audio"
@@ -35,7 +35,7 @@ def test_audio_under_the_cut_scores_higher_the_shorter_it_is(duration_ms, score)
 
 def test_the_cut_is_the_maintainers_4_5_seconds():
     assert SHORT_AUDIO_MAX_MS == 4500
-    assert scores(4500) == scores(60_000) == []
+    assert scores(4500) == scores(4501) == scores(60_000) == []
 
 
 def test_audio_with_no_known_duration_gets_no_signal():
@@ -50,12 +50,33 @@ def test_the_evidence_holds_the_duration():
     assert signal.evidence == {"duration_ms": "1500"}
 
 
-@pytest.mark.parametrize("folder", ["Ringtones", "Notifications", "Alarms", "Music/ringtones"])
+@pytest.mark.parametrize(
+    "folder", ["Ringtones", "Notifications", "Alarms", "Music/ringtones", "Ringtones/Custom"]
+)
 def test_ringtones_notifications_and_alarms_are_left_alone(folder):
     sound = ref(Path("/sdcard") / folder / "ding.ogg")
 
     assert not DETECTOR.accepts(sound)
     assert scores(800, sound) == []
+
+
+def test_an_excluded_file_is_not_asked_for_its_duration():
+    def duration(_):
+        raise AssertionError("read the duration of a ringtone")
+
+    ringtone = ref(Path("/sdcard/Ringtones/ding.ogg"))
+
+    assert DETECTOR.analyze(ringtone, AnalysisContext(duration=duration)) == []
+
+
+@pytest.mark.parametrize(("duration_ms", "listed"), [(3150, True), (3151, False)])
+def test_conservative_lists_audio_of_3_15_seconds_or_less(duration_ms, listed):
+    context = AnalysisContext(duration=lambda _: duration_ms)
+    audio = IndexedMedia(ref(), signals=tuple(DETECTOR.analyze(ref(), context)))
+
+    (candidate,) = Ranker(*preset_thresholds(Preset.CONSERVATIVE)).rank([audio])
+
+    assert candidate.is_candidate is listed
 
 
 def test_other_folders_are_accepted():

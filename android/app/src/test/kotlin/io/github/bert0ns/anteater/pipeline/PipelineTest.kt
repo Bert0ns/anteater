@@ -1268,6 +1268,22 @@ class PipelineTest {
     }
 
     @Test
+    fun `a scan that changes nothing rewrites no short audio, even when the notes are also copies`() {
+        val notes = File(root, "WhatsApp/Media/WhatsApp Voice Notes/202401").apply { mkdirs() }
+        val copies = listOf("PTT-20240101-WA0001.opus", "PTT-20240101-WA0002.opus").map { File("../../fixtures/audio/tone-1500ms.opus").copyTo(File(notes, it)) }
+        val pipeline = Pipeline(index, audioDurationReader = ::oggDurationMs)
+        run(pipeline)
+        assertEquals(listOf(copies.map { it.path }.toSet()), exactGroups())
+        val filesVersion = index.filesVersion
+
+        val stats = run(pipeline)
+
+        assertEquals(0, stats.detectorRuns)
+        assertEquals(filesVersion, index.filesVersion)
+        assertTrue(runBlocking { copies.all { file -> index.signals(file.path).any { it.kind == Category.SHORT_AUDIO } } })
+    }
+
+    @Test
     fun `an audio file that leaves the index while its duration is read counts as neither read nor none`() {
         val notes = File(root, "WhatsApp/Media/WhatsApp Voice Notes/202401").apply { mkdirs() }
         val gone = File("../../fixtures/audio/broken.opus").copyTo(File(notes, "PTT-20240101-WA0001.opus"))

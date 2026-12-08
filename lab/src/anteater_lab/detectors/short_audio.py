@@ -11,6 +11,7 @@ SHORT_AUDIO_FADE_MS = 9000
 threshold of 0.5 keeps every signal. A preset that asks for more takes only the shorter ones."""
 EXCLUDED_FOLDERS = "ringtones notifications alarms"
 """Lowercase. A folder of any of these names, wherever it is, holds the phone's own sounds."""
+_FOLDERS = frozenset(EXCLUDED_FOLDERS.split())
 
 
 class ShortAudioDetector:
@@ -22,12 +23,13 @@ class ShortAudioDetector:
     media_types = frozenset({MediaType.AUDIO})
 
     def accepts(self, audio: MediaRef) -> bool:
-        excluded = EXCLUDED_FOLDERS.split()
-        return not any(folder.lower() in excluded for folder in audio.path.parent.parts)
+        return not any(folder.lower() in _FOLDERS for folder in audio.path.parent.parts)
 
     def analyze(self, image: MediaRef, context: AnalysisContext) -> list[Signal]:
+        if not self.accepts(image):
+            return []
         duration = context.duration(image)
-        if not self.accepts(image) or duration is None or not 0 < duration < SHORT_AUDIO_MAX_MS:
+        if duration is None or not 0 < duration < SHORT_AUDIO_MAX_MS:
             return []
         score = 1 - duration / SHORT_AUDIO_FADE_MS
         evidence = {"duration_ms": str(duration)}

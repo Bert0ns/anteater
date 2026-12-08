@@ -112,6 +112,12 @@ interface Detector {
      */
     fun accepts(media: MediaRef): Boolean = true
 
+    /**
+     * True when a detector of files or audio reads only the file and what the scan stored of it, so its stored result holds until the
+     * file changes and the pipeline does not run it again. One that reads more, such as the installed apps, runs on every scan.
+     */
+    val readsFileOnly: Boolean get() = false
+
     suspend fun analyze(image: MediaRef, context: AnalysisContext): List<Signal>
 }
 

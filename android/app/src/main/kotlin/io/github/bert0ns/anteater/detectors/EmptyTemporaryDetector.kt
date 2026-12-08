@@ -15,6 +15,7 @@ class EmptyTemporaryDetector : Detector {
     override val version = 1
     override val category = Category.EMPTY_TEMPORARY
     override val mediaTypes = setOf(MediaType.FILE)
+    override val readsFileOnly = true
 
     override fun accepts(media: MediaRef): Boolean {
         val name = File(media.path).name

@@ -1978,6 +1978,18 @@ class ReviewTest {
     }
 
     @Test
+    fun `short audio preselects nothing, since a short recording is often a real reply`() = test {
+        audio("WhatsApp/PTT-1.opus", 10).also {
+            index.setSignals(it.path, "short_audio", 1, listOf(Signal("short_audio", 1, Category.SHORT_AUDIO, 0.9f)))
+        }
+
+        val items = page(Category.SHORT_AUDIO, mediaType = MediaType.AUDIO).groups.single().images
+
+        assertEquals(listOf(false), items.map { it.suggestTrash })
+        assertEquals(listOf(true), items.map { it.isCandidate })
+    }
+
+    @Test
     fun `an audio category carries the duration the scan read, and none before it does`() = test {
         val best = audio("Music/a.opus", 10, "audio:g", Role.BEST)
         val copy = audio("Music/Old/a.opus", 10, "audio:g", Role.INFERIOR)

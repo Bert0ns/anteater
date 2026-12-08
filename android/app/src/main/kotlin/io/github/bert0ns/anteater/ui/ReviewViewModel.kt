@@ -957,7 +957,7 @@ class ReviewViewModel @JvmOverloads constructor(
     ) = review.page(category, skipped, grouping, mediaType)
 
     /**
-     * Candidates start marked, except gallery favourites, which start kept. With [keepMarksOf], images that were
+     * Items the page suggests for the trash start marked, except gallery favourites, which start kept. With [keepMarksOf], images that were
      * already on its page keep the user's marks.
      */
     private fun ReviewState.showing(page: Page, keepMarksOf: ReviewState? = null): ReviewState {
