@@ -50,6 +50,7 @@ from anteater_lab.metadata import (
     UnreadableImage,
     UnreadableVideo,
     VideoMetadata,
+    read_audio_duration_ms,
     read_metadata,
     read_video_metadata,
 )
@@ -103,6 +104,9 @@ Progress = Callable[[str, int, int], None]
 VIDEO_GROUPS_STEP = "video_groups"
 """The step of the group detectors on videos, one for them all as in the app."""
 
+AUDIO_DURATION_STEP = "audio_durations"
+"""The step that reads the duration of audio files, in the normal run as in the app."""
+
 EMBEDDING_CHUNK = 256
 """Images decoded per round before the model runs: bounds the memory held by decoded pixels."""
 EMBEDDING_BATCH = 32
@@ -143,6 +147,10 @@ class Stats:
     """The audio files the walk found (docs/design.md, section 4)."""
     no_video_track: int = 0
     """Files the video step found to have no video track, which stay in the index as files."""
+    durations_read: int = 0
+    """Audio files whose duration this run read and stored."""
+    no_duration: int = 0
+    """Audio files whose duration did not read: they keep none, and the next run tries again."""
     unreadable_frames: int = 0
     """Videos the frames step marked because their frames do not read."""
     unknown_brands: dict[str, int] = field(default_factory=dict)
@@ -297,8 +305,9 @@ def _image_steps(
         progress,
     )
     # The other files and the audio go through no step but these, which end a normal run
-    # (section 5).
+    # (sections 4 and 5).
     _file_detectors(found, index, stats)
+    _audio_durations(found, index, stats, progress)
     for media_type in (MediaType.FILE, MediaType.AUDIO):
         _group_steps(media_type, found, index, group_detectors, (), None, {}, stats, progress)
 
@@ -317,6 +326,21 @@ def _file_detectors(found: set[Path], index: ImageIndex, stats: Stats) -> None:
             signals = detector.analyze(file, AnalysisContext())
             index.set_signals(file.path, detector.id, detector.version, signals)
             stats.detector_runs += 1
+
+
+def _audio_durations(found: set[Path], index: ImageIndex, stats: Stats, progress: Progress) -> None:
+    """Reads the duration of the audio files that have none, storing each as it goes, so a stopped
+    run resumes where it was. One that does not read stays readable and listed, with no duration
+    (docs/design.md, section 4)."""
+    pending = [a for a in index.audio_without_duration() if a.path in found]
+    for done, audio in enumerate(pending, 1):
+        duration = read_audio_duration_ms(audio.path)
+        if duration is None:
+            stats.no_duration += 1
+        else:
+            index.set_duration(audio.path, duration)
+            stats.durations_read += 1
+        progress(AUDIO_DURATION_STEP, done, len(pending))
 
 
 def _group_steps(

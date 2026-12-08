@@ -1607,6 +1607,17 @@ class ReviewTest {
     }
 
     @Test
+    fun `largest audio carries the duration the scan read, and none before it does`() = test {
+        val read = audio("Music/read.mp3", 300)
+        val unread = audio("Music/unread.mp3", 200)
+        index.batch(listOf(read.path)) { index.setDuration(read.path, 42_000) }
+
+        assertEquals(listOf(42_000L, null), largestAudio().map { it.durationMs })
+        assertEquals(listOf(read, unread), largestAudio(order = ReviewOrder.DAY).map { it.file })
+        assertEquals(listOf(42_000L, null), largestAudio(order = ReviewOrder.DAY).map { it.durationMs })
+    }
+
+    @Test
     fun `the source chips tell voice notes and chat audio from the rest by folder and name`() = test {
         val whatsapp = "Android/media/com.whatsapp/WhatsApp/Media"
         val note = audio("$whatsapp/WhatsApp Voice Notes/202601/PTT-20260102-WA0001.opus", 60)

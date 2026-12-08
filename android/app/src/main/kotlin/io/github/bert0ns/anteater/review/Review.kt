@@ -145,8 +145,11 @@ data class VideoItem(val video: MediaRef, val durationMs: Long?, val unreadable:
 /** A file in "Largest files" (docs/design.md §6.7). */
 data class FileItem(val file: MediaRef, val kind: FileKind)
 
-/** An audio file in "Largest audio" (docs/design.md §6.8): [date] is the day, week or month it is listed under, null when listed by size. */
-data class AudioItem(val file: MediaRef, val date: LocalDate? = null)
+/**
+ * An audio file in "Largest audio" (docs/design.md §6.8): [date] is the day, week or month it is listed under, null when listed
+ * by size, and [durationMs] is null until the normal scan has read it (§4).
+ */
+data class AudioItem(val file: MediaRef, val date: LocalDate? = null, val durationMs: Long? = null)
 
 /** How many files "Largest files" holds of a kind, or "Largest audio" of a source, and their size. */
 data class FileCount(val count: Int, val bytes: Long)
@@ -315,7 +318,7 @@ class Review(
             ReviewOrder.OFF, ReviewOrder.SIZE -> null
         }
         val firstDay = firstDayOfWeek()
-        visible(limit, { it: IndexedAudio -> it.ref.path }, after?.let { IndexedAudio(it.file, it.date) }) { last, count -> index.largestAudio(source, period, firstDay, last, count) }.map { AudioItem(it.ref, it.date) }
+        visible(limit, { it: IndexedAudio -> it.ref.path }, after?.let { IndexedAudio(it.file, it.date) }) { last, count -> index.largestAudio(source, period, firstDay, last, count) }.map { AudioItem(it.ref, it.date, it.durationMs) }
     }
 
     /**

@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS images (
     perceptual_hash TEXT,
     media_type TEXT NOT NULL DEFAULT 'image',
     -- A video's own metadata (docs/design.md, section 7). Its capture time goes in captured_at.
+    -- duration_ms is an audio file's duration too, read in the normal scan (section 4).
     duration_ms INTEGER,
     frame_rate REAL,
     bitrate INTEGER,
@@ -412,6 +413,32 @@ class ImageIndex:
                WHERE media_type = 'video' AND width IS NOT NULL"""
         )
         return {Path(path): _video_metadata(row) for path, *row in rows}
+
+    def audio_without_duration(self) -> list[MediaRef]:
+        """The audio files out of the trash whose duration was never read, the ones the duration
+        step reads. A read that failed stored nothing, so the next scan tries again."""
+        rows = self._db.execute(
+            """SELECT path, size, mtime_ns, media_type FROM images
+               WHERE media_type = 'audio' AND duration_ms IS NULL
+               AND review_state != 'trashed' ORDER BY path"""
+        )
+        return [_ref(*row) for row in rows]
+
+    def set_duration(self, path: Path, duration_ms: int) -> None:
+        """Stores an audio file's duration, which the walk drops when the file changes."""
+        with self._db:
+            updated = self._db.execute(
+                "UPDATE images SET duration_ms = ? WHERE path = ?", (duration_ms, str(path))
+            )
+        _require(updated.rowcount, path)
+
+    def audio_durations(self) -> dict[Path, int]:
+        """The duration of every audio file that has one, by path."""
+        rows = self._db.execute(
+            """SELECT path, duration_ms FROM images
+               WHERE media_type = 'audio' AND duration_ms IS NOT NULL"""
+        )
+        return {Path(path): duration for path, duration in rows}
 
     def camera_photo_captures(self) -> dict[Path, datetime]:
         """The capture time of every camera photo, by path, in one query that reads no embedding."""

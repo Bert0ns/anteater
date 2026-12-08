@@ -38,7 +38,7 @@ fun AudioTab(
 }
 
 /**
- * "Largest audio": single-choice chips by source, then rows with the name, the folder and the size, largest first, or newest
+ * "Largest audio": single-choice chips by source, then rows with the name, the folder, the duration once read and the size, largest first, or newest
  * first under a heading per day, week or month, as the sort menu of the top bar says. See [FileListScreen] for the rest.
  */
 @Composable

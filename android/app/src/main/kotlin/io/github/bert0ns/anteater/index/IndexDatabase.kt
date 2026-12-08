@@ -50,7 +50,7 @@ data class ImageRow(
     @ColumnInfo(name = "perceptual_hash") val perceptualHash: String? = null,
     /** `image`, `video`, `audio` or `file`, from the source that found the file and its extension. */
     @ColumnInfo(name = "media_type", defaultValue = "'image'") val mediaType: String = "image",
-    // A video's own metadata (docs/design.md §7). Its capture time goes in captured_at.
+    // A video's own metadata (docs/design.md §7). Its capture time goes in captured_at. duration_ms holds an audio file's duration too (§4).
     @ColumnInfo(name = "duration_ms") val durationMs: Long? = null,
     @ColumnInfo(name = "frame_rate") val frameRate: Double? = null,
     val bitrate: Long? = null,
@@ -303,9 +303,12 @@ data class StoredAudio(
     val path: String,
     val size: Long,
     @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
+    @ColumnInfo(name = "duration_ms") val durationMs: Long?,
     /** The first day of the period the file is listed under, as `YYYY-MM-DD`, or empty with no period. */
     val bucket: String,
 )
+
+data class StoredDuration(val path: String, @ColumnInfo(name = "duration_ms") val durationMs: Long)
 
 data class StoredAudioTotal(val folder: String, val source: String, val count: Int, val bytes: Long)
 
@@ -515,6 +518,15 @@ interface IndexDao {
 
     @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE media_type = :mediaType AND width IS NULL AND NOT unreadable ORDER BY path")
     suspend fun withoutMetadata(mediaType: String): List<StoredRef>
+
+    @Query("SELECT path, size, mtime_ns, media_type FROM images WHERE media_type = 'audio' AND duration_ms IS NULL AND review_state != 'trashed' ORDER BY path")
+    suspend fun audioWithoutDuration(): List<StoredRef>
+
+    @Query("UPDATE images SET duration_ms = :durationMs WHERE path = :path")
+    suspend fun setDuration(path: String, durationMs: Long): Int
+
+    @Query("SELECT path, duration_ms FROM images WHERE media_type = 'audio' AND duration_ms IS NOT NULL")
+    suspend fun audioDurations(): List<StoredDuration>
 
     @Query("UPDATE images SET unreadable = 1 WHERE path = :path")
     suspend fun setUnreadable(path: String): Int

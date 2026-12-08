@@ -62,7 +62,7 @@ data class FileTotal(val folder: String, val kind: FileKind, val count: Int, val
 
 /** A video as "Largest videos" lists it. [pixels] is its width times its height, null until the video steps have read them. */
 /** An audio file, and the first day of the day, week or month it is listed under in "Largest audio", null when listed by size. */
-data class IndexedAudio(val ref: MediaRef, val date: LocalDate?)
+data class IndexedAudio(val ref: MediaRef, val date: LocalDate?, val durationMs: Long? = null)
 
 /** The audio of one [source] in one [folder]. */
 data class AudioTotal(val folder: String, val source: AudioSource, val count: Int, val bytes: Long)
@@ -271,6 +271,21 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
 
     /** The photos or the videos whose metadata was never read, leaving out the unreadable ones. Every file row has none. */
     suspend fun withoutMetadata(mediaType: MediaType): List<MediaRef> = dao.withoutMetadata(mediaType.value).map(::ref)
+
+    /**
+     * The audio files out of the trash whose duration was never read, the ones the duration step reads. A read that failed
+     * stored nothing, so the next scan tries again, and the file is never unreadable for it (docs/design.md §4).
+     */
+    suspend fun audioWithoutDuration(): List<MediaRef> = dao.audioWithoutDuration().map(::ref)
+
+    /**
+     * Stores an audio file's duration, which the walk drops when the file changes. No ranking reads it, so it moves neither
+     * [version] nor [filesVersion]: the scan stores 24,000 of them on a phone full of voice notes (docs/design.md §4).
+     */
+    suspend fun setDuration(path: String, durationMs: Long) = require(dao.setDuration(path, durationMs), path)
+
+    /** The duration of every audio file that has one, by path. */
+    suspend fun audioDurations(): Map<String, Long> = dao.audioDurations().associate { it.path to it.durationMs }
 
     /** Marks an image whose header can't be decoded, so it isn't retried until it changes. */
     suspend fun setUnreadable(path: String) = writeOn(listOf(path)) { require(dao.setUnreadable(path), path) }
@@ -635,7 +650,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      * and its mtime's otherwise. It only orders the list (D5).
      */
     suspend fun largestAudio(source: AudioSource?, period: ChronoUnit?, firstDayOfWeek: DayOfWeek, after: IndexedAudio?, limit: Int): List<IndexedAudio> = dao.largestAudio(largestAudioQuery(source, period, firstDayOfWeek, after, limit))
-        .map { IndexedAudio(MediaRef(it.path, it.size, it.mtimeNs, MediaType.AUDIO), it.bucket.takeIf(String::isNotEmpty)?.let(LocalDate::parse)) }
+        .map { IndexedAudio(MediaRef(it.path, it.size, it.mtimeNs, MediaType.AUDIO), it.bucket.takeIf(String::isNotEmpty)?.let(LocalDate::parse), it.durationMs) }
 
     /**
      * The audio by folder and source, trash left out, and only the unreviewed with [unreviewedOnly]: what the Audio tab, Settings and
@@ -916,7 +931,7 @@ internal fun largestAudioQuery(source: AudioSource?, period: ChronoUnit?, firstD
         else -> error("Largest audio has no period of $period")
     }
     val args = mutableListOf<Any>()
-    var sql = "SELECT path, size, mtime_ns, $bucket AS bucket FROM images WHERE media_type = 'audio' AND review_state = 'unreviewed'"
+    var sql = "SELECT path, size, mtime_ns, duration_ms, $bucket AS bucket FROM images WHERE media_type = 'audio' AND review_state = 'unreviewed'"
     if (source != null) {
         sql += " AND ($AUDIO_SOURCE_SQL) = ?"
         args.add(source.name)

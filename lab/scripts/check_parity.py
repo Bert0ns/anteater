@@ -14,8 +14,9 @@ the constants of the frames sampled from a video (frames.py and frames/Frames.kt
 walk, HEAD_RULES_VERSION among them, and its brand lists (sources.py and
 sources/MediaSource.kt), the extension table of the file kinds and the audio extensions with its
 FILE_KINDS_VERSION (files.py and files/FileKinds.kt), the values of MediaType (model.py and
-model/Model.kt), and the hidden app folder rules (folders.py and folders/Folders.kt): their ids and
-the folders they match.
+model/Model.kt), the hidden app folder rules (folders.py and folders/Folders.kt): their ids and
+the folders they match, and the constants of the audio duration reader (metadata.py and
+metadata/AudioDuration.kt), its Ogg tails among them.
 """
 
 import re
@@ -162,6 +163,25 @@ def skipped_mismatch(lab: set[str] | None, android: set[str] | None) -> list[str
     return [f"SKIPPED_ON_STICKERS: lab {show(lab)}, android {show(android)}"]
 
 
+# The tails the audio duration reader reads, as products of integers.
+OGG_TAILS = re.compile(r"\bOGG_TAILS\b[^=\n]*=\s*(?:listOf)?\(([^)]*)\)")
+
+
+def audio_duration(source: str, constant_re) -> dict[str, str]:
+    """The numbers of the audio duration reader, as "audio.<NAME>", and its Ogg tails in bytes."""
+    tails = ",".join(OGG_TAILS.findall(source)).split(",")
+    sizes = [str(eval_product(t)) for t in tails if t.strip()]
+    return prefixed("audio", source, constant_re) | {"audio.OGG_TAILS": " ".join(sizes)}
+
+
+def eval_product(text: str) -> int:
+    """`8 * 1024` as 8192: a product of integers is all the tails are written as."""
+    product = 1
+    for factor in text.split("*"):
+        product *= int(factor.strip().replace("_", ""))
+    return product
+
+
 def prefixed(owner: str, source: str, constant_re) -> dict[str, str]:
     """The numbers of a file that holds no detector, as "<owner>.<name>"."""
     return {f"{owner}.{name}": number for name, number in constant_re.findall(source)}
@@ -246,6 +266,8 @@ def main() -> int:
         return 1
     lab |= lab_types
     android |= android_types
+    lab |= audio_duration((LAB / "metadata.py").read_text(), LAB_CONSTANT)
+    android |= audio_duration((ANDROID / "metadata/AudioDuration.kt").read_text(), ANDROID_CONSTANT)
     lab |= hidden_folder_values((LAB / "folders.py").read_text())
     android |= hidden_folder_values((ANDROID / "folders/Folders.kt").read_text())
     if not lab or not android:

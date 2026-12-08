@@ -581,6 +581,7 @@
     <string name="settings_scan_status_faces">Volti</string>
     <string name="settings_scan_status_metadata">Metadati</string>
     <string name="settings_scan_status_frames">Fotogrammi dei video</string>
+    <string name="settings_scan_status_audio_durations">Durata degli audio</string>
     <string name="settings_scan_status_unreadable_step">Illeggibile</string>
     <string name="settings_scan_status_unreadable_hint">Tocca per mostrare o nascondere i nomi dei file.</string>
     <plurals name="settings_scan_status_more">
