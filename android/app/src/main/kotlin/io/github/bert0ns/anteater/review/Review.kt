@@ -99,7 +99,7 @@ data class ReviewGroup(
      * With one copy left the group is not offered at all.
      */
     val hasTrashedBestCopy: Boolean = false,
-    /** Files only: the best copy sits in a hidden app folder, so it is not listed and nothing is preselected to trash. */
+    /** Files and audio only: the best copy sits in a hidden app folder, so it is not listed and nothing is preselected to trash. */
     val hasHiddenBestCopy: Boolean = false,
     /** The day, week or month the group is shown under when the review is grouped by date. */
     val date: LocalDate? = null,
@@ -208,7 +208,7 @@ private data class GroupMembers(
     val hasNonTrashedBest: Set<String>,
     /** The best copy is a sticker, left out of the group's page but still there. */
     val withStickerBestCopy: Set<String>,
-    /** The best copy is a file in a hidden app folder, left out too. */
+    /** The best copy is a file or an audio file in a hidden app folder, left out too. */
     val withHiddenBestCopy: Set<String>,
 ) {
     /**

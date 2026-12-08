@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).parents[1] / "scripts" / "check_parity.py"
 spec = importlib.util.spec_from_file_location("check_parity", SCRIPT)
 parity = importlib.util.module_from_spec(spec)
@@ -137,6 +139,62 @@ def test_a_media_types_declaration_that_wraps_over_lines_is_read_whole():
         for source in (android, android_getter)
     ]
     assert [lab_found, *android_found] == [{"d.media_types": "image,video"}] * 3
+
+
+LAB_PATTERNS = (parity.LAB_ID, parity.LAB_VERSION, parity.LAB_CONSTANT)
+ANDROID_PATTERNS = (parity.ANDROID_ID, parity.ANDROID_VERSION, parity.ANDROID_CONSTANT)
+
+
+def test_every_media_type_is_read_as_all():
+    lab = 'class D:\n    id = "d"\n    media_types = frozenset(MediaType)\n'
+    android = (
+        'class D {\n  override val id = "d"\n'
+        "  override val mediaTypes = MediaType.entries.toSet() // audio too\n}\n"
+    )
+
+    lab_found = parity.values(lab, *LAB_PATTERNS)
+    android_found = parity.values(android, *ANDROID_PATTERNS)
+
+    assert lab_found == android_found == {"d.media_types": "all"}
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "media_types = IMAGES_AND_VIDEOS",
+        "media_types = frozenset(MediaType) - {MediaType.AUDIO}",
+        "media_types = frozenset({MediaType.IMAGE, *OTHERS})",
+        "media_types = frozenset({MediaType.IMAGE}) | OTHERS",
+        "def media_types(self):",
+    ],
+)
+def test_lab_media_types_that_cannot_be_read_fail_instead_of_meaning_images(declaration):
+    with pytest.raises(SystemExit, match="media types of d"):
+        parity.values(f'class D:\n    id = "d"\n    {declaration}\n', *LAB_PATTERNS)
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "override val mediaTypes = IMAGES_AND_VIDEOS",
+        "override val mediaTypes = MediaType.entries.toSet() - MediaType.AUDIO",
+        "override val mediaTypes = setOf(MediaType.IMAGE, OTHER)",
+        "override val mediaTypes = setOf(MediaType.IMAGE) + others",
+    ],
+)
+def test_android_media_types_that_cannot_be_read_fail_instead_of_meaning_images(declaration):
+    with pytest.raises(SystemExit, match="media types of d"):
+        source = f'class D {{\n  override val id = "d"\n  {declaration}\n}}\n'
+        parity.values(source, *ANDROID_PATTERNS)
+
+
+def test_the_exact_duplicate_detectors_take_every_media_type():
+    lab = parity.collect([parity.LAB / "detectors/exact_duplicate.py"], *LAB_PATTERNS)
+    android = parity.collect(
+        [parity.ANDROID / "detectors/ExactDuplicateDetector.kt"], *ANDROID_PATTERNS
+    )
+
+    assert lab["exact_duplicate.media_types"] == android["exact_duplicate.media_types"] == "all"
 
 
 def test_the_frame_constants_are_read_from_each_side():

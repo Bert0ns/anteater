@@ -3,11 +3,12 @@
 Run it from anywhere: python3 lab/scripts/check_parity.py
 
 It reads the sources with regular expressions, so it needs no dependencies. Per detector (matched
-by id) it compares the version, the media types it accepts (images only when it declares none) and
-every numeric constant with an UPPER_CASE name and every list of extensions; for the ranker, the
-thresholds, the video thresholds, the sensitivity presets' tables, the protection weights and its
-constants. Everything must exist on both sides, except what LAB_ONLY (detectors not ported yet),
-ANDROID_ONLY (detectors the lab cannot run) and ONE_SIDED (implementation details) list.
+by id) it compares the version, the media types it accepts (images only when it declares none, and
+it fails on a declaration it cannot read) and every numeric constant with an UPPER_CASE name and
+every list of extensions; for the ranker, the thresholds, the video thresholds, the sensitivity
+presets' tables, the protection weights and its constants. Everything must exist on both sides,
+except what LAB_ONLY (detectors not ported yet), ANDROID_ONLY (detectors the lab cannot run) and
+ONE_SIDED (implementation details) list.
 It also compares the ids of the detectors a sticker skips, SKIPPED_ON_STICKERS in each pipeline,
 the constants of the frames sampled from a video (frames.py and frames/Frames.kt), those of the
 walk, HEAD_RULES_VERSION among them, and its brand lists (sources.py and
@@ -44,9 +45,22 @@ ANDROID_VERSION = re.compile(r"override val version = (\d+)")
 ANDROID_CONSTANT = re.compile(
     rf"\bval ([A-Z][A-Z0-9_]*)(?::\s*\w+)? = {NUMBER}f?\s*(?://.*)?$", re.M
 )
-# A declaration up to the bracket that closes its set, so one the formatter wraps is read whole.
-LAB_MEDIA_TYPES = re.compile(r"^\s+media_types\b[^=\n]*=\s*(?:frozenset\(\s*)?\{([^}]*)\}", re.M)
-ANDROID_MEDIA_TYPES = re.compile(r"\boverride val mediaTypes\b[^=]*=\s*setOf\(([^)]*)\)")
+# Any declaration of a detector's media types, and the forms of one this script can read: every
+# type (group 1), or the ones listed (group 2). A form is read up to the end of its line, so
+# "every type but audio" is not taken for every type, and one the formatter wraps is read whole.
+LAB_DECLARES = re.compile(r"^\s+(?:def )?media_types\b\s*[(:=]", re.M)
+ANDROID_DECLARES = re.compile(r"\boverride va[lr] mediaTypes\b")
+LISTED = r"\s*(MediaType\.\w+(?:\s*,\s*MediaType\.\w+)*)\s*,?\s*"
+LAB_MEDIA_TYPES = re.compile(
+    r"^\s+media_types\b[^=\n]*=\s*"
+    rf"(?:(frozenset\(MediaType\))|(?:frozenset\(\s*)?\{{{LISTED}\}}(?:\s*\))?)[ \t]*(?:#.*)?$",
+    re.M,
+)
+ANDROID_MEDIA_TYPES = re.compile(
+    r"\boverride val mediaTypes\b[^=]*=\s*"
+    rf"(?:(MediaType\.entries\.toSet\(\))|setOf\({LISTED}\))[ \t]*(?://.*)?$",
+    re.M,
+)
 # A list of extensions in one string, which the numbers above leave out.
 EXTENSION_LIST = re.compile(r'\b([A-Z_]+_EXTENSIONS) = "([^"]*)"')
 SKIPPED = re.compile(r"^(?:val )?SKIPPED_ON_STICKERS\b.*$", re.M)
@@ -80,12 +94,28 @@ def values(source: str, id_re, version_re, constant_re, owner=None) -> dict[str,
         rest = OTHER_THRESHOLDS.sub("", source)
         found |= {f"ranker.{name}": number for name, number in WEIGHT.findall(rest)}
     else:
-        declared = (LAB_MEDIA_TYPES if id_re is LAB_ID else ANDROID_MEDIA_TYPES).search(source)
-        types = set(re.findall(r"MediaType\.(\w+)", declared.group(1))) if declared else {"IMAGE"}
-        found[f"{owner}.media_types"] = ",".join(sorted(t.lower() for t in types))
+        found[f"{owner}.media_types"] = accepted_types(source, owner, id_re is LAB_ID)
         for name, extensions in EXTENSION_LIST.findall(source):
             found[f"{owner}.{name}"] = " ".join(sorted(extensions.split()))
     return found
+
+
+def accepted_types(source: str, owner: str, lab: bool) -> str:
+    """A detector's media types: "all", or their names in order, and images when it declares none.
+    Exits on a declaration it cannot read, which would otherwise pass as images on both sides."""
+    declares, readable = (
+        (LAB_DECLARES, LAB_MEDIA_TYPES) if lab else (ANDROID_DECLARES, ANDROID_MEDIA_TYPES)
+    )
+    if not declares.search(source):
+        return "image"
+    declared = readable.search(source)
+    if not declared:
+        side = "lab" if lab else "android"
+        sys.exit(f"parity: cannot read the media types of {owner} in {side}/")
+    every, listed = declared.groups()
+    if every:
+        return "all"
+    return ",".join(sorted({name.lower() for name in re.findall(r"MediaType\.(\w+)", listed)}))
 
 
 def collect(files, id_re, version_re, constant_re) -> dict[str, str]:
