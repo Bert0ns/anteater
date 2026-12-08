@@ -5,6 +5,7 @@ package io.github.bert0ns.anteater.detectors
 import io.github.bert0ns.anteater.imaging.Pixels
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
+import io.github.bert0ns.anteater.metadata.readAudioDurationMs
 import io.github.bert0ns.anteater.metadata.readMetadata
 import io.github.bert0ns.anteater.metadata.readVideoMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -55,6 +56,8 @@ data class AnalysisContext(
     val screenSizes: Set<Pair<Int, Int>> = SCREEN_SIZES,
     /** The apps installed on the phone and the ones APK files hold. Android only. */
     val packages: InstalledPackages = InstalledPackages.NONE,
+    /** An audio file's duration in milliseconds, null when it has none. */
+    val duration: suspend (MediaRef) -> Long? = { readAudioDurationMs(File(it.path)) },
 )
 
 /** A camera photo, as a video detector that looks for a photo beside a clip sees it. */
@@ -104,8 +107,8 @@ interface Detector {
     val mediaTypes: Set<MediaType> get() = IMAGES_ONLY
 
     /**
-     * Whether a detector of files reads this one. The pipeline gives it no other file and stores nothing for one, since a
-     * phone holds tens of thousands. Asked of files only. Android only.
+     * Whether a detector of files or audio reads this one. The pipeline gives it no other file and stores nothing for one, since a
+     * phone holds tens of thousands. Asked of files and audio only.
      */
     fun accepts(media: MediaRef): Boolean = true
 

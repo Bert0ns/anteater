@@ -45,6 +45,14 @@ val VIDEO_THRESHOLDS: Map<Category, Float> = mapOf(
     Category.SHORT_CLIPS to 0.3f,
 )
 
+/**
+ * The threshold of a category for audio, as [VIDEO_THRESHOLDS] is for videos. SHORT_AUDIO's is the lowest score it gives, so the
+ * default lists every audio file under the maintainer's 4.5 s cut (docs/design.md §5). Keep them equal to the lab's.
+ */
+val AUDIO_THRESHOLDS: Map<Category, Float> = mapOf(
+    Category.SHORT_AUDIO to 0.5f,
+)
+
 val CONSERVATIVE_THRESHOLDS: Map<Category, Float> = mapOf(
     Category.NEAR_DUPLICATE to 0.7f,
     Category.BURST to 0.6f,
@@ -59,6 +67,10 @@ val CONSERVATIVE_VIDEO_THRESHOLDS: Map<Category, Float> = mapOf(
     Category.BLURRY to 0.25f,
     Category.BAD_EXPOSURE to 0.7f,
     Category.SHORT_CLIPS to 0.45f,
+)
+
+val CONSERVATIVE_AUDIO_THRESHOLDS: Map<Category, Float> = mapOf(
+    Category.SHORT_AUDIO to 0.65f,
 )
 
 val AGGRESSIVE_THRESHOLDS: Map<Category, Float> = mapOf(
@@ -76,19 +88,19 @@ val AGGRESSIVE_VIDEO_THRESHOLDS: Map<Category, Float> = mapOf(
 )
 
 /**
- * A sensitivity preset: a set of thresholds for the photos and the videos, whole. The tables above hold only where one differs from the
- * defaults, so a category they do not list keeps its default and a retuned default reaches the preset too (docs/design.md §6.1). Keep
- * them equal to the lab's.
+ * A sensitivity preset: a set of thresholds for the photos, the videos and the audio, whole. The tables above hold only where one differs
+ * from the defaults, so a category they do not list keeps its default and a retuned default reaches the preset too (docs/design.md §6.1).
+ * No aggressive table for audio: SHORT_AUDIO's default already lists all it flags. Keep them equal to the lab's.
  */
-enum class Preset(val thresholds: Map<Category, Float>, val videoThresholds: Map<Category, Float>) {
+enum class Preset(val thresholds: Map<Category, Float>, val videoThresholds: Map<Category, Float>, val audioThresholds: Map<Category, Float>) {
     /** A shorter review: asks for stronger evidence. */
-    CONSERVATIVE(THRESHOLDS + CONSERVATIVE_THRESHOLDS, VIDEO_THRESHOLDS + CONSERVATIVE_VIDEO_THRESHOLDS),
+    CONSERVATIVE(THRESHOLDS + CONSERVATIVE_THRESHOLDS, VIDEO_THRESHOLDS + CONSERVATIVE_VIDEO_THRESHOLDS, AUDIO_THRESHOLDS + CONSERVATIVE_AUDIO_THRESHOLDS),
 
     /** The default thresholds. */
-    BALANCED(THRESHOLDS, VIDEO_THRESHOLDS),
+    BALANCED(THRESHOLDS, VIDEO_THRESHOLDS, AUDIO_THRESHOLDS),
 
     /** A longer review that misses less. */
-    AGGRESSIVE(THRESHOLDS + AGGRESSIVE_THRESHOLDS, VIDEO_THRESHOLDS + AGGRESSIVE_VIDEO_THRESHOLDS),
+    AGGRESSIVE(THRESHOLDS + AGGRESSIVE_THRESHOLDS, VIDEO_THRESHOLDS + AGGRESSIVE_VIDEO_THRESHOLDS, AUDIO_THRESHOLDS),
 }
 
 /** How much a protection signal at score 1 lowers an image's likelihood. */
@@ -115,9 +127,16 @@ data class Candidate(
     val isCandidate: Boolean get() = reasons.isNotEmpty()
 }
 
-class Ranker(private val thresholds: Map<Category, Float> = THRESHOLDS, videoThresholds: Map<Category, Float> = VIDEO_THRESHOLDS) {
+class Ranker(
+    private val thresholds: Map<Category, Float> = THRESHOLDS,
+    videoThresholds: Map<Category, Float> = VIDEO_THRESHOLDS,
+    audioThresholds: Map<Category, Float> = AUDIO_THRESHOLDS,
+) {
     /** What a video is held to: its own threshold where its category has one, the shared one elsewhere. */
     private val limitsOfVideos = thresholds + videoThresholds
+
+    /** The same for audio. */
+    private val limitsOfAudio = thresholds + audioThresholds
 
     /**
      * The "review everything" order: every unreviewed image, most likely deletable first.
@@ -143,7 +162,11 @@ class Ranker(private val thresholds: Map<Category, Float> = THRESHOLDS, videoThr
             ) {
                 continue
             }
-            val limits = if (image.ref.mediaType == MediaType.VIDEO) limitsOfVideos else thresholds
+            val limits = when (image.ref.mediaType) {
+                MediaType.VIDEO -> limitsOfVideos
+                MediaType.AUDIO -> limitsOfAudio
+                else -> thresholds
+            }
             var reasons = image.signals.filter { passes(it, limits) }
             if (image.reviewState == ReviewState.KEPT) {
                 reasons = reasons.filter { it.identity !in image.seenWhenKept }

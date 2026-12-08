@@ -140,11 +140,10 @@ class ThresholdsScreenTest {
     fun `only the categories whose video score is graded have a slider under Videos`() {
         compose.setContent { ThresholdsScreen(THRESHOLDS, emptyMap(), emptyMap(), { _, _ -> }, {}) }
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Reset to defaults"))
-        compose.onAllNodes(hasContentDescription(", videos", substring = true)).assertCountEquals(3)
-        compose.onNodeWithContentDescription("Blurry, videos").assertExists()
-        compose.onNodeWithContentDescription("Too dark or too bright, videos").assertExists()
-        compose.onNodeWithContentDescription("Short clips, videos").assertExists()
+        for (slider in listOf("Blurry, videos", "Too dark or too bright, videos", "Short clips, videos")) {
+            compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription(slider))
+            compose.onNodeWithContentDescription(slider).assertExists()
+        }
         // A category of videos only has no slider under Photos: the photos' thresholds do not list it.
         compose.onAllNodesWithContentDescription("Short clips").assertCountEquals(0)
     }
@@ -163,12 +162,52 @@ class ThresholdsScreenTest {
             )
         }
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Reset to defaults"))
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("3 videos to review"))
         compose.onNodeWithText("3 videos to review").assertExists()
         compose.onNodeWithText("3 videos fewer than at the default").assertExists()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("1 video to review"))
         compose.onNodeWithText("1 video to review").assertExists()
         compose.onNodeWithText("1 video more than at the default").assertExists()
         compose.onAllNodes(hasText("3 images", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `an Audio section has the short audio slider, which reports on its own and counts audio files`() {
+        val photos = mutableListOf<Pair<Category, Float>>()
+        val audio = mutableListOf<Pair<Category, Float>>()
+        compose.setContent {
+            ThresholdsScreen(
+                THRESHOLDS,
+                emptyMap(),
+                emptyMap(),
+                { c, v -> photos += c to v },
+                {},
+                audioCounts = mapOf(Category.SHORT_AUDIO to 2),
+                audioDefaultCounts = mapOf(Category.SHORT_AUDIO to 5),
+                onChangeAudio = { c, v -> audio += c to v },
+            )
+        }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Reset to defaults"))
+        compose.onNodeWithText("Audio").assertExists()
+        compose.onAllNodes(hasContentDescription(", audio", substring = true)).assertCountEquals(1)
+        compose.onNodeWithText("2 audio files to review").assertExists()
+        compose.onNodeWithText("3 audio files fewer than at the default").assertExists()
+        compose.onNodeWithContentDescription("Short audio, audio").performSemanticsAction(SemanticsActions.SetProgress) { it(0.7f) }
+
+        assertEquals(listOf(Category.SHORT_AUDIO to 0.7f), audio)
+        assertEquals(emptyList<Pair<Category, Float>>(), photos)
+        // An audio category has no slider under Photos.
+        compose.onAllNodesWithContentDescription("Short audio").assertCountEquals(0)
+    }
+
+    @Test
+    fun `an audio slider off its preset makes the whole configuration custom`() {
+        compose.setContent {
+            ThresholdsScreen(THRESHOLDS, emptyMap(), emptyMap(), { _, _ -> }, {}, audioThresholds = mapOf(Category.SHORT_AUDIO to 0.8f))
+        }
+
+        compose.onNodeWithText("Custom: your own slider values.").assertIsDisplayed()
     }
 
     @Test

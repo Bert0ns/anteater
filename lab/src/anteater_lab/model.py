@@ -24,6 +24,7 @@ class Category(Enum):
     TAKES = "takes"
     SHORT_CLIPS = "short_clips"
     EMPTY_TEMPORARY = "empty_temporary"
+    SHORT_AUDIO = "short_audio"
 
 
 class Protection(Enum):

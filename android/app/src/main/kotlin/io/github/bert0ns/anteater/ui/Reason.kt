@@ -110,6 +110,7 @@ fun reasonOf(signal: Signal): Reason? {
             )
             contributions.maxBy { it.second }.first
         }
+        Category.SHORT_AUDIO -> Reason(R.string.reason_short_audio)
         Category.EMPTY_TEMPORARY -> Reason(if (EmptyTemporaryDetector.EMPTY_KEY in evidence) R.string.reason_empty_file else R.string.reason_temporary_file)
         Category.INSTALLED_APK -> {
             val apk = evidence[InstalledApkDetector.VERSION_KEY]?.toLongOrNull()

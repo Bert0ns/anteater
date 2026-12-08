@@ -45,6 +45,7 @@ class ModelTest {
             listOf(
                 "exact_duplicate", "near_duplicate", "burst", "blurry",
                 "bad_exposure", "screenshot", "document", "forwarded", "sticker", "takes", "short_clips", "empty_temporary",
+                "short_audio",
                 // Android only: the lab cannot see the installed packages.
                 "installed_apk",
             ),

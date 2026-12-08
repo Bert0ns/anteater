@@ -23,6 +23,7 @@ import io.github.bert0ns.anteater.detectors.ForwardedDetector
 import io.github.bert0ns.anteater.detectors.GroupDetector
 import io.github.bert0ns.anteater.detectors.MissingEmbedding
 import io.github.bert0ns.anteater.detectors.NearDuplicateDetector
+import io.github.bert0ns.anteater.detectors.ShortAudioDetector
 import io.github.bert0ns.anteater.detectors.ShortClipsDetector
 import io.github.bert0ns.anteater.detectors.TakesDetector
 import io.github.bert0ns.anteater.files.FileKind
@@ -1243,6 +1244,27 @@ class PipelineTest {
             }).run(source, images = false, videos = true)
         }
         assertEquals(listOf(broken.path), reads)
+    }
+
+    @Test
+    fun `a normal scan flags short audio once its duration is read, and never a ringtone`() {
+        val notes = File(root, "WhatsApp/Media/WhatsApp Voice Notes/202401").apply { mkdirs() }
+        val short = File("../../fixtures/audio/tone-1500ms.opus").copyTo(File(notes, "PTT-20240101-WA0001.opus"))
+        File("../../fixtures/audio/tone-20s.opus").copyTo(File(notes, "PTT-20240101-WA0002.opus"))
+        val broken = File("../../fixtures/audio/broken.opus").copyTo(File(notes, "PTT-20240101-WA0003.opus"))
+        File("../../fixtures/audio/tone-1500ms.opus").copyTo(File(root, "Ringtones/ding.opus"))
+        val detector = ShortAudioDetector()
+        val pipeline = Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), audioDurationReader = ::oggDurationMs)
+
+        run(pipeline)
+
+        val flagged = runBlocking { index.images(setOf(MediaType.AUDIO)).filter { audio -> index.signals(audio.path).any { it.kind == Category.SHORT_AUDIO } } }
+        assertEquals(listOf(short.path), flagged.map { it.path })
+        // One whose duration does not read is not analyzed, so a later read can flag it.
+        assertFalse(runBlocking { index.isAnalyzed(broken.path, detector.id, detector.version) })
+        val filesVersion = index.filesVersion
+        run(pipeline)
+        assertEquals("a scan that changes nothing leaves the audio's ranking as it was", filesVersion, index.filesVersion)
     }
 
     @Test

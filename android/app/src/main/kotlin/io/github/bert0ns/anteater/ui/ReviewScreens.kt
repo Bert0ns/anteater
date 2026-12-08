@@ -144,6 +144,7 @@ fun categoryName(category: Category, mediaType: MediaType = MediaType.IMAGE): St
         Category.TAKES -> R.string.category_takes
         Category.SHORT_CLIPS -> R.string.category_short_clips
         Category.EMPTY_TEMPORARY -> R.string.category_empty_temporary
+        Category.SHORT_AUDIO -> R.string.category_short_audio
         Category.INSTALLED_APK -> R.string.category_installed_apk
     },
 )

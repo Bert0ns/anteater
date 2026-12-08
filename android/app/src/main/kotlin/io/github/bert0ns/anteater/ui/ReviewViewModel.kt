@@ -18,6 +18,7 @@ import io.github.bert0ns.anteater.pipeline.Coverage
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.pipeline.coverage
+import io.github.bert0ns.anteater.ranker.AUDIO_THRESHOLDS
 import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
@@ -208,6 +209,9 @@ data class ReviewState(
     val videoThresholds: Map<Category, Float> = VIDEO_THRESHOLDS,
     val videoThresholdCounts: Map<Category, Int> = emptyMap(),
     val videoDefaultCounts: Map<Category, Int> = emptyMap(),
+    val audioThresholds: Map<Category, Float> = AUDIO_THRESHOLDS,
+    val audioThresholdCounts: Map<Category, Int> = emptyMap(),
+    val audioDefaultCounts: Map<Category, Int> = emptyMap(),
     /** The folder the user just excluded, until they undo it or move on. */
     val lastExclusion: String? = null,
     /** Images a restore or an undo left in the trash because a file has their path, until the snackbar goes. */
@@ -234,6 +238,7 @@ class ReviewViewModel @JvmOverloads constructor(
             it.trash,
             thresholds = { it.thresholds.values },
             videoThresholds = { it.thresholds.videoValues },
+            audioThresholds = { it.thresholds.audioValues },
             favorites = { favoritePaths(it.contentResolver) },
             // The locale the screen formats its date labels with (LocalConfiguration), so a week and its label agree.
             firstDayOfWeek = { WeekFields.of(it.resources.configuration.locales[0]).firstDayOfWeek },
@@ -605,7 +610,12 @@ class ReviewViewModel @JvmOverloads constructor(
 
     private fun showThresholds(onlyIfOpen: Boolean) = load {
         if (onlyIfOpen && it.screen != Screen.Thresholds) return@load it
-        it.copy(screen = Screen.Thresholds, defaultCounts = review.counts(THRESHOLDS), videoDefaultCounts = review.counts(THRESHOLDS, VIDEO_THRESHOLDS, MediaType.VIDEO)).withThresholds()
+        it.copy(
+            screen = Screen.Thresholds,
+            defaultCounts = review.counts(THRESHOLDS),
+            videoDefaultCounts = review.counts(THRESHOLDS, VIDEO_THRESHOLDS, MediaType.VIDEO),
+            audioDefaultCounts = review.counts(THRESHOLDS, VIDEO_THRESHOLDS, MediaType.AUDIO, AUDIO_THRESHOLDS),
+        ).withThresholds()
     }
 
     /** Applies at once: the signals are in the index, so the lists only need ranking again. */
@@ -620,7 +630,13 @@ class ReviewViewModel @JvmOverloads constructor(
         it.withThresholds()
     }
 
-    /** Sets every slider of both sections to the preset's value. */
+    /** The same for an audio file's threshold. */
+    fun setAudioThreshold(category: Category, value: Float) = load {
+        app.thresholds.setAudio(category, value)
+        it.withThresholds()
+    }
+
+    /** Sets every slider of every section to the preset's value. */
     fun applyPreset(preset: Preset) = load {
         app.thresholds.apply(preset)
         it.withThresholds()
@@ -681,11 +697,14 @@ class ReviewViewModel @JvmOverloads constructor(
     private suspend fun ReviewState.withThresholds(): ReviewState {
         val thresholds = app.thresholds.values
         val videoThresholds = app.thresholds.videoValues
+        val audioThresholds = app.thresholds.audioValues
         return copy(
             thresholds = thresholds,
             thresholdCounts = review.counts(thresholds, videoThresholds),
             videoThresholds = videoThresholds,
             videoThresholdCounts = review.counts(thresholds, videoThresholds, MediaType.VIDEO),
+            audioThresholds = audioThresholds,
+            audioThresholdCounts = review.counts(thresholds, videoThresholds, MediaType.AUDIO, audioThresholds),
         )
     }
 

@@ -35,6 +35,7 @@ from anteater_lab.detectors.faces import FaceDetector
 from anteater_lab.detectors.forwarded import ForwardedDetector
 from anteater_lab.detectors.near_duplicate import NearDuplicateDetector
 from anteater_lab.detectors.screenshot import ScreenshotDetector
+from anteater_lab.detectors.short_audio import ShortAudioDetector
 from anteater_lab.detectors.short_clips import ShortClipsDetector
 from anteater_lab.detectors.sticker import StickerDetector
 from anteater_lab.detectors.takes import TakesDetector
@@ -73,9 +74,13 @@ DETECTORS: list[Detector] = [
     FaceDetector(),
     StickerDetector(),
 ]
-FILE_DETECTORS: list[EmptyTemporaryDetector] = [EmptyTemporaryDetector()]
-"""The detectors of files, run in the last phase of a normal run (docs/design.md, 5). Each says
-which files it reads (`accepts`)."""
+FILE_DETECTORS: list[EmptyTemporaryDetector | ShortAudioDetector] = [
+    EmptyTemporaryDetector(),
+    ShortAudioDetector(),
+]
+"""The detectors of single files and audio, run in the last phase of a normal run, after the
+audio durations are read (docs/design.md, 5). Each says which of its media types it reads
+(`accepts`)."""
 GROUP_DETECTORS: list[GroupDetector] = [
     ExactDuplicateDetector(),
     NearDuplicateDetector(),
@@ -305,25 +310,32 @@ def _image_steps(
         progress,
     )
     # The other files and the audio go through no step but these, which end a normal run
-    # (sections 4 and 5).
-    _file_detectors(found, index, stats)
+    # (sections 4 and 5). The durations come first: SHORT_AUDIO reads them.
     _audio_durations(found, index, stats, progress)
+    _file_detectors(found, index, stats)
     for media_type in (MediaType.FILE, MediaType.AUDIO):
         _group_steps(media_type, found, index, group_detectors, (), None, {}, stats, progress)
 
 
 def _file_detectors(found: set[Path], index: ImageIndex, stats: Stats) -> None:
-    """Runs the detectors of files on the files each accepts and has not analyzed. Nothing is
-    stored for the others, since a phone holds tens of thousands."""
-    for file in index.images({MediaType.FILE}):
+    """Runs the detectors of files and audio on the ones each accepts and has not analyzed.
+    Nothing is stored for the others, since a phone holds tens of thousands. An audio file is
+    analyzed once its duration is known, so a later run that reads it analyzes it then."""
+    durations = index.audio_durations()
+    context = AnalysisContext(duration=lambda audio: durations.get(audio.path))
+    for file in index.images({MediaType.FILE, MediaType.AUDIO}):
         if file.path not in found:
             continue
+        if file.media_type is MediaType.AUDIO and file.path not in durations:
+            continue
         for detector in FILE_DETECTORS:
-            if not detector.accepts(file) or index.is_analyzed(
-                file.path, detector.id, detector.version
+            if (
+                file.media_type not in detector.media_types
+                or not detector.accepts(file)
+                or index.is_analyzed(file.path, detector.id, detector.version)
             ):
                 continue
-            signals = detector.analyze(file, AnalysisContext())
+            signals = detector.analyze(file, context)
             index.set_signals(file.path, detector.id, detector.version, signals)
             stats.detector_runs += 1
 

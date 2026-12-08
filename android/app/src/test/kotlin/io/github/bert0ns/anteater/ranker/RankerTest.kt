@@ -419,11 +419,12 @@ class RankerTest {
     fun `balanced is the default thresholds`() {
         assertEquals(THRESHOLDS, Preset.BALANCED.thresholds)
         assertEquals(VIDEO_THRESHOLDS, Preset.BALANCED.videoThresholds)
+        assertEquals(AUDIO_THRESHOLDS, Preset.BALANCED.audioThresholds)
     }
 
     @Test
     fun `the presets are ordered and stay on the sliders' steps`() {
-        for (table in listOf<(Preset) -> Map<Category, Float>>({ it.thresholds }, { it.videoThresholds })) {
+        for (table in listOf<(Preset) -> Map<Category, Float>>({ it.thresholds }, { it.videoThresholds }, { it.audioThresholds })) {
             val (low, middle, high) = listOf(Preset.AGGRESSIVE, Preset.BALANCED, Preset.CONSERVATIVE).map(table)
             assertEquals(middle.keys, low.keys)
             assertEquals(middle.keys, high.keys)
@@ -440,9 +441,29 @@ class RankerTest {
     fun `only conservative asks a short clip for more than its length`() {
         val clip = sized("clip.mp4", 1, Signal("short_clips", 1, Category.SHORT_CLIPS, 0.4f))
 
-        val listed = Preset.entries.associateWith { Ranker(it.thresholds, it.videoThresholds).rank(listOf(clip)).single().isCandidate }
+        val listed = Preset.entries.associateWith { Ranker(it.thresholds, it.videoThresholds, it.audioThresholds).rank(listOf(clip)).single().isCandidate }
 
         assertEquals(mapOf(Preset.CONSERVATIVE to false, Preset.BALANCED to true, Preset.AGGRESSIVE to true), listed)
+    }
+
+    @Test
+    fun `only conservative leaves out short audio of 3 to 4,5 seconds`() {
+        fun note(name: String, durationMs: Int) = IndexedMedia(MediaRef("$name.opus", 1, 0, MediaType.AUDIO), signals = listOf(Signal("short_audio", 1, Category.SHORT_AUDIO, 1f - durationMs / 9000f)))
+        val notes = listOf(note("four", 4000), note("one", 1000))
+
+        for (preset in Preset.entries) {
+            val ranked = Ranker(preset.thresholds, preset.videoThresholds, preset.audioThresholds).rank(notes).associateBy { it.image.ref.path }
+            assertTrue("$preset", ranked.getValue("one.opus").isCandidate)
+            assertEquals("$preset", preset != Preset.CONSERVATIVE, ranked.getValue("four.opus").isCandidate)
+        }
+    }
+
+    @Test
+    fun `audio is held to its own thresholds`() {
+        val audio = IndexedMedia(MediaRef("a.opus", 1, 0, MediaType.AUDIO), signals = listOf(Signal("short_audio", 1, Category.SHORT_AUDIO, 0.6f)))
+
+        assertFalse(Ranker(audioThresholds = mapOf(Category.SHORT_AUDIO to 0.7f)).rank(listOf(audio)).single().isCandidate)
+        assertTrue(Ranker(audioThresholds = mapOf(Category.SHORT_AUDIO to 0.6f)).rank(listOf(audio)).single().isCandidate)
     }
 
     @Test

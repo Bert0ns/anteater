@@ -16,6 +16,7 @@ import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
+import io.github.bert0ns.anteater.ranker.AUDIO_THRESHOLDS
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 import io.github.bert0ns.anteater.trash.AppTrash
@@ -52,9 +53,10 @@ class ReviewTest {
     private val volume by lazy { folder.newFolder("storage") }
     private var thresholds: Map<Category, Float> = THRESHOLDS
     private var videoThresholds: Map<Category, Float> = VIDEO_THRESHOLDS
+    private var audioThresholds: Map<Category, Float> = AUDIO_THRESHOLDS
     private var favorites: Set<String> = emptySet()
     private var shownHidden: Set<String> = emptySet()
-    private val review by lazy { Review(index, AppTrash({ listOf(volume) }), thresholds = { thresholds }, videoThresholds = { videoThresholds }, favorites = { favorites }, roots = { listOf(volume.path) }, shownHidden = { shownHidden }) }
+    private val review by lazy { Review(index, AppTrash({ listOf(volume) }), thresholds = { thresholds }, videoThresholds = { videoThresholds }, audioThresholds = { audioThresholds }, favorites = { favorites }, roots = { listOf(volume.path) }, shownHidden = { shownHidden }) }
 
     @After
     fun close() = index.close()
@@ -1947,13 +1949,32 @@ class ReviewTest {
         file("Download/a.pdf", 10, duplicate("file:g", Role.BEST))
         file("Download/Old/a.pdf", 10, duplicate("file:g", Role.INFERIOR))
 
-        assertEquals(listOf(CategorySummary(Category.EXACT_DUPLICATE, 2, bytes = 310)), audioCategories())
+        assertEquals(listOf(CategorySummary(Category.EXACT_DUPLICATE, 2, bytes = 310), CategorySummary(Category.SHORT_AUDIO, 0)), audioCategories())
         val groups = page(Category.EXACT_DUPLICATE, mediaType = MediaType.AUDIO).groups
         assertEquals(listOf(listOf(bigBest, bigCopy), listOf(best, copy)), groups.map { g -> g.images.map { it.image } })
         assertEquals(listOf(false, true), groups.first().images.map { it.suggestTrash })
         assertEquals(1, fileDuplicates().count)
         assertEquals(2, counts(mediaType = MediaType.AUDIO)[Category.EXACT_DUPLICATE])
         assertEquals(0, counts()[Category.EXACT_DUPLICATE])
+    }
+
+    @Test
+    fun `short audio is held to the audio's threshold and lists the larger of two equal scores first`() = test {
+        fun short(path: String, bytes: Int, durationMs: Int) = audio(path, bytes).also {
+            runBlocking { index.setSignals(it.path, "short_audio", 1, listOf(Signal("short_audio", 1, Category.SHORT_AUDIO, 1f - durationMs / 9000f))) }
+        }
+        val one = short("WhatsApp/PTT-1.opus", 10, 1000)
+        val big = short("WhatsApp/PTT-2.opus", 40, 1000)
+        val four = short("WhatsApp/PTT-3.opus", 30, 4000)
+
+        assertEquals(3, counts(mediaType = MediaType.AUDIO)[Category.SHORT_AUDIO])
+        val listed = page(Category.SHORT_AUDIO, mediaType = MediaType.AUDIO).groups.flatMap { g -> g.images.map { it.image } }
+        assertEquals(listOf(big, four, one), listed)
+
+        audioThresholds = mapOf(Category.SHORT_AUDIO to 0.65f)
+        assertEquals(2, counts(mediaType = MediaType.AUDIO)[Category.SHORT_AUDIO])
+        // The photos' sliders never reach audio.
+        assertEquals(2, counts(THRESHOLDS + (Category.SHORT_AUDIO to 1f), mediaType = MediaType.AUDIO)[Category.SHORT_AUDIO])
     }
 
     @Test

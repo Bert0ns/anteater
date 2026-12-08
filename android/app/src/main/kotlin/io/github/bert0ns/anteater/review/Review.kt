@@ -32,6 +32,7 @@ import io.github.bert0ns.anteater.pipeline.FILE_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.FILE_ONLY_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.VIDEO_DETECTOR_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.VIDEO_ONLY_CATEGORIES
+import io.github.bert0ns.anteater.ranker.AUDIO_THRESHOLDS
 import io.github.bert0ns.anteater.ranker.Candidate
 import io.github.bert0ns.anteater.ranker.GROUP_CATEGORIES
 import io.github.bert0ns.anteater.ranker.Ranker
@@ -229,6 +230,8 @@ class Review(
     private val thresholds: () -> Map<Category, Float> = { THRESHOLDS },
     /** The thresholds of the videos, for the categories that have one of their own (docs/design.md §6.1). */
     private val videoThresholds: () -> Map<Category, Float> = { VIDEO_THRESHOLDS },
+    /** The same for audio. */
+    private val audioThresholds: () -> Map<Category, Float> = { AUDIO_THRESHOLDS },
     private val detectorCategories: Set<Category> = DETECTOR_CATEGORIES,
     private val videoDetectorCategories: Set<Category> = VIDEO_DETECTOR_CATEGORIES,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
@@ -384,14 +387,15 @@ class Review(
     /** Whether a scan has recorded a file: until then the Files tab says files appear after the next scan. */
     suspend fun hasFiles(): Boolean = index.hasFiles()
 
-    /** How many candidates of a [mediaType] each category would list at [thresholds] and [videoThresholds], which are the ones in use by default. */
+    /** How many candidates of a [mediaType] each category would list at [thresholds], [videoThresholds] and [audioThresholds], which are the ones in use by default. */
     suspend fun counts(
         thresholds: Map<Category, Float> = this.thresholds(),
         videoThresholds: Map<Category, Float> = this.videoThresholds(),
         mediaType: MediaType = MediaType.IMAGE,
+        audioThresholds: Map<Category, Float> = this.audioThresholds(),
     ): Map<Category, Int> = withContext(Dispatchers.Default) {
         traceSuspend("Review.counts") {
-            val byCategory = rankingOf(mediaType, thresholds, videoThresholds).byCategory
+            val byCategory = rankingOf(mediaType, thresholds, videoThresholds, audioThresholds).byCategory
             Category.entries.associateWith { byCategory[it].orEmpty().of(mediaType).size }
         }
     }
@@ -400,11 +404,12 @@ class Review(
     private fun rank(
         thresholds: Map<Category, Float>,
         videoThresholds: Map<Category, Float>,
+        audioThresholds: Map<Category, Float>,
         images: List<IndexedMedia>,
         excluded: Collection<String>,
         roots: Collection<String>,
         shownHidden: Set<String>,
-    ) = trace("Ranker.rank") { Ranker(thresholds, videoThresholds).rank(images, excluded, roots, shownHidden) }
+    ) = trace("Ranker.rank") { Ranker(thresholds, videoThresholds, audioThresholds).rank(images, excluded, roots, shownHidden) }
 
     /**
      * The version is read before the index, so a read that a write overtakes is kept under the version before the
@@ -436,9 +441,14 @@ class Review(
      * The photos' and videos' ranking, or the files' or the audio's own. Those are read on each call and not kept: only a file or
      * audio file with a signal is loaded (docs/design.md §8).
      */
-    private suspend fun rankingOf(mediaType: MediaType, thresholds: Map<Category, Float> = this.thresholds(), videoThresholds: Map<Category, Float> = this.videoThresholds()): Ranking = if (mediaType !in PHOTOS_AND_VIDEOS) {
+    private suspend fun rankingOf(
+        mediaType: MediaType,
+        thresholds: Map<Category, Float> = this.thresholds(),
+        videoThresholds: Map<Category, Float> = this.videoThresholds(),
+        audioThresholds: Map<Category, Float> = this.audioThresholds(),
+    ): Ranking = if (mediaType !in PHOTOS_AND_VIDEOS) {
         val categories = if (mediaType == MediaType.AUDIO) AUDIO_CATEGORIES else FILE_CATEGORIES
-        build(index.filesVersion, index.flaggedFiles(mediaType, categories), index.excludedFolders(), thresholds, videoThresholds, emptySet(), roots(), shownHidden())
+        build(index.filesVersion, index.flaggedFiles(mediaType, categories), index.excludedFolders(), thresholds, videoThresholds, emptySet(), roots(), shownHidden(), audioThresholds = audioThresholds)
     } else {
         ranking(thresholds, videoThresholds)
     }
@@ -453,6 +463,8 @@ class Review(
         roots: List<String>,
         shownHidden: Set<String>,
         cachedGroups: Map<Category, GroupMembers>? = null,
+        /** Only the audio's ranking reads it, which is not kept: the photos' and videos' holds no audio. */
+        audioThresholds: Map<Category, Float> = AUDIO_THRESHOLDS,
     ): Ranking {
         // A copy, so a caller that changes its map afterwards does not change the key.
         val key = thresholds.toMap()
@@ -460,7 +472,7 @@ class Review(
         val groups = cachedGroups ?: GROUP_CATEGORIES.associateWith { groupMembers(it, images, excluded, roots, shownHidden) }
         // The favourite signal is not stored: the gallery can change it any time, and a scan is no reason to wait.
         val protected = if (favorites.isEmpty()) images else images.map { if (it.ref.path in favorites) it.copy(signals = it.signals + FAVORITE_SIGNAL) else it }
-        val ranked = Ranker.byCategory(rank(key, videoKey, protected, excluded, roots, shownHidden))
+        val ranked = Ranker.byCategory(rank(key, videoKey, audioThresholds, protected, excluded, roots, shownHidden))
         val byCategory = ranked.mapValues { (category, candidates) ->
             val members = groups[category] ?: return@mapValues candidates
             candidates.filterNot { candidate -> candidate.hiddenIn(category, members) }
