@@ -139,6 +139,14 @@ def test_a_raw_photo_is_an_image(tmp_path, name, content):
     assert ref.media_type is MediaType.IMAGE
 
 
+def test_text_that_starts_like_an_orf_stays_a_file(tmp_path):
+    write(tmp_path / "notes.txt", b"MMORPG notes, IIROC filings and IIRS minutes")
+
+    [ref] = FilesystemMediaSource(tmp_path).scan()
+
+    assert ref.media_type is MediaType.FILE
+
+
 def test_bmp_stays_a_file(tmp_path):
     # Two bytes of magic would take too many files that are not images.
     write(tmp_path / "a.bmp", b"BM" + b"\x00" * 30)
@@ -437,10 +445,10 @@ def test_counts_the_containers_it_turns_away_by_an_unknown_brand(tmp_path):
     write(tmp_path / "d.mka", b"\x1a\x45\xdf\xa3\x9f\x42\x82\x84none")
     # Known brands of what is not a video, and files with no container, are not counted.
     write(tmp_path / "e.m4a", ftyp(b"M4A ", b"M4A ", b"mp42", b"isom"))
-    write(tmp_path / "f.cr3", ftyp(b"crx ", b"crx ", b"isom"))
     write(tmp_path / "i.f4a", ftyp(b"F4A ", b"F4A ", b"mp42", b"isom"))
     write(tmp_path / "g.mp4", MP4)
     write(tmp_path / "h.txt", b"not media")
+    write(tmp_path / "f.cr3", ftyp(b"crx ", b"crx ", b"isom"))  # a photo, so never a container
     found = []
     source = FilesystemMediaSource(tmp_path, lambda: found)
 

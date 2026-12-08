@@ -23,19 +23,21 @@ _VIDEO_BRANDS = {
     b"iso7", b"iso8", b"iso9", b"mp4v", b"av01", b"hev1", b"hvc1", b"dash", b"msnv", b"f4v ",
     b"3gp8", b"3gp9", b"3g2b", b"3g2c", b"3gr6", b"3gs6", b"3ge6", b"3gg6",
 }  # fmt: skip
-_NOT_VIDEO_BRANDS = {b"M4A ", b"M4B ", b"M4P ", b"F4A "}
-"""Major brands of what is known not to be a video: audio. The walk turns them away without
+_AUDIO_BRANDS = {b"M4A ", b"M4B ", b"M4P ", b"F4A "}
+"""Major brands of audio-only files, known not to be a video. The walk turns them away without
 counting them as an unknown brand."""
 _RAW_HEADS = (
     b"II*\x00",  # TIFF, little-endian: DNG, Sony ARW, Canon CR2, Nikon NEF, Pentax PEF, TIFF
     b"MM\x00*",  # TIFF, big-endian
-    b"IIRO",  # Olympus ORF
-    b"IIRS",
-    b"MMOR",
+    b"IIRO\x08\x00",  # Olympus ORF, then the first IFD's offset, so text such as MMORPG is not one
+    b"IIRS\x08\x00",
+    b"MMOR\x00\x00",
     b"IIU\x00",  # Panasonic RW2
     b"FUJIFILMCCD-RAW",  # Fujifilm RAF
 )
-"""Raw photos and TIFF, by their first bytes. Canon's CR3 is an ftyp box with the `crx ` brand."""
+"""Raw photos and TIFF, by their first bytes."""
+_RAW_BRANDS = {b"crx "}
+"""Major brands of raw photos in an ftyp box: Canon's CR3."""
 _EBML = b"\x1a\x45\xdf\xa3"
 """The start of a Matroska or WebM file, whose DocType element follows within a few bytes."""
 _HEAD_SIZE = 64
@@ -159,7 +161,7 @@ def _media_type(head: bytes) -> MediaType | None:
         or (head.startswith(b"RIFF") and head[8:12] == b"WEBP")
         or (ftyp and not _HEIF_BRANDS.isdisjoint(_ftyp_brands(head)))
         or head.startswith(_RAW_HEADS)
-        or (ftyp and head[8:12] == b"crx ")  # Canon CR3
+        or (ftyp and head[8:12] in _RAW_BRANDS)
     ):
         return MediaType.IMAGE
     if (ftyp and head[8:12] in _VIDEO_BRANDS) or (
@@ -175,7 +177,7 @@ def _unknown_brand(head: bytes) -> str | None:
     DocType. None for a file that is no such container."""
     if head[4:8] == b"ftyp" and len(head) >= 12:
         brand = head[8:12]
-        return None if brand in _NOT_VIDEO_BRANDS else _printable(brand)
+        return None if brand in _AUDIO_BRANDS else _printable(brand)
     if head.startswith(_EBML):
         return "ebml/" + _printable(_doc_type(head))
     return None

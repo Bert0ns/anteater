@@ -487,8 +487,10 @@ def test_the_raw_heads_match_across_escapes():
     lab = '_RAW_HEADS = (\n    b"II*\\x00",  # TIFF\n    b"IIRO",\n)\n'
     android = 'private val RAW_HEADS = listOf(\n    "II*\\u0000", // TIFF\n    "IIRO",\n)\n'
     other = 'private val RAW_HEADS = listOf("IIU\\u0000")\n'
+    upper = 'private val RAW_HEADS = listOf("II*\\u0000", "IIR\\u004F")\n'
 
     assert parity.mismatches(parity.brand_values(lab), parity.brand_values(android)) == []
     assert parity.mismatches(parity.brand_values(lab), parity.brand_values(other)) == [
         "sources.RAW_HEADS: lab II*\\x00,IIRO, android IIU\\x00"
     ]
+    assert parity.brand_values(upper) == {"sources.RAW_HEADS": "II*\\x00,IIR\\x4f"}

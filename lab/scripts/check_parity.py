@@ -215,7 +215,7 @@ def media_types(source: str, enum_re) -> dict[str, str]:
 
 
 HIDDEN_FOLDER_LISTS = ("HIDDEN_RULES", "WHATSAPP_FOLDERS", "WHATSAPP_RULE_FOLDERS")
-BRAND_LISTS = ("HEIF_BRANDS", "VIDEO_BRANDS", "NOT_VIDEO_BRANDS", "RAW_HEADS")
+BRAND_LISTS = ("HEIF_BRANDS", "VIDEO_BRANDS", "AUDIO_BRANDS", "RAW_HEADS", "RAW_BRANDS")
 OPENING = {"(": ")", "{": "}"}
 
 
@@ -245,12 +245,15 @@ def hidden_folder_values(source: str) -> dict[str, str]:
 
 def brand_values(source: str) -> dict[str, str]:
     """The brands of each of the walk's brand lists, and its raw photo heads, sorted, as
-    "sources.<name>". Kotlin's \\u00XX escapes read as Python's \\xXX."""
+    "sources.<name>". Kotlin's \\u00XX escapes read as Python's \\xXX, in lowercase."""
+
+    def escaped(text: str) -> str:
+        return re.sub(r"\\(?:u00|x)([0-9a-fA-F]{2})", lambda m: rf"\x{m[1].lower()}", text)
+
     lists = string_lists(source, BRAND_LISTS)
-    escaped = {
-        n: [re.sub(r"\\u00([0-9a-f]{2})", r"\\x\1", b) for b in bs] for n, bs in lists.items()
+    return {
+        f"sources.{name}": ",".join(sorted(map(escaped, brands))) for name, brands in lists.items()
     }
-    return {f"sources.{name}": ",".join(sorted(brands)) for name, brands in escaped.items()}
 
 
 def main() -> int:

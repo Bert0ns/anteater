@@ -690,6 +690,19 @@ def test_a_higher_file_kinds_version_flips_rows_between_file_and_audio(index, mo
     assert index.review_state(SONG.path) is ReviewState.KEPT
 
 
+def test_a_file_the_head_now_takes_as_a_photo_keeps_its_kept_groups(index):
+    raw = MediaRef(Path("/photos/a.arw"), 9, 1, MediaType.FILE)  # sniffed before raw was a photo
+    index.record_all([raw])
+    index.set_signals(raw.path, "exact_duplicate", 1, [duplicate("file:abc")])
+    index.set_review_state(raw.path, ReviewState.KEPT)
+
+    index.record_all([replace(raw, media_type=MediaType.IMAGE)])
+
+    # A photo's exact duplicate group has no media type prefix.
+    assert kept_groups(index, raw.path) == ["abc"]
+    assert index.review_state(raw.path) is ReviewState.KEPT
+
+
 def test_the_walk_sniffs_the_file_rows_again_until_a_walk_with_the_head_rules_is_saved(index):
     index.record_all([PHOTO, VIDEO, NOTES, SONG])
 

@@ -155,6 +155,11 @@ class MediaSourceTest {
     }
 
     @Test
+    fun `text that starts like an ORF stays a file`() {
+        assertEquals(MediaType.FILE, typeOf(ascii("MMORPG notes, IIROC filings and IIRS minutes")))
+    }
+
+    @Test
     fun `a BMP stays a file`() {
         // Two bytes of magic would take too many files that are not images.
         assertEquals(MediaType.FILE, typeOf(ascii("BM") + ByteArray(30)))
@@ -410,10 +415,10 @@ class MediaSourceTest {
         write("d.mka", bytes(0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84) + ascii("none"))
         // Known brands of what is not a video, and files with no container, are not counted.
         write("e.m4a", ftyp("M4A ", "M4A ", "mp42", "isom"))
-        write("f.cr3", ftyp("crx ", "crx ", "isom"))
         write("i.f4a", ftyp("F4A ", "F4A ", "mp42", "isom"))
         write("g.mp4", MP4)
         write("h.txt", ascii("not media"))
+        write("f.cr3", ftyp("crx ", "crx ", "isom")) // a photo, so never a container
         val found = mutableListOf<MediaRef>()
         val source = FilesystemMediaSource(root) { found.toList() }
 
