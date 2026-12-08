@@ -226,6 +226,12 @@ class AudioControlsTest {
     }
 
     @Test
+    fun `an audio shorter than a second reads one second, never 00 00`() {
+        assertEquals("00:01", audioLength(700))
+        assertEquals("01:05", audioLength(65_000))
+    }
+
+    @Test
     fun `the full size view shows the duration beside the size and the date when it is known`() {
         fullSize(listOf(FileView(one.path, one, FileKind.OTHER), FileView(two.path, two, FileKind.OTHER)), one.path)
 

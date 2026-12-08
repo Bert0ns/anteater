@@ -65,7 +65,7 @@ internal fun AudioPlayButton(path: String, durationMs: Long?, playback: AudioPla
     val name = File(path).name
     val label = when {
         playing -> stringResource(R.string.audio_pause_file, name)
-        durationMs != null && durationMs > 0 -> stringResource(R.string.audio_play_file_length, name, formatLength(durationMs))
+        durationMs != null && durationMs > 0 -> stringResource(R.string.audio_play_file_length, name, audioLength(durationMs))
         else -> stringResource(R.string.audio_play_file, name)
     }
     IconButton({ playback.toggle(path) }, modifier) {
@@ -201,7 +201,7 @@ internal fun AudioTimeline(playback: AudioPlayback, path: String, durationMs: Lo
                 },
             )
             Text(
-                "${formatLength(dragging?.let { (it * total).toLong() } ?: position)} / ${formatLength(total)}",
+                "${formatLength(dragging?.let { (it * total).toLong() } ?: position)} / ${audioLength(total)}",
                 Modifier.padding(horizontal = 8.dp),
                 color = tint,
                 style = MaterialTheme.typography.labelMedium,
@@ -219,7 +219,10 @@ private const val AUDIO_POSITION_INTERVAL_MS = 250L
  * A length of 0 is no length: it shows the size alone, never "00:00".
  */
 @Composable
-internal fun durationAndSize(durationMs: Long?, size: Long): String = listOfNotNull(durationMs?.takeIf { it > 0 }?.let(::formatLength), Formatter.formatShortFileSize(LocalContext.current, size)).joinToString(" · ")
+internal fun durationAndSize(durationMs: Long?, size: Long): String = listOfNotNull(durationMs?.takeIf { it > 0 }?.let(::audioLength), Formatter.formatShortFileSize(LocalContext.current, size)).joinToString(" · ")
+
+/** An audio file's length as "00:42". A voice note shorter than a second reads "00:01", as one that exists is never "00:00" long. */
+internal fun audioLength(millis: Long): String = formatLength(millis.coerceAtLeast(1000))
 
 private val audioLengths = LruCache<String, Long>(500)
 
