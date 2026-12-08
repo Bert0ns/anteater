@@ -427,3 +427,18 @@ def test_a_different_temporary_extension_list_is_a_mismatch():
     assert parity.mismatches(found_lab, found_android) == [
         "d.TEMPORARY_EXTENSIONS: lab part tmp, android part swp tmp"
     ]
+
+
+def test_the_ogg_tails_are_read_from_each_side():
+    lab = parity.audio_duration("OGG_TAILS = (8 * 1024, 128 * 1024)\n", parity.LAB_CONSTANT)
+    android = parity.audio_duration(
+        "internal val OGG_TAILS = listOf(8 * 1024, 128 * 1024)\n", parity.ANDROID_CONSTANT
+    )
+
+    assert lab["audio.OGG_TAILS"] == android["audio.OGG_TAILS"] == "8192 131072"
+
+
+@pytest.mark.parametrize("source", ["", "OGG_TAILS = TAILS\n", "val OGG_TAILS = tails()\n"])
+def test_ogg_tails_that_cannot_be_read_fail_instead_of_matching(source):
+    with pytest.raises(SystemExit, match="OGG_TAILS"):
+        parity.audio_duration(source, parity.LAB_CONSTANT)

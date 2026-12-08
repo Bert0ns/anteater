@@ -208,6 +208,36 @@ def test_a_run_records_the_other_files_with_their_kind_and_forgets_the_ones_that
     assert index.images({MediaType.FILE}) == []
 
 
+AUDIO_FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "audio"
+
+
+def test_a_normal_run_reads_the_duration_of_each_audio_file_once(photos, index, monkeypatch):
+    notes = photos.resolve() / "WhatsApp/Media/WhatsApp Voice Notes/202401"
+    notes.mkdir(parents=True)
+    voice = notes / "PTT-20240101-WA0001.opus"
+    shutil.copy(AUDIO_FIXTURES / "tone-1500ms.opus", voice)
+    broken = notes / "PTT-20240101-WA0002.opus"
+    shutil.copy(AUDIO_FIXTURES / "broken.opus", broken)
+
+    stats = pipeline.run(photos, index)
+
+    assert index.audio_durations() == {voice: 1500}
+    assert (stats.durations_read, stats.no_duration) == (1, 1)
+    # A file whose duration does not read stays as it was: readable, and in "Largest audio".
+    assert broken not in index.unreadable()
+    assert index.audio_without_duration() == [ref_of(broken, MediaType.AUDIO)]
+
+    reads = []
+    monkeypatch.setattr(pipeline, "read_audio_duration_ms", lambda path: reads.append(path) or None)
+    stats = pipeline.run(photos, index)
+
+    # Only the one without a duration is read again, and the walk alone does not read any.
+    assert reads == [broken]
+    assert (stats.durations_read, stats.no_duration) == (0, 1)
+    pipeline.run(photos, index, images=False, videos=True)
+    assert reads == [broken]
+
+
 def ref_of(path: Path, media_type: MediaType) -> MediaRef:
     info = path.stat()
     return MediaRef(path, info.st_size, info.st_mtime_ns, media_type)

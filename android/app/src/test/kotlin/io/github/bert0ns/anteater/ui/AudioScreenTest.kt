@@ -72,6 +72,14 @@ class AudioScreenTest {
     }
 
     @Test
+    fun `a row shows the duration beside the size once the scan read it`() {
+        show(listOf(AudioItem(song), AudioItem(note, durationMs = 42_400)))
+
+        compose.onNodeWithText("00:42 · 180 kB").assertExists()
+        compose.onNodeWithText("5.0 MB").assertExists()
+    }
+
+    @Test
     fun `nothing is selected to begin with, a tap selects a row, and the main button trashes the selection`() {
         val applied = Applied()
         show(applied = applied)

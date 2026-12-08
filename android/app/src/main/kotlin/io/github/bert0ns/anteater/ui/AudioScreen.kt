@@ -38,7 +38,7 @@ fun AudioTab(
 }
 
 /**
- * "Largest audio": single-choice chips by source, then rows with the name, the folder and the size, largest first, or newest
+ * "Largest audio": single-choice chips by source, then rows with the name, the folder, the duration once read and the size, largest first, or newest
  * first under a heading per day, week or month, as the sort menu of the top bar says. See [FileListScreen] for the rest.
  */
 @Composable
@@ -63,6 +63,7 @@ fun AudioScreen(
     // One player for the list (#624): the page's files play in turn, and a file the page no longer shows stops.
     val playback = rememberAudioPlayback(advance = true)
     val paths = audio.map { it.file.path }
+    val durations = audio.associate { it.file.path to it.durationMs }
     LaunchedEffect(paths) { playback.setQueue(paths) }
     // A page, source or sort change stops the file at once, not only once the new page leaves it out.
     LaunchedEffect(source, order, page) { playback.stop() }
@@ -93,8 +94,8 @@ fun AudioScreen(
         aboveButtons = { AudioMiniPlayer(playback) },
         beforeTrash = { trashed -> if (playback.current in trashed) playback.stop() },
         onOpenFullSize = { playback.stop() },
-        fullSizeView = { files, start, marked, onMark, close, actions -> AudioFullSize(files, start, marked, onMark, close, actions = actions) },
-    ) { item, isSelected, toggle, hold -> AudioRow(item.file, null, isSelected, playback, onToggle = toggle, onHold = hold) }
+        fullSizeView = { files, start, marked, onMark, close, actions -> AudioFullSize(files, start, marked, onMark, close, durationMs = { path -> durations[path] }, actions = actions) },
+    ) { item, isSelected, toggle, hold -> AudioRow(item.file, item.durationMs, isSelected, playback, onToggle = toggle, onHold = hold) }
 }
 
 /** The chip's name of a source, "All" for null. */

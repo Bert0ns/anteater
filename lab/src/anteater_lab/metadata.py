@@ -1,6 +1,7 @@
-"""Image and video metadata used by detectors and best-copy selection (docs/design.md, 7)."""
+"""Image, video and audio metadata used by detectors and best-copy selection (docs/design.md, 7)."""
 
 import logging
+import struct
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from pathlib import Path
@@ -179,3 +180,134 @@ def _datetime(value: object) -> datetime | None:
         return datetime.strptime(str(value).strip("\x00 ")[:19], _EXIF_DATETIME_FORMAT)
     except ValueError:
         return None
+
+
+OGG_TAILS = (8 * 1024, 128 * 1024)
+"""The bytes read from the end of an Ogg file to find its last page, the second when the first holds
+no whole page with a position. A page is at most 65,307 bytes, and a voice note's are a few
+hundred, so the first nearly always does."""
+
+_OGG_HEAD = 512
+"""The bytes read from the start of an Ogg file: the first page, which holds the codec's header."""
+
+
+def read_audio_duration_ms(path: Path) -> int | None:
+    """An audio file's duration in milliseconds, None when it does not read (docs/design.md, 4).
+
+    An Ogg Opus or Vorbis file, such as a voice note, is read from its first and last pages,
+    without a decoder, as the app does. Any other goes to PyAV, where the app asks MediaExtractor.
+    A file that does not read is never unreadable: it only has no duration.
+    """
+    duration = ogg_duration_ms(path)
+    if duration is not None:
+        return duration
+    try:
+        with av.open(str(path)) as container:
+            duration = round(container.duration / 1000) if container.duration else 0
+    except (av.FFmpegError, OSError):
+        return None
+    return duration if duration > 0 else None
+
+
+def ogg_duration_ms(path: Path) -> int | None:
+    """The duration of an Ogg Opus or Vorbis file from the position of its last page, less the
+    Opus pre-skip, None for any other file, when no page past the headers reads, or when the file
+    holds more than one stream, which the fallback reads. Mirrors oggDurationMs in
+    android/.../metadata/AudioDuration.kt."""
+    try:
+        with path.open("rb") as file:
+            head = file.read(_OGG_HEAD)
+            codec = _ogg_codec(head)
+            if codec is None:
+                return None
+            serial, rate, pre_skip = codec
+            size = file.seek(0, 2)
+            for tail in OGG_TAILS:
+                start = max(0, size - tail)
+                file.seek(start)
+                granule = _last_granule(file.read(), start, serial)
+                if granule is not None:
+                    return _millis(granule - pre_skip, rate)
+                if start == 0:
+                    return None
+    except OSError:
+        return None
+    return None
+
+
+def _ogg_codec(head: bytes) -> tuple[bytes, int, int] | None:
+    """The serial number, sample rate and pre-skip of the first page's stream, None when it is not
+    the first page of Opus or Vorbis."""
+    if len(head) < 28 or head[:4] != b"OggS" or head[4] != 0 or not head[5] & 0x02:
+        return None
+    packet = head[27 + head[26] :]
+    if packet[:8] == b"OpusHead" and len(packet) >= 19:
+        # Opus positions count at 48 kHz whatever the input rate was.
+        return head[14:18], 48000, struct.unpack_from("<H", packet, 10)[0]
+    if packet[:7] == b"\x01vorbis" and len(packet) >= 16:
+        rate = struct.unpack_from("<I", packet, 12)[0]
+        return (head[14:18], rate, 0) if rate else None
+    return None
+
+
+def _millis(samples: int, rate: int) -> int | None:
+    """Samples as milliseconds, rounded half up in integers as the app does, where a product could
+    overflow. None for no sample: a file that plays nothing has no duration, not 0 ms."""
+    if samples <= 0:
+        return None
+    millis = samples // rate * 1000 + (samples % rate * 1000 + rate // 2) // rate
+    return millis if millis > 0 else None
+
+
+def _last_granule(data: bytes, start: int, serial: bytes) -> int | None:
+    """The last positive position of a whole page in `data`, the file's bytes from `start` on.
+    Header pages hold position 0 and pages on which no packet ends -1, so neither counts. None when
+    no page has one, or when a page is of another stream or begins one after the file's first
+    byte: a chained or multiplexed file goes to the fallback. A page counts only when its checksum
+    matches, so bytes inside a packet that look like a page header are skipped."""
+    last = None
+    at = data.rfind(b"OggS")
+    while at >= 0:
+        page = _page_at(data, at)
+        if page is not None:
+            if page[14:18] != serial or (page[5] & 0x02 and start + at > 0):
+                return None
+            granule = struct.unpack_from("<q", page, 6)[0]
+            if last is None and granule > 0:
+                last = granule
+        at = data.rfind(b"OggS", 0, at)
+    return last
+
+
+def _page_at(data: bytes, at: int) -> bytes | None:
+    """The whole page that starts at `at`, None when it is cut off or its checksum is wrong."""
+    if len(data) - at < 27 or data[at + 4] != 0:
+        return None
+    segments = data[at + 26]
+    body = at + 27 + segments
+    if body > len(data):
+        return None
+    end = body + sum(data[at + 27 : body])
+    if end > len(data):
+        return None
+    page = data[at:end]
+    blank = page[:22] + b"\x00\x00\x00\x00" + page[26:]
+    return page if _ogg_crc(blank) == struct.unpack_from("<I", page, 22)[0] else None
+
+
+def _ogg_crc(data: bytes) -> int:
+    """Ogg's CRC-32: polynomial 0x04C11DB7, not reflected, starting at 0."""
+    crc = 0
+    for byte in data:
+        crc = ((crc << 8) & 0xFFFFFFFF) ^ _CRC_TABLE[((crc >> 24) ^ byte) & 0xFF]
+    return crc
+
+
+def _crc_entry(index: int) -> int:
+    crc = index << 24
+    for _ in range(8):
+        crc = ((crc << 1) ^ 0x04C11DB7) if crc & 0x80000000 else crc << 1
+    return crc & 0xFFFFFFFF
+
+
+_CRC_TABLE = [_crc_entry(i) for i in range(256)]

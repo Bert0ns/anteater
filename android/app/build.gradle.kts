@@ -80,6 +80,8 @@ android {
     sourceSets.getByName("test").kotlin.directories += "src/nonMinifiedRelease/kotlin"
     // VideoMetadataDeviceTest reads the golden videos with the phone's parsers, which Robolectric lacks.
     sourceSets.getByName("androidTest").assets.directories += "../../fixtures/videos"
+    // Beside the videos at the root of the assets, so its file is durations.json, not expected.json.
+    sourceSets.getByName("androidTest").assets.directories += "../../fixtures/audio"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

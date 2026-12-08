@@ -48,6 +48,7 @@ import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.UnreadableImage
 import io.github.bert0ns.anteater.metadata.UnreadableVideo
 import io.github.bert0ns.anteater.metadata.VideoMetadata
+import io.github.bert0ns.anteater.metadata.readAudioDurationMs
 import io.github.bert0ns.anteater.metadata.readMetadata
 import io.github.bert0ns.anteater.metadata.readVideoMetadata
 import io.github.bert0ns.anteater.mobileclip.modelInput
@@ -153,6 +154,12 @@ const val VIDEO_GROUPS_STEP = "video_groups"
 /** The progress step of a video's frames, sampled and embedded after the video metadata, and the [Failure.step] of a video whose frames fail. */
 const val VIDEO_FRAMES_STEP = "video_frames"
 
+/**
+ * The progress step that reads the duration of audio files, after the detectors of files in the normal scan, and the
+ * [Failure.step] of a read that threw (docs/design.md §4).
+ */
+const val AUDIO_DURATION_STEP = "audio_durations"
+
 /** The progress step of the embeddings and the detectors that read them, which run at once (docs/design.md §4). */
 const val CLASSIFY_STEP = "embedded_detectors"
 
@@ -244,6 +251,8 @@ class Pipeline(
     private val jpegReader: (File) -> JpegInfo = ::readPhoto,
     private val videoReader: (File) -> VideoInfo = ::readVideo,
     private val videoMetadataReader: (File) -> VideoMetadata = { readVideoMetadata(it) },
+    /** An audio file's duration in ms, null when it has none that reads (docs/design.md §4). */
+    private val audioDurationReader: (File) -> Long? = ::readAudioDurationMs,
     /** A video's frames at these times in milliseconds, by time, each preprocessed as [preprocessing] does an image, with its measures. */
     private val frameReader: (File, List<Long>) -> Map<Long, SampledFrame> = { file, times -> readFrames(file, times) { SampledFrame(modelInput(it), measureFrame(it)) } },
     /** Hashes an image from its task's [Pixels], so it reads the grayscale exposure already computed. */
@@ -343,6 +352,7 @@ class Pipeline(
         if (images) {
             imageSteps(found, stats, progress)
             fileSteps(found, stats, progress)
+            audioDurations(found, stats, progress)
             // The group detectors of the other files and of the audio, such as their exact duplicates, end the normal scan (docs/design.md §5).
             groupSteps(MediaType.FILE, found, emptyMap(), "", null, stats, progress)
             groupSteps(MediaType.AUDIO, found, emptyMap(), "", null, stats, progress)
@@ -427,6 +437,38 @@ class Pipeline(
                     .onFailure { stats.failures += Failure("", detector.id, failureMessage(it)) }
             }
         }
+    }
+
+    /**
+     * Reads the duration of the audio files that have none, [storeBatch] at a time, so a stopped scan resumes where it was.
+     * One that gives none stays readable and listed, and the next scan reads it again (docs/design.md §4).
+     */
+    private suspend fun audioDurations(found: Set<String>, stats: Stats, progress: Progress) {
+        val pending = index.audioWithoutDuration().filter { it.path in found }
+        if (pending.isEmpty()) return
+        var read = 0
+        var none = 0
+        phase("audioDurations", stats) {
+            readAndStore(pending, AUDIO_DURATION_STEP, progress, read = { attempt { audioDurationReader(it) } }) { batch ->
+                for ((path, result) in batch) result.exceptionOrNull()?.let { stats.failures += Failure(path, AUDIO_DURATION_STEP, failureMessage(it)) }
+                val answered = batch.filter { it.second.isSuccess }
+                if (answered.isEmpty()) return@readAndStore
+                index.batch(answered.map { it.first }) { recorded ->
+                    for ((path, result) in answered) {
+                        if (path !in recorded) continue // the row went while the scan ran
+                        val duration = result.getOrNull()
+                        if (duration == null) {
+                            none++
+                        } else {
+                            index.setDuration(path, duration)
+                            read++
+                        }
+                    }
+                }
+            }
+        }
+        stats.counts["$AUDIO_DURATION_STEP read"] = read
+        stats.counts["$AUDIO_DURATION_STEP none"] = none
     }
 
     /**

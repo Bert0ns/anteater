@@ -55,6 +55,9 @@ private val OTHER = MediaRef("/photos/b.jpg", 5, 5)
 /** The walk's memory of non-images: it never reaches the review, so it is neither in `reads` nor in `writes`. */
 private val FILE_ROWS_METHODS = setOf("updateFileKinds", "setHeadRulesWalked", "recordChanged")
 
+/** The durations of audio files: no ranking reads them, so a write moves no version. */
+private val AUDIO_DURATION_METHODS = setOf("audioWithoutDuration", "setDuration", "audioDurations")
+
 /** What the scan read from JPEG headers for the compress page: it never reaches the review either. */
 private val JPEG_METHODS = setOf("jpegsToRead", "setJpeg", "setJpegBeforeScan", "compressible", "jpegCounts")
 
@@ -454,6 +457,39 @@ class ImageIndexTest {
 
         assertNull(videoMetadata(VIDEO.path))
         assertEquals(listOf(changed), withoutMetadata(MediaType.VIDEO))
+    }
+
+    @Test
+    fun `the audio without a duration wait for one and a changed file loses it`() = test {
+        recordChanged(listOf(SONG, PHOTO, VIDEO))
+        assertEquals(listOf(SONG), audioWithoutDuration())
+
+        batch(listOf(SONG.path)) { setDuration(SONG.path, 4_200) }
+
+        assertEquals(emptyList<MediaRef>(), audioWithoutDuration())
+        assertEquals(mapOf(SONG.path to 4_200L), audioDurations())
+        val changed = SONG.copy(size = 901, mtimeNs = 2)
+        record(changed)
+        assertEquals(emptyMap<String, Long>(), audioDurations())
+        assertEquals(listOf(changed), audioWithoutDuration())
+    }
+
+    @Test
+    fun `a trashed audio file is not read`() = test {
+        record(SONG)
+        setReviewState(SONG.path, ReviewState.TRASHED)
+
+        assertEquals(emptyList<MediaRef>(), audioWithoutDuration())
+    }
+
+    @Test
+    fun `an audio duration moves no ranking version`() = test {
+        record(SONG)
+        val versions = version to filesVersion
+
+        batch(listOf(SONG.path)) { setDuration(SONG.path, 4_200) }
+
+        assertEquals(versions, version to filesVersion)
     }
 
     @Test
@@ -1584,7 +1620,7 @@ class ImageIndexTest {
             .toSet()
         // A new write must bump the version, or the review shows a stale ranking: add it to [writes].
         // [ImageIndex.batch] writes only through the methods its block calls, and its tests are below.
-        assertEquals(writes.keys + reads.keys + "close" + "batch" + FILE_ROWS_METHODS + JPEG_METHODS + VIDEO_BOXES_METHODS, methods)
+        assertEquals(writes.keys + reads.keys + "close" + "batch" + FILE_ROWS_METHODS + AUDIO_DURATION_METHODS + JPEG_METHODS + VIDEO_BOXES_METHODS, methods)
     }
 
     @Test

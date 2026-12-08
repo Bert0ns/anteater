@@ -10,7 +10,15 @@ import pytest
 from PIL import Image
 
 from anteater_lab.hashing import content_hash
-from anteater_lab.labeling import LabelingServer, clusters, sample, strata
+from anteater_lab.labeling import (
+    LabelingServer,
+    audio_sample,
+    band,
+    clusters,
+    content_type,
+    sample,
+    strata,
+)
 from anteater_lab.labels import Decision, LabelStore, Stratum
 from anteater_lab.model import Category, IndexedMedia, MediaRef, MediaType, Signal
 from anteater_lab.ranker import Candidate
@@ -55,6 +63,40 @@ def test_sample_fills_up_with_candidates_when_few_images_are_unflagged():
     ranked = [candidate(f"s{i}", Category.SCREENSHOT) for i in range(10)] + [candidate("u0")]
 
     assert len(sample(ranked, 8, set())) == 8
+
+
+def audio(name):
+    return MediaRef(Path(name), 1, 0, MediaType.AUDIO)
+
+
+def test_an_audio_sample_takes_every_duration_band_in_turn_and_skips_labeled_files():
+    # 20 voice notes of 10 s, and one file in each short band and one with no duration.
+    durations = {Path(f"long{i}"): 10_000 for i in range(20)}
+    durations |= {Path("half"): 500, Path("one"): 1_500, Path("two"): 2_500, Path("four"): 4_000}
+    files = [audio(path) for path in durations] + [audio("unknown")]
+
+    picked = names(audio_sample(files, durations, 6, exclude={Path("one")}))
+
+    assert len(picked) == 6
+    assert {"half", "two", "four", "unknown"} <= set(picked)
+    assert sum(name.startswith("long") for name in picked) == 2
+    assert audio_sample(files, durations, 6, set(), seed=1) == audio_sample(
+        files, durations, 6, set(), seed=1
+    )
+
+
+def test_the_duration_bands_split_short_replies_finely():
+    assert [band(d) for d in (None, 0, 999, 1_000, 2_999, 3_000, 4_999, 5_000, 60_000)] == [
+        "unknown",
+        "< 1 s",
+        "< 1 s",
+        "1-2 s",
+        "2-3 s",
+        "3-5 s",
+        "3-5 s",
+        "5-10 s",
+        ">= 30 s",
+    ]
 
 
 def test_strata_tell_candidates_from_unflagged_images():
@@ -273,6 +315,33 @@ def test_a_range_past_the_end_says_how_large_the_video_is(video_server):
     assert error.value.headers["Content-Range"] == f"bytes */{FIXTURE_VIDEO.stat().st_size}"
 
 
+FIXTURE_AUDIO = Path(__file__).parents[2] / "fixtures/audio/tone-1500ms.opus"
+
+
+@pytest.fixture
+def audio_server():
+    store = LabelStore(":memory:")
+    ref = MediaRef(FIXTURE_AUDIO, FIXTURE_AUDIO.stat().st_size, 0, MediaType.AUDIO)
+    server = LabelingServer([[ref]], store)
+    threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+    store.close()
+
+
+def test_an_audio_file_is_sent_whole_for_the_browser_to_play_and_labeled_as_audio(audio_server):
+    [item] = json.loads(get(audio_server, "/api/queue"))["items"]
+    response = urllib.request.urlopen(f"http://127.0.0.1:{audio_server.server_port}/video/0")
+
+    assert (item["video"], item["audio"]) == (False, True)
+    assert response.headers["Content-Type"].startswith("audio/")
+    assert response.read() == FIXTURE_AUDIO.read_bytes()
+    post(audio_server, "/api/label", {"items": [0], "decision": "keep"})
+    [label] = audio_server.store.all()
+    assert (label.media_type, label.stratum) == (MediaType.AUDIO, None)
+
+
 def test_an_image_is_not_served_as_a_video(server):
     with pytest.raises(urllib.error.HTTPError) as error:
         get(server, "/video/0")
@@ -308,3 +377,14 @@ def test_a_video_gone_from_the_disk_is_an_error_not_a_crash(tmp_path):
         finally:
             server.shutdown()
             server.server_close()
+
+
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [("PTT-1.opus", "audio/ogg"), ("a.weba", "audio/webm"), ("b.m4b", "audio/mp4")],
+)
+def test_audio_the_host_may_not_know_is_sent_with_its_type(name, kind, monkeypatch):
+    monkeypatch.setattr("mimetypes.guess_type", lambda path: (None, None))
+
+    assert content_type(Path(name)) == kind
+    assert content_type(Path("clip.unknown")) == "video/mp4"

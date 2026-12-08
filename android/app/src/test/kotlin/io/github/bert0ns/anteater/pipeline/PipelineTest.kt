@@ -40,6 +40,7 @@ import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.UnreadableImage
 import io.github.bert0ns.anteater.metadata.UnreadableVideo
 import io.github.bert0ns.anteater.metadata.VideoMetadata
+import io.github.bert0ns.anteater.metadata.oggDurationMs
 import io.github.bert0ns.anteater.metadata.readMetadata
 import io.github.bert0ns.anteater.mobileclip.preprocess
 import io.github.bert0ns.anteater.model.Category
@@ -1206,6 +1207,73 @@ class PipelineTest {
         notes.delete()
         assertEquals(1, run().forgotten)
         assertEquals(emptyList<MediaRef>(), runBlocking { index.images(setOf(MediaType.FILE)) })
+    }
+
+    @Test
+    fun `a normal scan reads the duration of each audio file once and keeps the ones that do not read`() {
+        photos()
+        val notes = File(root, "WhatsApp/Media/WhatsApp Voice Notes/202401").apply { mkdirs() }
+        val voice = File("../../fixtures/audio/tone-1500ms.opus").copyTo(File(notes, "PTT-20240101-WA0001.opus"))
+        val broken = File("../../fixtures/audio/broken.opus").copyTo(File(notes, "PTT-20240101-WA0002.opus"))
+
+        val stats = run(Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), audioDurationReader = ::oggDurationMs))
+
+        assertEquals(mapOf(voice.path to 1500L), runBlocking { index.audioDurations() })
+        assertEquals(listOf(1, 1), listOf(stats.counts["$AUDIO_DURATION_STEP read"], stats.counts["$AUDIO_DURATION_STEP none"]))
+        assertTrue("audioDurations" in stats.phaseMs)
+        // A file whose duration does not read stays as it was: readable, listed, and no failure the user can do nothing about.
+        assertEquals(emptyList<String>(), stats.unreadablePaths)
+        assertEquals(emptyList<Failure>(), stats.failures)
+        assertEquals(listOf(broken.toMediaRef(MediaType.AUDIO)), runBlocking { index.audioWithoutDuration() })
+
+        val reads = mutableListOf<String>()
+        val again = run(
+            Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), audioDurationReader = {
+                reads += it.path
+                null
+            }),
+        )
+        assertEquals(listOf(broken.path), reads)
+        assertEquals(listOf(0, 1), listOf(again.counts["$AUDIO_DURATION_STEP read"], again.counts["$AUDIO_DURATION_STEP none"]))
+        // "Scan videos" reads none.
+        runBlocking {
+            Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), audioDurationReader = {
+                reads += it.path
+                null
+            }).run(source, images = false, videos = true)
+        }
+        assertEquals(listOf(broken.path), reads)
+    }
+
+    @Test
+    fun `an audio file that leaves the index while its duration is read counts as neither read nor none`() {
+        val notes = File(root, "WhatsApp/Media/WhatsApp Voice Notes/202401").apply { mkdirs() }
+        val gone = File("../../fixtures/audio/broken.opus").copyTo(File(notes, "PTT-20240101-WA0001.opus"))
+        val voice = File("../../fixtures/audio/tone-1500ms.opus").copyTo(File(notes, "PTT-20240101-WA0002.opus"))
+
+        val stats = run(
+            Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), audioDurationReader = {
+                if (it.path == gone.path) runBlocking { index.forget(listOf(gone.path)) }
+                oggDurationMs(it)
+            }),
+        )
+
+        assertEquals(mapOf(voice.path to 1500L), runBlocking { index.audioDurations() })
+        assertEquals(listOf(1, 0), listOf(stats.counts["$AUDIO_DURATION_STEP read"], stats.counts["$AUDIO_DURATION_STEP none"]))
+    }
+
+    @Test
+    fun `an audio duration read that throws is a failure and is read again on the next scan`() {
+        val voice = File(root, "PTT-20240101-WA0001.opus").apply {
+            parentFile!!.mkdirs()
+            writeText("a voice note")
+        }
+
+        val stats = run(Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), audioDurationReader = { throw java.io.IOException("media server died") }))
+
+        assertEquals(listOf(Failure(voice.path, AUDIO_DURATION_STEP, "IOException: media server died")), stats.failures)
+        assertEquals(emptyList<String>(), stats.unreadablePaths)
+        assertEquals(listOf(voice.toMediaRef(MediaType.AUDIO)), runBlocking { index.audioWithoutDuration() })
     }
 
     @Test

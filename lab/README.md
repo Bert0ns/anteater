@@ -50,6 +50,19 @@ uv run python scripts/pull_device_videos.py --sample 20 DCIM/Camera            #
 
 Camera videos can take more space than the computer has, so a run must say how many videos it takes, and a run without `--sample` or `--all` stops before it reads the phone. `--sample N` takes N videos from each folder given, the same ones on every run: a larger N adds videos and keeps those already copied. `--all` takes every video, as for the messaging folders. It names the folders the phone does not have, and stops if the listing on the phone did not finish. A video already copied with the same size is skipped. Without folders it reads the folders of the image script. From WSL, `--adb adb.exe` uses the Windows adb.
 
+### Audio
+
+Neither script copies audio. The `SHORT_AUDIO` study (issue #626, `docs/design.md` §5) needs the voice notes and the rest of the phone's audio, about 2 GB on the maintainer's phone, copied with their folders and modification times:
+
+```bash
+mkdir -p "data/device/Android/media/com.whatsapp/WhatsApp/Media"
+adb pull -a "/sdcard/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes" \
+  "/sdcard/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Audio" \
+  data/device/Android/media/com.whatsapp/WhatsApp/Media/
+```
+
+Copy other audio folders the same way under `data/device/`, keeping their path from `/sdcard` (`Music`, `Recordings`, `Download`). Voice notes are personal recordings: they stay under `lab/data/`, like the images.
+
 ### From WSL
 
 WSL2 does not see USB devices, so the Linux `adb` cannot reach a phone plugged into Windows. Forward the phone to WSL with [usbipd-win](https://github.com/dorssel/usbipd-win):
@@ -89,6 +102,14 @@ uv run anteater-lab label               # then open http://127.0.0.1:8765/
 The page shows one image at a time from a sample of 500 (`--size`). Half of the sample are candidates, spread over every category, and half are images no detector flagged, so that recall can also be measured on what the detectors missed. Keys: `k` keep, `d` delete, `u` undo, `s` skip. A label says only whether you would keep the image: the detectors work out why. To check whether an image is really blurry, click it or press `z`: the original opens at full size, where 100% is one image pixel per screen pixel. The mouse wheel zooms, dragging moves the image, and `z` or `Esc` closes it. In a grid, `z` zooms on the image under the mouse. Labels go to `lab/data/labels.sqlite` and are keyed by content hash, so they survive copying the images again. A new run of `label` skips images that are already labeled; `--seed` draws a different sample.
 
 `--videos` labels the videos in the index instead, one at a time: the page plays each one, and `space` plays or pauses it. The labels go to the same file, with their media type, and keys wait while a label is saved, since the server hashes the whole video.
+
+`--audio` labels the audio files in the index instead, one at a time, with a player: `space` plays or pauses it. Run `scan` first, which reads each file's duration. No detector flags audio yet, so the sample takes files from each duration band in turn (under 1 s, 1-2 s, 2-3 s, 3-5 s, 5-10 s, 10-30 s, 30 s and more, and unknown when the duration did not read), so the few short clips get as many labels as the many long voice notes. Label a file delete if you would throw it away, whatever its length. Then:
+
+```bash
+uv run python scripts/study_short_audio.py --out data/short_audio_study.txt
+```
+
+prints, for voice notes and for the other audio apart, how many files each band holds and how many of its labeled files are deletes and keeps, then, for each cut from 1 s to 30 s, the share of labeled deletes shorter than it, the keeps it would flag too, and the files it would flag in the whole index. It prints counts only, no paths, so the report can be pasted into issue #626: the `SHORT_AUDIO` thresholds are chosen on it. About 200 labels (`--size 200`) give each band some 25.
 
 With `--clusters`, similar images in the sample (by MobileCLIP embedding) come first, as grids of up to 48: click an image to leave it out, then one key labels the rest. The images left out and those alike to no other are shown one by one afterwards, or in a later session.
 

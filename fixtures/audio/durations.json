@@ -1,0 +1,33 @@
+{
+  "tolerance_ms": 30,
+  "audio": {
+    "tone-1500ms.opus": {
+      "duration_ms": 1500,
+      "ogg": true
+    },
+    "silence-700ms.opus": {
+      "duration_ms": 700,
+      "ogg": true
+    },
+    "tone-20s.opus": {
+      "duration_ms": 20000,
+      "ogg": true
+    },
+    "tone-2s.ogg": {
+      "duration_ms": 2000,
+      "ogg": true
+    },
+    "tone-1s.wav": {
+      "duration_ms": 1000,
+      "ogg": false
+    },
+    "tone-2s.m4a": {
+      "duration_ms": 2000,
+      "ogg": false
+    },
+    "broken.opus": {
+      "duration_ms": null,
+      "ogg": true
+    }
+  }
+}

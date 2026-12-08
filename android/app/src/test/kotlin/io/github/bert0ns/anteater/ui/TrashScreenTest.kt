@@ -39,6 +39,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -52,6 +53,9 @@ import java.time.Instant
 class TrashScreenTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @get:Rule
+    val tmp = TemporaryFolder()
 
     private val trashed = listOf("a.jpg", "b.jpg").map {
         val trashedAt = Instant.now() - Duration.ofDays(3)
@@ -573,6 +577,15 @@ class TrashScreenTest {
         compose.onNodeWithText("27 days left").assertExists()
         compose.onNodeWithContentDescription("Play audio").assertExists()
         compose.onNodeWithText("Open with").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a trashed audio row reads its duration from the trashed file`() {
+        val trashFile = tmp.newFile("note.opus").apply { File("../../fixtures/audio/tone-20s.opus").copyTo(this, overwrite = true) }
+        val note = pdf.copy(original = MediaRef("/sdcard/Music/note.opus", 15_000, 0, MediaType.AUDIO), file = trashFile)
+        compose.setContent { TrashScreen(listOf(note), emptySet(), {}, { _, _ -> }, {}, {}) }
+
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("00:20 · 15 kB").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

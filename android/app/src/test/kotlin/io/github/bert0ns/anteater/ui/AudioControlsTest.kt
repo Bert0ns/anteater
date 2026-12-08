@@ -218,6 +218,27 @@ class AudioControlsTest {
     }
 
     @Test
+    fun `a row shows the duration beside the size when it is known, and the size alone when not`() {
+        list()
+
+        compose.onNodeWithText("01:05 · 3.0 MB").assertIsDisplayed()
+        compose.onNodeWithText("1.0 MB").assertIsDisplayed()
+    }
+
+    @Test
+    fun `an audio shorter than a second reads one second, never 00 00`() {
+        assertEquals("00:01", audioLength(700))
+        assertEquals("01:05", audioLength(65_000))
+    }
+
+    @Test
+    fun `the full size view shows the duration beside the size and the date when it is known`() {
+        fullSize(listOf(FileView(one.path, one, FileKind.OTHER), FileView(two.path, two, FileKind.OTHER)), one.path)
+
+        compose.onNodeWithText("01:05 · 3.0 MB · ", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun `a format the player cannot play says can't play in the full size view, with the screen's actions`() {
         fullSize(listOf(FileView(song.path, song, FileKind.OTHER)), song.path)
 

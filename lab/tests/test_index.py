@@ -144,6 +144,30 @@ def test_a_changed_video_drops_its_metadata(index):
     ]
 
 
+AUDIO = MediaRef(Path("/sdcard/Music/song.mp3"), 900, 1, MediaType.AUDIO)
+
+
+def test_the_audio_without_a_duration_wait_for_one_and_a_changed_file_loses_it(index):
+    index.record_all([AUDIO, PHOTO, VIDEO])
+    assert index.audio_without_duration() == [AUDIO]
+
+    index.set_duration(AUDIO.path, 4_200)
+
+    assert index.audio_without_duration() == []
+    assert index.audio_durations() == {AUDIO.path: 4_200}
+    changed = MediaRef(AUDIO.path, 901, 2, MediaType.AUDIO)
+    index.record(changed)
+    assert index.audio_durations() == {}
+    assert index.audio_without_duration() == [changed]
+
+
+def test_a_trashed_audio_file_is_not_read(index):
+    index.record(AUDIO)
+    index.set_review_state(AUDIO.path, ReviewState.TRASHED)
+
+    assert index.audio_without_duration() == []
+
+
 def test_content_hash_round_trip(index):
     index.record(PHOTO)
     assert index.content_hash(PHOTO.path) is None

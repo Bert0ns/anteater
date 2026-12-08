@@ -164,7 +164,7 @@ data class IndexedMedia(
     val seenWhenKept: Set<SignalIdentity> = emptySet(),
     /** The header did not read. For a video the review draws the placeholder of docs/design.md decision 17. */
     val unreadable: Boolean = false,
-    /** A video's length from the index, null until the video steps have read it. */
+    /** A video's or an audio file's length from the index, null until the scan has read it. */
     val durationMs: Long? = null,
     /** A video's width times its height from the index, null until the video steps have read them. */
     val pixels: Long? = null,

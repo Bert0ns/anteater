@@ -520,6 +520,7 @@
     <string name="settings_scan_status_faces">Faces</string>
     <string name="settings_scan_status_metadata">Metadata</string>
     <string name="settings_scan_status_frames">Video frames</string>
+    <string name="settings_scan_status_audio_durations">Audio durations</string>
     <string name="settings_scan_status_unreadable_step">Unreadable</string>
     <string name="settings_scan_status_unreadable_hint">Tap to show or hide their file names.</string>
     <string name="settings_scan_status_file" translatable="false">%1$s: %2$s</string>

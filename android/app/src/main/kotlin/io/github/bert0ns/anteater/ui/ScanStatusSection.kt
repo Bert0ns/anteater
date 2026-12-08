@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.pipeline.AUDIO_DURATION_STEP
 import io.github.bert0ns.anteater.pipeline.Coverage
 import io.github.bert0ns.anteater.pipeline.DETECTORS
 import io.github.bert0ns.anteater.pipeline.EMBEDDING_STEP
@@ -142,6 +143,7 @@ private fun stepName(id: String): String? {
         id == "faces" -> stringResource(R.string.settings_scan_status_faces)
         id == "metadata" -> stringResource(R.string.settings_scan_status_metadata)
         id == VIDEO_FRAMES_STEP -> stringResource(R.string.settings_scan_status_frames)
+        id == AUDIO_DURATION_STEP -> stringResource(R.string.settings_scan_status_audio_durations)
         id == "trash" -> stringResource(R.string.settings_scan_status_trash)
         else -> null
     }
