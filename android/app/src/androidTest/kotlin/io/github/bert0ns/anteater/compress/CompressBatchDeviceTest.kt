@@ -14,6 +14,7 @@ import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.review.Review
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -48,6 +49,9 @@ class CompressBatchDeviceTest {
     private val app = context as AnteaterApp
     private val args = InstrumentationRegistry.getArguments()
     private val out = File(Environment.getExternalStorageDirectory(), "Movies/anteater-batch")
+
+    /** The batches the test started, which its clean up ends. */
+    private val ids = mutableSetOf<Long>()
 
     @Test
     fun batch() {
@@ -95,7 +99,7 @@ class CompressBatchDeviceTest {
             assertEquals(duplicates.toSet(), runBlocking { app.index.images() }.filter { it.path in paths }.toSet())
             Log.i(TAG, "undo put the ${duplicates.size} originals back, as videos")
 
-            assertTrue(CompressBatch.start(context, duplicates.map { it.path }, kind))
+            val id = start(duplicates, kind)
             // The first encode has written part of its copy. The first video must take more than a second to encode.
             val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(2)
             while (pendingCopies().none { it.length() > 0 }) {
@@ -104,11 +108,11 @@ class CompressBatchDeviceTest {
             }
             Thread.sleep(1_000)
             val paused = System.nanoTime()
-            CompressBatch.pause(context)
-            runBlocking { withTimeout(TimeUnit.MINUTES.toMillis(2)) { CompressBatch.state.first { it is BatchState.Paused } } }
+            CompressBatch.pause(context, id)
+            await(id, 2) { it is BatchState.Paused }
             Log.i(TAG, "pause mid-encode: paused ${(System.nanoTime() - paused) / 1_000_000} ms after the pause")
-            CompressBatch.end(context)
-            val stopped = finished()
+            CompressBatch.end(context, id)
+            val stopped = finished(id)
             assertEquals(0, stopped.compressed)
             assertEquals(duplicates.size, stopped.notReached)
             waitFor { pendingCopies().isEmpty() }
@@ -126,13 +130,19 @@ class CompressBatchDeviceTest {
         }
     }
 
-    private fun run(videos: List<MediaRef>, kind: BatchKind): BatchResult {
+    private fun run(videos: List<MediaRef>, kind: BatchKind): BatchResult = finished(start(videos, kind))
+
+    private fun start(videos: List<MediaRef>, kind: BatchKind): Long {
         assertTrue(CompressBatch.start(context, videos.map { it.path }, kind))
-        return finished()
+        // The queue is sorted by id, and a new batch takes the highest.
+        return CompressBatch.state.value.last().id.also { ids += it }
     }
 
-    private fun finished(): BatchResult = runBlocking {
-        withTimeout(TimeUnit.MINUTES.toMillis(30)) { (CompressBatch.state.first { it is BatchState.Finished } as BatchState.Finished).result }
+    private fun finished(id: Long): BatchResult = (await(id, 30) { it is BatchState.Finished } as BatchState.Finished).result
+
+    /** Waits for the state of the batch [id] to match [predicate], which gets null once the batch has left the queue. */
+    private fun await(id: Long, minutes: Long, predicate: (BatchState?) -> Boolean): BatchState? = runBlocking {
+        withTimeout(TimeUnit.MINUTES.toMillis(minutes)) { CompressBatch.state.map { batches -> batches.find { it.id == id }?.state }.first { predicate(it) } }
     }
 
     private fun pendingCopies() = out.listFiles { file -> file.name.startsWith(".pending-anteater-") }.orEmpty().toList()
@@ -150,11 +160,12 @@ class CompressBatchDeviceTest {
      * their rows, then purges the trash items whose original was in [out].
      */
     private fun cleanUp(paths: List<String>) {
-        if (CompressBatch.busy(context)) {
-            CompressBatch.pause(context)
-            runBlocking { withTimeout(TimeUnit.MINUTES.toMillis(2)) { CompressBatch.state.first { it !is BatchState.WaitingForScan && it !is BatchState.Running } } }
+        // Both calls do nothing to a batch that has already finished.
+        for (id in ids) {
+            CompressBatch.pause(context, id)
+            await(id, 2) { it?.busy != true }
+            CompressBatch.end(context, id)
         }
-        CompressBatch.end(context)
         app.trash.discardCopiesIn(listOf(out))
         for (path in paths) {
             val file = File(path)
