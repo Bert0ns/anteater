@@ -32,6 +32,8 @@ import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.review.AudioItem
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileCount
+import io.github.bert0ns.anteater.review.ReviewGroup
+import io.github.bert0ns.anteater.review.ReviewItem
 import io.github.bert0ns.anteater.review.ReviewOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -151,6 +153,40 @@ class AudioScreenTest {
         compose.onNodeWithText("Trash 1 file, 5.0\u00A0MB").performClick()
         compose.waitForIdle()
         assertEquals(setOf(song.path), applied.paths)
+        assertEquals(emptyList<String>(), player.paths)
+    }
+
+    @Test
+    fun `an audio category plays its rows in the mini-player and opens them in the audio full size view, and its trash stops the file`() {
+        val players = Players()
+        val copy = note.copy(path = "/sdcard/WhatsApp/Media/WhatsApp Voice Notes/202641/PTT-20260105-WA0002.opus")
+        val group = ReviewGroup("g", listOf(ReviewItem(note, suggestTrash = false, isCandidate = false, isBest = true), ReviewItem(copy, suggestTrash = true, isCandidate = true)))
+        var trashed: Set<String>? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalPlayerFactory provides players.factory) {
+                CategoryScreen(listOf(group), 1, setOf(copy.path), true, {}, { toTrash, _ -> trashed = toTrash }, {}, mediaType = MediaType.AUDIO, category = Category.EXACT_DUPLICATE)
+            }
+        }
+        val player by lazy { players.made.single() }
+        val copyRow = hasText("PTT-20260105-WA0002.opus") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+
+        compose.onNode(copyRow).assertIsOn()
+        compose.onNodeWithContentDescription("Play PTT-20260105-WA0002.opus").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(copy.path), player.paths)
+        compose.onNodeWithContentDescription("Stop playing").assertExists()
+
+        compose.onNode(copyRow).performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), player.paths)
+        compose.onNodeWithContentDescription("Play audio").assertExists()
+        compose.onNodeWithText("Open with").assertExists()
+        compose.onNodeWithContentDescription("Close").performClick()
+
+        compose.onNodeWithContentDescription("Play PTT-20260105-WA0002.opus").performClick()
+        compose.onNodeWithText("Trash 1, keep 0").performClick()
+        compose.waitForIdle()
+        assertEquals(setOf(copy.path), trashed)
         assertEquals(emptyList<String>(), player.paths)
     }
 

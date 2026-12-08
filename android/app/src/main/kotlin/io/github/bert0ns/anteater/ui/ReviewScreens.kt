@@ -367,6 +367,8 @@ fun CategoryScreen(
     val videos = mediaType == MediaType.VIDEO
     // Files have no picture: rows and a full size view as in "Largest files".
     val files = mediaType !in PHOTOS_AND_VIDEOS
+    // Audio rows play in the list's one player, with the mini-player above the buttons (#624).
+    val playback = if (mediaType == MediaType.AUDIO) rememberAudioPlayback(advance = true) else null
     val locale = LocalConfiguration.current.locales[0]
     val haptics = LocalHapticFeedback.current
     var askFavorites by remember { mutableStateOf(false) }
@@ -374,6 +376,10 @@ fun CategoryScreen(
     // The video tiles' loops, whose players the full size view waits for.
     val loops = remember { LoopPlayers() }
     val images = page.flatMap { it.images }
+    if (playback != null) {
+        val paths = images.map { it.image.path }
+        LaunchedEffect(paths) { playback.setQueue(paths) }
+    }
     val toTrash = images.filter { it.image.path in marked }
     val favorites = toTrash.count { it.isFavorite }
     // Candidates only, as the header counts: a group's best copy is there for comparison, and nobody chose to keep it.
@@ -382,6 +388,7 @@ fun CategoryScreen(
     val apply = {
         haptics.performHapticFeedback((if (toTrash.isEmpty()) Haptic.KEEP else Haptic.TRASH).type)
         val trashPaths = toTrash.map { it.image.path }.toSet()
+        if (playback?.current in trashPaths) playback?.stop()
         onApply(trashPaths, images.map { it.image.path }.toSet() - trashPaths)
     }
     Column(modifier.fillMaxSize()) {
@@ -462,7 +469,13 @@ fun CategoryScreen(
                         haptics.performHapticFeedback(Haptic.TICK.type)
                         onToggle(item.image)
                     }
-                    if (files) {
+                    if (playback != null) {
+                        val reason = item.reasons.firstNotNullOfOrNull(::reasonOf)?.text()
+                        AudioRow(item.image, null, item.image.path in marked, playback, reason, onToggle = onTap) {
+                            playback.stop()
+                            fullSize = item.image
+                        }
+                    } else if (files) {
                         val reason = item.reasons.firstNotNullOfOrNull(::reasonOf)?.text()
                         FileRow(FileItem(item.image, fileKind(item.image.path)), item.image.path in marked, reason, onTap, onHold = { fullSize = item.image })
                     } else {
@@ -472,6 +485,7 @@ fun CategoryScreen(
             }
         }
         AppSnackbarHost(snackbar)
+        if (playback != null) AudioMiniPlayer(playback)
         if (images.isNotEmpty()) {
             Buttons(Modifier.fillMaxWidth().padding(16.dp)) {
                 Button(onClick = { if (favorites > 0) askFavorites = true else apply() }, enabled = !loading) {
@@ -517,14 +531,14 @@ fun CategoryScreen(
             onExcludeFolder(it)
         }
         if (files) {
-            FileCategoryFullSize(images, start, marked, onToggle, exclude) { fullSize = null }
+            FileCategoryFullSize(images, start, marked, onToggle, exclude, audio = playback != null) { fullSize = null }
         } else {
             FullSize(images, start, marked, onToggle, loops, exclude, onFavorite) { fullSize = null }
         }
     }
 }
 
-/** The files of a file category at full size, as "Largest files" opens them, with the reasons each was flagged. */
+/** The files of a file category at full size, as "Largest files" opens them, with the reasons each was flagged. [audio] plays them in [AudioFullSize]. */
 @Composable
 private fun FileCategoryFullSize(
     items: List<ReviewItem>,
@@ -532,6 +546,7 @@ private fun FileCategoryFullSize(
     marked: Set<String>,
     onToggle: (MediaRef) -> Unit,
     onExcludeFolder: (MediaRef) -> Unit,
+    audio: Boolean,
     onClose: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -543,7 +558,7 @@ private fun FileCategoryFullSize(
             onToggle(it.image)
         }
     }
-    FileFullSize(views, start.path, marked, toggle, onClose) { file ->
+    val actions: @Composable ColumnScope.(FileView) -> Unit = { file ->
         for (reason in byPath[file.path]?.reasons.orEmpty().mapNotNull(::reasonOf)) {
             Text(reason.text(), color = Color.White, style = MaterialTheme.typography.bodyMedium)
         }
@@ -554,6 +569,7 @@ private fun FileCategoryFullSize(
             colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
         ) { Text(stringResource(R.string.exclude_folder)) }
     }
+    if (audio) AudioFullSize(views, start.path, marked, toggle, onClose, actions = actions) else FileFullSize(views, start.path, marked, toggle, onClose, actions)
 }
 
 /**
