@@ -3,17 +3,23 @@ package io.github.bert0ns.anteater.ui
 import androidx.compose.material3.Button
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -111,6 +117,41 @@ class AudioScreenTest {
 
         compose.onAllNodesWithText("song.mp3").assertCountEquals(2) // the row and the view
         compose.onNodeWithText("Open with").assertExists()
+    }
+
+    @Test
+    fun `the play button plays a row in the mini-player, and a long press or a trash of the playing file stops it`() {
+        val players = Players()
+        val applied = Applied()
+        compose.setContent {
+            CompositionLocalProvider(LocalPlayerFactory provides players.factory) {
+                var selected by remember { mutableStateOf(emptySet<String>()) }
+                AudioScreen(listOf(AudioItem(song), AudioItem(note)), summary, null, ReviewOrder.SIZE, 0, selected, {}, {}, { selected = if (it in selected) selected - it else selected + it }, { paths, trash ->
+                    applied.paths = paths
+                    applied.trash = trash
+                }, {})
+            }
+        }
+        val player by lazy { players.made.single() }
+        // The row, not the mini-player that names the same file.
+        val songRow = hasText("song.mp3") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+
+        compose.onNodeWithContentDescription("Play song.mp3").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(song.path), player.paths)
+        compose.onNodeWithContentDescription("Stop playing").assertExists()
+
+        compose.onNode(songRow).performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), player.paths)
+        compose.onNodeWithContentDescription("Close").performClick()
+
+        compose.onNodeWithContentDescription("Play song.mp3").performClick()
+        compose.onNode(songRow).performClick()
+        compose.onNodeWithText("Trash 1 file, 5.0\u00A0MB").performClick()
+        compose.waitForIdle()
+        assertEquals(setOf(song.path), applied.paths)
+        assertEquals(emptyList<String>(), player.paths)
     }
 
     @Test

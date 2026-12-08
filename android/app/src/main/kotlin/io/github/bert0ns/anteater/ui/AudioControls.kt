@@ -69,12 +69,22 @@ internal fun AudioPlayButton(path: String, durationMs: Long?, playback: AudioPla
 }
 
 /**
- * A row of an audio list: the Play/Pause button, the name, the folder, the size and a category's [reason]. A tap selects it
+ * A row of an audio list: the Play/Pause button, the name, the folder, the size and a category's [reason] (the days left in the trash). A tap selects it
  * and a hold opens it full size. For a screen reader the row is a checkbox, with "Open full size" as a custom action, and the
  * Play/Pause button is a separate stop.
  */
 @Composable
-internal fun AudioRow(file: MediaRef, durationMs: Long?, selected: Boolean, playback: AudioPlayback, reason: String? = null, onToggle: () -> Unit, onHold: () -> Unit) {
+internal fun AudioRow(
+    file: MediaRef,
+    durationMs: Long?,
+    selected: Boolean,
+    playback: AudioPlayback,
+    reason: String? = null,
+    /** The file that plays, when it is not [file]'s path, as in the trash, where the row names the original. */
+    playPath: String = file.path,
+    onToggle: () -> Unit,
+    onHold: () -> Unit,
+) {
     val name = File(file.path).name
     val toggle = stringResource(if (selected) R.string.action_deselect else R.string.action_select)
     val open = stringResource(R.string.action_open_full_size)
@@ -84,7 +94,7 @@ internal fun AudioRow(file: MediaRef, durationMs: Long?, selected: Boolean, play
             val folder = storageRelative("${File(file.path).parent}/").trimEnd('/')
             Text(if (reason == null) folder else "$folder\n$reason", maxLines = if (reason == null) 1 else 3, overflow = TextOverflow.MiddleEllipsis)
         },
-        leadingContent = { AudioPlayButton(file.path, durationMs, playback) },
+        leadingContent = { AudioPlayButton(playPath, durationMs, playback) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(Formatter.formatShortFileSize(LocalContext.current, file.size))
@@ -109,11 +119,12 @@ internal fun AudioRow(file: MediaRef, durationMs: Long?, selected: Boolean, play
 
 /**
  * The bar pinned above a list's action buttons while a file is loaded or could not play: the name, Play/Pause, the seek bar
- * with the position and the length, the speed and a button that stops. A file that cannot play says so, with "Open with".
+ * with the position and the length, the speed and a button that stops. A file that cannot play says so, with "Open with"
+ * unless [openWith] is off, as in the trash, whose files nothing opens.
  * It draws nothing when [playback] holds no file.
  */
 @Composable
-internal fun AudioMiniPlayer(playback: AudioPlayback, modifier: Modifier = Modifier) {
+internal fun AudioMiniPlayer(playback: AudioPlayback, modifier: Modifier = Modifier, openWith: Boolean = true) {
     val path = playback.current ?: return
     Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 2.dp) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -125,7 +136,7 @@ internal fun AudioMiniPlayer(playback: AudioPlayback, modifier: Modifier = Modif
             if (playback.failed == path) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.audio_cant_play), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
-                    OpenWithButton(path)
+                    if (openWith) OpenWithButton(path)
                 }
             } else {
                 AudioTimeline(playback, path, durationMs = null)

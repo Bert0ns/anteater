@@ -115,6 +115,11 @@ fun TrashScreen(
     var chosenTab by rememberSaveable { mutableStateOf<TrashTab?>(null) }
     val activeTab = chosenTab ?: firstNonEmptyTab(byTab)
     val currentItems = byTab[activeTab].orEmpty()
+    // One player for the Audio tab (#624). Another tab, a restore or a delete takes the file off the list, which stops it.
+    val audio = rememberAudioPlayback(advance = true)
+    val audioPaths = if (activeTab == TrashTab.AUDIO) currentItems.map { it.file.path } else emptyList()
+    LaunchedEffect(audioPaths) { audio.setQueue(audioPaths) }
+    val letGo: (Set<String>) -> Unit = { paths -> if (audio.current in paths) audio.stop() }
     Column(modifier.fillMaxSize()) {
         if (trashed.isEmpty()) {
             if (!loading) Text(stringResource(R.string.trash_empty), Modifier.padding(16.dp))
@@ -143,11 +148,19 @@ fun TrashScreen(
                             }
                         }
                     }
-                    val onHold: (TrashedImage) -> Unit = { fullSize = it }
-                    if (activeTab == TrashTab.AUDIO || activeTab == TrashTab.FILES) trashFiles(currentItems, selected, onSelect, onHold) else trashItems(currentItems, selected, onSelect, onHold)
+                    val onHold: (TrashedImage) -> Unit = {
+                        audio.stop()
+                        fullSize = it
+                    }
+                    when (activeTab) {
+                        TrashTab.AUDIO -> trashAudio(currentItems, selected, audio, onSelect, onHold)
+                        TrashTab.FILES -> trashFiles(currentItems, selected, onSelect, onHold)
+                        else -> trashItems(currentItems, selected, onSelect, onHold)
+                    }
                 }
             }
         }
+        if (activeTab == TrashTab.AUDIO) AudioMiniPlayer(audio, openWith = false)
         // With nothing selected, emptying the trash is the only action. With a selection, deleting it for good weighs
         // less than Restore: a text button, in the error color. The selection holds across the tabs.
         if (selected.isEmpty()) {
@@ -162,7 +175,10 @@ fun TrashScreen(
             ) { Text(stringResource(R.string.empty_trash)) }
         } else {
             Buttons(Modifier.fillMaxWidth().padding(16.dp)) {
-                Button(onRestore) { Text(stringResource(R.string.restore, selected.size)) }
+                Button({
+                    letGo(selected)
+                    onRestore()
+                }) { Text(stringResource(R.string.restore, selected.size)) }
                 TextButton({ confirmDelete = true }, colors = destructive()) { Text(stringResource(R.string.delete_selected, selected.size)) }
             }
         }
@@ -176,6 +192,7 @@ fun TrashScreen(
             confirmButton = {
                 TextButton({
                     confirmDelete = false
+                    letGo(files)
                     onDelete(files)
                 }, colors = destructive()) { Text(stringResource(R.string.delete)) }
             },
@@ -186,8 +203,16 @@ fun TrashScreen(
     LaunchedEffect(currentItems, fullSize) {
         if (fullSize != null && fullSize !in currentItems) fullSize = null
     }
-    // A trashed file or audio file shows its days left, and nothing opens it or excludes its folder from here.
-    fullSize?.takeIf { it.original.mediaType !in PHOTOS_AND_VIDEOS }?.let { start ->
+    // Trashed audio plays at full size with its days left (#624), and nothing opens it or excludes its folder from here.
+    fullSize?.takeIf { it.original.mediaType == MediaType.AUDIO }?.let { start ->
+        val byPath = currentItems.associateBy { it.file.path }
+        val views = currentItems.map { FileView(it.file.path, it.original, fileKind(it.original.path)) }
+        AudioFullSize(views, start.file.path, selected, onToggle = { path -> byPath[path]?.let(onSelect) }, onClose = { fullSize = null }) { file ->
+            byPath[file.path]?.let { DaysLeft(it) }
+        }
+    }
+    // A trashed file shows its days left, and nothing opens it or excludes its folder from here.
+    fullSize?.takeIf { it.original.mediaType == MediaType.FILE }?.let { start ->
         val byPath = currentItems.associateBy { it.file.path }
         val views = currentItems.map { FileView(it.file.path, it.original, fileKind(it.original.path)) }
         FileFullSize(views, start.file.path, selected, onToggle = { path -> byPath[path]?.let(onSelect) }, onClose = { fullSize = null }) { file ->
@@ -288,7 +313,15 @@ private fun LazyGridScope.trashItems(trashed: List<TrashedImage>, selected: Set<
     }
 }
 
-/** A file or audio file is a row: its icon, its name, its size and its days left. */
+/** An audio file is the row of an audio list (#624): Play/Pause, its name, its folder, its size and its days left. */
+private fun LazyGridScope.trashAudio(trashed: List<TrashedImage>, selected: Set<String>, playback: AudioPlayback, onSelect: (TrashedImage) -> Unit, onHold: (TrashedImage) -> Unit) {
+    items(trashed, key = { it.file.path }, span = { GridItemSpan(maxLineSpan) }) { item ->
+        val days = stringResource(R.string.days_left, daysLeft(item))
+        AudioRow(item.original, null, item.file.path in selected, playback, reason = days, playPath = item.file.path, onToggle = { onSelect(item) }, onHold = { onHold(item) })
+    }
+}
+
+/** A file is a row: its icon, its name, its size and its days left. */
 private fun LazyGridScope.trashFiles(trashed: List<TrashedImage>, selected: Set<String>, onSelect: (TrashedImage) -> Unit, onHold: (TrashedImage) -> Unit) {
     items(trashed, key = { it.file.path }, span = { GridItemSpan(maxLineSpan) }) { item ->
         val daysLeft = daysLeft(item)

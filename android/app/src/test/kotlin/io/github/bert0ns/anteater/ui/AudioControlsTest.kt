@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.Lifecycle
+import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import org.junit.Assert.assertEquals
@@ -43,9 +44,9 @@ class AudioControlsTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val players = Players()
-    private val one = MediaRef("/storage/emulated/0/Music/one.mp3", 3_000_000, 0, MediaType.FILE)
-    private val two = MediaRef("/storage/emulated/0/Music/two.opus", 40_000, 0, MediaType.FILE)
-    private val song = MediaRef("/storage/emulated/0/Music/song.wma", 1_000_000, 0, MediaType.FILE)
+    private val one = MediaRef("/storage/emulated/0/Music/one.mp3", 3_000_000, 0, MediaType.AUDIO)
+    private val two = MediaRef("/storage/emulated/0/Music/two.opus", 40_000, 0, MediaType.AUDIO)
+    private val song = MediaRef("/storage/emulated/0/Music/song.wma", 1_000_000, 0, MediaType.AUDIO)
 
     private fun list(selected: Boolean = false, onToggle: () -> Unit = {}, onHold: () -> Unit = {}): AudioPlayback {
         lateinit var playback: AudioPlayback
@@ -160,10 +161,10 @@ class AudioControlsTest {
         assertTrue(player.released)
     }
 
-    private fun fullSize(files: List<AudioView>, start: String, onClose: () -> Unit = {}) {
+    private fun fullSize(files: List<FileView>, start: String, onClose: () -> Unit = {}) {
         compose.setContent {
             CompositionLocalProvider(LocalPlayerFactory provides players.factory) {
-                AudioFullSize(files, start, emptySet(), onToggle = {}, onClose = onClose) { Text("action ${it.original.path.substringAfterLast('/')}") }
+                AudioFullSize(files, start, emptySet(), onToggle = {}, onClose = onClose, durationMs = { if (it == one.path) 65_000 else null }) { Text("action ${it.original.path.substringAfterLast('/')}") }
             }
         }
         compose.waitForIdle()
@@ -171,7 +172,7 @@ class AudioControlsTest {
 
     @Test
     fun `the full size view plays nothing until a tap, keeps the speed across a swipe, and the swipe stops the file`() {
-        fullSize(listOf(AudioView(one.path, one, 65_000), AudioView(two.path, two)), one.path)
+        fullSize(listOf(FileView(one.path, one, FileKind.OTHER), FileView(two.path, two, FileKind.OTHER)), one.path)
         assertTrue(players.made.isEmpty())
         compose.onNodeWithText("action one.mp3").assertIsDisplayed()
         compose.onNodeWithText("00:00 / 01:05").assertIsDisplayed()
@@ -204,7 +205,7 @@ class AudioControlsTest {
         var open by mutableStateOf(true)
         compose.setContent {
             CompositionLocalProvider(LocalPlayerFactory provides players.factory) {
-                if (open) AudioFullSize(listOf(AudioView(one.path, one)), one.path, emptySet(), onToggle = {}, onClose = { open = false }) {}
+                if (open) AudioFullSize(listOf(FileView(one.path, one, FileKind.OTHER)), one.path, emptySet(), onToggle = {}, onClose = { open = false }) {}
             }
         }
         compose.onNodeWithContentDescription("Play audio").performClick()
@@ -218,7 +219,7 @@ class AudioControlsTest {
 
     @Test
     fun `a format the player cannot play says can't play in the full size view, with the screen's actions`() {
-        fullSize(listOf(AudioView(song.path, song)), song.path)
+        fullSize(listOf(FileView(song.path, song, FileKind.OTHER)), song.path)
 
         compose.onNodeWithText(CANT_PLAY).assertIsDisplayed()
         compose.onNodeWithText("action song.wma").assertIsDisplayed()

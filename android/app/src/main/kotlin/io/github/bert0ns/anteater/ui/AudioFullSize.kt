@@ -21,17 +21,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
-import io.github.bert0ns.anteater.model.MediaRef
 import java.io.File
 
 /**
- * An audio file as the view shows it: the file at [path], which was [original] before it moved to the trash, or is it still,
- * and its length from the index when it has one.
- */
-internal data class AudioView(val path: String, val original: MediaRef, val durationMs: Long? = null)
-
-/**
- * The audio [files] of a list at full size, from [start]: swipe to page, one swipe down closes, and the checkbox says whether
+ * The audio [files] of a list at full size, as [FileFullSize] takes them (their kind unused), from [start]: swipe to page, one swipe down closes, and the checkbox says whether
  * the list has the file selected. Nothing plays until a tap: Play/Pause on the bar or a tap on the page. The bar never hides,
  * the speed stays across pages until the view closes, a file plays once without looping, and a swipe to another page or a
  * close stops it. A file the player cannot play says "Can't play". [actions] adds to the bar what is specific to the screen:
@@ -39,12 +32,14 @@ internal data class AudioView(val path: String, val original: MediaRef, val dura
  */
 @Composable
 internal fun AudioFullSize(
-    files: List<AudioView>,
+    files: List<FileView>,
     start: String,
     selected: Set<String>,
     onToggle: (String) -> Unit,
     onClose: () -> Unit,
-    actions: @Composable ColumnScope.(AudioView) -> Unit,
+    /** The length the index gave a file, by path, used until the player has read its own. */
+    durationMs: (String) -> Long? = { null },
+    actions: @Composable ColumnScope.(FileView) -> Unit,
 ) {
     val context = LocalContext.current
     val playback = rememberAudioPlayback(advance = false)
@@ -72,7 +67,7 @@ internal fun AudioFullSize(
                 Text(stringResource(R.string.audio_cant_play), color = Color.White, style = MaterialTheme.typography.bodyMedium)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { AudioTimeline(playback, file.path, file.durationMs, Color.White) }
+                    Box(Modifier.weight(1f)) { AudioTimeline(playback, file.path, durationMs(file.path), Color.White) }
                     AudioSpeedButton(playback, Color.White)
                 }
             }

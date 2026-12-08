@@ -563,12 +563,38 @@ class TrashScreenTest {
 
         compose.onNodeWithText("Audio").performClick()
         compose.onNodeWithText("1 audio file").assertExists()
-        compose.onNodeWithContentDescription("song.mp3. 412 MB. 27 days left").performClick()
+        compose.onNodeWithText("song.mp3").performClick()
         assertEquals(song, held)
-        compose.onNodeWithContentDescription("song.mp3", substring = true).performTouchInput { longClick() }
+        compose.onNodeWithText("song.mp3").performTouchInput { longClick() }
 
-        compose.onNodeWithText("song.mp3").assertExists()
+        compose.onAllNodesWithText("song.mp3").assertCountEquals(2) // the row and the view
         compose.onNodeWithText("Music").assertExists()
+        compose.onNodeWithText("27 days left").assertExists()
+        compose.onNodeWithContentDescription("Play audio").assertExists()
+        compose.onNodeWithText("Open with").assertDoesNotExist()
+    }
+
+    @Test
+    fun `trashed audio plays from its row in the mini-player, and a restore of it stops it`() {
+        val song = pdf.copy(original = MediaRef("/sdcard/Music/song.mp3", 412_000_000, 0, MediaType.AUDIO), file = File("/sdcard/.anteater-trash/a/song.mp3"))
+        val players = Players()
+        var restored = false
+        compose.setContent {
+            CompositionLocalProvider(LocalPlayerFactory provides players.factory) {
+                TrashScreen(listOf(song), setOf(song.file.path), {}, { _, _ -> }, { restored = true }, {})
+            }
+        }
+
+        compose.onNodeWithContentDescription("Play song.mp3").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(song.file.path), players.made.single().paths)
+        compose.onNodeWithContentDescription("Stop playing").assertExists()
+
+        compose.onNodeWithText("Restore 1").performClick()
+        compose.waitForIdle()
+        assertTrue(restored)
+        assertEquals(emptyList<String>(), players.made.single().paths)
+        compose.onNodeWithContentDescription("Stop playing").assertDoesNotExist()
     }
 
     @Test
