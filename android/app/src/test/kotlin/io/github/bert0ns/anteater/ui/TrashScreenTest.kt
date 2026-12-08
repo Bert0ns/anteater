@@ -563,6 +563,7 @@ class TrashScreenTest {
 
         compose.onNodeWithText("Audio").performClick()
         compose.onNodeWithText("1 audio file").assertExists()
+        compose.onNodeWithText("27 days left", substring = true).assertExists()
         compose.onNodeWithText("song.mp3").performClick()
         assertEquals(song, held)
         compose.onNodeWithText("song.mp3").performTouchInput { longClick() }

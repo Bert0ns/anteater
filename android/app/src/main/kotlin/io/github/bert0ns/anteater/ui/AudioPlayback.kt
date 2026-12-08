@@ -82,7 +82,8 @@ internal class AudioPlayback(private val advance: Boolean, private val create: (
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             sync()
-            if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_ENDED) ended()
+            // Only a file that played to its end advances: a paused one seeked to its end, or one a pause reached in the same batch, stays.
+            if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_ENDED && player.playWhenReady) ended()
         }
 
         override fun onPlayerError(error: PlaybackException) {

@@ -121,6 +121,20 @@ class AudioPlaybackTest {
     }
 
     @Test
+    fun `a paused file that reaches its end, as a seek to the end does, does not start the next one`() {
+        list.setQueue(listOf(one, two))
+        list.play(one)
+        list.pause()
+
+        players.single().ended()
+        idle()
+
+        assertEquals(one, list.loaded)
+        assertEquals(listOf(one), players.single().paths)
+        assertFalse(players.single().playing)
+    }
+
+    @Test
     fun `without advance a file that ends stays at its end`() {
         single.setQueue(listOf(one, two))
         single.play(one)

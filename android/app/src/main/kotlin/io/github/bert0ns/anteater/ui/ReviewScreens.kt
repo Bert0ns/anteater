@@ -388,7 +388,8 @@ fun CategoryScreen(
     val apply = {
         haptics.performHapticFeedback((if (toTrash.isEmpty()) Haptic.KEEP else Haptic.TRASH).type)
         val trashPaths = toTrash.map { it.image.path }.toSet()
-        if (playback?.current in trashPaths) playback?.stop()
+        // The page gives way to the next one.
+        playback?.stop()
         onApply(trashPaths, images.map { it.image.path }.toSet() - trashPaths)
     }
     Column(modifier.fillMaxSize()) {
@@ -493,6 +494,7 @@ fun CategoryScreen(
                 }
                 OutlinedButton(onClick = {
                     haptics.performHapticFeedback(Haptic.TICK.type)
+                    playback?.stop()
                     onSkip(page.map { it.id }.toSet())
                 }) { Text(stringResource(R.string.skip)) }
             }

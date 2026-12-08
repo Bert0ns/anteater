@@ -64,6 +64,8 @@ fun AudioScreen(
     val playback = rememberAudioPlayback(advance = true)
     val paths = audio.map { it.file.path }
     LaunchedEffect(paths) { playback.setQueue(paths) }
+    // A page, source or sort change stops the file at once, not only once the new page leaves it out.
+    LaunchedEffect(source, order, page) { playback.stop() }
     FileListScreen(
         audio,
         // Audio has no kind of its own.

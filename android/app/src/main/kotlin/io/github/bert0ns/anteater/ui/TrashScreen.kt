@@ -316,7 +316,8 @@ private fun LazyGridScope.trashItems(trashed: List<TrashedImage>, selected: Set<
 /** An audio file is the row of an audio list (#624): Play/Pause, its name, its folder, its size and its days left. */
 private fun LazyGridScope.trashAudio(trashed: List<TrashedImage>, selected: Set<String>, playback: AudioPlayback, onSelect: (TrashedImage) -> Unit, onHold: (TrashedImage) -> Unit) {
     items(trashed, key = { it.file.path }, span = { GridItemSpan(maxLineSpan) }) { item ->
-        val days = stringResource(R.string.days_left, daysLeft(item))
+        // Spelled out, as a screen reader reads the row's text.
+        val days = pluralStringResource(R.plurals.trash_tile_days_left, daysLeft(item).toInt(), daysLeft(item))
         AudioRow(item.original, null, item.file.path in selected, playback, reason = days, playPath = item.file.path, onToggle = { onSelect(item) }, onHold = { onHold(item) })
     }
 }

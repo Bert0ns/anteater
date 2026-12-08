@@ -157,6 +157,26 @@ class AudioScreenTest {
     }
 
     @Test
+    fun `a source change stops the file at once, even while the page still shows it`() {
+        val players = Players()
+        var source by mutableStateOf<AudioSource?>(null)
+        compose.setContent {
+            CompositionLocalProvider(LocalPlayerFactory provides players.factory) {
+                AudioScreen(listOf(AudioItem(song), AudioItem(note)), summary, source, ReviewOrder.SIZE, 0, emptySet(), {}, {}, {}, { _, _ -> }, {})
+            }
+        }
+        compose.onNodeWithContentDescription("Play song.mp3").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(song.path), players.made.single().paths)
+
+        source = AudioSource.OTHER
+        compose.waitForIdle()
+
+        assertEquals(emptyList<String>(), players.made.single().paths)
+        compose.onNodeWithContentDescription("Stop playing").assertDoesNotExist()
+    }
+
+    @Test
     fun `an audio category plays its rows in the mini-player and opens them in the audio full size view, and its trash stops the file`() {
         val players = Players()
         val copy = note.copy(path = "/sdcard/WhatsApp/Media/WhatsApp Voice Notes/202641/PTT-20260105-WA0002.opus")

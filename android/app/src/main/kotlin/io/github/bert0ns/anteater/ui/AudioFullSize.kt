@@ -51,7 +51,8 @@ internal fun AudioFullSize(
         start,
         onClose,
         image = { page -> files.getOrNull(page)?.let { AudioPage(it.path, playback, onClose) } },
-        onPage = { playback.stop() },
+        // Only when the page that settled is not the file's, so a Play tapped there mid-swipe stays.
+        onPage = { if (playback.current != paths.getOrNull(it)) playback.stop() },
         shareable = false,
         original = { files.getOrNull(it)?.original?.path.orEmpty() },
     ) { page ->
@@ -85,7 +86,7 @@ private fun AudioPage(path: String, playback: AudioPlayback, onClose: () -> Unit
     Box(
         Modifier.fillMaxSize()
             .swipeBar(bar, onClose, closesAtOnce = true)
-            .clickable(interactionSource = null, indication = null, enabled = playable, onClickLabel = tap) { playback.toggle(path) },
+            .then(if (playable) Modifier.clickable(interactionSource = null, indication = null, onClickLabel = tap) { playback.toggle(path) } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(R.drawable.ic_file_audio), null, Modifier.size(128.dp), tint = Color.White)

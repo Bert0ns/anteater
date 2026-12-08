@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
@@ -154,7 +155,7 @@ internal fun AudioSpeedButton(playback: AudioPlayback, color: Color = Color.Unsp
         playback::cycleSpeed,
         Modifier.semantics { contentDescription = label },
         colors = if (color == Color.Unspecified) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColors(contentColor = color),
-    ) { Text(text) }
+    ) { Text(text, Modifier.clearAndSetSemantics {}) }
 }
 
 /**
