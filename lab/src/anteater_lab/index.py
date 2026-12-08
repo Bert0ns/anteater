@@ -238,7 +238,20 @@ class ImageIndex:
             self._db.execute("DELETE FROM embeddings WHERE path = ?", (path,))
             self._db.execute("DELETE FROM frame_embeddings WHERE path = ?", (path,))
             self._db.execute("DELETE FROM frame_measures WHERE path = ?", (path,))
+            self._rename_kept_groups(path, row[2], image.media_type.value)
         return True
+
+    def _rename_kept_groups(self, path: str, old_type: str, new_type: str) -> None:
+        """Gives the groups `path` was kept with the group prefix of its new media type, as
+        `file:` to `audio:`, or `file:` to none for a file that is now a photo."""
+        old, new = _group_prefix(old_type), _group_prefix(new_type)
+        if old == new:
+            return
+        self._db.execute(
+            """UPDATE OR IGNORE kept_signals SET group_id = ? || substr(group_id, ?)
+               WHERE path = ? AND substr(group_id, 1, ?) = ?""",
+            (new, len(old) + 1, path, len(old), old),
+        )
 
     def images(self, media_types: Iterable[MediaType] = tuple(MediaType)) -> list[MediaRef]:
         """Every indexed file, or only those of `media_types`: a photo or video step never loads
@@ -281,12 +294,7 @@ class ImageIndex:
                 )
                 if ref.media_type.value != old_type:
                     self._db.execute("DELETE FROM analyses WHERE path = ?", (path,))
-                    old, new = f"{old_type}:", f"{ref.media_type.value}:"
-                    self._db.execute(
-                        """UPDATE OR IGNORE kept_signals SET group_id = ? || substr(group_id, ?)
-                           WHERE path = ? AND substr(group_id, 1, ?) = ?""",
-                        (new, len(old) + 1, path, len(old), old),
-                    )
+                    self._rename_kept_groups(path, old_type, ref.media_type.value)
             self._set_meta(_FILE_KINDS, FILE_KINDS_VERSION)
 
     def indexed_for_walk(self) -> list[MediaRef]:
@@ -876,3 +884,9 @@ def _marks(values: Iterable[object]) -> str:
 def _require(found: object, path: Path) -> None:
     if not found:
         raise KeyError(f"image not in the index: {path}")
+
+
+def _group_prefix(media_type: str) -> str:
+    """The prefix of a group's id for this media type: none for photos and videos, which share
+    their groups (`exact_duplicate`), and the media type for files and audio."""
+    return "" if MediaType(media_type) in PHOTOS_AND_VIDEOS else f"{media_type}:"

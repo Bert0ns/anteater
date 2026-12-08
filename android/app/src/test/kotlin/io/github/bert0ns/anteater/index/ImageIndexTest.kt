@@ -1291,6 +1291,20 @@ class ImageIndexTest {
     }
 
     @Test
+    fun `a file the head now takes as a photo keeps its kept groups`() = test {
+        val raw = MediaRef("/photos/a.arw", 9, 1, MediaType.FILE) // sniffed before raw was a photo
+        recordAll(listOf(raw))
+        setSignals(raw.path, "exact_duplicate", 1, listOf(duplicate("file:abc")))
+        setReviewState(raw.path, ReviewState.KEPT)
+
+        recordAll(listOf(raw.copy(mediaType = MediaType.IMAGE)))
+
+        // A photo's exact duplicate group has no media type prefix.
+        assertEquals(setOf("abc"), keptSignals(raw.path).map { it.group }.toSet())
+        assertEquals(ReviewState.KEPT, reviewState(raw.path))
+    }
+
+    @Test
     fun `the walk sniffs the audio rows again too, and an audio row outside the walked roots keeps the head rules back`() = test {
         recordAll(listOf(PHOTO, SONG))
         assertEquals(listOf(PHOTO), indexedForWalk())

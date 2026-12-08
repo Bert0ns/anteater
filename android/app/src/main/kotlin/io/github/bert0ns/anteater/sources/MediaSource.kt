@@ -296,7 +296,10 @@ internal fun head(file: File): ByteArray = file.inputStream().use { input ->
     buffer.copyOf(read)
 }
 
-/** Major brands of audio-only files in an MP4 container: AAC audio, an audiobook, protected audio and Flash audio. */
+/**
+ * Major brands of audio-only files in an MP4 container: AAC audio, an audiobook, protected audio and Flash audio. The walk
+ * turns them away without counting them as an unknown brand.
+ */
 private val AUDIO_BRANDS = setOf("M4A ", "M4B ", "M4P ", "F4A ")
 
 /** Whether the head of [file] names an audio-only major brand. A file whose head cannot be read is not one. */
@@ -307,19 +310,19 @@ private fun isAudioOnly(file: File): Boolean = try {
     false
 }
 
-/** Major brands of what is known not to be a video: audio. The walk turns them away without counting them as an unknown brand. */
-private val NOT_VIDEO_BRANDS = setOf("M4A ", "M4B ", "M4P ", "F4A ")
-
-/** Raw photos and TIFF, by their first bytes. Canon's CR3 is an ftyp box with the `crx ` brand. */
+/** Raw photos and TIFF, by their first bytes. */
 private val RAW_HEADS = listOf(
     "II*\u0000", // TIFF, little-endian: DNG, Sony ARW, Canon CR2, Nikon NEF, Pentax PEF, TIFF
     "MM\u0000*", // TIFF, big-endian
-    "IIRO", // Olympus ORF
-    "IIRS",
-    "MMOR",
+    "IIRO\u0008\u0000", // Olympus ORF, then the first IFD's offset, so text such as MMORPG is not one
+    "IIRS\u0008\u0000",
+    "MMOR\u0000\u0000",
     "IIU\u0000", // Panasonic RW2
     "FUJIFILMCCD-RAW", // Fujifilm RAF
 )
+
+/** Major brands of raw photos in an ftyp box: Canon's CR3. */
+private val RAW_BRANDS = setOf("crx ")
 
 /**
  * For a head [mediaType] turned away, the brand of its ftyp or EBML container when it is not one known to be something
@@ -328,7 +331,7 @@ private val RAW_HEADS = listOf(
 internal fun unknownBrand(head: ByteArray): String? {
     val text = String(head, Charsets.ISO_8859_1)
     fun printable(value: String) = value.map { if (it.isISOControl() || it.code > 0x7e) '?' else it }.joinToString("")
-    if (text.startsWith("ftyp", 4) && head.size >= 12) return text.substring(8, 12).takeIf { it !in NOT_VIDEO_BRANDS }?.let(::printable)
+    if (text.startsWith("ftyp", 4) && head.size >= 12) return text.substring(8, 12).takeIf { it !in AUDIO_BRANDS }?.let(::printable)
     if (!text.startsWith("\u001a\u0045\u00df\u00a3")) return null
     // The DocType element: its ID 0x4282, a one-byte size, then the text.
     val at = text.indexOf("\u0042\u0082")
@@ -357,8 +360,7 @@ internal fun mediaType(head: ByteArray): MediaType? {
         (text(0, "RIFF") && text(8, "WEBP")) ||
         (ftyp && ftypBrands(head).any { it in HEIF_BRANDS }) ||
         RAW_HEADS.any { text(0, it) } ||
-        // Canon CR3
-        (ftyp && text(8, "crx "))
+        (ftyp && ftypBrands(head).firstOrNull() in RAW_BRANDS)
     // Matroska and WebM: the EBML header, with the DocType a few bytes after it.
     val ebml = at(0, 0x1a, 0x45, 0xdf, 0xa3) && String(head, Charsets.ISO_8859_1).let { "matroska" in it || "webm" in it }
     return when {

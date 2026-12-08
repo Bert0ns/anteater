@@ -173,11 +173,21 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
                 dao.deleteFrameMeasures(image.path)
                 dao.deleteJpeg(image.path)
                 dao.deleteVideo(image.path)
+                renameKeptGroups(image.path, row.mediaType, image.mediaType.value)
             }
         }
         stored[image.path] = StoredRef(image.path, image.size, image.mtimeNs, image.mediaType.value)
         touched.note(image.mediaType.value)
         return true
+    }
+
+    /**
+     * Gives the groups [path] was kept with the group prefix of its new media type, as `file:` to `audio:`, or `file:` to none
+     * for a file that is now a photo: photos and videos share their groups and have no prefix (`ExactDuplicateDetector`).
+     */
+    private suspend fun renameKeptGroups(path: String, oldType: String, newType: String) {
+        fun prefix(type: String) = if (MediaType.of(type) in PHOTOS_AND_VIDEOS) "" else "$type:"
+        if (prefix(oldType) != prefix(newType)) dao.renameKeptGroups(path, prefix(oldType), prefix(newType))
     }
 
     /** Every indexed file: photos, videos and the other files. */
@@ -210,7 +220,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
                     dao.setFileKind(row.path, type.value, kind)
                     if (type.value != row.mediaType) {
                         dao.deleteAnalyses(row.path)
-                        dao.renameKeptGroups(row.path, "${row.mediaType}:", "${type.value}:")
+                        renameKeptGroups(row.path, row.mediaType, type.value)
                     }
                     changed++
                 }
