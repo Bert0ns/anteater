@@ -481,3 +481,14 @@ def test_the_ogg_tails_are_read_from_each_side():
 def test_ogg_tails_that_cannot_be_read_fail_instead_of_matching(source):
     with pytest.raises(SystemExit, match="OGG_TAILS"):
         parity.audio_duration(source, parity.LAB_CONSTANT)
+
+
+def test_the_raw_heads_match_across_escapes():
+    lab = '_RAW_HEADS = (\n    b"II*\\x00",  # TIFF\n    b"IIRO",\n)\n'
+    android = 'private val RAW_HEADS = listOf(\n    "II*\\u0000", // TIFF\n    "IIRO",\n)\n'
+    other = 'private val RAW_HEADS = listOf("IIU\\u0000")\n'
+
+    assert parity.mismatches(parity.brand_values(lab), parity.brand_values(android)) == []
+    assert parity.mismatches(parity.brand_values(lab), parity.brand_values(other)) == [
+        "sources.RAW_HEADS: lab II*\\x00,IIRO, android IIU\\x00"
+    ]

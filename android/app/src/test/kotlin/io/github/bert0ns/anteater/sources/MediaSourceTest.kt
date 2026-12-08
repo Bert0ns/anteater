@@ -138,6 +138,29 @@ class MediaSourceTest {
     }
 
     @Test
+    fun `a raw photo is an image`() {
+        val raws = mapOf(
+            "TIFF" to bytes(0x49, 0x49, 0x2a, 0, 8, 0, 0, 0), // Sony, Nikon, Pentax, DNG and plain TIFF
+            "CR2" to bytes(0x49, 0x49, 0x2a, 0, 0x10, 0, 0, 0) + ascii("CR") + bytes(2, 0),
+            "TIFF big-endian" to bytes(0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8),
+            "ORF" to ascii("IIRO") + bytes(8, 0, 0, 0),
+            "ORF SR" to ascii("IIRS") + bytes(8, 0, 0, 0),
+            "ORF big-endian" to ascii("MMOR") + bytes(0, 0, 0, 8),
+            "RW2" to ascii("IIU") + bytes(0, 0x18, 0, 0, 0),
+            "RAF" to ascii("FUJIFILMCCD-RAW 0201FF383501"),
+            "CR3" to ftyp("crx ", "crx ", "isom"),
+        )
+
+        assertEquals(raws.keys.associateWith { MediaType.IMAGE }, raws.mapValues { typeOf(it.value + ZEROS) })
+    }
+
+    @Test
+    fun `a BMP stays a file`() {
+        // Two bytes of magic would take too many files that are not images.
+        assertEquals(MediaType.FILE, typeOf(ascii("BM") + ByteArray(30)))
+    }
+
+    @Test
     fun `every video brand added for 620 is a video`() {
         val brands = "iso7,iso8,iso9,mp4v,av01,hev1,hvc1,dash,msnv,f4v ,3gp8,3gp9,3g2b,3g2c,3gr6,3gs6,3ge6,3gg6".split(",")
 
@@ -149,7 +172,6 @@ class MediaSourceTest {
         val others = mapOf(
             "M4A" to ftyp("M4A ", "M4A ", "mp42", "isom"),
             "M4B" to ftyp("M4B ", "M4B ", "mp42", "isom"),
-            "CR3" to ftyp("crx ", "crx ", "isom"), // a Canon raw photo, which no head check reads
             "AVI" to ascii("RIFF") + ByteArray(4) + ascii("AVI LIST") + ByteArray(8),
             "other EBML" to bytes(0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84) + ascii("none"),
         )
@@ -684,12 +706,12 @@ class MediaStoreSourceTest {
     }
 
     @Test
-    fun `with the walk and MediaStore together a DNG and a video with an unknown brand come out, and an audio-only MP4 does not`() {
-        val dng = writeBytes("DCIM/Camera/IMG_0001.dng", byteArrayOf(0x49, 0x49, 0x2a, 0) + ByteArray(60))
+    fun `with the walk and MediaStore together a BMP and a video with an unknown brand come out, and an audio-only MP4 does not`() {
+        val bmp = writeBytes("DCIM/Camera/IMG_0001.bmp", byteArrayOf(0x42, 0x4d) + ByteArray(62))
         val audioOnly = writeBytes("Movies/audio.mp4", ftyp("M4A "))
         val unknown = writeBytes("Movies/clip.mp4", ftyp("zzzz"))
         val real = writeBytes("Movies/real.mp4", ftyp("isom"))
-        FakeMedia.paths = listOf(dng)
+        FakeMedia.paths = listOf(bmp)
         FakeMedia.videos = listOf(audioOnly to "video/mp4", unknown to "video/mp4", real to "video/mp4")
         Robolectric.setupContentProvider(FakeMedia::class.java, MediaStore.AUTHORITY)
         val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
@@ -697,9 +719,9 @@ class MediaStoreSourceTest {
 
         val found = runBlocking { merged.scan().toList() }
 
-        // The walk found three files and a video. MediaStore then lists the DNG and the clip again, as a photo and a video:
+        // The walk found three files and a video. MediaStore then lists the BMP and the clip again, as a photo and a video:
         // the index records the last one it gets for a path.
-        val expected = listOf(dng to MediaType.FILE, audioOnly to MediaType.FILE, unknown to MediaType.FILE, real to MediaType.VIDEO, dng to MediaType.IMAGE, unknown to MediaType.VIDEO)
+        val expected = listOf(bmp to MediaType.FILE, audioOnly to MediaType.FILE, unknown to MediaType.FILE, real to MediaType.VIDEO, bmp to MediaType.IMAGE, unknown to MediaType.VIDEO)
         assertEquals(expected, found.map { it.path to it.mediaType })
     }
 
