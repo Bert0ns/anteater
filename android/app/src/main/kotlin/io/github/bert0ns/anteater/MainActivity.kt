@@ -93,6 +93,7 @@ import io.github.bert0ns.anteater.ui.LicensesScreen
 import io.github.bert0ns.anteater.ui.LocalCanFavorite
 import io.github.bert0ns.anteater.ui.LocalFileDetails
 import io.github.bert0ns.anteater.ui.LocalShareThenTrash
+import io.github.bert0ns.anteater.ui.OrganizeDownloadsScreen
 import io.github.bert0ns.anteater.ui.ReviewOrderMenu
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.ScanStatus
@@ -414,6 +415,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 Screen.Settings -> stringResource(R.string.nav_settings)
                                 // Zoomed in, the folder's name, so Back has a visible target.
                                 Screen.StorageMap -> state.storageMap.takeIf { it.size > 1 }?.last()?.name ?: stringResource(R.string.storage_map)
+                                Screen.OrganizeDownloads -> stringResource(R.string.organize_downloads)
                                 Screen.Thresholds -> stringResource(R.string.settings_thresholds)
                                 Screen.SpaceFreed -> stringResource(R.string.space_freed)
                                 Screen.Licenses -> stringResource(R.string.settings_licenses)
@@ -570,6 +572,7 @@ private fun AppContent(model: ReviewViewModel) {
                         Screen.Settings -> SettingsScreen(
                             modifier = Modifier.readableWidth(),
                             onOpenStorageMap = model::openStorageMap,
+                            onOpenOrganizeDownloads = model::openOrganizeDownloads,
                             onOpenThresholds = model::openThresholds,
                             onOpenSpaceFreed = model::openSpaceFreed,
                             spaceFreed = state.spaceFreed?.totalBytes(),
@@ -624,6 +627,7 @@ private fun AppContent(model: ReviewViewModel) {
                             onExclude = { model.excludeFolder(it.path) },
                             atRoot = state.storageMap.size <= 1,
                         )
+                        Screen.OrganizeDownloads -> OrganizeDownloadsScreen(busy = progress != null || compressing, snackbar, Modifier.readableWidth())
                         Screen.SpaceFreed -> SpaceFreedScreen(state.spaceFreed, Modifier.readableWidth())
                         Screen.Licenses -> LicensesScreen(Modifier.readableWidth())
                         Screen.Compress -> CompressScreen(compressModel, progress)

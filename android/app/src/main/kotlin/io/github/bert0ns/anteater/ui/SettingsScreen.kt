@@ -52,6 +52,7 @@ import io.github.bert0ns.anteater.trash.TrashRetention
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenStorageMap: () -> Unit = {},
+    onOpenOrganizeDownloads: () -> Unit = {},
     onOpenThresholds: () -> Unit = {},
     onOpenSpaceFreed: () -> Unit = {},
     /** All the space freed so far, null until the history is read. */
@@ -187,6 +188,13 @@ fun SettingsScreen(
                 headlineContent = { Text(stringResource(R.string.storage_map)) },
                 supportingContent = { Text(stringResource(R.string.settings_storage_map_hint)) },
                 modifier = Modifier.clickable { onOpenStorageMap() },
+            )
+        }
+        item {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.organize_downloads)) },
+                supportingContent = { Text(stringResource(R.string.settings_organize_downloads_hint)) },
+                modifier = Modifier.clickable { onOpenOrganizeDownloads() },
             )
         }
         if (hiddenFolders.isNotEmpty()) {

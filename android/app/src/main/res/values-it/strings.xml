@@ -658,6 +658,25 @@
     <string name="storage_map_exclude">Escludi questa cartella</string>
     <string name="storage_map_open">Mostra il contenuto</string>
     <string name="settings_storage_map_hint">Dove immagini e video occupano spazio, cartella per cartella. Da lì puoi escludere una cartella.</string>
+    <string name="organize_downloads">Organizza Download</string>
+    <string name="settings_organize_downloads_hint">Sposta foto, video, audio e documenti di Download in Pictures, Movies, Music e Documents.</string>
+    <string name="organize_empty">Niente da spostare in Download</string>
+    <string name="organize_wait">Aspetta che finisca la scansione o la compressione prima di spostare.</string>
+    <plurals name="organize_move">
+        <item quantity="one">Sposta %d file</item>
+        <item quantity="other">Sposta %d file</item>
+        <item quantity="many">Sposta %d di file</item>
+    </plurals>
+    <plurals name="organize_moved">
+        <item quantity="one">%d file spostato.</item>
+        <item quantity="other">%d file spostati.</item>
+        <item quantity="many">%d di file spostati.</item>
+    </plurals>
+    <plurals name="organize_collisions">
+        <item quantity="one">%d file è rimasto in Download: nella sua cartella c\'è già un file con quel nome.</item>
+        <item quantity="other">%d file sono rimasti in Download: nella loro cartella c\'è già un file con quel nome.</item>
+        <item quantity="many">%d di file sono rimasti in Download: nella loro cartella c\'è già un file con quel nome.</item>
+    </plurals>
     <string name="settings_details">Scansioni e archiviazione</string>
     <string name="storage_map_empty">Nessuna immagine e nessun video trovati finora</string>
     <string name="storage_map_no_subfolders">Nessuna sottocartella</string>
