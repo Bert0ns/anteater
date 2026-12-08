@@ -856,7 +856,7 @@ class ReviewViewModel @JvmOverloads constructor(
         if (decision.afterShare) return@load undone.afterShareChange()
         if (state.screen == Screen.Videos) return@load undone.withVideos()
         if (state.screen == Screen.Files) return@load undone.withFiles()
-        if (state.screen == Screen.Audio) return@load undone.withAudio()
+        if (state.screen == Screen.Audio) return@load undone.recountingAudioPages().withAudio()
         val category = (state.screen as? Screen.Category)?.category ?: return@load undone
         undone.showing(pageFor(category, state))
     }

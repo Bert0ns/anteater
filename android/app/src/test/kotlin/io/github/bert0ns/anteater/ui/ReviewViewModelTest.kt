@@ -1533,6 +1533,28 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `undoing a page of largest audio from the next page counts the pages again`() {
+        fun path(n: Int) = "/sdcard/Music/%03d.mp3".format(n)
+        for (n in 1..120) recordAudio(path(n), 1000L - n)
+        val model = ReviewViewModel(app)
+        model.openAudio()
+        settle(model) { audioPaths(it).size == 50 }
+        for (n in 1..10) model.toggleAudio(path(n))
+        settle(model) { it.state.value.audioSelected.size == 10 }
+        model.applyAudio(model.state.value.audioSelected, trash = false)
+        settle(model) { audioPaths(it).first() == path(11) }
+        model.showAudioPage(1)
+        settle(model) { audioPaths(it).first() == path(61) }
+
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { it.state.value.lastDecision == null }
+
+        // The 10 files back on the first page push the second one back by 10, with none skipped.
+        assertEquals(1, model.state.value.audioPage)
+        assertEquals((51..100).map(::path), audioPaths(model))
+    }
+
+    @Test
     fun `the order of largest audio is remembered`() {
         recordAudio("/sdcard/Music/song.mp3", 10)
         val model = ReviewViewModel(app)
