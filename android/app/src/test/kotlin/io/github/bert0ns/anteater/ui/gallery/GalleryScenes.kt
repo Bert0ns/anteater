@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -183,6 +184,41 @@ private fun Gallery.openVideos(model: ReviewViewModel) {
     click(str(R.string.videos_largest))
     awaitModel(model, "the videos") { it.state.value.screen == Screen.Videos && it.state.value.videos.isNotEmpty() }
     await("the tiles") { described("VID_").fetchSemanticsNodes().isNotEmpty() }
+}
+
+/** Audio for "Largest audio" and the trash: voice notes, chat audio, music and a recording, and a `.wma` the player cannot play. */
+private fun Gallery.audioLibrary(): List<MediaRef> {
+    val files = listOf(
+        Triple("Music", "Live at the Roundhouse.wav", 412_000_000L),
+        Triple("Music", "Old mixtape.wma", 96_000_000L),
+        Triple("Recordings", "Lecture 2026-10-14.m4a", 61_000_000L),
+        Triple("Music", "Summer road trip.mp3", 9_400_000L),
+        Triple("WhatsApp/Media/WhatsApp Audio", "AUD-20261011-WA0007.m4a", 4_100_000L),
+        Triple("WhatsApp/Media/WhatsApp Voice Notes/202642", "PTT-20261019-WA0003.opus", 1_200_000L),
+        Triple("WhatsApp/Media/WhatsApp Voice Notes/202641", "PTT-20261009-WA0012.opus", 640_000L),
+    )
+    val refs = files.mapIndexed { index, (folder, name, bytes) -> world.audio(folder, name, bytes, taken(index)) }
+    world.commit()
+    return refs
+}
+
+/** Opens "Largest audio" from the Audio tab of the home. */
+private fun Gallery.openAudio(model: ReviewViewModel) {
+    awaitHome(model)
+    click(str(R.string.tab_audio))
+    click(str(R.string.audio_largest))
+    awaitModel(model, "the audio") { it.state.value.screen == Screen.Audio && it.state.value.audio.isNotEmpty() }
+    awaitText("Live at the Roundhouse.wav")
+}
+
+/** The trash with the audio of [audioLibrary] in it, on its Audio tab. */
+private fun Gallery.openTrashedAudio() {
+    val audio = audioLibrary()
+    world.trashed(audio) { 1L + it * 3 }
+    val model = app(world.model())
+    openTrash(model)
+    awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+    awaitText("Live at the Roundhouse.wav")
 }
 
 private fun Gallery.openTrash(model: ReviewViewModel) {
@@ -633,6 +669,43 @@ val scenes: List<Scene> = listOf(
         awaitText(str(R.string.favorite_appeared_videos_snackbar))
     },
     // Trash
+    Scene("audio-largest", "Largest audio, the list with nothing selected", "Look at the audio files from the largest, filter them by source with the chips, play one with the button at the start of its row, tap a row to select it, hold one to see it full size.", Variant.full) {
+        audioLibrary()
+        openAudio(app())
+    },
+    Scene("audio-largest-playing", "Largest audio, a file playing in the mini-player", "Pause or play the file from its row or from the bar above the buttons, drag the seek bar, change the speed between 1x, 1.5x and 2x, or stop it with the X. The next file plays when this one ends.", Variant.wide) {
+        audioLibrary()
+        openAudio(app())
+        described(str(R.string.audio_play_file, "Lecture 2026-10-14.m4a"))[0].performClick()
+        await("the mini-player") { described(str(R.string.audio_stop)).fetchSemanticsNodes().isNotEmpty() }
+        described(str(R.string.video_speed_label, "1x"))[0].performClick()
+        val comma = java.text.DecimalFormatSymbols.getInstance(app.resources.configuration.locales[0]).decimalSeparator
+        await("the speed") { described(str(R.string.video_speed_label, "1${comma}5x")).fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("audio-largest-cant-play", "Largest audio, a file the app cannot play", "Read that the file cannot be played, open it in another app with Open with, or stop with the X. It can still be selected, kept or trashed.", Variant.base) {
+        audioLibrary()
+        openAudio(app())
+        described(str(R.string.audio_play_file, "Old mixtape.wma"))[0].performClick()
+        awaitText(str(R.string.audio_cant_play))
+    },
+    Scene("audio-largest-full-size", "Largest audio, a file at full size", "Nothing plays until a tap: play it with the button in the bar or a tap on the page, drag the seek bar, change the speed, which stays for the next files, select it with the checkbox, open it in another app, never suggest its folder again, swipe to the next one, which stops this one, or close the view.", Variant.base) {
+        audioLibrary()
+        openAudio(app())
+        compose.onNodeWithText("Live at the Roundhouse.wav").performTouchInput { longClick() }
+        awaitTag("fullSize")
+        described(str(R.string.audio_play))[0].performClick()
+        await("the audio plays") { described(str(R.string.audio_pause)).fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("trash-audio", "Trash, the Audio tab", "Play a trashed file from its row to hear it before restoring it, read its days left, select files to restore or delete them for good, or hold one to see it full size.", Variant.base) {
+        openTrashedAudio()
+        described(str(R.string.audio_play_file, "Summer road trip.mp3"))[0].performClick()
+        await("the mini-player") { described(str(R.string.audio_stop)).fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("trash-audio-full-size", "Trash, an audio file at full size", "Play the trashed file, drag the seek bar, change the speed, read its folder and its days left, tick the checkbox to select it, swipe to the next one, or close the view.", Variant.base) {
+        openTrashedAudio()
+        compose.onNodeWithText("Live at the Roundhouse.wav").performTouchInput { longClick() }
+        awaitTag("fullSize")
+    },
     Scene("trash-empty", "Trash, empty", "Read that the trash is empty and go back.", Variant.base) {
         world.commit(scanned = false)
         val model = app()

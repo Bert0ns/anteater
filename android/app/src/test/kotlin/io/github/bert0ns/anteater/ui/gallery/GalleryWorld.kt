@@ -132,6 +132,15 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
         return add(file.toMediaRef(MediaType.VIDEO), signals.toList())
     }
 
+    /** An audio file of [bytes], dated [at]. Its content is zeros: the gallery's players decode nothing. */
+    fun audio(folder: String, name: String, bytes: Long, at: LocalDateTime): MediaRef {
+        val file = File(unique(folder, name))
+        file.parentFile?.mkdirs()
+        RandomAccessFile(file, "rw").use { it.setLength(bytes) }
+        file.setLastModified(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        return add(file.toMediaRef(MediaType.AUDIO), emptyList())
+    }
+
     /**
      * Gives Robolectric's retriever a frame and a length for each video in the trash, by the file's path there: [frames]
      * picks the frame from a video's position in the trash's list. It decodes none, and the trash screen reads both. A
