@@ -24,7 +24,15 @@ import kotlin.system.measureNanoTime
 /**
  * The golden audio of fixtures/audio/, read by the phone's own parsers where the Ogg reader leaves them, and how long
  * reading every audio file on the phone takes (docs/design.md §4, #626). Robolectric has no media parser, so only a phone
- * can run this.
+ * can run this. On a phone you use, run it by hand beside the installed Anteater, not with connectedDebugAndroidTest,
+ * which uninstalls the app and its index when it ends:
+ *
+ *     ./gradlew -PapplicationIdSuffix=.heiccheck assembleDebug assembleDebugAndroidTest
+ *     adb install -t app/build/outputs/apk/debug/app-debug.apk
+ *     adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+ *     adb shell am instrument -w -e class io.github.bert0ns.anteater.metadata.AudioDurationDeviceTest \
+ *         io.github.bert0ns.anteater.heiccheck.test/androidx.test.runner.AndroidJUnitRunner
+ *     adb logcat -d -s anteater-speed:I
  */
 class AudioDurationDeviceTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
