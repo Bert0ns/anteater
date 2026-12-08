@@ -55,3 +55,50 @@ def test_a_file_that_is_not_audio_has_no_duration(tmp_path):
 
     assert ogg_duration_ms(notes) is None
     assert read_audio_duration_ms(notes) is None
+
+
+def _pages(data: bytes) -> list[bytes]:
+    """The Ogg pages of a whole file, in order."""
+    pages, at = [], 0
+    while at < len(data):
+        body = at + 27 + data[at + 26]
+        end = body + sum(data[at + 27 : body])
+        pages.append(data[at:end])
+        at = end
+    return pages
+
+
+def test_an_ogg_file_cut_after_its_headers_has_no_duration(tmp_path):
+    # Its two header pages hold position 0 and a good checksum: 0 ms would hide the file in the
+    # shortest band and skip the fallback readers.
+    cut = tmp_path / "cut.opus"
+    cut.write_bytes(b"".join(_pages((FIXTURES / "tone-1500ms.opus").read_bytes())[:2]))
+
+    assert ogg_duration_ms(cut) is None
+    assert read_audio_duration_ms(cut) is None
+
+
+def test_an_ogg_file_whose_audio_pages_are_corrupt_has_no_duration(tmp_path):
+    pages = _pages((FIXTURES / "tone-1500ms.opus").read_bytes())
+    corrupt = tmp_path / "corrupt.opus"
+    corrupt.write_bytes(b"".join(pages[:2]) + bytes(b ^ 0xFF for b in b"".join(pages[2:])))
+
+    assert ogg_duration_ms(corrupt) is None
+
+
+def test_two_chained_streams_go_to_the_fallback(tmp_path):
+    # The last pages belong to the second stream, whose serial differs from the first's.
+    chained = tmp_path / "chained.opus"
+    chained.write_bytes(
+        (FIXTURES / "tone-1500ms.opus").read_bytes() + (FIXTURES / "tone-20s.opus").read_bytes()
+    )
+
+    assert ogg_duration_ms(chained) is None
+
+
+def test_a_stream_that_starts_again_goes_to_the_fallback(tmp_path):
+    # The same serial twice: the second stream's first page says it begins after the start.
+    twice = tmp_path / "twice.opus"
+    twice.write_bytes((FIXTURES / "tone-1500ms.opus").read_bytes() * 2)
+
+    assert ogg_duration_ms(twice) is None

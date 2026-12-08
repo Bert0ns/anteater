@@ -54,4 +54,55 @@ class AudioDurationTest {
         assertNull(oggDurationMs(notes))
         assertNull(readAudioDurationMs(notes))
     }
+
+    @Test
+    fun `an ogg file cut after its headers has no duration`() {
+        // Its two header pages hold position 0 and a good checksum: 0 ms would hide the file in the shortest band and skip the
+        // fallback readers.
+        val cut = File(folder.root, "cut.opus").apply { writeBytes(pages(File(fixtures, "tone-1500ms.opus")).take(2).join()) }
+
+        assertNull(oggDurationMs(cut))
+    }
+
+    @Test
+    fun `an ogg file whose audio pages are corrupt has no duration`() {
+        val pages = pages(File(fixtures, "tone-1500ms.opus"))
+        val body = pages.drop(2).join().map { (it.toInt() xor 0xFF).toByte() }.toByteArray()
+        val corrupt = File(folder.root, "corrupt.opus").apply { writeBytes(pages.take(2).join() + body) }
+
+        assertNull(oggDurationMs(corrupt))
+    }
+
+    @Test
+    fun `two chained streams go to the fallback`() {
+        // The last pages belong to the second stream, whose serial differs from the first's.
+        val chained = File(folder.root, "chained.opus").apply { writeBytes(File(fixtures, "tone-1500ms.opus").readBytes() + File(fixtures, "tone-20s.opus").readBytes()) }
+
+        assertNull(oggDurationMs(chained))
+    }
+
+    @Test
+    fun `a stream that starts again goes to the fallback`() {
+        // The same serial twice: the second stream's first page says it begins after the start.
+        val once = File(fixtures, "tone-1500ms.opus").readBytes()
+        val twice = File(folder.root, "twice.opus").apply { writeBytes(once + once) }
+
+        assertNull(oggDurationMs(twice))
+    }
+
+    /** The Ogg pages of a whole file, in order. */
+    private fun pages(file: File): List<ByteArray> {
+        val data = file.readBytes()
+        val pages = mutableListOf<ByteArray>()
+        var at = 0
+        while (at < data.size) {
+            val body = at + 27 + (data[at + 26].toInt() and 0xFF)
+            val end = body + (at + 27 until body).sumOf { data[it].toInt() and 0xFF }
+            pages += data.copyOfRange(at, end)
+            at = end
+        }
+        return pages
+    }
+
+    private fun List<ByteArray>.join() = fold(ByteArray(0)) { all, page -> all + page }
 }

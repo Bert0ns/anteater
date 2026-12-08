@@ -17,9 +17,6 @@ internal val OGG_TAILS = listOf(8 * 1024, 128 * 1024)
 /** The bytes read from the start of an Ogg file: the first page, which holds the codec's header. */
 private const val OGG_HEAD = 512
 
-/** The position of a page on which no packet ends. */
-private const val NO_GRANULE: Long = -1
-
 /**
  * An audio file's duration in milliseconds, null when it does not read (docs/design.md §4). An Ogg Opus or Vorbis file, such
  * as a voice note, is read from its first and last pages with no decoder. Any other goes to [MediaExtractor], then to
@@ -41,8 +38,8 @@ private fun extractorDurationMs(file: File): Long? {
             .map { extractor.getTrackFormat(it) }
             .filter { it.containsKey(MediaFormat.KEY_DURATION) }
             .maxOfOrNull { it.getLong(MediaFormat.KEY_DURATION) }
-            ?.takeIf { it > 0 }
             ?.let { (it + 500) / 1000 }
+            ?.takeIf { it > 0 }
     } finally {
         extractor.release()
     }
@@ -60,7 +57,8 @@ private fun retrieverDurationMs(file: File): Long? = MediaMetadataRetriever().us
 
 /**
  * The duration of an Ogg Opus or Vorbis file from the position of its last page, less the Opus pre-skip, null for any other
- * file or when no last page reads. Mirrors ogg_duration_ms in the lab.
+ * file, when no page past the headers reads, or when the file holds more than one stream, which the fallback reads. Mirrors
+ * ogg_duration_ms in the lab.
  */
 fun oggDurationMs(file: File): Long? = try {
     RandomAccessFile(file, "r").use { input ->
@@ -72,9 +70,8 @@ fun oggDurationMs(file: File): Long? = try {
             val data = ByteArray((size - start).toInt())
             input.seek(start)
             input.readFully(data)
-            val granule = lastGranule(data, codec.serial)
-            // Rounded half up, in integers, as the lab does.
-            if (granule != null) return (maxOf(0L, granule - codec.preSkip) * 1000 + codec.rate / 2) / codec.rate
+            val granule = lastGranule(data, start, codec.serial)
+            if (granule != null) return millis(granule - codec.preSkip, codec.rate)
             if (start == 0L) return null
         }
         null
@@ -99,16 +96,29 @@ private fun oggCodec(head: ByteArray): OggCodec? {
 }
 
 /**
- * The position of the last whole page of the stream [serial] in [data] that has one. A page counts only when its checksum
- * matches, so bytes inside a packet that look like a page header are skipped.
+ * Samples as milliseconds, rounded half up in integers as the lab does, with no product that could overflow. Null for no
+ * sample: a file that plays nothing has no duration, not 0 ms.
  */
-private fun lastGranule(data: ByteArray, serial: Int): Long? {
+private fun millis(samples: Long, rate: Long): Long? {
+    if (samples <= 0) return null
+    return (samples / rate * 1000 + (samples % rate * 1000 + rate / 2) / rate).takeIf { it > 0 }
+}
+
+/**
+ * The last positive position of a whole page in [data], the file's bytes from [start] on. Header pages hold position 0 and
+ * pages on which no packet ends -1, so neither counts. Null when no page has one, or when a page is of another stream or
+ * begins one after the file's first byte: a chained or multiplexed file goes to the fallback. A page counts only when its
+ * checksum matches, so bytes inside a packet that look like a page header are skipped.
+ */
+private fun lastGranule(data: ByteArray, start: Long, serial: Int): Long? {
+    var last: Long? = null
     for (at in data.size - 4 downTo 0) {
-        if (!isCapture(data, at) || !isPage(data, at) || data.le(at + 14, 4).toInt() != serial) continue
+        if (!isCapture(data, at) || !isPage(data, at)) continue
+        if (data.le(at + 14, 4).toInt() != serial || (data.u8(at + 5) and 0x02 != 0 && start + at > 0)) return null
         val granule = data.le(at + 6, 8)
-        if (granule != NO_GRANULE) return granule
+        if (last == null && granule > 0) last = granule
     }
-    return null
+    return last
 }
 
 /** Whether a whole page starts at [at]: not cut off, and its checksum matches. */
