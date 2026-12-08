@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
@@ -263,6 +262,7 @@ class AudioControlsTest {
 
         compose.onNodeWithContentDescription("Play audio").performClick()
         compose.waitForIdle()
+        assertTrue(players.sinks.single() != null)
         compose.onNodeWithTag(SPECTRUM, useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(ICON, useUnmergedTree = true).assertDoesNotExist()
 
@@ -281,22 +281,30 @@ class AudioControlsTest {
     }
 
     @Test
-    fun `the spectrum plays the sound it is given, says nothing to TalkBack, and gives way to the icon when animations are removed`() {
-        var animations by mutableStateOf(true)
+    fun `the spectrum plays the sound it is given and says nothing to TalkBack`() {
         val spectrum = AudioSpectrum()
         spectrum.flush(44_100, 1, C.ENCODING_PCM_16BIT)
         val tone = ByteBuffer.allocate(SPECTRUM_SAMPLES * 2).order(ByteOrder.nativeOrder())
         repeat(SPECTRUM_SAMPLES) { tone.putShort((sin(2 * PI * 1_000 * it / 44_100) * 16_000).toInt().toShort()) }
         tone.flip()
         spectrum.handleBuffer(tone)
-        compose.setContent { key(animations) { AudioPicture(playing = true, spectrum, speed = 1f) } }
+        compose.setContent { AudioPicture(playing = true, spectrum, speed = 1f) }
         compose.waitForIdle()
+
         compose.onNodeWithTag(SPECTRUM, useUnmergedTree = true).assertExists().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
         assertNull(spectrum.next()) // the screen took the window
+    }
 
+    @Test
+    fun `with animations removed the full size view plays without a spectrum and shows the icon`() {
         Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        animations = false
+        fullSize(listOf(FileView(one.path, one, FileKind.OTHER)), one.path)
+
+        compose.onNodeWithContentDescription("Play audio").performClick()
         compose.waitForIdle()
+
+        assertTrue(players.made.single().playing)
+        assertNull(players.sinks.single()) // no tee, so no FFT runs
         compose.onNodeWithTag(ICON, useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(SPECTRUM, useUnmergedTree = true).assertDoesNotExist()
     }
