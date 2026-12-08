@@ -204,6 +204,15 @@
     <string name="video_details">Video, %1$s</string>
     <!-- On the tile of a video whose frame cannot be shown, in the trash and in "Largest videos". -->
     <string name="video_unreadable">Can\'t be read</string>
+    <!-- Audio playback: a row's Play/Pause button, the mini-player and the audio full size view (docs/design.md §8). -->
+    <string name="audio_play">Play audio</string>
+    <string name="audio_pause">Pause audio</string>
+    <string name="audio_play_file">Play %1$s</string>
+    <string name="audio_play_file_length">Play %1$s, %2$s</string>
+    <string name="audio_pause_file">Pause %1$s</string>
+    <string name="audio_seek">Position in the audio</string>
+    <string name="audio_stop">Stop playing</string>
+    <string name="audio_cant_play">Can\'t play this audio file.</string>
     <!-- The controls of a video at full size (docs/design.md §8). -->
     <string name="video_play">Play video</string>
     <string name="video_pause">Pause video</string>

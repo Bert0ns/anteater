@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater.ui
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -16,7 +17,6 @@ import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.review.AudioItem
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileCount
-import io.github.bert0ns.anteater.review.FileItem
 import io.github.bert0ns.anteater.review.ReviewOrder
 
 /**
@@ -60,6 +60,12 @@ fun AudioScreen(
     loading: Boolean = false,
 ) {
     val locale = LocalConfiguration.current.locales[0]
+    // One player for the list (#624): the page's files play in turn, and a file the page no longer shows stops.
+    val playback = rememberAudioPlayback(advance = true)
+    val paths = audio.map { it.file.path }
+    LaunchedEffect(paths) { playback.setQueue(paths) }
+    // A page, source or sort change stops the file at once, not only once the new page leaves it out.
+    LaunchedEffect(source, order, page) { playback.stop() }
     FileListScreen(
         audio,
         // Audio has no kind of its own.
@@ -84,7 +90,11 @@ fun AudioScreen(
         loading = loading,
         order = order,
         heading = { item -> item.date?.let { order.label(it, locale) } },
-    ) { item, isSelected, toggle, hold -> FileRow(FileItem(item.file, FileKind.OTHER), isSelected, onToggle = toggle, onHold = hold) }
+        aboveButtons = { AudioMiniPlayer(playback) },
+        beforeTrash = { trashed -> if (playback.current in trashed) playback.stop() },
+        onOpenFullSize = { playback.stop() },
+        fullSizeView = { files, start, marked, onMark, close, actions -> AudioFullSize(files, start, marked, onMark, close, actions = actions) },
+    ) { item, isSelected, toggle, hold -> AudioRow(item.file, null, isSelected, playback, onToggle = toggle, onHold = hold) }
 }
 
 /** The chip's name of a source, "All" for null. */

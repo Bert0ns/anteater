@@ -247,6 +247,14 @@
     </plurals>
     <string name="video_details">Video, %1$s</string>
     <string name="video_unreadable">Non leggibile</string>
+    <string name="audio_play">Riproduci l\'audio</string>
+    <string name="audio_pause">Metti in pausa l\'audio</string>
+    <string name="audio_play_file">Riproduci %1$s</string>
+    <string name="audio_play_file_length">Riproduci %1$s, %2$s</string>
+    <string name="audio_pause_file">Metti in pausa %1$s</string>
+    <string name="audio_seek">Posizione nell\'audio</string>
+    <string name="audio_stop">Interrompi la riproduzione</string>
+    <string name="audio_cant_play">Non è possibile riprodurre questo file audio.</string>
     <string name="video_play">Riproduci il video</string>
     <string name="video_pause">Metti in pausa il video</string>
     <string name="video_seek">Posizione nel video</string>

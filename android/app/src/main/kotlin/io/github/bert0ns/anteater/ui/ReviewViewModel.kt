@@ -666,7 +666,7 @@ class ReviewViewModel @JvmOverloads constructor(
         return copy(audio = page, audioStarts = starts, audioSelected = audioSelected intersect page.mapTo(HashSet()) { it.file.path })
     }
 
-    /** Excluding a folder, or its Undo, changes the pages before this one too: they are counted again from the top. */
+    /** Excluding a folder, its Undo, or the Undo of a decision changes the pages before this one too: they are counted again from the top. */
     private suspend fun ReviewState.recountingAudioPages(): ReviewState {
         if (audioPage == 0) return this
         val before = review.largestAudio(audioSource, audioOrder, audioPage * FILE_PAGE_SIZE)
@@ -856,7 +856,7 @@ class ReviewViewModel @JvmOverloads constructor(
         if (decision.afterShare) return@load undone.afterShareChange()
         if (state.screen == Screen.Videos) return@load undone.withVideos()
         if (state.screen == Screen.Files) return@load undone.withFiles()
-        if (state.screen == Screen.Audio) return@load undone.withAudio()
+        if (state.screen == Screen.Audio) return@load undone.recountingAudioPages().withAudio()
         val category = (state.screen as? Screen.Category)?.category ?: return@load undone
         undone.showing(pageFor(category, state))
     }
