@@ -1,7 +1,7 @@
 """Keyboard-driven labeling tool: a local web page (docs/design.md, section 10, step 3).
 
-The server listens on 127.0.0.1 only and serves nothing but the images and videos of its queue.
-A video is sent as it is, for the browser to play.
+The server listens on 127.0.0.1 only and serves nothing but the images, videos and audio files of
+its queue. A video or an audio file is sent as it is, for the browser to play.
 """
 
 import io
@@ -66,6 +66,50 @@ def sample(
     picked += unflagged[: size - len(picked)]
     leftover = [ref for queue in queues for ref in queue]
     picked += leftover[: size - len(picked)]  # too few unflagged images: more candidates
+    rng.shuffle(picked)
+    return picked
+
+
+DURATION_BANDS_MS = (1_000, 2_000, 3_000, 5_000, 10_000, 30_000)
+"""The upper ends of the duration bands an audio sample draws from in turn: fine below 5 s, where a
+short reply ("ok", "arrivo") and a recording to throw away look alike (docs/design.md, 5)."""
+
+
+def band(duration_ms: int | None) -> str:
+    """The duration band of an audio file, "unknown" when its duration did not read."""
+    if duration_ms is None:
+        return "unknown"
+    low = 0
+    for high in DURATION_BANDS_MS:
+        if duration_ms < high:
+            return f"< {high // 1000} s" if low == 0 else f"{low // 1000}-{high // 1000} s"
+        low = high
+    return f">= {low // 1000} s"
+
+
+def audio_sample(
+    audio: Sequence[MediaRef],
+    durations: Mapping[Path, int],
+    size: int,
+    exclude: set[Path],
+    seed: int = 0,
+) -> list[MediaRef]:
+    """Audio files taken from each duration band in turn, so the few short ones get as many labels
+    as the many long ones: the labels say how often a clip of each length is one to delete. No
+    detector flags audio yet, so there is no stratum. The same seed gives the same sample."""
+    rng = random.Random(seed)
+    by_band: dict[str, list[MediaRef]] = {}
+    for ref in audio:
+        if ref.path not in exclude:
+            by_band.setdefault(band(durations.get(ref.path)), []).append(ref)
+    queues = [by_band[name] for name in sorted(by_band)]
+    for queue in queues:
+        rng.shuffle(queue)
+    picked = []
+    while len(picked) < size and any(queues):
+        for queue in queues:
+            if queue and len(picked) < size:
+                picked.append(queue.pop())
     rng.shuffle(picked)
     return picked
 
@@ -167,7 +211,11 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(_PAGE.read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/api/queue":
             items = [
-                {"path": str(item.path), "video": item.media_type is MediaType.VIDEO}
+                {
+                    "path": str(item.path),
+                    "video": item.media_type is MediaType.VIDEO,
+                    "audio": item.media_type is MediaType.AUDIO,
+                }
                 for item in self.server.queue
             ]
             self._json({"items": items, "groups": self.server.groups})
@@ -185,7 +233,7 @@ class _Handler(BaseHTTPRequestHandler):
             item = self._item(self.path.removeprefix("/video/"))
             if item is None:
                 return
-            if self.server.queue[item].media_type is not MediaType.VIDEO:
+            if self.server.queue[item].media_type not in (MediaType.VIDEO, MediaType.AUDIO):
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
             self._send_video(self.server.queue[item].path)

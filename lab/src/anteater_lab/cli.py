@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from anteater_lab import pipeline
 from anteater_lab.evaluation import evaluate, format_report
 from anteater_lab.index import ImageIndex
-from anteater_lab.labeling import LabelingServer, clusters, sample, strata
+from anteater_lab.labeling import LabelingServer, audio_sample, clusters, sample, strata
 from anteater_lab.labels import LabelStore
 from anteater_lab.mobileclip import MobileClip
 from anteater_lab.model import MediaType
@@ -59,6 +59,11 @@ def main(argv: list[str] | None = None) -> None:
         "--clusters", action="store_true", help="show similar images as grids labeled at once"
     )
     label.add_argument("--videos", action="store_true", help="label videos instead of images")
+    label.add_argument(
+        "--audio",
+        action="store_true",
+        help="label audio files instead, as many of each duration band (run scan first)",
+    )
     evaluate = commands.add_parser(
         "evaluate", help="recall on the labels, the sweep and the recall curve"
     )
@@ -77,6 +82,7 @@ def main(argv: list[str] | None = None) -> None:
             _report(index, args.top)
         elif args.command == "label":
             media_type = MediaType.VIDEO if args.videos else MediaType.IMAGE
+            media_type = MediaType.AUDIO if args.audio else media_type
             _label(index, args.labels, args.size, args.seed, args.port, args.clusters, media_type)
         else:
             _evaluate(index, args.labels, args.out)
@@ -160,8 +166,14 @@ def _label(
     with LabelStore(labels) as store:
         done = {label.path for label in store.all()}
         exclude = done | set(index.unreadable())
-        ranked = Ranker().rank(index.indexed_media(media_type))
-        queue = sample(ranked, size, exclude, seed)
+        if media_type is MediaType.AUDIO:
+            # No detector flags audio yet: the sample spreads over durations instead (section 10).
+            ranked = []
+            durations = index.audio_durations()
+            queue = audio_sample(index.images({MediaType.AUDIO}), durations, size, exclude, seed)
+        else:
+            ranked = Ranker().rank(index.indexed_media(media_type))
+            queue = sample(ranked, size, exclude, seed)
         groups = []
         if grouped and media_type is MediaType.IMAGE:  # no grid shows a video
             groups = clusters(queue, index.embeddings(MobileClip.id, MobileClip.version))
