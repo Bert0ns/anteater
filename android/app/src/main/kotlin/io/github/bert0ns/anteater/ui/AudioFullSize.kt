@@ -6,19 +6,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
 import java.io.File
 
@@ -41,7 +38,8 @@ internal fun AudioFullSize(
     actions: @Composable ColumnScope.(FileView) -> Unit,
 ) {
     val context = LocalContext.current
-    val playback = rememberAudioPlayback(advance = false)
+    val spectrum = remember { AudioSpectrum() }
+    val playback = rememberAudioPlayback(advance = false, spectrum)
     val paths = files.map { it.path }
     // A file that leaves the list while it plays, by a trash or an exclusion, stops.
     LaunchedEffect(paths) { playback.setQueue(paths) }
@@ -49,7 +47,7 @@ internal fun AudioFullSize(
         paths,
         start,
         onClose,
-        image = { page -> files.getOrNull(page)?.let { AudioPage(it.path, playback, onClose) } },
+        image = { page -> files.getOrNull(page)?.let { AudioPage(it.path, playback, spectrum, onClose) } },
         // Only when the page that settled is not the file's, so a Play tapped there mid-swipe stays.
         onPage = { if (playback.current != paths.getOrNull(it)) playback.stop() },
         shareable = false,
@@ -76,9 +74,9 @@ internal fun AudioFullSize(
     }
 }
 
-/** The page behind the bar: the audio icon. A tap plays or pauses the file, and a swipe down closes the view. */
+/** The page behind the bar: the audio icon, or the spectrum while the file plays. A tap plays or pauses the file, and a swipe down closes the view. */
 @Composable
-private fun AudioPage(path: String, playback: AudioPlayback, onClose: () -> Unit) {
+private fun AudioPage(path: String, playback: AudioPlayback, spectrum: AudioSpectrum, onClose: () -> Unit) {
     val bar = LocalFullSizeBar.current
     val playable = canPlayAudio(path) && playback.failed != path
     val tap = stringResource(if (playback.loaded == path && playback.playing) R.string.audio_pause else R.string.audio_play)
@@ -88,6 +86,6 @@ private fun AudioPage(path: String, playback: AudioPlayback, onClose: () -> Unit
             .then(if (playable) Modifier.clickable(interactionSource = null, indication = null, onClickLabel = tap) { playback.toggle(path) } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(R.drawable.ic_file_audio), null, Modifier.size(128.dp), tint = Color.White)
+        AudioPicture(playback.loaded == path && playback.playing, spectrum, playback.speed)
     }
 }

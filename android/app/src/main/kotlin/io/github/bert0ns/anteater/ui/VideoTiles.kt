@@ -290,7 +290,7 @@ internal class ClipLoop(private val positions: MutableMap<String, Long> = HashMa
 internal fun LoopingClip(file: File, endMs: Long?, positions: MutableMap<String, Long>, players: LoopPlayers, modifier: Modifier, onFailed: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val factory = LocalPlayerFactory.current
-    val loop = remember(file, factory, positions, players) { ClipLoop(positions, players) { factory(context, it) } }
+    val loop = remember(file, factory, positions, players) { ClipLoop(positions, players) { factory(context, it, null) } }
     DisposableEffect(loop) {
         loop.play(file, endMs)
         onDispose { loop.release() }
