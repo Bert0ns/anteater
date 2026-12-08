@@ -114,6 +114,16 @@ def audio_sample(
     return picked
 
 
+_AUDIO_TYPES = {".opus": "audio/ogg", ".weba": "audio/webm", ".m4b": "audio/mp4"}
+"""Audio types a host's mime.types may lack, which a browser would not play as video/mp4."""
+
+
+def content_type(path: Path) -> str:
+    """The type a video or an audio file is sent with, video/mp4 when nothing knows it."""
+    known = _AUDIO_TYPES.get(path.suffix.lower())
+    return known or mimetypes.guess_type(path)[0] or "video/mp4"
+
+
 def strata(ranked: Sequence[Candidate]) -> dict[Path, Stratum]:
     """The stratum each image is in when `sample` draws from `ranked`: what its label records."""
     return {
@@ -264,7 +274,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
         self.send_response(HTTPStatus.PARTIAL_CONTENT if asked else HTTPStatus.OK)
-        self.send_header("Content-Type", mimetypes.guess_type(path)[0] or "video/mp4")
+        self.send_header("Content-Type", content_type(path))
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(end - start + 1))

@@ -108,6 +108,7 @@ def main() -> None:
     text = report(labels, durations)
     print(text)
     if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text + "\n")
 
 

@@ -133,8 +133,13 @@ function show() {
     video.loop = !audio;
     const what = audio ? "audio file" : "video";
     video.addEventListener("error", () => setStatus(`this ${what} can't be played: s to skip it`, "delete"));
-    // Browsers refuse sound before the first key press: play muted then.
-    video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
+    // Browsers refuse sound before the first key press. A video then plays muted, and an audio file,
+    // which says nothing muted, waits for space.
+    video.play().catch(() => {
+      if (audio) return;
+      video.muted = true;
+      video.play().catch(() => {});
+    });
     view.append(video);
     document.getElementById("path").textContent = items[group[0]].path;
   } else if (group.length === 1) {

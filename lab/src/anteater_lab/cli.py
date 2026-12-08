@@ -58,8 +58,9 @@ def main(argv: list[str] | None = None) -> None:
     label.add_argument(
         "--clusters", action="store_true", help="show similar images as grids labeled at once"
     )
-    label.add_argument("--videos", action="store_true", help="label videos instead of images")
-    label.add_argument(
+    kind = label.add_mutually_exclusive_group()
+    kind.add_argument("--videos", action="store_true", help="label videos instead of images")
+    kind.add_argument(
         "--audio",
         action="store_true",
         help="label audio files instead, as many of each duration band (run scan first)",

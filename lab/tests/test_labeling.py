@@ -10,7 +10,15 @@ import pytest
 from PIL import Image
 
 from anteater_lab.hashing import content_hash
-from anteater_lab.labeling import LabelingServer, audio_sample, band, clusters, sample, strata
+from anteater_lab.labeling import (
+    LabelingServer,
+    audio_sample,
+    band,
+    clusters,
+    content_type,
+    sample,
+    strata,
+)
 from anteater_lab.labels import Decision, LabelStore, Stratum
 from anteater_lab.model import Category, IndexedMedia, MediaRef, MediaType, Signal
 from anteater_lab.ranker import Candidate
@@ -369,3 +377,14 @@ def test_a_video_gone_from_the_disk_is_an_error_not_a_crash(tmp_path):
         finally:
             server.shutdown()
             server.server_close()
+
+
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [("PTT-1.opus", "audio/ogg"), ("a.weba", "audio/webm"), ("b.m4b", "audio/mp4")],
+)
+def test_audio_the_host_may_not_know_is_sent_with_its_type(name, kind, monkeypatch):
+    monkeypatch.setattr("mimetypes.guess_type", lambda path: (None, None))
+
+    assert content_type(Path(name)) == kind
+    assert content_type(Path("clip.unknown")) == "video/mp4"

@@ -451,13 +451,15 @@ class Pipeline(
         phase("audioDurations", stats) {
             readAndStore(pending, AUDIO_DURATION_STEP, progress, read = { attempt { audioDurationReader(it) } }) { batch ->
                 for ((path, result) in batch) result.exceptionOrNull()?.let { stats.failures += Failure(path, AUDIO_DURATION_STEP, failureMessage(it)) }
-                index.batch(batch.map { it.first }) { recorded ->
-                    for ((path, result) in batch) {
-                        if (result.isFailure) continue
+                val answered = batch.filter { it.second.isSuccess }
+                if (answered.isEmpty()) return@readAndStore
+                index.batch(answered.map { it.first }) { recorded ->
+                    for ((path, result) in answered) {
+                        if (path !in recorded) continue // the row went while the scan ran
                         val duration = result.getOrNull()
                         if (duration == null) {
                             none++
-                        } else if (path in recorded) { // the row went while the scan ran
+                        } else {
                             index.setDuration(path, duration)
                             read++
                         }

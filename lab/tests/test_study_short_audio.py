@@ -58,3 +58,20 @@ def test_the_report_holds_no_path():
 
     assert "PTT-1" not in text
     assert "< 1 s" in text
+
+
+def test_the_report_is_written_where_asked_even_into_a_new_folder(tmp_path, monkeypatch, capsys):
+    out = tmp_path / "new" / "folder" / "study.txt"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "study",
+            *("--index", str(tmp_path / "index.sqlite")),
+            *("--labels", str(tmp_path / "labels.sqlite")),
+            *("--out", str(out)),
+        ],
+    )
+
+    study.main()
+
+    assert out.read_text() == capsys.readouterr().out

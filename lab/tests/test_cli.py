@@ -2,6 +2,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from anteater_lab.cli import main
@@ -141,3 +142,8 @@ def test_scan_reads_the_capture_times_in_the_zone_it_is_given_and_warns_about_ut
     with ImageIndex(index) as stored:
         assert stored.video_metadata(clip.resolve()).captured_at == datetime(2024, 5, 1, 10, 20, 30)
     assert "warning: capture times go to UTC" in capsys.readouterr().err
+
+
+def test_label_takes_videos_or_audio_not_both(tmp_path):
+    with pytest.raises(SystemExit):
+        main(["--index", str(tmp_path / "index.sqlite"), "label", "--videos", "--audio"])

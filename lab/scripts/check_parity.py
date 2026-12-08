@@ -168,9 +168,12 @@ OGG_TAILS = re.compile(r"\bOGG_TAILS\b[^=\n]*=\s*(?:listOf)?\(([^)]*)\)")
 
 
 def audio_duration(source: str, constant_re) -> dict[str, str]:
-    """The numbers of the audio duration reader, as "audio.<NAME>", and its Ogg tails in bytes."""
+    """The numbers of the audio duration reader, as "audio.<NAME>", and its Ogg tails in bytes.
+    Exits when it cannot read the tails, which would otherwise match as empty on both sides."""
     tails = ",".join(OGG_TAILS.findall(source)).split(",")
     sizes = [str(eval_product(t)) for t in tails if t.strip()]
+    if not sizes:
+        sys.exit("parity: cannot read OGG_TAILS of the audio duration reader")
     return prefixed("audio", source, constant_re) | {"audio.OGG_TAILS": " ".join(sizes)}
 
 

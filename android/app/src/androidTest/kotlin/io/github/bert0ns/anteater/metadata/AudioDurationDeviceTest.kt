@@ -33,6 +33,8 @@ import kotlin.system.measureNanoTime
  *     adb shell am instrument -w -e class io.github.bert0ns.anteater.metadata.AudioDurationDeviceTest \
  *         io.github.bert0ns.anteater.heiccheck.test/androidx.test.runner.AndroidJUnitRunner
  *     adb logcat -d -s anteater-speed:I
+ *     adb uninstall io.github.bert0ns.anteater.heiccheck.test
+ *     adb uninstall io.github.bert0ns.anteater.heiccheck
  */
 class AudioDurationDeviceTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -59,9 +61,10 @@ class AudioDurationDeviceTest {
     }
 
     /**
-     * Reads the duration of every audio file under the shared storage, once alone and once on as many threads as the scan
-     * uses, and logs the counts and times by extension under "anteater-speed": no path leaves the phone. Run it with the
-     * phone's real voice notes to choose the scan's batch and check it fits the normal scan (#626).
+     * Reads the duration of every audio file under the shared storage, on as many threads as the scan uses and then by
+     * extension alone, and logs the counts and times under "anteater-speed": no path leaves the phone. A file whose read
+     * throws is counted, as the scan counts it as a failure. Run it with the phone's real voice notes to check the duration
+     * step fits the normal scan (#626).
      */
     @Test
     fun reportsMillisecondsPerAudioFile() {
@@ -76,17 +79,33 @@ class AudioDurationDeviceTest {
         // The scan's own reads first, on as many threads as it uses: only this first pass finds the page cache cold.
         for (threads in listOf(8, 4)) {
             val pool = Dispatchers.IO.limitedParallelism(threads)
+            var threw = 0
             val nanos = measureNanoTime {
-                runBlocking { files.map { async(pool) { readAudioDurationMs(it) } }.awaitAll() }
+                threw = runBlocking { files.map { async(pool) { runCatching { readAudioDurationMs(it) } } }.awaitAll() }.count { it.isFailure }
             }
-            Log.i(TAG, "audio duration all: ${files.size} files on $threads threads in ${millis(nanos, 1)} ms")
+            Log.i(TAG, "audio duration all: ${files.size} files on $threads threads in ${millis(nanos, 1)} ms, $threw threw")
         }
         val byExtension = files.groupBy { extension(it.name) }
         for ((ext, group) in byExtension.toSortedMap()) {
-            val nanos = measureNanoTime { group.forEach(::readAudioDurationMs) }
-            val ogg = group.count { oggDurationMs(it) != null }
-            val none = group.count { readAudioDurationMs(it) == null }
-            Log.i(TAG, "audio duration .$ext: ${group.size} files, ${millis(nanos, group.size)} ms each alone, $ogg from Ogg pages, $none with none")
+            var ogg = 0
+            var none = 0
+            var threw = 0
+            // One timed pass: the Ogg reader first, as readAudioDurationMs starts with it, then the whole reader for what it leaves.
+            val nanos = measureNanoTime {
+                for (file in group) {
+                    if (oggDurationMs(file) != null) {
+                        ogg++
+                        continue
+                    }
+                    val read = runCatching { readAudioDurationMs(file) }
+                    if (read.isFailure) {
+                        threw++
+                    } else if (read.getOrNull() == null) {
+                        none++
+                    }
+                }
+            }
+            Log.i(TAG, "audio duration .$ext: ${group.size} files, ${millis(nanos, group.size)} ms each alone, $ogg from Ogg pages, $none with none, $threw threw")
         }
         assertEquals(files.size, byExtension.values.sumOf { it.size })
     }

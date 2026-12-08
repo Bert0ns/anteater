@@ -1246,6 +1246,23 @@ class PipelineTest {
     }
 
     @Test
+    fun `an audio file that leaves the index while its duration is read counts as neither read nor none`() {
+        val notes = File(root, "WhatsApp/Media/WhatsApp Voice Notes/202401").apply { mkdirs() }
+        val gone = File("../../fixtures/audio/broken.opus").copyTo(File(notes, "PTT-20240101-WA0001.opus"))
+        val voice = File("../../fixtures/audio/tone-1500ms.opus").copyTo(File(notes, "PTT-20240101-WA0002.opus"))
+
+        val stats = run(
+            Pipeline(index, detectors = emptyList(), groupDetectors = emptyList(), audioDurationReader = {
+                if (it.path == gone.path) runBlocking { index.forget(listOf(gone.path)) }
+                oggDurationMs(it)
+            }),
+        )
+
+        assertEquals(mapOf(voice.path to 1500L), runBlocking { index.audioDurations() })
+        assertEquals(listOf(1, 0), listOf(stats.counts["$AUDIO_DURATION_STEP read"], stats.counts["$AUDIO_DURATION_STEP none"]))
+    }
+
+    @Test
     fun `an audio duration read that throws is a failure and is read again on the next scan`() {
         val voice = File(root, "PTT-20240101-WA0001.opus").apply {
             parentFile!!.mkdirs()
