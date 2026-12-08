@@ -15,28 +15,38 @@ _HEIF_BRANDS = {
     b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx",
     b"mif1", b"mif2", b"msf1", b"miaf", b"avif", b"avis",
 }  # fmt: skip
-# Major brands of MP4, MOV, 3GP and M4V. Audio-only files (M4A, M4B) and raw photos such as Canon's
-# CR3 name isom among their compatible brands too, so only the major brand counts.
+# Major brands of MP4, MOV, 3GP and M4V. Audio-only files (M4A, M4B) and Canon's CR3 raw photos
+# name isom among their compatible brands too, so only the major brand counts.
 _VIDEO_BRANDS = {
     b"isom", b"iso2", b"iso3", b"iso4", b"iso5", b"iso6", b"mp41", b"mp42", b"avc1", b"mmp4",
     b"XAVC", b"qt  ", b"3gp4", b"3gp5", b"3gp6", b"3gp7", b"3g2a", b"M4V ", b"M4VH", b"M4VP",
     b"iso7", b"iso8", b"iso9", b"mp4v", b"av01", b"hev1", b"hvc1", b"dash", b"msnv", b"f4v ",
     b"3gp8", b"3gp9", b"3g2b", b"3g2c", b"3gr6", b"3gs6", b"3ge6", b"3gg6",
 }  # fmt: skip
-_NOT_VIDEO_BRANDS = {b"M4A ", b"M4B ", b"M4P ", b"F4A ", b"crx "}
-"""Major brands of what is known not to be a video: audio, and Canon's raw photos. The walk turns
-them away without counting them as an unknown brand."""
+_NOT_VIDEO_BRANDS = {b"M4A ", b"M4B ", b"M4P ", b"F4A "}
+"""Major brands of what is known not to be a video: audio. The walk turns them away without
+counting them as an unknown brand."""
+_RAW_HEADS = (
+    b"II*\x00",  # TIFF, little-endian: DNG, Sony ARW, Canon CR2, Nikon NEF, Pentax PEF, TIFF
+    b"MM\x00*",  # TIFF, big-endian
+    b"IIRO",  # Olympus ORF
+    b"IIRS",
+    b"MMOR",
+    b"IIU\x00",  # Panasonic RW2
+    b"FUJIFILMCCD-RAW",  # Fujifilm RAF
+)
+"""Raw photos and TIFF, by their first bytes. Canon's CR3 is an ftyp box with the `crx ` brand."""
 _EBML = b"\x1a\x45\xdf\xa3"
 """The start of a Matroska or WebM file, whose DocType element follows within a few bytes."""
 _HEAD_SIZE = 64
 """Enough for the magic bytes of every format and the brand list of a typical ftyp box."""
 
 
-HEAD_RULES_VERSION = 3
+HEAD_RULES_VERSION = 4
 """Bump on every change that lets `_media_type` accept more, such as a new format or HEIF brand:
 the next walk reads the head of every file and audio row again, and a file that is now a photo or a
 video changes its media type (docs/design.md, section 4). Version 3 (#622) let an audio extension
-win over a video brand."""
+win over a video brand, and version 4 (#596) took raw photos and TIFF."""
 
 
 class MediaSource(Protocol):
@@ -148,6 +158,8 @@ def _media_type(head: bytes) -> MediaType | None:
         or head.startswith((b"GIF87a", b"GIF89a"))
         or (head.startswith(b"RIFF") and head[8:12] == b"WEBP")
         or (ftyp and not _HEIF_BRANDS.isdisjoint(_ftyp_brands(head)))
+        or head.startswith(_RAW_HEADS)
+        or (ftyp and head[8:12] == b"crx ")  # Canon CR3
     ):
         return MediaType.IMAGE
     if (ftyp and head[8:12] in _VIDEO_BRANDS) or (

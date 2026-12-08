@@ -117,6 +117,38 @@ def test_an_image_with_an_ftyp_box_stays_an_image(tmp_path, content):
 
 
 @pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("a.arw", b"II*\x00\x08\x00\x00\x00"),  # Sony, Nikon, Pentax, DNG and plain TIFF
+        ("b.cr2", b"II*\x00\x10\x00\x00\x00CR\x02\x00"),
+        ("c.nef", b"MM\x00*\x00\x00\x00\x08"),  # big-endian TIFF
+        ("d.orf", b"IIRO\x08\x00\x00\x00"),
+        ("e.orf", b"IIRS\x08\x00\x00\x00"),
+        ("f.orf", b"MMOR\x00\x00\x00\x08"),
+        ("g.rw2", b"IIU\x00\x18\x00\x00\x00"),
+        ("h.raf", b"FUJIFILMCCD-RAW 0201FF383501"),
+        ("i.cr3", ftyp(b"crx ", b"crx ", b"isom")),
+    ],
+    ids=["TIFF", "CR2", "TIFF big-endian", "ORF", "ORF SR", "ORF big-endian", "RW2", "RAF", "CR3"],
+)
+def test_a_raw_photo_is_an_image(tmp_path, name, content):
+    write(tmp_path / name, content + b"\x00" * 16)
+
+    [ref] = FilesystemMediaSource(tmp_path).scan()
+
+    assert ref.media_type is MediaType.IMAGE
+
+
+def test_bmp_stays_a_file(tmp_path):
+    # Two bytes of magic would take too many files that are not images.
+    write(tmp_path / "a.bmp", b"BM" + b"\x00" * 30)
+
+    [ref] = FilesystemMediaSource(tmp_path).scan()
+
+    assert ref.media_type is MediaType.FILE
+
+
+@pytest.mark.parametrize(
     "brand",
     [
         b"iso7",
@@ -152,11 +184,10 @@ def test_every_video_brand_added_for_620_is_a_video(tmp_path, brand):
     [
         ftyp(b"M4A ", b"M4A ", b"mp42", b"isom"),
         ftyp(b"M4B ", b"M4B ", b"mp42", b"isom"),
-        ftyp(b"crx ", b"crx ", b"isom"),  # a Canon raw photo, which no head check reads
         b"RIFF\x00\x00\x00\x00AVI LIST" + b"\x00" * 8,
         b"\x1a\x45\xdf\xa3\x9f\x42\x82\x84none",  # EBML, but neither Matroska nor WebM
     ],
-    ids=["M4A", "M4B", "CR3", "AVI", "other EBML"],
+    ids=["M4A", "M4B", "AVI", "other EBML"],
 )
 def test_audio_avi_and_other_containers_are_not_videos(tmp_path, content):
     write(tmp_path / "file", content)

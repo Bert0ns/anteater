@@ -27,9 +27,9 @@ import java.nio.file.attribute.BasicFileAttributes
 /**
  * Bump on every change that lets [mediaType] accept more, such as a new format or HEIF brand: the next walk reads the head of
  * every file and audio row again, and a file that is now a photo or a video changes its media type (docs/design.md §4).
- * Version 3 (#622) let an audio extension win over a video brand.
+ * Version 3 (#622) let an audio extension win over a video brand, and version 4 (#596) took raw photos and TIFF.
  */
-const val HEAD_RULES_VERSION = 3
+const val HEAD_RULES_VERSION = 4
 
 interface MediaSource {
     fun scan(): Flow<MediaRef>
@@ -170,9 +170,9 @@ internal fun isSkipped(root: File, file: File): Boolean {
  * walked root. [volumes] tell which folder is the root of a path. A video an earlier source found as a file with the same
  * size and mtime, and whose head names an audio brand (`M4A `, `M4B `, `M4P `, `F4A `), is left out: the walk found it is
  * no video, and MediaStore lists it all the same. So is a video at a path with an audio extension, which the walk takes as
- * audio whatever its brand. Nothing else is left out. An image row is yielded, since MediaStore is
- * how a DNG, BMP or TIFF reaches the index after the walk found it a file, and so is a video whose brand the walk does not
- * know: each replaces the walk's file at its path.
+ * audio whatever its brand. Nothing else is left out. An image row is yielded, since MediaStore is how a BMP or another
+ * format the head does not take reaches the index after the walk found it a file, and so is a video whose brand the walk
+ * does not know: each replaces the walk's file at its path.
  */
 class MediaStoreSource(private val resolver: ContentResolver, private val volumes: List<File>) : MediaSource {
     override val walkedRoots: List<File> = emptyList()
@@ -275,7 +275,7 @@ private val HEIF_BRANDS = setOf(
 )
 
 /**
- * Major brands of MP4, MOV, 3GP and M4V. Audio-only files (M4A, M4B) and raw photos such as Canon's CR3 name isom among
+ * Major brands of MP4, MOV, 3GP and M4V. Audio-only files (M4A, M4B) and Canon's CR3 raw photos name isom among
  * their compatible brands too, so only the major brand counts.
  */
 private val VIDEO_BRANDS = setOf(
@@ -307,8 +307,19 @@ private fun isAudioOnly(file: File): Boolean = try {
     false
 }
 
-/** Major brands of what is known not to be a video: audio, and Canon's raw photos. The walk turns them away without counting them as an unknown brand. */
-private val NOT_VIDEO_BRANDS = setOf("M4A ", "M4B ", "M4P ", "F4A ", "crx ")
+/** Major brands of what is known not to be a video: audio. The walk turns them away without counting them as an unknown brand. */
+private val NOT_VIDEO_BRANDS = setOf("M4A ", "M4B ", "M4P ", "F4A ")
+
+/** Raw photos and TIFF, by their first bytes. Canon's CR3 is an ftyp box with the `crx ` brand. */
+private val RAW_HEADS = listOf(
+    "II*\u0000", // TIFF, little-endian: DNG, Sony ARW, Canon CR2, Nikon NEF, Pentax PEF, TIFF
+    "MM\u0000*", // TIFF, big-endian
+    "IIRO", // Olympus ORF
+    "IIRS",
+    "MMOR",
+    "IIU\u0000", // Panasonic RW2
+    "FUJIFILMCCD-RAW", // Fujifilm RAF
+)
 
 /**
  * For a head [mediaType] turned away, the brand of its ftyp or EBML container when it is not one known to be something
@@ -344,7 +355,10 @@ internal fun mediaType(head: ByteArray): MediaType? {
         text(0, "GIF87a") ||
         text(0, "GIF89a") ||
         (text(0, "RIFF") && text(8, "WEBP")) ||
-        (ftyp && ftypBrands(head).any { it in HEIF_BRANDS })
+        (ftyp && ftypBrands(head).any { it in HEIF_BRANDS }) ||
+        RAW_HEADS.any { text(0, it) } ||
+        // Canon CR3
+        (ftyp && text(8, "crx "))
     // Matroska and WebM: the EBML header, with the DocType a few bytes after it.
     val ebml = at(0, 0x1a, 0x45, 0xdf, 0xa3) && String(head, Charsets.ISO_8859_1).let { "matroska" in it || "webm" in it }
     return when {
