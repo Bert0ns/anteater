@@ -14,12 +14,15 @@ class ShortAudioDetector : Detector {
     override val version = 1
     override val category = Category.SHORT_AUDIO
     override val mediaTypes = setOf(MediaType.AUDIO)
+    override val readsFileOnly = true
 
+    // lowercase() ignores the phone's locale, so RINGTONES matches on a Turkish phone too.
     override fun accepts(media: MediaRef): Boolean = generateSequence(File(media.path).parentFile) { it.parentFile }.none { it.name.lowercase() in FOLDERS }
 
     override suspend fun analyze(image: MediaRef, context: AnalysisContext): List<Signal> {
+        if (!accepts(image)) return emptyList()
         val duration = context.duration(image)
-        if (!accepts(image) || duration == null || duration !in 1L until SHORT_AUDIO_MAX_MS) return emptyList()
+        if (duration == null || duration !in 1L until SHORT_AUDIO_MAX_MS) return emptyList()
         val score = 1f - duration.toFloat() / SHORT_AUDIO_FADE_MS
         return listOf(Signal(id, version, Category.SHORT_AUDIO, score, mapOf("duration_ms" to duration.toString())))
     }

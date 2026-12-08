@@ -413,17 +413,22 @@ class Pipeline(
     }
 
     /**
-     * Runs the detectors of files and audio, in the last phase of the normal scan. What they say can change with the file untouched,
-     * such as when its app is installed or removed, so they run on every scan and only what changed is written. An audio file is
-     * analyzed once its duration is known, so a later scan that reads it analyzes it then.
+     * Runs the detectors of files and audio, in the last phase of the normal scan. What some say can change with the file untouched,
+     * such as when its app is installed or removed, so those run on every scan and only what changed is written. One that
+     * [reads only the file][Detector.readsFileOnly] skips the files it has analyzed, which a short voice note that is also a copy
+     * needs: rewriting its rows would put them after the copy's and make the duplicates' next run rewrite those (#626). An audio
+     * file is analyzed once its duration is known, so a later scan that reads it analyzes it then.
      */
     private suspend fun fileSteps(found: Set<String>, stats: Stats, progress: Progress) {
         if (fileDetectors.isEmpty()) return
         val types = fileDetectors.flatMap { it.mediaTypes }.toSet()
         val durations = if (MediaType.AUDIO in types) index.audioDurations() else emptyMap()
         val files = index.images(types).filter { it.path in found && (it.mediaType != MediaType.AUDIO || it.path in durations) }
-        val work = fileDetectors.map { detector -> detector to files.filter { it.mediaType in detector.mediaTypes && detector.accepts(it) } }
-            .filter { it.second.isNotEmpty() }
+        val analyzed = index.analyzedPaths(fileDetectors.filter { it.readsFileOnly }.associate { it.id to it.version })
+        val work = fileDetectors.map { detector ->
+            val done = analyzed[detector.id].orEmpty()
+            detector to files.filter { it.mediaType in detector.mediaTypes && it.path !in done && detector.accepts(it) }
+        }.filter { it.second.isNotEmpty() }
         if (work.isEmpty()) return
         val context = AnalysisContext(packages = packages, duration = { durations[it.path] })
         phase("fileDetectors", stats) {

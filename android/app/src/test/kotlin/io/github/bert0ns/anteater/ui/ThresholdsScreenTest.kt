@@ -47,7 +47,7 @@ class ThresholdsScreenTest {
             )
         }
 
-        compose.onNodeWithText("Move a slider left to see more images or videos, right to see fewer.").assertIsDisplayed()
+        compose.onNodeWithText("Move a slider left to see more images, videos or audio, right to see fewer.").assertIsDisplayed()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Blurry"))
         compose.onAllNodesWithText("Blurry").onFirst().assertIsDisplayed() // the Videos section has one too
         compose.onNodeWithText("10 images to review").assertIsDisplayed()
@@ -137,13 +137,14 @@ class ThresholdsScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "h4000dp") // tall enough for the list to lay out every slider, so they can be counted
     fun `only the categories whose video score is graded have a slider under Videos`() {
         compose.setContent { ThresholdsScreen(THRESHOLDS, emptyMap(), emptyMap(), { _, _ -> }, {}) }
 
-        for (slider in listOf("Blurry, videos", "Too dark or too bright, videos", "Short clips, videos")) {
-            compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription(slider))
-            compose.onNodeWithContentDescription(slider).assertExists()
-        }
+        compose.onAllNodes(hasContentDescription(", videos", substring = true)).assertCountEquals(3)
+        compose.onNodeWithContentDescription("Blurry, videos").assertExists()
+        compose.onNodeWithContentDescription("Too dark or too bright, videos").assertExists()
+        compose.onNodeWithContentDescription("Short clips, videos").assertExists()
         // A category of videos only has no slider under Photos: the photos' thresholds do not list it.
         compose.onAllNodesWithContentDescription("Short clips").assertCountEquals(0)
     }

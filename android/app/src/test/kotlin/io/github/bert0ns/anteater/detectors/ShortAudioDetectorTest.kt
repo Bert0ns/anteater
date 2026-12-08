@@ -7,12 +7,14 @@ import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.ranker.AUDIO_THRESHOLDS
+import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.Ranker
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class ShortAudioDetectorTest {
     private val detector = ShortAudioDetector()
@@ -37,6 +39,7 @@ class ShortAudioDetectorTest {
     fun `the cut is the maintainer's 4,5 seconds`() {
         assertEquals(4500, ShortAudioDetector.SHORT_AUDIO_MAX_MS)
         assertEquals(emptyList<Double>(), scores(4500))
+        assertEquals(emptyList<Double>(), scores(4501))
         assertEquals(emptyList<Double>(), scores(60_000))
     }
 
@@ -53,10 +56,38 @@ class ShortAudioDetectorTest {
 
     @Test
     fun `ringtones, notifications and alarms are left alone`() {
-        for (folder in listOf("Ringtones", "Notifications", "Alarms", "Music/ringtones")) {
+        for (folder in listOf("Ringtones", "Notifications", "Alarms", "Music/ringtones", "Ringtones/Custom")) {
             val sound = ref("/sdcard/$folder/ding.ogg")
             assertFalse(folder, detector.accepts(sound))
             assertEquals(folder, emptyList<Signal>(), analyze(800, sound))
+        }
+    }
+
+    @Test
+    fun `a ringtone is left alone on a Turkish phone too`() {
+        val default = Locale.getDefault()
+        // Turkish lowercases I to a dotless ı, so RINGTONES would become "rıngtones".
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+        try {
+            assertFalse(detector.accepts(ref("/sdcard/RINGTONES/ding.ogg")))
+        } finally {
+            Locale.setDefault(default)
+        }
+    }
+
+    @Test
+    fun `an excluded file is not asked for its duration`() {
+        val signals = runBlocking { detector.analyze(ref("/sdcard/Ringtones/ding.ogg"), AnalysisContext(duration = { error("read the duration of a ringtone") })) }
+
+        assertEquals(emptyList<Signal>(), signals)
+    }
+
+    @Test
+    fun `conservative lists audio of 3,15 seconds or less`() {
+        val ranker = Preset.CONSERVATIVE.run { Ranker(thresholds, videoThresholds, audioThresholds) }
+        for ((duration, listed) in listOf(3150L to true, 3151L to false)) {
+            val audio = IndexedMedia(ref(), signals = analyze(duration))
+            assertEquals("$duration ms", listed, ranker.rank(listOf(audio)).single().isCandidate)
         }
     }
 

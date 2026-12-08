@@ -427,7 +427,7 @@
     <string name="settings_haptics_hint">A short vibration when you select, skip, keep or trash images and videos. It also follows the phone\'s touch feedback setting.</string>
     <string name="settings_language">Language</string>
     <string name="settings_thresholds">Detection thresholds</string>
-    <string name="thresholds_direction">Move a slider left to see more images or videos, right to see fewer.</string>
+    <string name="thresholds_direction">Move a slider left to see more images, videos or audio, right to see fewer.</string>
     <string name="thresholds_sensitivity">Sensitivity</string>
     <string name="preset_conservative">Conservative</string>
     <string name="preset_balanced">Balanced</string>
