@@ -1,7 +1,7 @@
 """Analysis pipeline: scan → metadata → detectors that read no embedding → embeddings →
 detectors that read one → group detectors, on the images, then the detectors of files and the group
-detectors on the other files, then the video steps when a run asks for them: the video metadata,
-then the frames.
+detectors on the other files and on the audio, then the video steps when a run asks for them: the
+video metadata, then the frames.
 
 Every step stores its results as it goes and skips what the index already holds for the
 same detector version, so an interrupted run resumes where it stopped and a second run on
@@ -296,9 +296,11 @@ def _image_steps(
         stats,
         progress,
     )
-    # The other files go through no step but these two, which end a normal run (section 5).
+    # The other files and the audio go through no step but these, which end a normal run
+    # (section 5).
     _file_detectors(found, index, stats)
-    _group_steps(MediaType.FILE, found, index, group_detectors, (), None, {}, stats, progress)
+    for media_type in (MediaType.FILE, MediaType.AUDIO):
+        _group_steps(media_type, found, index, group_detectors, (), None, {}, stats, progress)
 
 
 def _file_detectors(found: set[Path], index: ImageIndex, stats: Stats) -> None:
@@ -330,7 +332,7 @@ def _group_steps(
     frames: dict[Path, list[np.ndarray]] | None = None,
 ) -> None:
     """Runs the group detectors that accept `media_type` on the files of that type, so a group
-    never mixes types, and the runs on images, videos and other files each keep their own
+    never mixes types, and the runs on images, videos, audio and other files each keep their own
     fingerprint: none runs another's detectors again. `frames` holds the videos' stored
     frames, in the order of their times."""
     frames = frames or {}

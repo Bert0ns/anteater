@@ -472,7 +472,13 @@ private fun AppContent(model: ReviewViewModel) {
                             )
                             when (state.cleanTab) {
                                 CleanTab.PHOTOS -> CategoryList(state.categories, state.freeableBytes, model::open)
-                                CleanTab.AUDIO -> AudioTab(state.audioSummary, state.audioIndexed, model::openAudio)
+                                CleanTab.AUDIO -> AudioTab(
+                                    state.audioSummary,
+                                    state.audioIndexed,
+                                    model::openAudio,
+                                    categories = state.audioCategories,
+                                    onOpenCategory = { model.open(it, MediaType.AUDIO) },
+                                )
                                 CleanTab.FILES -> FilesTab(
                                     state.fileSummary,
                                     state.filesIndexed,

@@ -118,6 +118,10 @@ val VIDEO_ONLY_CATEGORIES: Set<Category> =
 val FILE_CATEGORIES: Set<Category> =
     (FILE_DETECTORS.mapNotNull { it.category } + GROUP_DETECTORS.filter { MediaType.FILE in it.mediaTypes }.mapNotNull { it.category }).sorted().toSet()
 
+/** The categories that have a detector for audio: the ones the Audio tab lists (docs/design.md §8). */
+val AUDIO_CATEGORIES: Set<Category> =
+    GROUP_DETECTORS.filter { MediaType.AUDIO in it.mediaTypes }.mapNotNull { it.category }.sorted().toSet()
+
 /** The categories whose detectors take only files, which the Photos tab leaves out too. */
 val FILE_ONLY_CATEGORIES: Set<Category> = FILE_CATEGORIES - DETECTOR_CATEGORIES
 
@@ -339,8 +343,9 @@ class Pipeline(
         if (images) {
             imageSteps(found, stats, progress)
             fileSteps(found, stats, progress)
-            // The group detectors of the other files, such as their exact duplicates, end the normal scan (docs/design.md §5).
+            // The group detectors of the other files and of the audio, such as their exact duplicates, end the normal scan (docs/design.md §5).
             groupSteps(MediaType.FILE, found, emptyMap(), "", null, stats, progress)
+            groupSteps(MediaType.AUDIO, found, emptyMap(), "", null, stats, progress)
         }
         if (images && videos) imagesDone(counted(found, stats))
         if (videos) videoSteps(found, stats, progress)
@@ -426,7 +431,7 @@ class Pipeline(
 
     /**
      * Runs the group detectors that accept [mediaType] on the files of that type, so a group never mixes types.
-     * The runs on images, videos and other files each keep a fingerprint of their own, so none runs another's detectors again.
+     * The runs on images, videos, audio and other files each keep a fingerprint of their own, so none runs another's detectors again.
      * [frames] holds the videos' stored frames, in the order of their times.
      */
     private suspend fun groupSteps(mediaType: MediaType, found: Set<String>, embeddings: Map<String, FloatArray>, model: String, blur: Detector?, stats: Stats, progress: Progress, frames: Map<String, List<FloatArray>> = emptyMap()) {

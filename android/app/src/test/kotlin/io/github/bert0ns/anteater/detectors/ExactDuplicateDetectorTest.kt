@@ -100,8 +100,8 @@ class ExactDuplicateDetectorTest {
     }
 
     @Test
-    fun `it accepts images, videos and files, and audio not yet`() {
-        assertEquals(MediaType.entries.toSet() - MediaType.AUDIO, ExactDuplicateDetector().mediaTypes)
+    fun `it accepts every media type`() {
+        assertEquals(MediaType.entries.toSet(), ExactDuplicateDetector().mediaTypes)
     }
 
     @Test
@@ -184,5 +184,32 @@ class ExactDuplicateDetectorTest {
         val clip = write("c.mp4", "same bytes", MediaType.VIDEO)
 
         assertEquals(setOf(one, two), run(listOf(one, two, clip)).keys)
+    }
+
+    @Test
+    fun `identical audio forms a group named audio with the non-messaging copy as the best`() {
+        val received = write("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes/PTT.opus", "voice", MediaType.AUDIO)
+        val saved = write("Recordings/memo/saved.opus", "voice", MediaType.AUDIO)
+
+        val signals = run(listOf(received, saved))
+
+        assertEquals(Role.BEST.value, signals.evidence(saved, ROLE_KEY))
+        assertEquals(Role.INFERIOR.value, signals.evidence(received, ROLE_KEY))
+        val group = "audio:${runBlocking { AnalysisContext().contentHash(saved) }}"
+        assertEquals(group, signals.evidence(saved, GROUP_KEY))
+        assertEquals(group, signals.evidence(received, GROUP_KEY))
+    }
+
+    @Test
+    fun `empty audio and audio alone in its size are never hashed`() {
+        val hashed = mutableListOf<MediaRef>()
+        val context = AnalysisContext(contentHash = {
+            hashed += it
+            "same"
+        })
+        val audio = listOf(write("a.opus", "", MediaType.AUDIO), write("b.opus", "", MediaType.AUDIO), write("c.mp3", "song", MediaType.AUDIO))
+
+        assertEquals(emptyMap<MediaRef, List<Signal>>(), run(audio + write("d.pdf", "text", MediaType.FILE), context))
+        assertEquals(emptyList<MediaRef>(), hashed)
     }
 }

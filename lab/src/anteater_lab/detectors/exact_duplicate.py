@@ -5,18 +5,26 @@ from collections.abc import Sequence
 
 from anteater_lab.detectors.base import AnalysisContext, Role
 from anteater_lab.folders import is_camera_folder, is_messaging_folder
-from anteater_lab.model import GROUP_KEY, ROLE_KEY, Category, MediaRef, MediaType, Signal
+from anteater_lab.model import (
+    GROUP_KEY,
+    PHOTOS_AND_VIDEOS,
+    ROLE_KEY,
+    Category,
+    MediaRef,
+    MediaType,
+    Signal,
+)
 
 
 class ExactDuplicateDetector:
     """Groups by media type and size first, and hashes only what shares both, so a video with no
-    twin is never read and a group never mixes images, videos and other files. A file of 0 bytes
-    is left out: two empty files are not copies of anything."""
+    twin is never read and a group never mixes images, videos, audio and other files. A file or
+    an audio file of 0 bytes is left out: two empty files are not copies of anything."""
 
     id = "exact_duplicate"
     version = 1
     category = Category.EXACT_DUPLICATE
-    media_types = frozenset({MediaType.IMAGE, MediaType.VIDEO, MediaType.FILE})
+    media_types = frozenset(MediaType)
 
     def analyze(
         self, images: Sequence[MediaRef], context: AnalysisContext
@@ -26,7 +34,7 @@ class ExactDuplicateDetector:
             by_size[image.media_type, image.size].append(image)
         by_hash = defaultdict(list)
         for (media_type, size), same_size in by_size.items():
-            if len(same_size) < 2 or (media_type is MediaType.FILE and size == 0):
+            if len(same_size) < 2 or (media_type not in PHOTOS_AND_VIDEOS and size == 0):
                 continue
             for image in same_size:
                 try:
@@ -38,7 +46,7 @@ class ExactDuplicateDetector:
             if len(copies) < 2:
                 continue
             # Photos and videos keep the digest as their group id, which their kept signals hold.
-            group = f"{media_type.value}:{digest}" if media_type is MediaType.FILE else digest
+            group = digest if media_type in PHOTOS_AND_VIDEOS else f"{media_type.value}:{digest}"
             best = min(copies, key=_preference)
             for image in copies:
                 role, score = (Role.BEST, 0.0) if image == best else (Role.INFERIOR, 1.0)

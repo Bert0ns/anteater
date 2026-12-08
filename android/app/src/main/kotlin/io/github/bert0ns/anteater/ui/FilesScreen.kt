@@ -88,9 +88,14 @@ fun FilesTab(
     onOpenCategory: (Category) -> Unit = {},
 ) {
     ListTab(indexed, R.string.files_after_scan, R.string.files_largest, R.plurals.files_count, summary.values.total(), onOpen, modifier) {
-        items(categories, key = { it.category }) { category ->
-            TabRow(categoryName(category.category, MediaType.FILE), R.plurals.files_count, category.count, category.bytes) { onOpenCategory(category.category) }
-        }
+        categoryRows(categories, MediaType.FILE, R.plurals.files_count, onOpenCategory)
+    }
+}
+
+/** The rows of the Files or the Audio tab's categories: the name, the count and the size. */
+internal fun LazyListScope.categoryRows(categories: List<CategorySummary>, mediaType: MediaType, @PluralsRes counted: Int, onOpen: (Category) -> Unit) {
+    items(categories, key = { it.category }) { category ->
+        TabRow(categoryName(category.category, mediaType), counted, category.count, category.bytes) { onOpen(category.category) }
     }
 }
 
@@ -354,7 +359,7 @@ internal fun OpenWithButton(path: String) {
     }) { Text(stringResource(R.string.open_with)) }
 }
 
-/** A row of "Largest files", of "Largest audio" or of a file category: the file's icon, the name, the folder, the size and the category's reason. A tap selects it, and a hold opens it. */
+/** A row of "Largest files", of "Largest audio" or of a file or audio category: the file's icon, the name, the folder, the size and the category's reason. A tap selects it, and a hold opens it. */
 @Composable
 internal fun FileRow(item: FileItem, selected: Boolean, reason: String? = null, onToggle: () -> Unit, onHold: () -> Unit) {
     val file = File(item.file.path)

@@ -1435,6 +1435,31 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `the Audio tab shows the copies among the audio, and its review comes back to it`() {
+        val best = "/sdcard/Recordings/a.opus"
+        val copy = "/sdcard/WhatsApp/Media/WhatsApp Voice Notes/a.opus"
+        recordAudio(best, 10)
+        recordAudio(copy, 10)
+        runBlocking {
+            for ((path, role) in listOf(best to Role.BEST, copy to Role.INFERIOR)) {
+                val score = if (role == Role.BEST) 0f else 1f
+                app.index.setSignals(path, "exact_duplicate", 1, listOf(Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, score, mapOf(GROUP_KEY to "audio:g", ROLE_KEY to role.value))))
+            }
+        }
+        val model = ReviewViewModel(app)
+        model.selectCleanTab(CleanTab.AUDIO)
+        settle(model) { state -> state.state.value.audioCategories.any { it.count == 1 } }
+
+        model.open(Category.EXACT_DUPLICATE, MediaType.AUDIO)
+        settle(model) { it.state.value.page.isNotEmpty() }
+        assertEquals(setOf(copy), model.state.value.marked)
+
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Home }
+        assertEquals(1, model.state.value.audioCategories.single { it.category == Category.EXACT_DUPLICATE }.count)
+    }
+
+    @Test
     fun `largest audio filters by source, trashes the selection and undoes it`() {
         recordAudio("/sdcard/Music/song.mp3", 10)
         recordAudio("/sdcard/Download/PTT-20260101-WA0001.opus", 20)

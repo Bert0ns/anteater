@@ -777,7 +777,7 @@
           {
             "id": "not-covered",
             "q": "Cosa non copre Anteater?",
-            "a": "Le librerie nel cloud, come Google Photos, iOS e desktop non sono coperte. Anteater pulisce le foto e i video di un telefono Android, e anche l'audio e gli altri file. La scheda Audio di Pulisci elenca messaggi vocali, musica e altre registrazioni, dai più grandi o per data, con un filtro per i messaggi vocali e l'audio delle chat. La scheda File elenca documenti, archivi, APK e il resto, dai più grandi, e suggerisce gli APK delle app che hai già installato. I file e l'audio nei database, nei backup e nei backup degli sticker di WhatsApp e nelle cartelle il cui nome inizia con un punto restano nascosti, e le Opzioni possono mostrarli. Richiede Android 11 o successivo."
+            "a": "Le librerie nel cloud, come Google Photos, iOS e desktop non sono coperte. Anteater pulisce le foto e i video di un telefono Android, e anche l'audio e gli altri file. La scheda Audio di Pulisci elenca messaggi vocali, musica e altre registrazioni, dai più grandi o per data, con un filtro per i messaggi vocali e l'audio delle chat. Trova anche le copie identiche tra loro. La scheda File elenca documenti, archivi, APK e il resto, dai più grandi, e suggerisce gli APK delle app che hai già installato. I file e l'audio nei database, nei backup e nei backup degli sticker di WhatsApp e nelle cartelle il cui nome inizia con un punto restano nascosti, e le Opzioni possono mostrarli. Richiede Android 11 o successivo."
           },
           {
             "id": "video-compression",
