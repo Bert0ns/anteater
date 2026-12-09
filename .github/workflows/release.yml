@@ -57,18 +57,13 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v5
-      - uses: actions/cache@v5
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/app/build.gradle.kts') }}
-          restore-keys: |
-            robolectric-${{ runner.os }}-
 
-      - name: Test and build
+      # Tests and lint already ran on every PR before it merged to main.
+      - name: Build
         env:
           ANTEATER_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANTEATER_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-        run: ./gradlew testDebugUnitTest lintDebug assembleRelease -PversionName="$VERSION" -PversionCode="$VERSION_CODE"
+        run: ./gradlew assembleRelease -PversionName="$VERSION" -PversionCode="$VERSION_CODE"
 
       - name: Check the signature
         run: |
