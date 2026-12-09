@@ -1,8 +1,8 @@
 {
   "meta": {
     "title": "Anteater - Pulizia di foto e video per Android",
-    "description": "Anteater trova foto sfocate, copie, clip brevi e altro disordine tra le foto e i video del tuo telefono Android. Funziona offline, e i file rimossi restano in un cestino da cui puoi ripristinarli.",
-    "ogDescription": "Trova il disordine in foto e video. Tutto avviene sul telefono, nulla viene eliminato senza la tua conferma, e i file rimossi restano in un cestino da cui puoi ripristinarli."
+    "description": "Anteater trova foto sfocate, copie, clip brevi e altro disordine tra foto, video, audio e file del tuo telefono Android. Funziona offline, e i file rimossi restano in un cestino da cui puoi ripristinarli.",
+    "ogDescription": "Trova il disordine in foto, video, audio e file. Tutto avviene sul telefono, nulla viene eliminato senza la tua conferma, e i file rimossi restano in un cestino da cui puoi ripristinarli."
   },
   "og": {
     "badge": "Android · Offline · GPL-3.0",
@@ -24,7 +24,8 @@
     "download": "Scarica",
     "menu": "Menu",
     "features": "Funzioni",
-    "faq": "FAQ"
+    "faq": "FAQ",
+    "audioFiles": "Audio e file"
   },
   "hero": {
     "title": "Il tuo telefono, senza il superfluo.",
@@ -207,6 +208,29 @@
     ],
     "more": "Ogni categoria di video nel dettaglio"
   },
+  "audioFiles": {
+    "title": "Audio e altri file",
+    "intro": "Pulisci ha altre due schede, Audio e File, riempite dallo stesso pulsante Scansiona ora. I loro elenchi dal più grande non segnano niente per te.",
+    "items": [
+      {
+        "term": "Audio",
+        "desc": "Messaggi vocali, musica e registrazioni, dai più grandi o per data, con filtri per i messaggi vocali e l'audio delle chat. Ascolta un file nell'elenco prima di decidere."
+      },
+      {
+        "term": "Audio brevi e copie",
+        "desc": "Registrazioni sotto i 4,5 secondi, come un messaggio vocale partito per sbaglio, e audio salvati due volte."
+      },
+      {
+        "term": "File",
+        "desc": "Documenti, archivi, APK e il resto, dai più grandi."
+      },
+      {
+        "term": "Avanzi",
+        "desc": "Installer di app che hai già, copie, file vuoti e download non finiti."
+      }
+    ],
+    "more": "Ogni categoria di audio e file nel dettaglio"
+  },
   "compress": {
     "title": "Compressione",
     "intro": "La scheda Comprimi rende più piccoli i JPEG grandi della fotocamera e i video invece di eliminarli. Foto e video hanno ciascuno la propria scheda, con i file dal più grande e nessuno selezionato.",
@@ -353,8 +377,8 @@
   "features": {
     "meta": {
       "title": "Le funzioni nel dettaglio - Anteater",
-      "description": "Ogni categoria di foto e video che Anteater trova, come funziona un controllo, come funziona la compressione e cosa fanno il cestino e le Opzioni, in una sola pagina.",
-      "ogDescription": "Ogni categoria di foto e video che Anteater trova, come funziona un controllo, come funziona la compressione e cosa fanno il cestino e le Opzioni."
+      "description": "Ogni categoria di foto, video, audio e file che Anteater trova, come funziona un controllo, come funziona la compressione e cosa fanno il cestino e le Opzioni, in una sola pagina.",
+      "ogDescription": "Ogni categoria di foto, video, audio e file che Anteater trova, come funziona un controllo, come funziona la compressione e cosa fanno il cestino e le Opzioni."
     },
     "title": "Cosa fa Anteater",
     "lead": "I dettagli dietro la versione breve. Anteater è semplice da usare: apri una categoria, controlla cosa è segnato e premi un pulsante. Questa pagina dice cosa cerca, cosa succede ai tuoi file e cosa puoi cambiare.",
@@ -367,7 +391,7 @@
         {
           "id": "scan-folders",
           "term": "Ogni cartella",
-          "desc": "Con l'accesso a tutti i file, Anteater percorre tutta la memoria condivisa, comprese le cartelle che le app della galleria saltano perché contengono un file .nomedia, come i contenuti inviati di WhatsApp. Android tiene chiuse Android/data e Android/obb anche con quell'accesso. Anteater lascia fuori anche il cestino di sistema e quello di Samsung Gallery, perché quei file sono già considerati eliminati."
+          "desc": "Con l'accesso a tutti i file, Anteater percorre tutta la memoria condivisa, comprese le cartelle che le app della galleria saltano perché contengono un file .nomedia, come i contenuti inviati di WhatsApp. Android tiene chiuse Android/data e Android/obb anche con quell'accesso. Anteater lascia fuori anche il cestino di sistema e quello di Samsung Gallery, perché quei file sono già considerati eliminati. Le foto RAW, come i file DNG, CR2, NEF o ARW, contano come foto ovunque si trovino."
         },
         {
           "id": "scan-first",
@@ -547,6 +571,65 @@
         }
       ]
     },
+    "audio": {
+      "nav": "Audio",
+      "title": "Audio",
+      "intro": "La scheda Audio di Pulisci elenca i messaggi vocali, la musica e le altre registrazioni del telefono. Scansiona ora e la scansione giornaliera li trovano e leggono quanto dura ciascuno, quindi l'audio non ha un pulsante di scansione tutto suo.",
+      "items": [
+        {
+          "id": "audio-largest",
+          "term": "Audio più grandi",
+          "desc": "Tutti i file audio che non hai ancora controllato, dal più grande, senza niente di segnato. I filtri mostrano solo i messaggi vocali, l'audio delle chat o il resto, e l'elenco si può anche raggruppare per giorno, settimana o mese."
+        },
+        {
+          "id": "audio-exact",
+          "term": "Copie identiche",
+          "desc": "La stessa registrazione salvata due volte, come un messaggio vocale inoltrato in un'altra chat. Si tiene prima una copia fuori dalle cartelle delle app di messaggistica."
+        },
+        {
+          "id": "audio-short",
+          "term": "Audio brevi",
+          "desc": "Registrazioni sotto i 4,5 secondi, come un messaggio vocale partito per sbaglio. Partono segnate, e un tocco ne tiene una. I file nelle cartelle Ringtones, Notifications e Alarms non vengono mai segnalati."
+        },
+        {
+          "id": "audio-playing",
+          "term": "Ascoltare l'audio",
+          "desc": "Ogni riga ha un pulsante di riproduzione. Una barra sopra i pulsanti mostra il file in riproduzione, con la barra di avanzamento, la durata e una velocità di 1x, 1,5x o 2x, e passa al file successivo quando uno finisce. Tieni premuta una riga per aprire il file a schermo intero, dove delle barre si muovono con il suono durante la riproduzione, e Apri con lo passa a un'altra app."
+        }
+      ]
+    },
+    "files": {
+      "nav": "File",
+      "title": "File",
+      "intro": "La scheda File di Pulisci elenca ciò che non è una foto, un video o un audio: documenti, archivi, APK e il resto. Scansiona ora e la scansione giornaliera li trovano. I file nei database, nei backup e nei backup degli sticker di WhatsApp, e nelle cartelle il cui nome inizia con un punto, restano nascosti finché non spegni il loro interruttore nelle Opzioni.",
+      "items": [
+        {
+          "id": "files-largest",
+          "term": "File più grandi",
+          "desc": "Tutti i file che non hai ancora controllato, dal più grande, senza niente di segnato. I filtri mostrano solo documenti, archivi, APK o altri file."
+        },
+        {
+          "id": "files-exact",
+          "term": "Copie identiche",
+          "desc": "Lo stesso file salvato due volte. Le copie in più sono segnate."
+        },
+        {
+          "id": "files-empty",
+          "term": "File vuoti e temporanei",
+          "desc": "File vuoti e avanzi come i download non finiti (.tmp, .part, .crdownload e simili)."
+        },
+        {
+          "id": "files-apk",
+          "term": "APK già installati",
+          "desc": "Installer di app che hai già, alla stessa versione o a una più vecchia. Un APK più recente dell'app installata è un aggiornamento e non viene segnalato."
+        },
+        {
+          "id": "files-full-size",
+          "term": "Schermo intero",
+          "desc": "Tieni premuto un file per vederne il nome, la cartella, la dimensione e la data. Apri con lo mostra in un'altra app, perché Anteater non mostra cosa c'è dentro un documento. Gli APK non hanno Apri con."
+        }
+      ]
+    },
     "compress": {
       "nav": "Compressione",
       "title": "Compressione",
@@ -678,12 +761,22 @@
         {
           "id": "settings-thresholds",
           "term": "Soglie di rilevamento",
-          "desc": "Un cursore per ogni categoria, tranne copie identiche, sticker di WhatsApp, riprese dello stesso momento e Video più grandi, che non ne hanno. I video hanno cursori propri per sfocati, troppo scuri o troppo chiari e clip brevi, e le altre categorie di video seguono i cursori delle foto. Tre livelli di sensibilità, Prudente, Equilibrata e Aggressiva, regolano tutti i cursori in una volta. Il conteggio in tempo reale mostra quanti file in più o in meno vedresti, e Ripristina i valori predefiniti rimette tutto a posto."
+          "desc": "Un cursore per ogni categoria, tranne copie identiche, sticker di WhatsApp, riprese dello stesso momento e gli elenchi Video più grandi, Audio più grandi e File più grandi, che non ne hanno. I video hanno cursori propri per sfocati, troppo scuri o troppo chiari e clip brevi, e le altre categorie di video seguono i cursori delle foto. Tre livelli di sensibilità, Prudente, Equilibrata e Aggressiva, regolano tutti i cursori in una volta. Il conteggio in tempo reale mostra quanti file in più o in meno vedresti, e Ripristina i valori predefiniti rimette tutto a posto. Gli audio brevi hanno un cursore tutto loro, e le categorie dei file non ne hanno."
         },
         {
           "id": "settings-excluded",
           "term": "Cartelle escluse",
           "desc": "Cartelle, con le loro sottocartelle, lasciate fuori dal controllo e dalla mappa. Puoi escluderne una anche dalla vista a schermo intero."
+        },
+        {
+          "id": "settings-hidden",
+          "term": "Cartelle nascoste delle app",
+          "desc": "Interruttori per i file e l'audio nei database, nei backup e nei backup degli sticker di WhatsApp e nelle cartelle il cui nome inizia con un punto. Ogni interruttore parte attivo, cioè li nasconde, e spegnerlo li mostra. Foto e video in quelle cartelle vengono comunque scansionati."
+        },
+        {
+          "id": "settings-organize",
+          "term": "Organizza Download",
+          "desc": "Sposta foto, video, audio e documenti che stanno direttamente in Download in Pictures, Movies, Music e Documents sulla stessa memoria. Niente è selezionato per te, e niente viene sovrascritto: un file il cui nome è già preso nella nuova cartella resta in Download. Sottocartelle, archivi, APK, altri file, file vuoti, download non finiti e file degli ultimi 5 minuti restano dove sono. Non si può annullare."
         },
         {
           "id": "settings-daily",
@@ -698,7 +791,7 @@
         {
           "id": "settings-storage",
           "term": "Scansioni e archiviazione",
-          "desc": "L'ultima scansione, i passaggi che hanno ancora foto da analizzare e lo spazio che occupa Anteater: l'app, i dati della scansione, la cache e i file nel cestino."
+          "desc": "L'ultima scansione, i passaggi che hanno ancora foto, video o audio da leggere, le foto, i video, gli audio e i file indicizzati e lo spazio che occupa Anteater: l'app, i dati della scansione, la cache e i file nel cestino. La prima riga apre Spazio liberato: un grafico nel tempo e lo spazio restituito da foto, video, audio e file eliminati e dalla compressione."
         },
         {
           "id": "settings-analysis",
@@ -710,7 +803,7 @@
     "storageMap": {
       "nav": "Mappa",
       "title": "Mappa dell'archiviazione",
-      "body": "Nelle Opzioni c'è una mappa dell'archiviazione. Mostra dove foto e video occupano spazio, cartella per cartella, come blocchi grandi quanto lo spazio che usano. Lascia fuori ciò che è nel cestino o in una cartella esclusa, e da lì puoi escludere una cartella.",
+      "body": "Nelle Opzioni c'è una mappa dell'archiviazione. Mostra dove foto, video, audio e altri file occupano spazio, cartella per cartella, come blocchi grandi quanto lo spazio che usano. Lascia fuori ciò che è nel cestino o in una cartella esclusa, e da lì puoi escludere una cartella.",
       "link": "Prova la mappa nella pagina iniziale"
     },
     "permissions": {
@@ -777,7 +870,11 @@
           {
             "id": "not-covered",
             "q": "Cosa non copre Anteater?",
-            "a": "Le librerie nel cloud, come Google Photos, iOS e desktop non sono coperte. Anteater pulisce le foto e i video di un telefono Android, e anche l'audio e gli altri file. La scheda Audio di Pulisci elenca messaggi vocali, musica e altre registrazioni, dai più grandi o per data, con un filtro per i messaggi vocali e l'audio delle chat. Trova anche le copie identiche tra loro. La scheda File elenca documenti, archivi, APK e il resto, dai più grandi, e suggerisce gli APK delle app che hai già installato. I file e l'audio nei database, nei backup e nei backup degli sticker di WhatsApp e nelle cartelle il cui nome inizia con un punto restano nascosti, e le Opzioni possono mostrarli. Richiede Android 11 o successivo."
+            "a": "Le librerie nel cloud, come Google Photos, iOS e desktop non sono coperte. Anteater pulisce foto, video, audio e altri file di un telefono Android, e richiede Android 11 o successivo.",
+            "link": {
+              "label": "Audio e file",
+              "to": "features#audio"
+            }
           },
           {
             "id": "video-compression",

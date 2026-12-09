@@ -12,7 +12,7 @@ const { lang } = Astro.props;
 const t = strings[lang].features;
 const home = homePath(lang);
 // The sections that are a title, a paragraph and a list. They run in the order a user meets them.
-const listed = ["scan", "photos", "review", "videos", "compress", "trash", "settings"] as const;
+const listed = ["scan", "photos", "review", "videos", "audio", "files", "compress", "trash", "settings"] as const;
 const toc = [
   ...listed.map((id) => ({ id, label: t[id].nav })),
   { id: "storage-map", label: t.storageMap.nav },

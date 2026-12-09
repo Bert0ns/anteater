@@ -31,6 +31,13 @@ const features = pagePath(lang, "features");
     <CategoryCards lang={lang} group="photos" />
     <CategoryCards lang={lang} group="videos" />
 
+    <section id="audio-files">
+      <h2>{t.audioFiles.title}</h2>
+      <p>{t.audioFiles.intro}</p>
+      <FeatureList items={t.audioFiles.items} />
+      <p><a class="text-link" href={`${features}#audio`}>{t.audioFiles.more}</a></p>
+    </section>
+
     <section id="compress">
       <h2>{t.compress.title}</h2>
       <p>{t.compress.intro}</p>
