@@ -1290,6 +1290,36 @@ class ImageIndexTest {
         assertEquals(before, version)
     }
 
+    private suspend fun keepRows(path: String, vararg rows: Pair<String, String>) = index.database.dao().insertKeptSignals(rows.map { (category, group) -> KeptSignalRow(path, category, group, "inferior") })
+
+    private suspend fun keptRows(path: String) = index.database.dao().keptSignals(path).map { it.category to it.groupId }.sortedWith(compareBy({ it.first }, { it.second }))
+
+    @Test
+    fun `a photo that becomes a file renames only its exact duplicate groups`() = test {
+        val photo = MediaRef("/photos/a.jpg", 9, 1, MediaType.IMAGE)
+        recordAll(listOf(photo))
+        // The last one already has a prefix and is left alone.
+        keepRows(photo.path, "blurry" to "", "near_duplicate" to "h1", "exact_duplicate" to "abc", "exact_duplicate" to "audio:def")
+
+        recordAll(listOf(photo.copy(mediaType = MediaType.FILE)))
+
+        val expected = listOf("blurry" to "", "exact_duplicate" to "audio:def", "exact_duplicate" to "file:abc", "near_duplicate" to "h1")
+        assertEquals(expected, keptRows(photo.path))
+    }
+
+    @Test
+    fun `a kept group that clashes on rename is dropped for the one already there`() = test {
+        val raw = MediaRef("/photos/a.arw", 9, 1, MediaType.FILE)
+        recordAll(listOf(raw))
+        keepRows(raw.path, "exact_duplicate" to "file:abc", "exact_duplicate" to "abc")
+
+        recordAll(listOf(raw.copy(mediaType = MediaType.IMAGE)))
+        assertEquals(listOf("exact_duplicate" to "abc"), keptRows(raw.path))
+
+        recordAll(listOf(raw))
+        assertEquals(listOf("exact_duplicate" to "file:abc"), keptRows(raw.path))
+    }
+
     @Test
     fun `a file the head now takes as a photo keeps its kept groups`() = test {
         val raw = MediaRef("/photos/a.arw", 9, 1, MediaType.FILE) // sniffed before raw was a photo

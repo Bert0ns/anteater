@@ -411,12 +411,24 @@ interface IndexDao {
     @Query("UPDATE images SET media_type = :mediaType, file_kind = :fileKind WHERE path = :path")
     suspend fun setFileKind(path: String, mediaType: String, fileKind: String?)
 
-    /** Gives the groups [path] was kept with that start with [from] the prefix [to] instead, as `file:` to `audio:`. */
+    /**
+     * Gives the exact duplicate groups [path] was kept with that start with [from] the prefix [to] instead, as `file:` to
+     * `audio:`. An empty [from] takes the bare digests of a photo or video only, never a group that has a prefix.
+     */
     @Query(
         """UPDATE OR IGNORE kept_signals SET group_id = :to || substr(group_id, length(:from) + 1)
-           WHERE path = :path AND substr(group_id, 1, length(:from)) = :from""",
+           WHERE path = :path AND category = 'exact_duplicate' AND substr(group_id, 1, length(:from)) = :from
+           AND (:from != '' OR instr(group_id, ':') = 0)""",
     )
     suspend fun renameKeptGroups(path: String, from: String, to: String)
+
+    /** Drops what [renameKeptGroups] left behind: a group whose new name [path] was already kept with. */
+    @Query(
+        """DELETE FROM kept_signals
+           WHERE path = :path AND category = 'exact_duplicate' AND substr(group_id, 1, length(:from)) = :from
+           AND (:from != '' OR instr(group_id, ':') = 0)""",
+    )
+    suspend fun deleteKeptGroups(path: String, from: String)
 
     @Query("SELECT value FROM index_meta WHERE `key` = :key")
     suspend fun meta(key: String): Int?

@@ -182,12 +182,15 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     }
 
     /**
-     * Gives the groups [path] was kept with the group prefix of its new media type, as `file:` to `audio:`, or `file:` to none
-     * for a file that is now a photo: photos and videos share their groups and have no prefix (`ExactDuplicateDetector`).
+     * Gives the exact duplicate groups [path] was kept with the group prefix of its new media type, as `file:` to `audio:`, or
+     * `file:` to none for a file that is now a photo: photos and videos share their groups and have no prefix
+     * (`ExactDuplicateDetector`). A group whose new name [path] was already kept with is dropped: that row keeps it.
      */
     private suspend fun renameKeptGroups(path: String, oldType: String, newType: String) {
         fun prefix(type: String) = if (MediaType.of(type) in PHOTOS_AND_VIDEOS) "" else "$type:"
-        if (prefix(oldType) != prefix(newType)) dao.renameKeptGroups(path, prefix(oldType), prefix(newType))
+        if (prefix(oldType) == prefix(newType)) return
+        dao.renameKeptGroups(path, prefix(oldType), prefix(newType))
+        dao.deleteKeptGroups(path, prefix(oldType))
     }
 
     /** Every indexed file: photos, videos and the other files. */

@@ -242,16 +242,21 @@ class ImageIndex:
         return True
 
     def _rename_kept_groups(self, path: str, old_type: str, new_type: str) -> None:
-        """Gives the groups `path` was kept with the group prefix of its new media type, as
-        `file:` to `audio:`, or `file:` to none for a file that is now a photo."""
+        """Gives the exact duplicate groups `path` was kept with the group prefix of its new media
+        type, as `file:` to `audio:`, or `file:` to none for a file that is now a photo. A group
+        whose new name the path was already kept with is dropped: that row keeps it."""
         old, new = _group_prefix(old_type), _group_prefix(new_type)
         if old == new:
             return
+        # A photo's or video's group is a bare digest, so none means no prefix at all.
+        match = """path = ? AND category = 'exact_duplicate'
+                   AND (substr(group_id, 1, ?) = ? AND (? != '' OR instr(group_id, ':') = 0))"""
+        args = (path, len(old), old, old)
         self._db.execute(
-            """UPDATE OR IGNORE kept_signals SET group_id = ? || substr(group_id, ?)
-               WHERE path = ? AND substr(group_id, 1, ?) = ?""",
-            (new, len(old) + 1, path, len(old), old),
+            f"UPDATE OR IGNORE kept_signals SET group_id = ? || substr(group_id, ?) WHERE {match}",
+            (new, len(old) + 1, *args),
         )
+        self._db.execute(f"DELETE FROM kept_signals WHERE {match}", args)
 
     def images(self, media_types: Iterable[MediaType] = tuple(MediaType)) -> list[MediaRef]:
         """Every indexed file, or only those of `media_types`: a photo or video step never loads
