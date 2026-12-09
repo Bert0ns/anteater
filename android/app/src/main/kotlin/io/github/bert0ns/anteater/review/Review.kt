@@ -690,10 +690,8 @@ class Review(
     suspend fun hiddenFolderSummaries(): List<HiddenFolderSummary> = hiddenFolderSummaries(index.notTrashedFilesAndAudio(), roots())
 
     private suspend fun singles(category: Category, candidates: List<Candidate>, grouping: ReviewOrder, favorites: Set<String>): List<ReviewGroup> {
-        // Many short voice notes are real replies ("ok"), so short audio is listed for review with nothing preselected (docs/design.md §5).
-        val suggestTrash = category != Category.SHORT_AUDIO
         val groups = candidates.map {
-            ReviewGroup(it.image.ref.path, listOf(ReviewItem(it.image.ref, suggestTrash = suggestTrash, isCandidate = true, score = score(it, category), reasons = it.reasons, isFavorite = it.image.ref.path in favorites, unreadable = it.image.unreadable, durationMs = it.image.durationMs, pixels = it.image.pixels)))
+            ReviewGroup(it.image.ref.path, listOf(ReviewItem(it.image.ref, suggestTrash = true, isCandidate = true, score = score(it, category), reasons = it.reasons, isFavorite = it.image.ref.path in favorites, unreadable = it.image.unreadable, durationMs = it.image.durationMs, pixels = it.image.pixels)))
         }
         if (!grouping.byDate) return groups
         val capturedAt = index.capturedAt()

@@ -1978,14 +1978,14 @@ class ReviewTest {
     }
 
     @Test
-    fun `short audio preselects nothing, since a short recording is often a real reply`() = test {
+    fun `short audio is preselected for the trash`() = test {
         audio("WhatsApp/PTT-1.opus", 10).also {
             index.setSignals(it.path, "short_audio", 1, listOf(Signal("short_audio", 1, Category.SHORT_AUDIO, 0.9f)))
         }
 
         val items = page(Category.SHORT_AUDIO, mediaType = MediaType.AUDIO).groups.single().images
 
-        assertEquals(listOf(false), items.map { it.suggestTrash })
+        assertEquals(listOf(true), items.map { it.suggestTrash })
         assertEquals(listOf(true), items.map { it.isCandidate })
     }
 
