@@ -703,6 +703,55 @@ def test_a_file_the_head_now_takes_as_a_photo_keeps_its_kept_groups(index):
     assert index.review_state(raw.path) is ReviewState.KEPT
 
 
+def kept_rows(index, path):
+    rows = index._db.execute(
+        "SELECT category, group_id FROM kept_signals WHERE path = ? ORDER BY category, group_id",
+        (str(path),),
+    )
+    return rows.fetchall()
+
+
+def keep_rows(index, path, *rows):
+    index._db.executemany(
+        "INSERT INTO kept_signals VALUES (?, ?, ?, 'inferior')",
+        [(str(path), category, group) for category, group in rows],
+    )
+
+
+def test_a_photo_that_becomes_a_file_renames_only_its_exact_duplicate_groups(index):
+    photo = MediaRef(Path("/photos/a.jpg"), 9, 1, MediaType.IMAGE)
+    index.record_all([photo])
+    keep_rows(
+        index,
+        photo.path,
+        ("blurry", ""),
+        ("near_duplicate", "h1"),
+        ("exact_duplicate", "abc"),
+        ("exact_duplicate", "audio:def"),  # already prefixed: left alone
+    )
+
+    index.record_all([replace(photo, media_type=MediaType.FILE)])
+
+    assert kept_rows(index, photo.path) == [
+        ("blurry", ""),
+        ("exact_duplicate", "audio:def"),
+        ("exact_duplicate", "file:abc"),
+        ("near_duplicate", "h1"),
+    ]
+
+
+def test_a_kept_group_that_clashes_on_rename_is_dropped_for_the_one_already_there(index):
+    raw = MediaRef(Path("/photos/a.arw"), 9, 1, MediaType.FILE)
+    index.record_all([raw])
+    keep_rows(index, raw.path, ("exact_duplicate", "file:abc"), ("exact_duplicate", "abc"))
+
+    index.record_all([replace(raw, media_type=MediaType.IMAGE)])
+    assert kept_rows(index, raw.path) == [("exact_duplicate", "abc")]
+
+    index.record_all([raw])
+    assert kept_rows(index, raw.path) == [("exact_duplicate", "file:abc")]
+
+
 def test_the_walk_sniffs_the_file_rows_again_until_a_walk_with_the_head_rules_is_saved(index):
     index.record_all([PHOTO, VIDEO, NOTES, SONG])
 
