@@ -1,4 +1,4 @@
-// "Organize Downloads" (docs/design.md §9): moves the photos, videos, audio and documents that sit directly in Download/
+// "Organize Downloads" (docs/design.md §8): moves the photos, videos, audio and documents that sit directly in Download/
 // to the standard folder of their type on the same volume. Android only: the lab has no counterpart.
 package io.github.bert0ns.anteater.files
 
@@ -79,6 +79,8 @@ internal fun moveDownloads(files: List<MediaRef>): Moved {
     var collisions = 0
     for (file in files) {
         val to = destinationOf(file)
+        // Gone since the list was read: no folder is made for it.
+        if (!File(file.path).isFile) continue
         try {
             to.parentFile!!.mkdirs()
             Files.move(File(file.path).toPath(), to.toPath())
@@ -86,7 +88,7 @@ internal fun moveDownloads(files: List<MediaRef>): Moved {
         } catch (_: FileAlreadyExistsException) {
             collisions++
         } catch (e: IOException) {
-            // Gone since the list was read, or the folder cannot be made: the file stays where it was.
+            // Gone just now, or the folder cannot be made: the file stays where it was.
             Log.w("organize", "Could not move ${file.path}", e)
         }
     }

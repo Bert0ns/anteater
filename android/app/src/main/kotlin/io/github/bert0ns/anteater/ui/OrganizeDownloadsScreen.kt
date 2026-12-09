@@ -1,4 +1,4 @@
-// "Organize Downloads" (docs/design.md §9), opened from Settings.
+// "Organize Downloads" (docs/design.md §8), opened from Settings.
 package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
@@ -84,24 +84,28 @@ fun OrganizeDownloadsScreen(busy: Boolean, snackbar: SnackbarHostState, modifier
             val chosen = files.orEmpty().filter { it.path in selected }
             moving = true
             scope.launch {
-                try {
-                    val result = organizeDownloads(context, (context.applicationContext as AnteaterApp).index, chosen)
-                    val moved = resources.getQuantityString(R.plurals.organize_moved, result.moved.size, result.moved.size)
-                    val skipped = if (result.collisions == 0) "" else " " + resources.getQuantityString(R.plurals.organize_collisions, result.collisions, result.collisions)
-                    reads++
-                    snackbar.showSnackbar(moved + skipped, withDismissAction = true)
+                val result = try {
+                    organizeDownloads(context, (context.applicationContext as AnteaterApp).index, chosen)
                 } finally {
                     moving = false
                 }
+                reads++
+                val moved = resources.getQuantityString(R.plurals.organize_moved, result.moved.size, result.moved.size)
+                val skipped = if (result.collisions == 0) "" else " " + resources.getQuantityString(R.plurals.organize_collisions, result.collisions, result.collisions)
+                snackbar.showSnackbar(moved + skipped, withDismissAction = true)
             }
         },
         onOpen = { path -> scope.launch { if (!openWith(context, path)) Toast.makeText(context, failed, Toast.LENGTH_SHORT).show() } },
-        canMove = !busy && !moving,
+        busy = busy,
+        moving = moving,
         modifier = modifier,
     )
 }
 
-/** The movable [files] in a section for each destination folder, with a checkbox each. Null [files] while they are read. */
+/**
+ * The movable [files] in a section for each destination folder, with a checkbox each. Null [files] while they are read.
+ * Move is off while a scan or compression runs ([busy]) and while a move runs ([moving]).
+ */
 @Composable
 internal fun OrganizeDownloads(
     files: List<MediaRef>?,
@@ -109,7 +113,8 @@ internal fun OrganizeDownloads(
     onSelect: (paths: Set<String>, select: Boolean) -> Unit,
     onMove: () -> Unit,
     onOpen: (path: String) -> Unit,
-    canMove: Boolean,
+    busy: Boolean,
+    moving: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
@@ -136,11 +141,11 @@ internal fun OrganizeDownloads(
             }
         }
         if (selected.isNotEmpty()) {
-            if (!canMove) {
+            if (busy) {
                 Text(stringResource(R.string.organize_wait), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
             }
             Buttons(Modifier.fillMaxWidth().padding(16.dp)) {
-                Button(onMove, enabled = canMove) { Text(pluralStringResource(R.plurals.organize_move, selected.size, selected.size)) }
+                Button(onMove, enabled = !busy && !moving) { Text(pluralStringResource(R.plurals.organize_move, selected.size, selected.size)) }
             }
         }
     }

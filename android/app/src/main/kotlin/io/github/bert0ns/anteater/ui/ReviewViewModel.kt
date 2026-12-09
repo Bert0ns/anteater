@@ -74,7 +74,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object StorageMap : Screen
 
-    /** "Organize Downloads" (docs/design.md §9), opened from Settings. */
+    /** "Organize Downloads" (docs/design.md §8), opened from Settings. */
     data object OrganizeDownloads : Screen
     data object Thresholds : Screen
     data object Licenses : Screen

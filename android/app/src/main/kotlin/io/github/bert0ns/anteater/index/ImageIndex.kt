@@ -726,7 +726,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
 
     /**
      * Replaces an indexed photo at [oldPath] with a compressed copy at a new path (e.g. PNG converted to WebP, §9).
-     * Also records a file that "Organize Downloads" moved (§9), with its kind when it is a [MediaType.FILE].
+     * Also records a file that "Organize Downloads" moved (§8), with its kind when it is a [MediaType.FILE].
      * Carries over the original row's review state, drops both [oldPath] and any stale row at [copy.path] (such as a
      * `TRASHED` row left by an earlier Undo), and records [copy] so the next scan analyzes it. When [onlyIfPresent] is
      * true and [oldPath] is already gone (for example during crash recovery after the index was already updated), leaves

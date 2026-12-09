@@ -38,7 +38,7 @@ class OrganizeDownloadsScreenTest {
     private var moves = 0
     private var opened: String? = null
 
-    private fun show(canMove: Boolean = true) = compose.setContent {
+    private fun show(busy: Boolean = false, moving: Boolean = false) = compose.setContent {
         var selected by remember { mutableStateOf(emptySet<String>()) }
         OrganizeDownloads(
             files,
@@ -46,7 +46,8 @@ class OrganizeDownloadsScreenTest {
             { paths, select -> selected = if (select) selected + paths else selected - paths },
             { moves++ },
             { opened = it },
-            canMove,
+            busy,
+            moving,
         )
     }
 
@@ -89,15 +90,23 @@ class OrganizeDownloadsScreenTest {
 
     @Test
     fun `move is off while a scan or compression runs`() {
-        show(canMove = false)
+        show(busy = true)
         compose.onNodeWithText("report.pdf").performClick()
         compose.onNodeWithText("Move 1 file").assertIsNotEnabled()
         compose.onNodeWithText("Wait for the scan or compression to finish before moving.").assertExists()
     }
 
     @Test
+    fun `move is off while a move runs, without the wait for a scan`() {
+        show(moving = true)
+        compose.onNodeWithText("report.pdf").performClick()
+        compose.onNodeWithText("Move 1 file").assertIsNotEnabled()
+        compose.onNodeWithText("Wait for the scan or compression to finish before moving.").assertDoesNotExist()
+    }
+
+    @Test
     fun `an empty Download says so`() {
-        compose.setContent { OrganizeDownloads(emptyList(), emptySet(), { _, _ -> }, {}, {}, true) }
+        compose.setContent { OrganizeDownloads(emptyList(), emptySet(), { _, _ -> }, {}, {}, busy = false, moving = false) }
         compose.onNodeWithText("Nothing in Download to move").assertExists()
     }
 }

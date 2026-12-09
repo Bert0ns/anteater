@@ -99,6 +99,16 @@ class DownloadsTest {
     }
 
     @Test
+    fun `a file gone before the move makes no folder`() {
+        val report = download("report.pdf")
+        val listed = movable()
+        report.delete()
+        val moved = runBlocking { organizeDownloads(ApplicationProvider.getApplicationContext(), index, listed, { emptySet() }, {}) }
+        assertEquals(0, moved.moved.size)
+        assertFalse(File(folder.root, "Documents").exists())
+    }
+
+    @Test
     fun `favourites are asked back for their new paths`() {
         val favorite = download("liked.jpg", JPEG)
         download("other.jpg", JPEG)
