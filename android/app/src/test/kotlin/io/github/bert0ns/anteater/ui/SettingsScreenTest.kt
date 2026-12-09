@@ -278,6 +278,17 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun `organize downloads opens from settings`() {
+        var opened = false
+        compose.setContent { SettingsScreen(onOpenOrganizeDownloads = { opened = true }) }
+
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Organize Downloads"))
+        compose.onNodeWithText("Organize Downloads").performClick()
+
+        assertEquals(true, opened)
+    }
+
+    @Test
     fun `deleting the embeddings asks first and says when they come back`() {
         var deleted = 0
         compose.setContent { SettingsScreen(embeddingCount = 120, onDeleteEmbeddings = { deleted++ }) }

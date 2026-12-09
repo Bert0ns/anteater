@@ -144,7 +144,7 @@ class FilesystemMediaSource(
  * An audio extension wins over a video brand, so an `.m4a` that names `isom` or a `.weba` is audio and not an unreadable video.
  * A photo stays a photo (docs/design.md §4).
  */
-private fun walkedType(headType: MediaType?, found: MediaRef): MediaType {
+internal fun walkedType(headType: MediaType?, found: MediaRef): MediaType {
     val other = audioOrFile(found.path, found.size)
     return if (headType == MediaType.IMAGE || headType == MediaType.VIDEO && other == MediaType.FILE) headType else other
 }
@@ -289,7 +289,7 @@ private val VIDEO_BRANDS = setOf(
 private const val HEAD_SIZE = 64
 
 /** The first [HEAD_SIZE] bytes of [file], fewer for a shorter file. */
-private fun head(file: File): ByteArray = file.inputStream().use { input ->
+internal fun head(file: File): ByteArray = file.inputStream().use { input ->
     val buffer = ByteArray(HEAD_SIZE)
     var read = 0
     while (read < HEAD_SIZE) read += input.read(buffer, read, HEAD_SIZE - read).takeIf { it > 0 } ?: break

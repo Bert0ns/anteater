@@ -595,6 +595,22 @@
     <string name="storage_map_exclude">Exclude this folder</string>
     <string name="storage_map_open">Show contents</string>
     <string name="settings_storage_map_hint">Where the images and videos take space, folder by folder. Exclude a folder from there.</string>
+    <string name="organize_downloads">Organize Downloads</string>
+    <string name="settings_organize_downloads_hint">Move the photos, videos, audio and documents in Download to Pictures, Movies, Music and Documents.</string>
+    <string name="organize_empty">Nothing in Download to move</string>
+    <string name="organize_wait">Wait for the scan or compression to finish before moving.</string>
+    <plurals name="organize_move">
+        <item quantity="one">Move %d file</item>
+        <item quantity="other">Move %d files</item>
+    </plurals>
+    <plurals name="organize_moved">
+        <item quantity="one">Moved %d file.</item>
+        <item quantity="other">Moved %d files.</item>
+    </plurals>
+    <plurals name="organize_collisions">
+        <item quantity="one">%d stayed in Download: its folder already has a file with that name.</item>
+        <item quantity="other">%d stayed in Download: their folder already has a file with that name.</item>
+    </plurals>
     <string name="settings_details">Scans and storage</string>
     <string name="storage_map_empty">No images or videos found yet</string>
     <string name="storage_map_no_subfolders">No subfolders</string>
