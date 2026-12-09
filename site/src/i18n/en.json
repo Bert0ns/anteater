@@ -24,7 +24,8 @@
     "download": "Download",
     "menu": "Menu",
     "features": "Features",
-    "faq": "FAQ"
+    "faq": "FAQ",
+    "audioFiles": "Audio and files"
   },
   "hero": {
     "title": "Your phone, minus the clutter.",
@@ -583,7 +584,7 @@
         {
           "id": "audio-exact",
           "term": "Exact copies",
-          "desc": "The same recording saved twice, such as a voice note forwarded to another chat. The copy outside the messaging app folders stays."
+          "desc": "The same recording saved twice, such as a voice note forwarded to another chat. A copy outside the messaging app folders is kept first."
         },
         {
           "id": "audio-short",
@@ -600,7 +601,7 @@
     "files": {
       "nav": "Files",
       "title": "Files",
-      "intro": "The Files tab of Clean lists what is not a photo, a video or audio: documents, archives, APKs and the rest. Scan now and the daily scan find them. Files in WhatsApp's databases, backups and sticker backups, and in folders whose name starts with a dot, stay hidden until you show them in Settings.",
+      "intro": "The Files tab of Clean lists what is not a photo, a video or audio: documents, archives, APKs and the rest. Scan now and the daily scan find them. Files in WhatsApp's databases, backups and sticker backups, and in folders whose name starts with a dot, stay hidden until you turn their switch off in Settings.",
       "items": [
         {
           "id": "files-largest",
@@ -613,19 +614,19 @@
           "desc": "The same file saved twice. The extra copies are marked."
         },
         {
-          "id": "files-apk",
-          "term": "Installed APKs",
-          "desc": "Installers of apps you already have, at the same version or an older one. An APK newer than the installed app is an update and is not flagged."
-        },
-        {
           "id": "files-empty",
           "term": "Empty and temporary files",
           "desc": "Empty files and leftovers such as unfinished downloads (.tmp, .part, .crdownload and the like)."
         },
         {
+          "id": "files-apk",
+          "term": "Installed APKs",
+          "desc": "Installers of apps you already have, at the same version or an older one. An APK newer than the installed app is an update and is not flagged."
+        },
+        {
           "id": "files-full-size",
           "term": "Full size",
-          "desc": "Hold a file to see its name, folder, size and date. Open with shows it in another app, since Anteater does not show what is inside a document."
+          "desc": "Hold a file to see its name, folder, size and date. Open with shows it in another app, since Anteater does not show what is inside a document. APKs have no Open with."
         }
       ]
     },
@@ -760,7 +761,7 @@
         {
           "id": "settings-thresholds",
           "term": "Detection thresholds",
-          "desc": "A slider for each category, except exact copies, WhatsApp stickers, takes of one moment and Largest videos, which have none. Videos have their own sliders for blurry, too dark or too bright, and short clips, and the other video categories follow the photo sliders. Three presets, Conservative, Balanced and Aggressive, set all the sliders at once. The live count shows how many more or fewer files you would see, and Reset to defaults puts them all back. Short audio has a slider of its own, and the file categories have none."
+          "desc": "A slider for each category, except exact copies, WhatsApp stickers, takes of one moment and the Largest videos, audio and files lists, which have none. Videos have their own sliders for blurry, too dark or too bright, and short clips, and the other video categories follow the photo sliders. Three presets, Conservative, Balanced and Aggressive, set all the sliders at once. The live count shows how many more or fewer files you would see, and Reset to defaults puts them all back. Short audio has a slider of its own, and the file categories have none."
         },
         {
           "id": "settings-excluded",
@@ -770,12 +771,12 @@
         {
           "id": "settings-hidden",
           "term": "Hidden app folders",
-          "desc": "Switches that show the files and audio in WhatsApp's databases, backups and sticker backups and in folders whose name starts with a dot. They start hidden. Photos and videos in them are scanned either way."
+          "desc": "Switches for the files and audio in WhatsApp's databases, backups and sticker backups and in folders whose name starts with a dot. Each switch starts on, which hides them, and turning it off shows them. Photos and videos in those folders are scanned either way."
         },
         {
           "id": "settings-organize",
           "term": "Organize Downloads",
-          "desc": "Moves the photos, videos, audio and documents sitting in Download to Pictures, Movies, Music and Documents on the same storage. Nothing is selected for you, and nothing is overwritten: a file whose name is taken in its new folder stays in Download. Archives, APKs, unfinished downloads and files from the last 5 minutes stay where they are. There is no undo."
+          "desc": "Moves the photos, videos, audio and documents sitting directly in Download to Pictures, Movies, Music and Documents on the same storage. Nothing is selected for you, and nothing is overwritten: a file whose name is taken in its new folder stays in Download. Subfolders, archives, APKs, other files, empty files, unfinished downloads and files from the last 5 minutes stay where they are. There is no undo."
         },
         {
           "id": "settings-daily",
@@ -790,7 +791,7 @@
         {
           "id": "settings-storage",
           "term": "Scans and storage",
-          "desc": "The last scan, the steps that still have photos to analyse, and the space Anteater takes: the app, its scan data, the cache and the files in the trash. The first row opens Space freed: a chart over time and the space given back by deleted photos, videos, audio and files and by compression."
+          "desc": "The last scan, the steps that still have photos, videos or audio to read, the indexed photos, videos, audio and files, and the space Anteater takes: the app, its scan data, the cache and the files in the trash. The first row opens Space freed: a chart over time and the space given back by deleted photos, videos, audio and files and by compression."
         },
         {
           "id": "settings-analysis",
