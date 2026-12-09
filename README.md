@@ -12,7 +12,7 @@ It suggests and you decide. Nothing is deleted without your confirmation. The bu
 
 ## What it does
 
-Anteater is an Android app that inspects device storage, including folders marked with `.nomedia` that gallery apps skip, such as `WhatsApp Video/Sent`. It groups candidates into categories for review, compresses large camera JPEGs and videos, and draws a storage map.
+Anteater is an Android app that inspects device storage, including folders marked with `.nomedia` that gallery apps skip, such as `WhatsApp Video/Sent`. It groups photos, videos, audio and other files into categories for review, compresses large camera JPEGs and videos, and draws a storage map. Raw photos (DNG, CR2, NEF, ARW and the like) count as photos wherever the scan finds them.
 
 The detectors are tuned on one person's library, so expect some wrong suggestions and some misses. Cloud libraries such as Google Photos, iOS and desktop are not covered.
 
@@ -55,9 +55,20 @@ A tile shows a frame, the length and the size. In the video lists some tiles mov
 
 Holding a tile opens the video in the app (Media3 ExoPlayer), where it starts muted and loops, with a strip of five frames to jump to. The bar hides while it plays. Swiping up brings it back, and swiping down while it is hidden closes the view. Holding a finger on a playing video opens a speed slider from 0.25x to 4x, and a swipe sideways locks the speed.
 
+### Audio
+
+The Audio tab of Clean lists voice notes, music and other recordings. "Scan now" and the daily scan find them and read each file's length, so audio has no scan button of its own. "Largest audio" lists every audio file you have not reviewed, largest first or by day, week or month, with chips for voice notes, chat audio and the rest, and nothing marked. Below it:
+
+- **Exact copies.** Same size and content hash. The copy outside the messaging app folders is kept.
+- **Short audio.** Recordings under 4.5 seconds, marked for the trash. Files in `Ringtones`, `Notifications` and `Alarms` folders are never flagged.
+
+Each row has a play button, and a mini-player above the buttons shows a seek bar, the length and a 1x, 1.5x or 2x speed, then moves on to the next file. Holding a row opens the file at full size, where a live spectrum moves with the sound while it plays.
+
 ### Files
 
-The Files tab of Clean lists every other file, largest first. Below that list, "Empty and temporary files" holds the files of 0 bytes and the unfinished or temporary ones (`.part`, `.crdownload`, `.tmp` and the like), and "Installed APKs" holds the `.apk` files whose app is already installed at the same or a newer version.
+The Files tab of Clean lists every other file, largest first, with chips for documents, archives, APKs and other files. Below that list, "Exact copies" holds identical files, "Empty and temporary files" holds the files of 0 bytes and the unfinished or temporary ones (`.part`, `.crdownload`, `.tmp` and the like), and "Installed APKs" holds the `.apk` files whose app is already installed at the same or a newer version. Holding a file shows its details and an "Open with" button.
+
+Files and audio in WhatsApp's `Databases`, `Backups` and sticker backup folders, and in folders whose name starts with a dot, stay hidden until a switch in Settings shows them.
 
 ### Compression
 
@@ -112,10 +123,12 @@ The Compress tab makes large camera JPEGs and videos smaller instead of deleting
 ### Settings and storage map
 
 - **Trash retention**, **Daily scan**, **Haptics**, and **Language** on Android 13 and newer.
-- **Detection thresholds.** A slider for each category except Exact copies, WhatsApp stickers and Takes of one moment, with live candidate counts. Blurry and Too dark or too bright have a second slider for videos, and Short clips has one for videos only. Three presets, Conservative, Balanced and Aggressive, set every slider at once for a shorter or a deeper review.
+- **Detection thresholds.** A slider for each category except Exact copies, WhatsApp stickers, Takes of one moment and the file categories, with live candidate counts. Blurry and Too dark or too bright have a second slider for videos, Short clips has one for videos only, and Short audio one for audio. Three presets, Conservative, Balanced and Aggressive, set every slider at once for a shorter or a deeper review.
 - **Excluded folders.** Folders and their subfolders left out of the review and the map.
-- **Storage map.** A treemap of the photo and video space per folder. Tap a block for its size, file count and video share, open it, or exclude the folder.
-- **Scan report.** The last scan, the steps that have not covered every file and what the app takes on the phone.
+- **Hidden app folders.** One switch per preset folder rule, to show the files and audio it hides.
+- **Storage map.** A treemap of the space per folder, with lines for videos, audio and other files. Tap a block for its size and file count, open it, or exclude the folder.
+- **Organize Downloads.** Moves the photos, videos, audio and documents sitting directly in `Download/` to `Pictures/`, `Movies/`, `Music/` and `Documents/` on the same volume. Nothing is preselected and nothing is overwritten: a file whose name is taken stays in `Download/`. Archives, APKs, temporary files and files modified in the last 5 minutes stay put.
+- **Scan report.** The last scan, the steps that have not covered every file, what the app takes on the phone, and Space freed, the history of what deletions and compression gave back.
 
 ## Screenshots
 

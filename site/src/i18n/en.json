@@ -1,8 +1,8 @@
 {
   "meta": {
     "title": "Anteater - Media Cleaner for Android",
-    "description": "Anteater finds blurry shots, duplicates, short clips and other clutter in the photos and videos on your Android phone. It works offline, and removed files wait in a trash you can restore from.",
-    "ogDescription": "Finds clutter in your photos and videos. Everything runs on the phone, nothing is deleted without your confirmation, and removed files wait in a trash you can restore from."
+    "description": "Anteater finds blurry shots, duplicates, short clips and other clutter in the photos, videos, audio and files on your Android phone. It works offline, and removed files wait in a trash you can restore from.",
+    "ogDescription": "Finds clutter in your photos, videos, audio and files. Everything runs on the phone, nothing is deleted without your confirmation, and removed files wait in a trash you can restore from."
   },
   "og": {
     "badge": "Android · Offline · GPL-3.0",
@@ -207,6 +207,29 @@
     ],
     "more": "Every video category in detail"
   },
+  "audioFiles": {
+    "title": "Audio and other files",
+    "intro": "Clean has two more tabs, Audio and Files, filled by the same Scan now. Their largest-first lists mark nothing for you.",
+    "items": [
+      {
+        "term": "Audio",
+        "desc": "Voice notes, music and recordings, largest first or by date, with filters for voice notes and chat audio. Play a file in the list before you decide."
+      },
+      {
+        "term": "Short audio and copies",
+        "desc": "Recordings under 4.5 seconds, such as a voice note sent by mistake, and audio saved twice."
+      },
+      {
+        "term": "Files",
+        "desc": "Documents, archives, APKs and the rest, largest first."
+      },
+      {
+        "term": "Leftovers",
+        "desc": "Installers of apps you already have, copies, empty files and unfinished downloads."
+      }
+    ],
+    "more": "Every audio and file category in detail"
+  },
   "compress": {
     "title": "Compression",
     "intro": "The Compress tab makes large camera JPEGs and videos smaller instead of deleting them. Photos and videos each have a tab, listed largest first, with nothing selected.",
@@ -353,8 +376,8 @@
   "features": {
     "meta": {
       "title": "Features in detail - Anteater",
-      "description": "Every photo and video category Anteater finds, how a review goes, how compression works, and what the trash and Settings do, on one page.",
-      "ogDescription": "Every photo and video category Anteater finds, how a review goes, how compression works, and what the trash and Settings do."
+      "description": "Every photo, video, audio and file category Anteater finds, how a review goes, how compression works, and what the trash and Settings do, on one page.",
+      "ogDescription": "Every photo, video, audio and file category Anteater finds, how a review goes, how compression works, and what the trash and Settings do."
     },
     "title": "What Anteater does",
     "lead": "The detail behind the short version. Anteater is simple to use: open a category, check what is marked, and press one button. This page says what it looks for, what happens to your files and what you can change.",
@@ -367,7 +390,7 @@
         {
           "id": "scan-folders",
           "term": "Every folder",
-          "desc": "With All files access, Anteater walks the whole shared storage, including the folders gallery apps skip because they hold a .nomedia file, such as WhatsApp's sent media. Android keeps Android/data and Android/obb closed even with that access. Anteater also leaves out the system trash and Samsung Gallery's recycle bin, since those files count as deleted already."
+          "desc": "With All files access, Anteater walks the whole shared storage, including the folders gallery apps skip because they hold a .nomedia file, such as WhatsApp's sent media. Android keeps Android/data and Android/obb closed even with that access. Anteater also leaves out the system trash and Samsung Gallery's recycle bin, since those files count as deleted already. Raw photos, such as DNG, CR2, NEF or ARW files, count as photos wherever they are."
         },
         {
           "id": "scan-first",
@@ -547,6 +570,65 @@
         }
       ]
     },
+    "audio": {
+      "nav": "Audio",
+      "title": "Audio",
+      "intro": "The Audio tab of Clean lists the voice notes, music and other recordings on the phone. Scan now and the daily scan find them and read how long each one is, so audio has no scan button of its own.",
+      "items": [
+        {
+          "id": "audio-largest",
+          "term": "Largest audio",
+          "desc": "Every audio file you have not reviewed yet, largest first, with nothing marked. Chips show only voice notes, chat audio or the rest, and the list can also be grouped by day, week or month."
+        },
+        {
+          "id": "audio-exact",
+          "term": "Exact copies",
+          "desc": "The same recording saved twice, such as a voice note forwarded to another chat. The copy outside the messaging app folders stays."
+        },
+        {
+          "id": "audio-short",
+          "term": "Short audio",
+          "desc": "Recordings under 4.5 seconds, such as a voice note sent by mistake. They start marked, and a tap keeps one. Files in Ringtones, Notifications and Alarms folders are never flagged."
+        },
+        {
+          "id": "audio-playing",
+          "term": "Playing audio",
+          "desc": "Each row has a play button. A bar above the buttons shows the file playing, with a seek bar, the length and a speed of 1x, 1.5x or 2x, and goes on to the next file when one ends. Hold a row to open the file at full size, where bars move with the sound while it plays, and Open with hands it to another app."
+        }
+      ]
+    },
+    "files": {
+      "nav": "Files",
+      "title": "Files",
+      "intro": "The Files tab of Clean lists what is not a photo, a video or audio: documents, archives, APKs and the rest. Scan now and the daily scan find them. Files in WhatsApp's databases, backups and sticker backups, and in folders whose name starts with a dot, stay hidden until you show them in Settings.",
+      "items": [
+        {
+          "id": "files-largest",
+          "term": "Largest files",
+          "desc": "Every file you have not reviewed yet, largest first, with nothing marked. Chips show only documents, archives, APKs or other files."
+        },
+        {
+          "id": "files-exact",
+          "term": "Exact copies",
+          "desc": "The same file saved twice. The extra copies are marked."
+        },
+        {
+          "id": "files-apk",
+          "term": "Installed APKs",
+          "desc": "Installers of apps you already have, at the same version or an older one. An APK newer than the installed app is an update and is not flagged."
+        },
+        {
+          "id": "files-empty",
+          "term": "Empty and temporary files",
+          "desc": "Empty files and leftovers such as unfinished downloads (.tmp, .part, .crdownload and the like)."
+        },
+        {
+          "id": "files-full-size",
+          "term": "Full size",
+          "desc": "Hold a file to see its name, folder, size and date. Open with shows it in another app, since Anteater does not show what is inside a document."
+        }
+      ]
+    },
     "compress": {
       "nav": "Compression",
       "title": "Compression",
@@ -678,12 +760,22 @@
         {
           "id": "settings-thresholds",
           "term": "Detection thresholds",
-          "desc": "A slider for each category, except exact copies, WhatsApp stickers, takes of one moment and Largest videos, which have none. Videos have their own sliders for blurry, too dark or too bright, and short clips, and the other video categories follow the photo sliders. Three presets, Conservative, Balanced and Aggressive, set all the sliders at once. The live count shows how many more or fewer files you would see, and Reset to defaults puts them all back."
+          "desc": "A slider for each category, except exact copies, WhatsApp stickers, takes of one moment and Largest videos, which have none. Videos have their own sliders for blurry, too dark or too bright, and short clips, and the other video categories follow the photo sliders. Three presets, Conservative, Balanced and Aggressive, set all the sliders at once. The live count shows how many more or fewer files you would see, and Reset to defaults puts them all back. Short audio has a slider of its own, and the file categories have none."
         },
         {
           "id": "settings-excluded",
           "term": "Excluded folders",
           "desc": "Folders, and their subfolders, left out of the review and the map. You can also exclude one from the full size view."
+        },
+        {
+          "id": "settings-hidden",
+          "term": "Hidden app folders",
+          "desc": "Switches that show the files and audio in WhatsApp's databases, backups and sticker backups and in folders whose name starts with a dot. They start hidden. Photos and videos in them are scanned either way."
+        },
+        {
+          "id": "settings-organize",
+          "term": "Organize Downloads",
+          "desc": "Moves the photos, videos, audio and documents sitting in Download to Pictures, Movies, Music and Documents on the same storage. Nothing is selected for you, and nothing is overwritten: a file whose name is taken in its new folder stays in Download. Archives, APKs, unfinished downloads and files from the last 5 minutes stay where they are. There is no undo."
         },
         {
           "id": "settings-daily",
@@ -698,7 +790,7 @@
         {
           "id": "settings-storage",
           "term": "Scans and storage",
-          "desc": "The last scan, the steps that still have photos to analyse, and the space Anteater takes: the app, its scan data, the cache and the files in the trash."
+          "desc": "The last scan, the steps that still have photos to analyse, and the space Anteater takes: the app, its scan data, the cache and the files in the trash. The first row opens Space freed: a chart over time and the space given back by deleted photos, videos, audio and files and by compression."
         },
         {
           "id": "settings-analysis",
@@ -710,7 +802,7 @@
     "storageMap": {
       "nav": "Storage map",
       "title": "Storage map",
-      "body": "Settings has a storage map. It shows where the photos and videos take space, folder by folder, as blocks sized by the space they use. It leaves out what is in the trash or in an excluded folder, and you can exclude a folder from there.",
+      "body": "Settings has a storage map. It shows where the photos, videos, audio and other files take space, folder by folder, as blocks sized by the space they use. It leaves out what is in the trash or in an excluded folder, and you can exclude a folder from there.",
       "link": "Try the map on the home page"
     },
     "permissions": {
@@ -777,7 +869,11 @@
           {
             "id": "not-covered",
             "q": "What does Anteater not cover?",
-            "a": "Cloud libraries such as Google Photos, iOS and desktop are not covered. Anteater cleans the photos and videos on an Android phone, and its audio and other files. The Audio tab of Clean lists voice notes, music and other recordings, largest first or by date, with a filter for voice notes and chat audio. It also finds exact copies among them. The Files tab lists documents, archives, APKs and the rest, largest first, and suggests the APKs of apps you already have installed. Files and audio in WhatsApp's databases, backups and sticker backups and in folders whose name starts with a dot stay hidden, and Settings can show them. It needs Android 11 or newer."
+            "a": "Cloud libraries such as Google Photos, iOS and desktop are not covered. Anteater cleans the photos, videos, audio and other files on an Android phone, and needs Android 11 or newer.",
+            "link": {
+              "label": "Audio and files",
+              "to": "features#audio"
+            }
           },
           {
             "id": "video-compression",
