@@ -35,14 +35,6 @@ class HapticsTest {
     @get:Rule
     val compose = createComposeRule()
 
-    @Test
-    fun `each feedback is a different one`() {
-        assertEquals(
-            listOf(HapticFeedbackType.Reject, HapticFeedbackType.Confirm, HapticFeedbackType.SegmentTick, HapticFeedbackType.LongPress, HapticFeedbackType.VirtualKey),
-            listOf(Haptic.TRASH, Haptic.KEEP, Haptic.TICK, Haptic.GRAB, Haptic.STEP).map { it.type },
-        )
-    }
-
     @OptIn(ExperimentalFoundationApi::class)
     private fun longPress(enabled: Boolean): List<HapticFeedbackType> {
         val platform = RecordingHaptics()

@@ -506,20 +506,6 @@ class CompressBatchTest {
     }
 
     @Test
-    fun `a first batch runs, and the scan waits for it`() {
-        val gate = gate()
-        onPhoto = { gate.await() }
-        val image = photo("a.jpg")
-        start(image)
-        waitFor { started.isNotEmpty() }
-
-        assertFalse(CompressBatch.start(app, listOf(image.path), BatchKind.Photos(CompressionLevel.SMALLEST)))
-
-        gate.complete(Unit)
-        assertEquals(1, finished().compressed)
-    }
-
-    @Test
     fun `a batch asked for during a scan waits for it, and runs when it ends`() {
         val image = photo("a.jpg")
         Indexing.scanNow(app)

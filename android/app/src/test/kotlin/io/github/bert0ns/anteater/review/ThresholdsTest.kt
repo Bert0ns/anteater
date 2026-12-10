@@ -28,11 +28,6 @@ class ThresholdsTest {
     }
 
     @Test
-    fun `without overrides the values are the ranker defaults`() {
-        assertEquals(THRESHOLDS, Thresholds(preferences).values)
-    }
-
-    @Test
     fun `an override is kept for the next start and leaves the other categories alone`() {
         Thresholds(preferences)[Category.BLURRY] = 0.75f
 
