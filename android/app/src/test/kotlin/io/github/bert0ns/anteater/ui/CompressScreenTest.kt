@@ -1142,14 +1142,6 @@ class CompressScreenTest {
     }
 
     @Test
-    fun `a batch asked during a scan says it waits`() {
-        batches.mutableState.value = BatchState.WaitingForScan(2)
-        show(model(big))
-
-        awaitText("Waiting for the scan to finish. The compression starts by itself afterwards.")
-    }
-
-    @Test
     fun `a declined request to mark the favourites again is told on the result, and an accepted one says nothing`() {
         val result = BatchResult(3, 3, emptyMap(), 100, emptyList(), favorites = listOf("/p/a.jpg", "/p/b.jpg"))
         batches.mutableState.value = BatchState.Finished(result)

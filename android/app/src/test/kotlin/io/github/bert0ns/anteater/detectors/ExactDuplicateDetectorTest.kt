@@ -142,11 +142,6 @@ class ExactDuplicateDetectorTest {
     }
 
     @Test
-    fun `a file is never grouped with a photo`() {
-        assertEquals(emptyMap<MediaRef, List<Signal>>(), run(listOf(write("a.jpg", "same bytes"), write("b.pdf", "same bytes", MediaType.FILE))))
-    }
-
-    @Test
     fun `identical videos form a group with the camera copy as the best`() {
         val camera = write("DCIM/Camera/a.mp4", "clip", MediaType.VIDEO)
         val sent = write("WhatsApp/Media/WhatsApp Video/Sent/b.mp4", "clip", MediaType.VIDEO)

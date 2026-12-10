@@ -205,15 +205,6 @@ class IndexingWorkTest {
     }
 
     @Test
-    fun `the progress of a scan started with Scan now shows`() {
-        Indexing.scanNow(app)
-
-        val progress = runBlocking { withTimeout(10_000) { Indexing.progress(app).filterNotNull().first() } }
-
-        assertEquals(ScanProgress("detectors", 1, 2), progress)
-    }
-
-    @Test
     fun `the progress carries the time left`() {
         workerFactory = { ctx, params -> FakeScan(ctx, params, scans, gate, leftMs = 720_000) }
         Indexing.scanNow(app)

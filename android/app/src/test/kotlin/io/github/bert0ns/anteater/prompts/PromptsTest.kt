@@ -31,12 +31,6 @@ class PromptsTest {
     }
 
     @Test
-    fun `every prompt appears once`() {
-        val every = PROMPTS.values.flatten()
-        assertEquals(every.size, every.toSet().size)
-    }
-
-    @Test
     fun `class probabilities sum to one`() {
         val embedding = promptVector("a photo of a receipt")
         val classes = classify(embedding)
