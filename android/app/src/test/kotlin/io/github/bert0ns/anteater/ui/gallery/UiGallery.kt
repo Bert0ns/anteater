@@ -10,6 +10,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -261,9 +263,10 @@ class Gallery(val compose: ComposeTestRule, val app: AnteaterApp, val world: Gal
         compose.onNodeWithContentDescription(description).performClick()
     }
 
-    /** Scrolls the first list that scrolls until [text] is on screen. */
+    /** Scrolls the first vertically scrollable list until [text] is on screen. */
     fun scrollTo(text: String, substring: Boolean = false) {
-        compose.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText(text, substring = substring))
+        val vertical = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        compose.onAllNodes(hasScrollAction() and vertical)[0].performScrollToNode(hasText(text, substring = substring))
     }
 
     /** Swipes the first list that scrolls, or the last one with [inDialog] (a dialog's window comes last), up until it stops, as a finger does. */

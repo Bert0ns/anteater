@@ -96,6 +96,9 @@ class ReadmeScreenshots(private val language: String) {
     fun videoFullSize() = render("videos-largest-full-size", "video-full-size.png")
 
     @Test
+    fun audio() = render("audio-largest-playing", "audio.png")
+
+    @Test
     fun compress() = render("compress-selected", "compress.png")
 
     @Test
@@ -109,6 +112,9 @@ class ReadmeScreenshots(private val language: String) {
 
     @Test
     fun storageMap() = render("map-root", "storage-map.png")
+
+    @Test
+    fun spaceFreed() = render("space-freed", "space-freed.png")
 
     private fun render(sceneId: String, fileName: String) {
         assumeTrue("set -PreadmeScreenshots to write the screenshots", outputDirs.isNotEmpty())

@@ -1,14 +1,14 @@
 {
   "meta": {
-    "title": "Anteater - Pulizia di foto e video per Android",
+    "title": "Anteater - Pulizia di media e file per Android",
     "description": "Anteater trova foto sfocate, copie, clip brevi e altro disordine tra foto, video, audio e file del tuo telefono Android. Funziona offline, e i file rimossi restano in un cestino da cui puoi ripristinarli.",
     "ogDescription": "Trova il disordine in foto, video, audio e file. Tutto avviene sul telefono, nulla viene eliminato senza la tua conferma, e i file rimossi restano in un cestino da cui puoi ripristinarli."
   },
   "og": {
     "badge": "Android · Offline · GPL-3.0",
-    "headline": "Trova le foto e i video che puoi eliminare",
-    "subtitle": "Foto sfocate, copie, clip brevi e compressione. Niente lascia il telefono.",
-    "alt": "Logo e riepilogo di Anteater: Trova le foto e i video che puoi eliminare"
+    "headline": "Trova il superfluo che puoi eliminare",
+    "subtitle": "Foto sfocate, copie, clip brevi, vocali, file e compressione. Niente lascia il telefono.",
+    "alt": "Logo e riepilogo di Anteater: Trova il superfluo che puoi eliminare"
   },
   "nav": {
     "photos": "Foto",
@@ -42,7 +42,7 @@
         "home": {
           "tab": "Pulisci",
           "caption": "Nove categorie di foto, con lo spazio che si può liberare.",
-          "alt": "Scheda Foto di Pulisci con 1,8 GB da liberare divisi in nove categorie di foto, ciascuna con il numero di file e la dimensione"
+          "alt": "Scheda Foto di Pulisci con 3,0 GB da liberare divisi in nove categorie di foto, ciascuna con il numero di file e la dimensione"
         },
         "category": {
           "tab": "Sfocate",
@@ -56,8 +56,8 @@
         },
         "compress-summary": {
           "tab": "Comprimi",
-          "caption": "Confronta l'originale e il JPEG compresso prima di confermare.",
-          "alt": "Riepilogo della compressione con un cursore prima e dopo che confronta la foto originale e la copia JPEG più piccola"
+          "caption": "Confronta l'originale e la copia compressa prima di confermare.",
+          "alt": "Riepilogo della compressione con un cursore prima e dopo che confronta la foto originale e la copia compressa più piccola"
         },
         "trash": {
           "tab": "Cestino",
@@ -109,6 +109,10 @@
         "alt": "Un video a schermo intero con i comandi di riproduzione e una striscia di cinque fotogrammi a cui saltare"
       },
       {
+        "caption": "Audio con riproduzione",
+        "alt": "Elenco Audio più grandi con i filtri per origine, i pulsanti di riproduzione su ogni riga e la barra di riproduzione con avanzamento e velocità"
+      },
+      {
         "caption": "Elenco di Comprimi",
         "alt": "Scheda Comprimi con il cursore della qualità, le foto in ordine dalla più grande e tre selezionate"
       },
@@ -118,15 +122,19 @@
       },
       {
         "caption": "Cestino",
-        "alt": "Schermata del cestino con i giorni rimasti su ogni foto e un pulsante per svuotarlo"
+        "alt": "Schermata del cestino con schede per foto, video, audio, file e sticker, i giorni rimasti su ogni elemento e un pulsante per svuotarlo"
       },
       {
         "caption": "Opzioni",
-        "alt": "Schermata Opzioni con la conservazione del cestino, le cartelle escluse, la mappa dell'archiviazione, il feedback tattile e gli interruttori della scansione automatica"
+        "alt": "Schermata Opzioni con conservazione del cestino, soglie di rilevamento, cartelle escluse, cartelle nascoste delle app, Organizza Download e mappa dell'archiviazione"
       },
       {
         "caption": "Mappa dell'archiviazione",
         "alt": "Mappa dell'archiviazione, una treemap delle cartelle con le loro dimensioni e il numero di file"
+      },
+      {
+        "caption": "Spazio liberato",
+        "alt": "Schermata Spazio liberato con il totale complessivo, un grafico nel tempo e il dettaglio tra file eliminati e compressione"
       }
     ]
   },
@@ -233,7 +241,7 @@
   },
   "compress": {
     "title": "Compressione",
-    "intro": "La scheda Comprimi rende più piccoli i JPEG grandi della fotocamera e i video invece di eliminarli. Foto e video hanno ciascuno la propria scheda, con i file dal più grande e nessuno selezionato.",
+    "intro": "La scheda Comprimi rende più piccoli foto e video grandi invece di eliminarli. Foto e video hanno ciascuno la propria scheda, con i file dal più grande e nessuno selezionato.",
     "items": [
       {
         "term": "Tre livelli di qualità per le foto",
@@ -241,7 +249,7 @@
       },
       {
         "term": "Prima e dopo",
-        "desc": "Per le foto, un cursore mostra l'originale accanto al vero risultato compresso. Puoi controllare fino a tre foto prima di confermare."
+        "desc": "Un cursore mostra l'originale accanto al vero risultato compresso, sia per le foto sia per i video. Puoi controllare fino a tre file prima di confermare."
       },
       {
         "term": "Video",
@@ -253,7 +261,7 @@
       },
       {
         "term": "In background",
-        "desc": "La compressione di più file procede con una notifica. Puoi metterla in pausa, riprenderla o programmarla per dopo."
+        "desc": "Le compressioni procedono in coda con una notifica. Puoi mettere in pausa, riprendere, programmare o accodare un'altra compressione mentre una è in corso."
       }
     ],
     "more": "Livelli per le foto, impostazioni dei video e cosa perde una copia"
@@ -276,7 +284,7 @@
   },
   "privacy": {
     "title": "Nulla esce dal telefono",
-    "lead": "Anteater non ha il permesso di rete. Senza, Android non lascia collegare un'app a nulla, quindi le tue foto, i tuoi video e i dati che Anteater ne ricava non hanno dove andare. Questa è la lista di ciò che chiede, e un permesso manca.",
+    "lead": "Anteater non ha il permesso di rete. Senza, Android non lascia collegare un'app a nulla, quindi foto, video, audio, file e i dati che Anteater ne ricava non hanno dove andare. Questa è la lista di ciò che chiede, e un permesso manca.",
     "listLabel": "ciò che l'app chiede",
     "why": {
       "MANAGE_EXTERNAL_STORAGE": "Accesso a tutti i file. Legge le cartelle che la galleria salta, come quelle di WhatsApp, e sposta i file nel cestino.",
@@ -296,7 +304,7 @@
     "steps": [
       {
         "title": "Segnati",
-        "body": "Anteater segna le foto e i video di cui secondo lui puoi fare a meno. Nulla si sposta finché non premi il pulsante sotto la griglia, e con un tocco ne tieni uno qualsiasi. I preferiti della galleria partono non segnati, e se ne segni uno l'app chiede conferma prima di spostarlo."
+        "body": "Anteater segna foto, video, audio e file di cui secondo lui puoi fare a meno. Nulla si sposta finché non premi il pulsante in basso, e con un tocco ne tieni uno qualsiasi. I preferiti della galleria partono non segnati, e se ne segni uno l'app chiede conferma prima di spostarlo."
       },
       {
         "title": "Nel cestino per 30 giorni",
@@ -320,7 +328,7 @@
   },
   "storageMap": {
     "title": "Mappa dell'archiviazione",
-    "lead": "Dove va lo spazio, cartella per cartella. Ogni blocco è una cartella, grande quanto lo spazio che occupano le sue foto e i suoi video.",
+    "lead": "Dove va lo spazio, cartella per cartella. Ogni blocco è una cartella, grande quanto lo spazio che occupano foto, video, audio e altri file.",
     "badge": "Esempio",
     "note": "Le cartelle e i numeri sono inventati per questa demo. Non vengono da un telefono.",
     "hint": "Clicca o tocca un blocco per vedere la dimensione e il numero di file. Cliccalo di nuovo per aprire la cartella.",
@@ -386,7 +394,7 @@
     "scan": {
       "nav": "Scansione",
       "title": "Come analizza",
-      "intro": "Una scansione trova tutte le foto e i video del telefono e legge ciò che serve ai rilevatori. Aprire l'app non ne avvia nessuna: tocchi Scansiona ora, ne programmi una per dopo o lasci fare alla scansione giornaliera.",
+      "intro": "Una scansione trova tutte le foto, i video, gli audio e gli altri file del telefono e legge ciò che serve ai rilevatori. Aprire l'app non ne avvia nessuna: tocchi Scansiona ora, ne programmi una per dopo o lasci fare alla scansione giornaliera.",
       "items": [
         {
           "id": "scan-folders",
@@ -401,12 +409,12 @@
         {
           "id": "scan-daily",
           "term": "Scansione giornaliera",
-          "desc": "Una volta al giorno Anteater fa una scansione da solo, all'inizio dalle 02:00 mentre il telefono si ricarica. Le due schede di Pulisci la mostrano: Modifica sceglie un altro orario o toglie l'attesa della ricarica, e Disattiva la spegne. Parte entro 4 ore da quell'orario, quando la batteria non è scarica, altrimenti salta il giorno. Analizza le nuove foto, e anche i nuovi video dopo che hai usato Scansiona i video, e svuota il cestino scaduto."
+          "desc": "Una volta al giorno Anteater fa una scansione da solo, all'inizio dalle 02:00 mentre il telefono si ricarica. Le schede di Pulisci la mostrano: Modifica sceglie un altro orario o toglie l'attesa della ricarica, e Disattiva la spegne. Parte entro 4 ore da quell'orario, quando la batteria non è scarica, altrimenti salta il giorno. Analizza nuove foto, audio e file, e anche i nuovi video dopo che hai usato Scansiona i video, e svuota il cestino scaduto."
         },
         {
           "id": "scan-schedule",
           "term": "Scansione programmata",
-          "desc": "Programma, accanto a Scansiona ora e Scansiona i video, prepara una scansione dopo un'ora che scegli, oggi o domani, quando la batteria non è scarica. Può anche aspettare la ricarica. Si può programmare una scansione alla volta, e la scansione giornaliera continua come prima."
+          "desc": "Programma, accanto a Scansiona ora e Scansiona i video, prepara una scansione dopo un'ora che scegli, oggi o domani, quando la batteria non è scarica. Può anche aspettare la ricarica. Puoi programmare insieme una scansione delle foto e una dei video, e la scansione giornaliera continua come prima."
         },
         {
           "id": "scan-videos",
@@ -485,7 +493,7 @@
         {
           "id": "review-full-size",
           "term": "A schermo intero, con il motivo",
-          "desc": "Tieni premuta una foto per vederla a schermo intero, sopra le altre foto della pagina. Dice perché è stata segnalata e permette di non suggerire più l'intera cartella. Un pulsante lì condivide il file, e il cuore la aggiunge ai preferiti della galleria o la toglie. Scorri verso il basso per chiudere la foto, o toccala per nascondere la barra."
+          "desc": "Tieni premuta una foto per vederla a schermo intero, sopra le altre foto della pagina. Dice perché è stata segnalata e permette di non suggerire più l'intera cartella. Un pulsante lì condivide il file, con l'interruttore Sposta nel cestino dopo la condivisione se vuoi spostarlo altrove, e il cuore la aggiunge ai preferiti della galleria o la toglie. Scorri verso il basso per chiudere la foto, o toccala per nascondere la barra."
         },
         {
           "id": "review-details",
@@ -562,7 +570,7 @@
         {
           "id": "videos-playing",
           "term": "Riproduzione di un video",
-          "desc": "Un video aperto a schermo intero parte da solo, senza audio, e si ripete. La barra si nasconde durante la riproduzione: scorri verso l'alto per farla tornare, e verso il basso a barra nascosta per chiudere la vista. Tieni il dito su un video in riproduzione per cambiare la velocità da 0,25x a 4x scorrendo su o giù, e scorri di lato per bloccarla."
+          "desc": "Un video aperto a schermo intero parte da solo, senza audio, e si ripete; alzare il volume riattiva l'audio. Trascinare la barra di avanzamento mostra in diretta i fotogrammi sotto il dito. La barra si nasconde durante la riproduzione: scorri verso l'alto per farla tornare, e verso il basso a barra nascosta per chiudere la vista. Tieni il dito su un video in riproduzione per cambiare la velocità da 0,25x a 4x scorrendo su o giù, e scorri di lato per bloccarla."
         },
         {
           "id": "videos-compress",
@@ -633,12 +641,12 @@
     "compress": {
       "nav": "Compressione",
       "title": "Compressione",
-      "intro": "La scheda Comprimi rende più piccoli i JPEG grandi della fotocamera e i video invece di eliminarli. Le sue schede Foto e Video elencano ciascuna i file dal più grande e non ne selezionano nessuno.",
+      "intro": "La scheda Comprimi rende più piccoli foto e video grandi invece di eliminarli. Le sue schede Foto e Video elencano ciascuna i file dal più grande e non ne selezionano nessuno.",
       "items": [
         {
           "id": "compress-levels",
           "term": "Tre livelli di qualità per le foto",
-          "desc": "Alta qualità è JPEG 90 a risoluzione piena. Bilanciato è JPEG 85, e riduce a 50 MP le foto sopra i 50 MP. Più piccolo è JPEG 80, e riduce a 12 MP le foto sopra i 12 MP. In laboratorio, Bilanciato ha risparmiato in mediana il 47% sulle foto della fotocamera di un telefono. Il cursore parte da Bilanciato."
+          "desc": "Alta qualità è qualità 90 a risoluzione piena. Bilanciato è qualità 85, e riduce a 50 MP le foto sopra i 50 MP. Più piccolo è qualità 80, e riduce a 12 MP le foto sopra i 12 MP. In laboratorio, Bilanciato ha risparmiato in mediana il 47% sulle foto della fotocamera di un telefono. Il cursore parte da Bilanciato."
         },
         {
           "id": "compress-preview",
@@ -648,17 +656,17 @@
         {
           "id": "compress-formats",
           "term": "Quali foto comprime",
-          "desc": "Le foto JPEG, le foto Ultra HDR su Android 14 e successivi e le foto già compresse se le scegli di nuovo. Queste ultime sono elencate a parte, sotto Già compresse."
+          "desc": "Le foto JPEG, WebP, PNG e HEIC (i PNG vengono salvati come WebP, le HEIC restano HEIC), le foto JPEG Ultra HDR su Android 14 e successivi e le foto già compresse se le scegli di nuovo. Queste ultime sono elencate a parte, sotto Già compresse."
         },
         {
           "id": "compress-skipped",
           "term": "Quali foto lascia stare",
-          "desc": "Le Motion Photo, che perderebbero il video. Le foto HDR su Android 13 e precedenti. I JPEG con altri dati dopo l'immagine, come le foto con mappa di profondità. I file HEIC, PNG, WebP, RAW e i JPEG a 12 bit. Una foto che non diventerebbe più piccola, o che richiede più memoria libera di quella del telefono, resta com'era."
+          "desc": "Le Motion Photo e le immagini animate, che perderebbero il video o l'animazione. Le foto HDR su Android 13 e precedenti. Le foto con altri dati, come le mappe di profondità o i contenitori multi-immagine. I file RAW, AVIF, i JPEG a 12 bit, i PNG a 16 bit o HDR, le HEIC a 10 bit o a gamma cromatica estesa, e le HEIC sui telefoni che non sanno salvarle. Una foto che non diventerebbe più piccola, o che richiede più memoria libera di quella del telefono, resta com'era."
         },
         {
           "id": "compress-keeps",
           "term": "Cosa tiene la copia di una foto",
-          "desc": "La data, il luogo e i dati della fotocamera restano, e resta anche la gain map Ultra HDR su Android 14 e successivi. Una foto che perderebbe l'HDR resta com'era."
+          "desc": "La data, il luogo, i dati della fotocamera e le informazioni di Samsung sulla modalità di scatto restano, e resta anche la gain map Ultra HDR su Android 14 e successivi. Una foto che perderebbe l'HDR resta com'era."
         },
         {
           "id": "compress-loses",
@@ -668,7 +676,7 @@
         {
           "id": "compress-videos",
           "term": "Impostazioni dei video",
-          "desc": "Per i video scegli la risoluzione (Originale, 1440p, 1080p o 720p) e la frequenza dei fotogrammi (30 o 60 fps) massime di una copia, all'inizio 1080p e 60 fps. Nulla viene ingrandito. Il telefono ricodifica ogni video in HEVC, e la scheda mostra il risparmio stimato di ciò che hai selezionato. I video non hanno il prima e dopo."
+          "desc": "Per i video scegli la risoluzione (Originale, 1440p, 1080p o 720p) e la frequenza dei fotogrammi (30 o 60 fps) massime di una copia, all'inizio 1080p e 60 fps. Nulla viene ingrandito. Il telefono ricodifica ogni video in HEVC, e la scheda mostra il risparmio stimato di ciò che hai selezionato. Nel riepilogo, un cursore prima e dopo riproduce una clip di 3 secondi dell'originale accanto alla copia compressa fino a tre video, con zoom sincronizzato."
         },
         {
           "id": "compress-videos-which",
@@ -688,7 +696,7 @@
         {
           "id": "compress-batches",
           "term": "In background",
-          "desc": "Una compressione contiene foto oppure video e procede con una notifica, e toccandola si apre la pagina Comprimi. Se Android chiude l'app o il telefono si riavvia, la compressione riprende più tardi dai file rimasti. Quella delle foto si mette in pausa mentre il telefono è molto caldo, quella dei video no. Una scansione e una compressione non girano insieme."
+          "desc": "Le compressioni contengono foto oppure video e procedono in coda con una notifica, così puoi avviarne o programmarne altre mentre una è in corso. Toccando la notifica si apre la pagina Comprimi. Se Android chiude l'app o il telefono si riavvia, la coda riprende più tardi dai file rimasti. Quella delle foto si mette in pausa mentre il telefono è molto caldo, quella dei video no. Una scansione e una compressione non girano insieme."
         },
         {
           "id": "compress-pause",
@@ -888,7 +896,7 @@
           {
             "id": "compress-which",
             "q": "Quali foto può comprimere?",
-            "a": "Le foto JPEG, comprese quelle Ultra HDR su Android 14 e successivi. Non le Motion Photo, né i file HEIC, PNG, WebP, RAW o i JPEG a 12 bit.",
+            "a": "Le foto JPEG, WebP, PNG e HEIC, comprese le JPEG Ultra HDR su Android 14 e successivi. I PNG vengono salvati come WebP e le HEIC restano HEIC. Non le Motion Photo, le immagini animate, né i file RAW, AVIF, i JPEG a 12 bit, i PNG a 16 bit o HDR o le HEIC a 10 bit.",
             "link": {
               "label": "L'elenco completo",
               "to": "features#compress-formats"
@@ -930,7 +938,7 @@
           {
             "id": "network",
             "q": "Invia qualcosa da qualche parte?",
-            "a": "No. Anteater non ha il permesso di rete, quindi Android non permette all'app di collegarsi a nulla. Le tue foto, i tuoi video e i dati che ne ricava restano sul telefono.",
+            "a": "No. Anteater non ha il permesso di rete, quindi Android non permette all'app di collegarsi a nulla. Foto, video, audio, file e i dati che ne ricava restano sul telefono.",
             "link": {
               "label": "L'elenco dei permessi",
               "to": "home#privacy"
@@ -980,7 +988,7 @@
     "license": "Anteater • GNU GPLv3",
     "releases": "Release",
     "design": "Progettazione",
-    "tagline": "Trova le foto e i video che puoi eliminare. Tutto avviene sul telefono.",
+    "tagline": "Trova foto, video, audio e file che puoi eliminare. Tutto avviene sul telefono.",
     "sections": "Esplora",
     "project": "Progetto",
     "licenseLink": "Licenza",

@@ -6,9 +6,9 @@
   },
   "og": {
     "badge": "Android · Offline · GPL-3.0",
-    "headline": "Find the photos and videos you can delete",
-    "subtitle": "Blurry shots, duplicates, short clips, and compression. Nothing leaves the phone.",
-    "alt": "Anteater logo and summary: Find the photos and videos you can delete"
+    "headline": "Find the clutter you can delete",
+    "subtitle": "Blurry shots, duplicates, short clips, voice notes, files and compression. Nothing leaves the phone.",
+    "alt": "Anteater logo and summary: Find the clutter you can delete"
   },
   "nav": {
     "photos": "Photos",
@@ -42,7 +42,7 @@
         "home": {
           "tab": "Clean",
           "caption": "Nine photo categories, with the space that can be freed.",
-          "alt": "Photos tab of Clean showing 1.8 GB that can be freed across nine photo categories, each with a file count and a size"
+          "alt": "Photos tab of Clean showing 3.0 GB that can be freed across nine photo categories, each with a file count and a size"
         },
         "category": {
           "tab": "Blurry",
@@ -56,8 +56,8 @@
         },
         "compress-summary": {
           "tab": "Compress",
-          "caption": "Compare the original and the compressed JPEG before confirming.",
-          "alt": "Compression summary with a before-and-after slider comparing the original photo and the smaller JPEG copy"
+          "caption": "Compare the original and the compressed copy before confirming.",
+          "alt": "Compression summary with a before-and-after slider comparing the original photo and the smaller compressed copy"
         },
         "trash": {
           "tab": "Trash",
@@ -109,6 +109,10 @@
         "alt": "A video at full size with play controls and a strip of five frames to jump to"
       },
       {
+        "caption": "Audio with playback",
+        "alt": "Largest audio list with source filter chips, row play buttons and a mini-player bar with seek and speed controls"
+      },
+      {
         "caption": "Compress list",
         "alt": "Compress tab with the quality slider, the photos sorted largest first and three selected"
       },
@@ -118,15 +122,19 @@
       },
       {
         "caption": "Trash",
-        "alt": "Trash screen with the days left on each photo and a button to empty it"
+        "alt": "Trash screen with tabs for photos, videos, audio, files and stickers, the days left on each item and a button to empty it"
       },
       {
         "caption": "Settings",
-        "alt": "Settings with trash retention, excluded folders, the storage map, haptics and the automatic scan switches"
+        "alt": "Settings with trash retention, detection thresholds, excluded folders, hidden app folders, Organize Downloads and the storage map"
       },
       {
         "caption": "Storage map",
         "alt": "Storage map, a treemap of the folders with their sizes and file counts"
+      },
+      {
+        "caption": "Space freed",
+        "alt": "Space freed screen with the all-time total, a chart over time and the breakdown by deleted and compressed media"
       }
     ]
   },
@@ -233,7 +241,7 @@
   },
   "compress": {
     "title": "Compression",
-    "intro": "The Compress tab makes large camera JPEGs and videos smaller instead of deleting them. Photos and videos each have a tab, listed largest first, with nothing selected.",
+    "intro": "The Compress tab makes large photos and videos smaller instead of deleting them. Photos and videos each have a tab, listed largest first, with nothing selected.",
     "items": [
       {
         "term": "Three photo quality levels",
@@ -241,7 +249,7 @@
       },
       {
         "term": "Before and after",
-        "desc": "For photos, a slider shows the original next to the real compressed result. You can check up to three photos before you confirm."
+        "desc": "A slider shows the original next to the real compressed result, for both photos and videos. You can check up to three files before you confirm."
       },
       {
         "term": "Videos",
@@ -253,7 +261,7 @@
       },
       {
         "term": "Background batches",
-        "desc": "A batch runs with a notification. You can pause it, resume it or schedule it for later."
+        "desc": "Batches run in a queue with a notification. You can pause, resume, schedule or start another batch while one runs."
       }
     ],
     "more": "Photo levels, video settings and what a copy loses"
@@ -276,7 +284,7 @@
   },
   "privacy": {
     "title": "Nothing leaves your phone",
-    "lead": "Anteater has no network permission. Without it Android does not let an app connect to anything, so your photos, your videos and the data Anteater makes from them have nowhere to go. This is the list of what it asks for, and one permission is missing from it.",
+    "lead": "Anteater has no network permission. Without it Android does not let an app connect to anything, so your photos, videos, audio, files and the data Anteater makes from them have nowhere to go. This is the list of what it asks for, and one permission is missing from it.",
     "listLabel": "what the app asks for",
     "why": {
       "MANAGE_EXTERNAL_STORAGE": "All files access. Reads the folders gallery apps skip, such as WhatsApp's, and moves files to the trash.",
@@ -296,7 +304,7 @@
     "steps": [
       {
         "title": "Marked",
-        "body": "Anteater marks the photos and videos it thinks you can do without. Nothing moves until you press the button under the grid, and a tap keeps any of them. Favourites from your gallery start unmarked, and if you mark one, the app asks before it moves it."
+        "body": "Anteater marks the photos, videos, audio and files it thinks you can do without. Nothing moves until you press the button under the grid or list, and a tap keeps any of them. Favourites from your gallery start unmarked, and if you mark one, the app asks before it moves it."
       },
       {
         "title": "In the trash for 30 days",
@@ -320,7 +328,7 @@
   },
   "storageMap": {
     "title": "Storage map",
-    "lead": "Where the space goes, folder by folder. Each block is a folder, as large as the space its photos and videos take.",
+    "lead": "Where the space goes, folder by folder. Each block is a folder, as large as the space its photos, videos, audio and other files take.",
     "badge": "Example",
     "note": "The folders and numbers are made up for this demo. They do not come from a phone.",
     "hint": "Click or tap a block to see its size and file count. Click it again to open the folder.",
@@ -386,7 +394,7 @@
     "scan": {
       "nav": "Scanning",
       "title": "How it scans",
-      "intro": "A scan finds every photo and video on the phone and reads what the detectors need. Opening the app starts none: you tap Scan now, schedule one for later, or leave it to the daily scan.",
+      "intro": "A scan finds every photo, video, audio file and other file on the phone and reads what the detectors need. Opening the app starts none: you tap Scan now, schedule one for later, or leave it to the daily scan.",
       "items": [
         {
           "id": "scan-folders",
@@ -401,12 +409,12 @@
         {
           "id": "scan-daily",
           "term": "Daily scan",
-          "desc": "Once a day Anteater scans on its own, at first from 02:00 while the phone charges. Both Clean tabs show it: Change picks another time or drops the wait for the charger, and Turn off ends it. It starts within 4 hours after that time, once the battery is not low, or skips the day. It analyses new photos, and new videos too once you have run Scan videos, and empties the expired trash."
+          "desc": "Once a day Anteater scans on its own, at first from 02:00 while the phone charges. The Clean tabs show it: Change picks another time or drops the wait for the charger, and Turn off ends it. It starts within 4 hours after that time, once the battery is not low, or skips the day. It analyses new photos, audio and files, and new videos too once you have run Scan videos, and empties the expired trash."
         },
         {
           "id": "scan-schedule",
           "term": "Scheduled scan",
-          "desc": "Schedule, next to Scan now and Scan videos, plans one scan after a time you pick, today or tomorrow, once the battery is not low. It can wait for the charger too. One scan can be scheduled at a time, and the daily scan carries on as before."
+          "desc": "Schedule, next to Scan now and Scan videos, plans one scan after a time you pick, today or tomorrow, once the battery is not low. It can wait for the charger too. You can schedule one photo scan and one video scan at the same time, and the daily scan carries on as before."
         },
         {
           "id": "scan-videos",
@@ -485,7 +493,7 @@
         {
           "id": "review-full-size",
           "term": "Full size, with the reason",
-          "desc": "Hold a photo to see it at full size, over the other photos of the page. It says why the photo was flagged, and offers to skip its whole folder from now on. A button there shares the file, and the heart adds it to your gallery favourites or removes it. Swipe down to close the photo, or tap it to hide the bar."
+          "desc": "Hold a photo to see it at full size, over the other photos of the page. It says why the photo was flagged, and offers to skip its whole folder from now on. A button there shares the file, with a Move to trash after sharing switch if you want to offload it, and the heart adds it to your gallery favourites or removes it. Swipe down to close the photo, or tap it to hide the bar."
         },
         {
           "id": "review-details",
@@ -562,7 +570,7 @@
         {
           "id": "videos-playing",
           "term": "Playing a video",
-          "desc": "A video opened at full size starts by itself, muted, and loops. The bar hides while it plays: swipe up to bring it back, and swipe down while it is hidden to close the view. Hold a finger on a playing video to change the speed from 0.25x to 4x by sliding up or down, and swipe sideways to lock it."
+          "desc": "A video opened at full size starts by itself, muted, and loops; turning up the volume unmutes it. Dragging the seek bar scrubs live through the frames under your finger. The bar hides while it plays: swipe up to bring it back, and swipe down while it is hidden to close the view. Hold a finger on a playing video to change the speed from 0.25x to 4x by sliding up or down, and swipe sideways to lock it."
         },
         {
           "id": "videos-compress",
@@ -633,12 +641,12 @@
     "compress": {
       "nav": "Compression",
       "title": "Compression",
-      "intro": "The Compress tab makes large camera JPEGs and videos smaller instead of deleting them. Its Photos and Videos tabs each list the largest files first and select none.",
+      "intro": "The Compress tab makes large photos and videos smaller instead of deleting them. Its Photos and Videos tabs each list the largest files first and select none.",
       "items": [
         {
           "id": "compress-levels",
           "term": "Three photo quality levels",
-          "desc": "High quality is JPEG 90 at full resolution. Balanced is JPEG 85, and scales photos above 50 MP down to 50 MP. Smallest is JPEG 80, and scales photos above 12 MP down to 12 MP. In the lab, Balanced saved a median 47% on one phone's camera photos. The slider starts on Balanced."
+          "desc": "High quality is quality 90 at full resolution. Balanced is quality 85, and scales photos above 50 MP down to 50 MP. Smallest is quality 80, and scales photos above 12 MP down to 12 MP. In the lab, Balanced saved a median 47% on one phone's camera photos. The slider starts on Balanced."
         },
         {
           "id": "compress-preview",
@@ -648,17 +656,17 @@
         {
           "id": "compress-formats",
           "term": "Photos it compresses",
-          "desc": "JPEG photos, Ultra HDR photos on Android 14 and newer, and photos compressed before if you pick them again. Those are listed apart, under Already compressed."
+          "desc": "JPEG, WebP, PNG and HEIC photos (PNGs are saved as lossy WebP, HEIC photos stay HEIC), Ultra HDR JPEG photos on Android 14 and newer, and photos compressed before if you pick them again. Those are listed apart, under Already compressed."
         },
         {
           "id": "compress-skipped",
           "term": "Photos it leaves alone",
-          "desc": "Motion Photos, which would lose their video. HDR photos on Android 13 and older. JPEGs with other data after the image, such as depth photos. HEIC, PNG, WebP, RAW and 12-bit JPEG files. A photo that would not get smaller, or that needs more free memory than the phone has, stays as it was."
+          "desc": "Motion Photos and animated images, whose video or animation would be lost. HDR photos on Android 13 and older. Photos with extra data, such as depth maps or multi-image containers. RAW, AVIF, 12-bit JPEGs, 16-bit or HDR PNGs, 10-bit or wide colour HEIC, and HEIC on phones that cannot save it. A photo that would not get smaller, or that needs more free memory than the phone has, stays as it was."
         },
         {
           "id": "compress-keeps",
           "term": "What a photo copy keeps",
-          "desc": "The date, the place and the camera details stay, and so does the Ultra HDR gain map on Android 14 and newer. A photo that would lose its HDR stays as it was."
+          "desc": "The date, the place, the camera details and Samsung's shooting mode info stay, and so does the Ultra HDR gain map on Android 14 and newer. A photo that would lose its HDR stays as it was."
         },
         {
           "id": "compress-loses",
@@ -668,7 +676,7 @@
         {
           "id": "compress-videos",
           "term": "Video settings",
-          "desc": "For videos you pick the highest resolution (Original, 1440p, 1080p or 720p) and frame rate (30 or 60 fps) a copy may have, at first 1080p and 60 fps. Nothing is scaled up. The phone re-encodes each video to HEVC, and the tab shows the estimated saving of your selection. Videos have no before and after."
+          "desc": "For videos you pick the highest resolution (Original, 1440p, 1080p or 720p) and frame rate (30 or 60 fps) a copy may have, at first 1080p and 60 fps. Nothing is scaled up. The phone re-encodes each video to HEVC, and the tab shows the estimated saving of your selection. In the summary, a before-and-after slider plays a 3-second clip of the original next to the compressed copy for up to three videos, with synchronized zoom."
         },
         {
           "id": "compress-videos-which",
@@ -688,7 +696,7 @@
         {
           "id": "compress-batches",
           "term": "Background batches",
-          "desc": "A batch holds photos or videos and runs with a notification, and tapping it opens the Compress page. If Android closes the app or the phone restarts, the batch later goes on with the files left. A batch of photos pauses while the phone is very hot, and a batch of videos does not. A scan and a batch do not run together."
+          "desc": "Batches hold photos or videos and run in a queue with a notification, so you can start or schedule more while one runs. Tapping the notification opens the Compress page. If Android closes the app or the phone restarts, the queue later goes on with the files left. A batch of photos pauses while the phone is very hot, and a batch of videos does not. A scan and a batch do not run together."
         },
         {
           "id": "compress-pause",
@@ -888,7 +896,7 @@
           {
             "id": "compress-which",
             "q": "Which photos can it compress?",
-            "a": "JPEG photos, Ultra HDR ones included on Android 14 and newer. Not Motion Photos, HEIC, PNG, WebP, RAW or 12-bit JPEG files.",
+            "a": "JPEG, WebP, PNG and HEIC photos, Ultra HDR JPEGs included on Android 14 and newer. PNGs are saved as WebP and HEIC photos stay HEIC. Not Motion Photos, animated images, RAW, AVIF, 12-bit JPEGs, 16-bit or HDR PNGs, or 10-bit HEIC.",
             "link": {
               "label": "The full list",
               "to": "features#compress-formats"
@@ -930,7 +938,7 @@
           {
             "id": "network",
             "q": "Does it send anything anywhere?",
-            "a": "No. Anteater has no network permission, so Android does not let it connect to anything. Your photos, your videos and the data it makes from them stay on the phone.",
+            "a": "No. Anteater has no network permission, so Android does not let it connect to anything. Your photos, videos, audio, files and the data it makes from them stay on the phone.",
             "link": {
               "label": "The permission list",
               "to": "home#privacy"
@@ -980,7 +988,7 @@
     "license": "Anteater • GNU GPLv3",
     "releases": "Releases",
     "design": "Design",
-    "tagline": "Finds the photos and videos you can delete. Everything runs on your phone.",
+    "tagline": "Finds the photos, videos, audio and files you can delete. Everything runs on your phone.",
     "sections": "Explore",
     "project": "Project",
     "licenseLink": "License",
