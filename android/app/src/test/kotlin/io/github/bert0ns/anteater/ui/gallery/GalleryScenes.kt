@@ -502,13 +502,14 @@ val scenes: List<Scene> = listOf(
         val model = app()
         awaitHome(model)
         click(str(R.string.tab_videos))
-        awaitText(str(R.string.category_short_clips))
+        awaitText(str(R.string.videos_largest))
     },
     Scene("review-short-clips", "Review of Short clips, a page of tiles with a frame, the length and the size", "Tap a clip to keep it or mark it for the trash, hold one to see it full size, trash the marked ones or skip the page.", Variant.base) {
         clipsLibrary()
         val model = app()
         awaitHome(model)
         click(str(R.string.tab_videos))
+        scrollTo(str(R.string.category_short_clips))
         click(str(R.string.category_short_clips))
         awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
         awaitText(applyText(model))

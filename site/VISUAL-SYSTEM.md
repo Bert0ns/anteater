@@ -217,10 +217,10 @@ Motion. Panels cross-fade over `--dur-base` and captions over `--dur-fast` with 
 
 ## Features screenshots
 
-`Screenshots.astro` renders all 12 dark-theme screenshots on `/features/` (`site/screenshots/en/*.png`) and `/it/features/` (`site/screenshots/it/*.png`) in a horizontal scroll strip with phone-like rounded framing and an explicit `822 / 1782` aspect ratio.
+`Screenshots.astro` renders all 14 dark-theme screenshots on `/features/` (`site/screenshots/en/*.png`) and `/it/features/` (`site/screenshots/it/*.png`) in a horizontal scroll strip with phone-like rounded framing and an explicit `822 / 1782` aspect ratio.
 
 - Thumbnails use Astro `<Image>` (`widths={[280, 560]}`, `format="webp"`, `loading="lazy"`).
-- Progressive enhancement wraps each frame in a button that opens a native `<dialog>` lightbox displaying the full `822 x 1782` WebP image, caption and counter (`1 / 12`), with `ArrowLeft`, `ArrowRight`, `Escape`, backdrop click and focus restoration to the triggering card. Without JavaScript, the strip remains a plain, scrollable gallery with no broken controls.
+- Progressive enhancement wraps each frame in a button that opens a native `<dialog>` lightbox displaying the full `822 x 1782` WebP image, caption and counter (`1 / 14`), with `ArrowLeft`, `ArrowRight`, `Escape`, backdrop click and focus restoration to the triggering card. Without JavaScript, the strip remains a plain, scrollable gallery with no broken controls.
 - Dialog entry motion runs only under `@media (prefers-reduced-motion: no-preference)`.
 
 ## Checks
