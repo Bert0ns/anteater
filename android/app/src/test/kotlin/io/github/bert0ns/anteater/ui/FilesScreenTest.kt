@@ -28,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -37,6 +38,9 @@ import org.robolectric.annotation.Config
 class FilesScreenTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @get:Rule
+    val folder = TemporaryFolder()
 
     private val files = listOf(
         FileItem(MediaRef("/sdcard/Download/backup.zip", 1_500_000_000, 0, MediaType.FILE), FileKind.ARCHIVE),
@@ -106,6 +110,16 @@ class FilesScreenTest {
         compose.onNodeWithText("Selected").performClick()
         compose.onNodeWithText("Selected").assertIsOn()
         compose.onNodeWithText("Trash 1 file, 2.0\u00A0MB").assertExists()
+    }
+
+    @Test
+    fun `a text file shows its text at full size`() {
+        val note = folder.newFile("notes.txt").apply { writeText("buy milk") }
+        show(shown = listOf(FileItem(MediaRef(note.path, 8, 0, MediaType.FILE), FileKind.DOCUMENT)))
+
+        compose.onNodeWithText("notes.txt").performTouchInput { longClick() }
+
+        compose.waitUntil { compose.onAllNodesWithText("buy milk").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

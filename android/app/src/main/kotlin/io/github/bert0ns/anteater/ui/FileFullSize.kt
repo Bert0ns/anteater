@@ -1,8 +1,7 @@
-// The full size view of a file (docs/design.md §8): its icon, with the name, the folder, the size and the date in the bar.
+// The full size view of a file (docs/design.md §8): its content or its icon, with the name, the folder, the size and the date in the bar.
 package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -46,7 +45,7 @@ internal fun FileFullSize(
         files.map { it.path },
         start,
         onClose,
-        image = { page -> files.getOrNull(page)?.let { FileKindPage(iconOf(it.original), onClose) } },
+        image = { page -> files.getOrNull(page)?.let { FileKindPage(it, onClose) } },
         shareable = false,
         original = { files.getOrNull(it)?.original?.path.orEmpty() },
     ) { page ->
@@ -63,9 +62,9 @@ internal fun FileFullSize(
     }
 }
 
-/** The page behind the bar: the file's [icon], with the gestures of a photo. */
+/** The page behind the bar: the [file]'s content, or its icon, with the gestures of a photo. */
 @Composable
-private fun FileKindPage(@DrawableRes icon: Int, onClose: () -> Unit) {
+private fun FileKindPage(file: FileView, onClose: () -> Unit) {
     val bar = LocalFullSizeBar.current
     val tapLabel = if (bar.screenReader) stringResource(R.string.close) else null
     Box(
@@ -74,6 +73,6 @@ private fun FileKindPage(@DrawableRes icon: Int, onClose: () -> Unit) {
             .clickable(interactionSource = null, indication = null, onClickLabel = tapLabel) { if (bar.tapPhoto()) onClose() },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), null, Modifier.size(128.dp), tint = Color.White)
+        FileContentPage(file) { Icon(painterResource(iconOf(file.original)), null, Modifier.size(128.dp), tint = Color.White) }
     }
 }
