@@ -1,10 +1,26 @@
+import hashlib
+
 import numpy as np
 import pytest
 from PIL import Image
 
 from anteater_lab.detectors import AnalysisContext
-from anteater_lab.detectors.faces import INPUT_SIDE, STRIDES, FaceDetector, detect, letterbox
+from anteater_lab.detectors.faces import (
+    INPUT_SIDE,
+    MODEL,
+    STRIDES,
+    FaceDetector,
+    detect,
+    letterbox,
+)
 from anteater_lab.model import MediaRef, Protection
+
+
+def test_committed_model_is_the_upstream_file():
+    # The F-Droid review relies on this: the committed binary is the unmodified opencv_zoo file
+    # (docs/design.md, section 6.2).
+    digest = hashlib.sha256(MODEL.read_bytes()).hexdigest()
+    assert digest == "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
 
 
 class FakeYuNet:

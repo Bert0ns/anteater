@@ -29,6 +29,18 @@ Instrumented tests run on a connected phone. The app trash tests move files on i
 
 That task installs the debug app over any installed Anteater and uninstalls it when it ends. On a phone you use, build with `-PapplicationIdSuffix=.heiccheck`, which installs beside Anteater, and run the test by hand: `HeicRotationDeviceTest` lists the commands.
 
+## Offline builds
+
+The build downloads the MobileCLIP2-S0 and PP-OCRv4 models from Hugging Face (`DownloadModel` in `app/build.gradle.kts`), each checked against a pinned SHA-256. For a build with no network during Gradle, such as F-Droid's, fetch the files first and point `-Panteater.modelsDir` at them:
+
+```bash
+./gradlew --offline -Panteater.modelsDir=/path/to/models assembleRelease
+```
+
+The directory holds each file at the name it has under `app/build/generated/<task>/` (`ppocr/ch_PP-OCRv4_det_infer.onnx`, `mobileclip2_s0/vision_model.onnx`, `mobileclip2_s0/LICENSE`). The URL and SHA-256 of each are in the `files` of `downloadMobileClip` and `downloadPpocr`. With the property set, the build copies the files after checking their hash and never opens a connection. A missing file stops it with the URL to fetch it from, and a hash that does not match stops it as well. Gradle's own dependencies still need the Gradle cache (or `--offline` once it is warm).
+
+`assembleRelease` succeeded this way with no network at all (`unshare -rn`, which leaves only the loopback) and the Gradle cache already warm (#652).
+
 ## Install (sideload)
 
 Enable USB debugging on the phone (see the [lab README](../lab/README.md#data); from WSL, forward the phone with usbipd-win first), then:

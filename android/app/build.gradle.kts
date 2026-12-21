@@ -177,12 +177,22 @@ baselineProfile {
     automaticGenerationDuringBuild = false
 }
 
-/** Downloads pinned files and checks their SHA-256, as lab/src/anteater_lab/models.py does. */
+/**
+ * Downloads pinned files and checks their SHA-256, as lab/src/anteater_lab/models.py does. With
+ * [offlineDirectory] set it copies them from there instead, checked the same way, and never
+ * touches the network (android/README.md, "Offline builds").
+ */
 @CacheableTask
 abstract class DownloadModel : DefaultTask() {
     /** File name to "url sha256". */
     @get:Input
     abstract val files: MapProperty<String, String>
+
+    /** Holds the files at the same names as in [files]. */
+    @get:Optional
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val offlineDirectory: DirectoryProperty
 
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
@@ -195,8 +205,18 @@ abstract class DownloadModel : DefaultTask() {
             if (target.exists() && sha256(target) == sha256) continue
             target.parentFile.mkdirs()
             val partial = File(target.path + ".part")
-            URI(url).toURL().openStream().use { input -> partial.outputStream().use(input::copyTo) }
-            check(sha256(partial) == sha256) { "$url: SHA-256 mismatch" }
+            val offline = offlineDirectory.orNull?.asFile
+            if (offline == null) {
+                URI(url).toURL().openStream().use { input -> partial.outputStream().use(input::copyTo) }
+            } else {
+                val source = File(offline, name)
+                check(source.isFile) { "$name is not in $offline (anteater.modelsDir): download $url" }
+                source.copyTo(partial, overwrite = true)
+            }
+            check(sha256(partial) == sha256) {
+                partial.delete()
+                "$name from ${offline ?: url}: SHA-256 mismatch"
+            }
             partial.renameTo(target)
         }
     }
@@ -247,6 +267,13 @@ val copyYuNet = tasks.register<CopyFiles>("copyYuNet") {
         rootProject.file("../lab/src/anteater_lab/assets/LICENSE.yunet"),
     )
     outputDirectory.set(layout.buildDirectory.dir("generated/yunet"))
+}
+
+// -Panteater.modelsDir=<dir> takes the downloaded models from <dir> (the same names as under
+// build/generated, such as ppocr/ch_PP-OCRv4_det_infer.onnx) instead of the network, for an
+// offline build such as F-Droid's.
+tasks.withType<DownloadModel>().configureEach {
+    offlineDirectory.set(layout.dir(providers.gradleProperty("anteater.modelsDir").map { rootProject.file(it) }))
 }
 
 // The MobileCLIP2-S0 image encoder, from the same revision and with the same SHA-256 as
