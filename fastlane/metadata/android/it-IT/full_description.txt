@@ -12,10 +12,10 @@ Anteater suggerisce e tu decidi. Nulla viene eliminato senza la tua conferma. Il
 
 Anteater guarda anche nelle cartelle che le app della galleria ignorano, come quelle di WhatsApp. Una categoria si apre in una griglia con i file suggeriti già segnati. Con un tocco ne tieni uno, con una pressione lunga lo vedi a schermo intero con il motivo per cui è stato segnalato. Nei gruppi di copie l'app sceglie la migliore da tenere, e puoi cambiarla.
 
-<b>Comprimi invece di eliminare</b>
-La scheda Comprimi rende più piccoli i video e le foto JPEG grandi della fotocamera, con un cursore prima e dopo che mostra il vero risultato. Gli originali vanno nel cestino, e un solo pulsante annulla un intero gruppo.
+<b>Comprimi invece di eliminare</b><br>
+La scheda Comprimi rende più piccoli foto e video grandi, con un cursore prima e dopo che mostra il vero risultato. Gli originali vanno nel cestino, e un solo pulsante annulla tutta la compressione.
 
-<b>Privato per progetto</b>
+<b>Privato per progetto</b><br>
 Tutto avviene sul telefono, con tre modelli inclusi (MobileCLIP2, YuNet e PP-OCRv4). L'app non ha il permesso di rete, quindi niente può lasciare il telefono.
 
 <b>Da sapere</b>
