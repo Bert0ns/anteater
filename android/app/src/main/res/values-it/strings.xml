@@ -305,6 +305,7 @@
     </plurals>
     <string name="open_with">Apri con</string>
     <string name="open_with_failed">Impossibile aprire questo file</string>
+    <string name="file_pdf_page">Pagina %1$d di %2$d</string>
     <string name="file_text_cut">Viene mostrato solo l\'inizio del file</string>
     <plurals name="files_trash">
         <item quantity="one">Cestina %1$d file, %2$s</item>

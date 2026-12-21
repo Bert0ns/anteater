@@ -6,10 +6,12 @@ import android.graphics.Color.WHITE
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,24 +19,30 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.files.extension
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
@@ -52,7 +60,7 @@ internal fun contentOf(path: String): FileContent = when (extension(File(path).n
 }
 
 /** How much of a text file is read: a larger file is not worth holding in memory to be scrolled through. */
-private const val TEXT_LIMIT = 256 * 1024
+private const val TEXT_LIMIT = 64 * 1024
 
 /** The start of a text file, and whether the rest was left out. */
 internal data class TextPreview(val text: String, val cut: Boolean)
@@ -82,21 +90,30 @@ private fun TextPage(file: File, fallback: @Composable () -> Unit) {
         if (read != null) fallback()
         return
     }
-    Column(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = BAR_ROOM),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    val lines = remember(shown) { shown.text.lines() }
+    LazyColumn(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 64.dp, bottom = BAR_ROOM),
     ) {
-        Text(shown.text, color = Color.White, style = MaterialTheme.typography.bodyMedium)
-        if (shown.cut) Text(stringResource(R.string.file_text_cut), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+        // A line to an item, so a screen reader reads a line at a time and the list lays out what is on screen. The semantics
+        // keep a line from becoming part of the tap that hides the bar, whose label would be "Close".
+        items(lines) { line ->
+            Text(line.ifEmpty { " " }, Modifier.semantics(mergeDescendants = true) {}, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (shown.cut) {
+            item { Text(stringResource(R.string.file_text_cut), Modifier.padding(top = 16.dp).semantics(mergeDescendants = true) {}, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall) }
+        }
     }
 }
 
 /** The room a page leaves at the bottom for the bar of the viewer. */
 private val BAR_ROOM = 200.dp
 
-/** A PDF opened for reading. A [PdfRenderer] draws one page at a time, so [render] and [close] take turns. */
-private class PdfDocument(file: File) {
+/**
+ * A PDF opened for reading. A [PdfRenderer] draws one page at a time, so [render] and [close] take turns on a lock a cancelled
+ * caller leaves at once, which frees a page that scrolled away before it was drawn.
+ */
+private class OpenPdf(file: File) {
     private val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     private val renderer = try {
         PdfRenderer(descriptor)
@@ -104,45 +121,80 @@ private class PdfDocument(file: File) {
         descriptor.close()
         throw e
     }
+    private val lock = Mutex()
     private var closed = false
-    val pageCount = renderer.pageCount
 
-    /** Page [index] as a bitmap [width] pixels wide, or null when it cannot be drawn. */
-    @Synchronized
-    fun render(index: Int, width: Int): Bitmap? = if (closed) {
-        null
-    } else {
-        runCatching {
-            renderer.openPage(index).use { page ->
-                // Capped, so a page of a poster does not ask for a bitmap that cannot exist.
-                val scale = min(width.toFloat() / page.width, MAX_PAGE_PX.toFloat() / page.height)
-                createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1)).also {
-                    it.eraseColor(WHITE)
-                    page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                }
-            }
-        }.getOrNull()
-    }
-
-    @Synchronized
-    fun close() {
-        closed = true
+    /** The width over the height of each page, read once so a page that is not drawn yet already has its room. */
+    val aspects: List<Float> = try {
+        List(renderer.pageCount) { index -> renderer.openPage(index).use { pageAspect(it.width, it.height) } }
+    } catch (e: Exception) {
         renderer.close()
         descriptor.close()
+        throw e
+    }
+
+    /** Page [index] as a bitmap [width] pixels wide, or null when it cannot be drawn or the PDF is closed. */
+    suspend fun render(index: Int, width: Int): Bitmap? = lock.withLock {
+        if (closed) return null
+        withContext(Dispatchers.IO) {
+            runCatching {
+                renderer.openPage(index).use { page ->
+                    // Capped, so a page of a poster does not ask for a bitmap that cannot exist.
+                    val scale = min(width.toFloat() / page.width, MAX_PAGE_PX.toFloat() / page.height)
+                    createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1)).also {
+                        it.eraseColor(WHITE)
+                        page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    /** Closes the PDF once the page being drawn is done. Never on the caller's thread: it is the last of the screen's work. */
+    fun close() {
+        CLOSING.launch {
+            lock.withLock {
+                closed = true
+                // Nothing is left to do about a PDF that will not close, and an exception here would end the app.
+                runCatching { renderer.close() }
+                runCatching { descriptor.close() }
+            }
+        }
     }
 }
 
+private val CLOSING = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
 private const val MAX_PAGE_PX = 4096
+
+/** The width over the height of a page, or that of an A4 page for a PDF that gives a page no size. */
+internal fun pageAspect(width: Int, height: Int): Float = if (width > 0 && height > 0) width.toFloat() / height else 210f / 297f
+
+/** Page [index] of [count] as a white sheet of the shape [aspect], with its [bitmap] once drawn. Its own node for a screen reader, whatever holds it. */
+@Composable
+internal fun PdfPage(index: Int, count: Int, aspect: Float, bitmap: Bitmap?) {
+    Box(Modifier.fillMaxWidth().aspectRatio(aspect).background(Color.White).semantics(mergeDescendants = true) {}) {
+        bitmap?.let {
+            Image(it.asImageBitmap(), stringResource(R.string.file_pdf_page, index + 1, count), Modifier.fillMaxSize(), contentScale = ContentScale.FillWidth)
+        }
+    }
+}
 
 @Composable
 private fun PdfPages(file: File, fallback: @Composable () -> Unit) {
     // A PDF the renderer refuses, such as one with a password, is a failed result: the icon stays.
-    val opened by produceState<Result<PdfDocument>?>(null, file) {
-        value = withContext(Dispatchers.IO) { runCatching { PdfDocument(file) } }
-        awaitDispose { value?.getOrNull()?.close() }
+    val opened by produceState<Result<OpenPdf>?>(null, file) {
+        var pdf: OpenPdf? = null
+        try {
+            // Set inside the block, so a screen that leaves while the PDF opens still closes it.
+            value = withContext(Dispatchers.IO) { runCatching { OpenPdf(file) }.onSuccess { pdf = it } }
+            awaitCancellation()
+        } finally {
+            pdf?.close()
+        }
     }
-    val document = opened?.getOrNull()
-    if (document == null) {
+    val pdf = opened?.getOrNull()
+    if (pdf == null) {
         if (opened != null) fallback()
         return
     }
@@ -152,9 +204,10 @@ private fun PdfPages(file: File, fallback: @Composable () -> Unit) {
         contentPadding = PaddingValues(top = 64.dp, bottom = BAR_ROOM),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items((0 until document.pageCount).toList()) { index ->
-            val page by produceState<Bitmap?>(null, index) { value = withContext(Dispatchers.IO) { document.render(index, width) } }
-            page?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth) }
+        items(pdf.aspects.size) { index ->
+            val page by produceState<Bitmap?>(null, index, width) { value = pdf.render(index, width) }
+            // The white page keeps its room before it is drawn, so only the pages on screen are asked for.
+            PdfPage(index, pdf.aspects.size, pdf.aspects[index], page)
         }
     }
 }

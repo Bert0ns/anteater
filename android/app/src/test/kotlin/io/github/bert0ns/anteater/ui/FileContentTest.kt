@@ -39,4 +39,11 @@ class FileContentTest {
         assertEquals(TextPreview("", cut = false), readText(folder.newFile("empty.txt")))
         assertThrows(IOException::class.java) { readText(folder.root.resolve("gone.txt")) }
     }
+
+    @Test
+    fun `a page without a size is as tall as an A4 page`() {
+        assertEquals(0.5f, pageAspect(100, 200), 0f)
+        assertEquals(0.707f, pageAspect(0, 200), 0.001f)
+        assertEquals(0.707f, pageAspect(100, 0), 0.001f)
+    }
 }
