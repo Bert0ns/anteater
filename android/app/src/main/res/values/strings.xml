@@ -264,6 +264,7 @@
     </plurals>
     <string name="open_with">Open with</string>
     <string name="open_with_failed">Can\'t open this file</string>
+    <string name="file_pdf_page">Page %1$d of %2$d</string>
     <string name="file_text_cut">Only the start of the file is shown</string>
     <plurals name="files_trash">
         <item quantity="one">Trash %1$d file, %2$s</item>

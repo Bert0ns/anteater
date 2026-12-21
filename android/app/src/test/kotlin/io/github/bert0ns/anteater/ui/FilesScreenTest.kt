@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -120,6 +121,8 @@ class FilesScreenTest {
         compose.onNodeWithText("notes.txt").performTouchInput { longClick() }
 
         compose.waitUntil { compose.onAllNodesWithText("buy milk").fetchSemanticsNodes().isNotEmpty() }
+        // A screen reader reads the text on its own, not as the label of the tap that hides the bar.
+        compose.onNodeWithText("buy milk").assertHasNoClickAction()
     }
 
     @Test
