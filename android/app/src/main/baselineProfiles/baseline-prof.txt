@@ -1,6 +1,3 @@
-Lai/onnxruntime/TelemetryInitializer;
-SPLai/onnxruntime/TelemetryInitializer;-><init>()V
-SPLai/onnxruntime/TelemetryInitializer;->onCreate()Z
 Lai/onnxruntime/telemetry/HttpClient;
 SPLai/onnxruntime/telemetry/HttpClient;-><init>(Landroid/content/Context;)V
 SPLai/onnxruntime/telemetry/HttpClient;-><init>(Landroid/content/Context;Lai/onnxruntime/telemetry/HttpClientRequest$Factory;Lai/onnxruntime/telemetry/HttpClient$Configuration;)V

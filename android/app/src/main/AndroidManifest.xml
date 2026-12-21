@@ -30,11 +30,10 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
-        <!--
-            ai.onnxruntime.TelemetryInitializer is retained because ONNX Runtime startup
-            behavior without its provider cannot be verified on a physical device in this
-            environment. Removing the INTERNET permission above prevents any telemetry traffic.
-        -->
+        <!-- ONNX Runtime registers this provider for telemetry; the app has no use for it. -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            tools:node="remove" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
