@@ -1,0 +1,3 @@
+- Organizza Download sposta foto, video, audio e documenti da Download/ a Pictures/, Movies/, Music/ e Documents/.
+- Le foto raw (DNG, CR2, NEF, ARW e simili) sono riconosciute nella scansione approfondita.
+- Gli audio brevi ora partono segnati per il cestino.

@@ -1,0 +1,3 @@
+- Organize Downloads moves the photos, videos, audio and documents in Download/ to Pictures/, Movies/, Music/ and Documents/.
+- Raw photos (DNG, CR2, NEF, ARW and the like) are recognised in the deep scan.
+- Short audio is now marked for the trash.

@@ -1,0 +1,28 @@
+Anteater finds the photos, videos, audio and files on your phone that you can delete or compress: blurry shots, copies, bursts, takes of one moment, short clips and voice notes sent by mistake, photos of lecture slides and notes, screenshots, and media that messaging apps leave behind.
+
+It suggests and you decide. Nothing is deleted without your confirmation. The button under each page moves the marked files to a trash folder on the phone, where you can restore them until the retention ends (30 days at first, 7 to 90 in Settings).
+
+<b>What it finds</b>
+<ul>
+<li>Photos, in nine categories: exact copies, similar copies, bursts, blurry, too dark or too bright, screenshots, documents and notes, forwarded and WhatsApp stickers.</li>
+<li>Videos: largest videos, exact and similar copies, blurry or badly exposed, forwarded, takes of one moment and short clips.</li>
+<li>Audio: largest audio, exact copies and short recordings, with a player to listen before you decide.</li>
+<li>Other files: largest files, copies, empty and temporary files, and APKs of apps you already have installed.</li>
+</ul>
+
+Anteater also looks in folders that gallery apps skip, such as WhatsApp's. A category opens into a grid with the suggested files already marked. Tap to keep one, hold to see it at full size with the reason it was flagged. In groups of copies the app picks the best one to keep, and you can change it.
+
+<b>Compress instead of delete</b>
+The Compress tab makes large camera JPEGs and videos smaller, with a before and after slider that shows the real result. Originals go to the trash, and one button undoes a whole batch.
+
+<b>Private by design</b>
+Everything runs on the phone, with three bundled models (MobileCLIP2, YuNet and PP-OCRv4). The app does not have the network permission, so nothing can leave the phone.
+
+<b>Good to know</b>
+<ul>
+<li>It needs "All files access" to read folders outside the media library and to manage the trash, and it can see which apps are installed to find APK files you no longer need.</li>
+<li>The detectors are tuned on one person's library, so expect some wrong suggestions and some misses. A photo's age is never a reason to delete it.</li>
+<li>Requires Android 11 or newer. Cloud libraries such as Google Photos are not covered.</li>
+</ul>
+
+Free software under GPL-3.0. Source and website: https://github.com/Bert0ns/anteater and https://anteater.bertons.me
