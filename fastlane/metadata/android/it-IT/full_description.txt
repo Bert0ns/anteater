@@ -1,0 +1,28 @@
+Anteater trova le foto, i video, l'audio e i file del tuo telefono che puoi eliminare o comprimere: foto sfocate, copie, raffiche, riprese dello stesso momento, clip brevi e vocali partiti per sbaglio, foto di slide e appunti, screenshot e i file che le app di messaggistica lasciano in giro.
+
+Anteater suggerisce e tu decidi. Nulla viene eliminato senza la tua conferma. Il pulsante sotto ogni pagina sposta i file segnati in una cartella cestino sul telefono, da cui puoi ripristinarli fino alla fine del periodo di conservazione (all'inizio 30 giorni, da 7 a 90 in Opzioni).
+
+<b>Cosa trova</b>
+<ul>
+<li>Foto, in nove categorie: copie identiche, copie simili, raffiche, sfocate, troppo scure o troppo chiare, screenshot, documenti e appunti, inoltrate e sticker di WhatsApp.</li>
+<li>Video: i più grandi, copie identiche e simili, sfocati o esposti male, inoltrati, riprese dello stesso momento e clip brevi.</li>
+<li>Audio: i più grandi, copie identiche e registrazioni brevi, con un lettore per ascoltare prima di decidere.</li>
+<li>Altri file: i più grandi, copie, file vuoti e temporanei, e gli APK di app che hai già installato.</li>
+</ul>
+
+Anteater guarda anche nelle cartelle che le app della galleria ignorano, come quelle di WhatsApp. Una categoria si apre in una griglia con i file suggeriti già segnati. Con un tocco ne tieni uno, con una pressione lunga lo vedi a schermo intero con il motivo per cui è stato segnalato. Nei gruppi di copie l'app sceglie la migliore da tenere, e puoi cambiarla.
+
+<b>Comprimi invece di eliminare</b><br>
+La scheda Comprimi rende più piccoli foto e video grandi, con un cursore prima e dopo che mostra il vero risultato. Gli originali vanno nel cestino, e un solo pulsante annulla tutta la compressione.
+
+<b>Privato per progetto</b><br>
+Tutto avviene sul telefono, con tre modelli inclusi (MobileCLIP2, YuNet e PP-OCRv4). L'app non ha il permesso di rete, quindi niente può lasciare il telefono.
+
+<b>Da sapere</b>
+<ul>
+<li>Serve l'accesso a tutti i file per leggere le cartelle fuori dalla libreria dei media e gestire il cestino, e l'app può vedere quali app sono installate per trovare gli APK che non ti servono più.</li>
+<li>I rilevatori sono tarati sulla libreria di una sola persona, quindi aspettati qualche suggerimento sbagliato e qualche mancato. L'età di una foto non è mai un motivo per eliminarla.</li>
+<li>Richiede Android 11 o successivo. Le librerie cloud come Google Foto non sono coperte.</li>
+</ul>
+
+Software libero con licenza GPL-3.0. Codice e sito: https://github.com/Bert0ns/anteater e https://anteater.bertons.me

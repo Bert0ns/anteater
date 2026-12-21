@@ -40,6 +40,16 @@ jobs:
           if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" -o "$latest" = "$VERSION" ]; then
             echo "::error::the version must be above the latest release, v$latest"; exit 1
           fi
+          # F-Droid reads the release notes from the commit it builds, so they must be on main already.
+          for locale in en-US it-IT; do
+            changelog="../fastlane/metadata/android/$locale/changelogs/$code.txt"
+            if [ ! -s "$changelog" ]; then
+              echo "::error::add fastlane/metadata/android/$locale/changelogs/$code.txt to main before releasing $VERSION"; exit 1
+            fi
+            if [ "$(python3 -c 'import sys; print(len(open(sys.argv[1], encoding="utf-8").read()))' "$changelog")" -gt 500 ]; then
+              echo "::error::$locale changelog $code.txt is over F-Droid's 500 characters"; exit 1
+            fi
+          done
           echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
 
       - name: Write the signing key
