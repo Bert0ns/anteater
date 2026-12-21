@@ -13,7 +13,7 @@ cd android
 
 `./gradlew ktlintFormat` fixes the formatting that `ktlintCheck` reports (rules in `.editorconfig`).
 
-Release and benchmark builds take their version name from `git describe --tags --match 'v*' --dirty` with the `v` dropped, so Settings shows `3.0.0` on a release commit and `3.0.0-12-g687d204` twelve commits after it, plus `-dirty` with local edits. Debug builds default to `dev` so local edits and commits do not invalidate Gradle's configuration and manifest caches; pass `-PgitVersion` to stamp a sideloaded debug build with the git version. Without git or the tags (a shallow checkout, a source archive) it shows `0.1.0`. `-PversionName=X` overrides it, which is how the release workflow sets the version. The version code stays 1 unless `-PversionCode` sets it, so a debug build never blocks installing a release over it.
+Every build takes its version code and name from [`version.properties`](version.properties), which changes only when a release bumps it (see Release), so a local build, the release workflow and F-Droid give a commit the same version.
 
 Unit tests run on the JVM with Robolectric, so they need no phone. CI runs the same command on every pull request that changes `android/`, `fixtures/` or `lab/src/`, and keeps the debug APK as an artifact.
 
@@ -260,11 +260,22 @@ Use the script and not the plugin's `generateBaselineProfile`. That task only re
 
 ## Release
 
-Releases are manual: on GitHub, Actions → release → Run workflow, on `main`, with the version as `MAJOR.MINOR.PATCH`. Before it, add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and the `it-IT` one to `main` (at most 500 characters each, and not empty), where the version code is `MAJOR * 10000 + MINOR * 100 + PATCH`, so 4.2.0 is 40200: F-Droid shows them as the release notes. The workflow refuses a version that is not above the latest release or has no changelog, builds the signed APK without running the tests again (they ran on the PR before it merged), and publishes `anteater-X.Y.Z.apk` and its SHA-256 as the release `vX.Y.Z`. Install it with `adb install -r`, or open it on the phone.
+Releases are manual: on GitHub, Actions → release → Run workflow, on `main`. Before it, merge to `main` a change that sets `versionName` (`MAJOR.MINOR.PATCH`) and `versionCode` in [`version.properties`](version.properties) and adds `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and the `it-IT` one (at most 500 characters each, and not empty), where the version code is `MAJOR * 10000 + MINOR * 100 + PATCH`, so 4.2.0 is 40200: F-Droid shows them as the release notes. The workflow refuses a version that is not above the latest release, a version code that does not match the name, or a missing changelog, builds the signed APK without running the tests again (they ran on the PR before it merged), and publishes `anteater-X.Y.Z.apk` and its SHA-256 as the release `vX.Y.Z`. Install it with `adb install -r`, or open it on the phone.
 
 Every release is signed with the same key, so each one installs over the previous one. It lives in the repository secrets `ANDROID_KEYSTORE_BASE64` (the PKCS12 keystore, in base64), `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`. Keep a copy of the keystore and its password outside GitHub: with a lost key, the next release can only be installed after uninstalling the app, which drops its index. The trash is on shared storage and survives.
 
 A debug build is signed with another key, so it can't be installed over a release, or the other way round, without uninstalling first.
+
+### F-Droid
+
+The release APK is reproducible: two clean `assembleRelease` builds of the same commit, from different folders, give the same unsigned APK byte for byte, and `apksigcopier compare` accepts a signed release against an unsigned rebuild. So the `fdroiddata` recipe can list `Binaries:` and F-Droid ships the APK signed with the release key, which installs over a GitHub release. The recipe needs:
+
+- `UpdateCheckMode: Tags`, `AutoUpdateMode: Version` and `UpdateCheckData: android/version.properties|versionCode=(\d+)|.|versionName=(.*)`.
+- `subdir: android/app`, `gradle: [yes]`, and `Binaries: https://github.com/Bert0ns/anteater/releases/download/v%v/anteater-%v.apk` with `AllowedAPKSigningKeys` set to the release key's SHA-256.
+- No `gradleprops`: the version comes from `version.properties`.
+- `nativecode: arm64-v8a`: `abiFilters` keeps only the phones' ABI of ONNX Runtime's native library.
+
+The build needs JDK 21 (the release workflow's), Gradle 9.8.1 through the wrapper, AGP 9.4.1 and the SDK 37 platform. Whether F-Droid's buildserver offers all of them, and whether its JDK gives the same bytes as the release workflow's, is checked on the first `fdroiddata` build (#655).
 
 ## Layout
 

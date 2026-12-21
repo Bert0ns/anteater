@@ -1,6 +1,7 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Properties
 import java.util.zip.ZipFile
 
 plugins {
@@ -12,21 +13,8 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
-// Release and benchmark builds (or debug builds with -PgitVersion) take the latest release tag:
-// "3.0.0", then "3.0.0-12-g687d204" after it, "-dirty" with local edits. Debug builds default to
-// "dev" so edits and commits don't invalidate the configuration cache or manifest/test caches.
-// Without git or the tags (a shallow checkout, a source archive) the build falls back to 0.1.0.
-// sh keeps a missing git from failing the build: Gradle can't catch a process that does not start.
-val gitVersionName: Provider<String> =
-    providers
-        .exec {
-            commandLine("sh", "-c", "git describe --tags --match 'v*' --dirty 2>/dev/null || true")
-        }.standardOutput.asText
-        .map {
-            it.trim().removePrefix("v").ifEmpty { "0.1.0" }
-        }
-val explicitVersionName: Provider<String> = providers.gradleProperty("versionName")
-val useGitVersionOnDebug: Boolean = providers.gradleProperty("gitVersion").isPresent
+// The version every build carries, so local, CI and F-Droid builds of a commit agree (android/README.md, Release).
+val appVersion = Properties().apply { rootProject.file("version.properties").inputStream().use(::load) }
 
 android {
     namespace = "io.github.bert0ns.anteater"
@@ -44,9 +32,8 @@ android {
         minSdk = 30 // Android 11: scoped storage rules and MANAGE_EXTERNAL_STORAGE (design §4, §9)
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // The release workflow sets both from the version it publishes.
-        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
-        versionName = explicitVersionName.orNull ?: "dev"
+        versionCode = appVersion.getProperty("versionCode").toInt()
+        versionName = appVersion.getProperty("versionName")
         // ONNX Runtime ships a 35 MB native library per ABI: only phones' is kept.
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -528,9 +515,6 @@ val generateLicenses = tasks.register<GenerateLicenses>("generateLicenses") {
 
 androidComponents {
     onVariants { variant ->
-        if (!explicitVersionName.isPresent && (variant.name in setOf("release", "benchmark") || (variant.name == "debug" && useGitVersionOnDebug))) {
-            variant.outputs.forEach { it.versionName.set(gitVersionName) }
-        }
         // The baselineprofile plugin's build types go on a phone beside the real app, never over it.
         if (variant.name !in setOf("debug", "release", "benchmark")) variant.applicationId.set("io.github.bert0ns.anteater.profile")
         // The plugin points the source set of its build type at release's manifest, so this one has to be added here.

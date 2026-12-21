@@ -69,7 +69,7 @@ class SettingsScreenTest {
         assertEquals(2, compose.onAllNodesWithText("Settings").fetchSemanticsNodes().size)
         // The uninstall note is supporting text of the retention.
         compose.onNodeWithText("Uninstalling keeps the trash folder, so empty it first.").assertIsDisplayed()
-        // The release workflow sets the version, so it can't be a literal here.
+        // android/version.properties sets the version, so it can't be a literal here.
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Version $version"))
         compose.onNodeWithText("Version $version").assertIsDisplayed()
