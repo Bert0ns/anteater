@@ -32,6 +32,11 @@ android {
     namespace = "io.github.bert0ns.anteater"
     compileSdk = 37
 
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     defaultConfig {
         applicationId = "io.github.bert0ns.anteater"
         // -PapplicationIdSuffix=.heiccheck installs beside the app on the phone, for the device tests run by hand.
