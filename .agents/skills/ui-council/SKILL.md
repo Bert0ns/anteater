@@ -43,7 +43,7 @@ Run them in parallel, each in a worktree thread at the commit under review. Each
 
 | Member | Report |
 |---|---|
-| Opus 5.5 medium | `opus.md` |
+| Opus 5.6 medium | `opus.md` |
 | Gemini 3.8 Flash high | `gemini.md` |
 
 They come from different providers, because their blind spots differ. When one is out of credits, take a model of the same tier in `AGENTS.md`, from another provider if possible. The council takes two of the three agent slots. If a member ends its turn before its report is complete, nudge it.

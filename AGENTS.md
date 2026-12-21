@@ -51,10 +51,10 @@ Project skills live in [`.agents/skills/`](.agents/skills/) (`.claude/skills/` h
 | Tier | Models | Use them for |
 |---|---|---|
 | Light | Haiku 5.5 high, Codex Luna high | Small mechanical edits, translations, formatting, trivial fixes, and quick lookups |
-| Workers | Sonnet 5.5 high, Gemini 4 Hydrogen high | Most features and fixes, UI changes, tests and docs |
-| Strong | Opus 5.5 medium or high, Gemini 4 Argon medium or high, Gemini 4 Neon medium or high | The ranker and its scoring, concurrency and the scan worker, database migrations, design decisions, performance work whose output must not change, and tasks a worker got wrong |
+| Workers | Sonnet 5.6 high, Gemini 4 Hydrogen high | Most features and fixes, UI changes, tests and docs |
+| Strong | Opus 5.6 medium or high, Gemini 4 Argon medium or high, Gemini 4 Neon medium or high | The ranker and its scoring, concurrency and the scan worker, database migrations, design decisions, performance work whose output must not change, and tasks a worker got wrong |
 
-- Gemini 4 Hydrogen high gets simpler worker tasks than Sonnet 5.5 high. Opus 5.5 medium fits moderate logic changes, and Opus 5.5 high, Gemini 4 Argon or Gemini 4 Neon the hardest ones. Heavy phone work (installing builds, driving the app, measuring) needs at least Opus 5.5 medium.
+- Gemini 4 Hydrogen high gets simpler worker tasks than Sonnet 5.6 high. Opus 5.6 medium fits moderate logic changes, and Opus 5.6 high, Gemini 4 Argon or Gemini 4 Neon the hardest ones. Heavy phone work (installing builds, driving the app, measuring) needs at least Opus 5.6 medium.
 - Reviews use `code-review` with a different model from the author (another provider when possible), at the tier that matches the change's difficulty. Editing `docs/design.md` alone takes a worker; a new design decision takes a strong model. Re-checking review fixes takes a worker. If a model is out of credits, pick another in the same tier.
 - In T3 Code, start each issue as its own top-level thread in a worktree, not a subagent or delegated task. Reviews and review-fix checks can run as delegated tasks.
 
