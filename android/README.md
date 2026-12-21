@@ -268,14 +268,24 @@ A debug build is signed with another key, so it can't be installed over a releas
 
 ### F-Droid
 
-The release APK is reproducible: two clean `assembleRelease` builds of the same commit, from different folders, give the same unsigned APK byte for byte, and `apksigcopier compare` accepts a signed release against an unsigned rebuild. So the `fdroiddata` recipe can list `Binaries:` and F-Droid ships the APK signed with the release key, which installs over a GitHub release. The recipe needs:
+The release APK builds reproducibly, so the `fdroiddata` recipe can list `Binaries:`, and F-Droid then ships the APK signed with the release key, which installs over a GitHub release. What was checked (#653):
 
-- `UpdateCheckMode: Tags`, `AutoUpdateMode: Version` and `UpdateCheckData: android/version.properties|versionCode=(\d+)|.|versionName=(.*)`.
+- Two clean `assembleRelease` builds of the same commit, from different folders, give the same unsigned APK byte for byte.
+- A rebuild of the `v4.1.0` tag on a developer machine (Ubuntu's OpenJDK 21) passes `apksigcopier compare` against the `anteater-4.1.0.apk` that the release workflow built with Temurin 21. F-Droid's buildserver uses Debian's OpenJDK 21, the same OpenJDK build line as Ubuntu's, so it should match too, but only the first F-Droid build of a release confirms it (#655).
+
+The recipe needs:
+
+- `UpdateCheckMode: Tags`, `AutoUpdateMode: Version` and `UpdateCheckData: android/version.properties|versionCode=(\d+)|.|versionName=([0-9.]+)`. The version name pattern stops at the digits, since `checkupdates` does not strip it.
 - `subdir: android/app`, `gradle: [yes]`, and `Binaries: https://github.com/Bert0ns/anteater/releases/download/v%v/anteater-%v.apk` with `AllowedAPKSigningKeys` set to the release key's SHA-256.
-- No `gradleprops`: the version comes from `version.properties`.
-- `nativecode: arm64-v8a`: `abiFilters` keeps only the phones' ABI of ONNX Runtime's native library.
+- No `gradleprops`, since the version comes from `version.properties`.
+- No ABI field. `abiFilters` keeps only `arm64-v8a`, so the APK holds only that ABI of ONNX Runtime's native library, and F-Droid reads its `nativecode` from the APK's `lib/` folder.
 
-The build needs JDK 21 (the release workflow's), Gradle 9.8.1 through the wrapper, AGP 9.4.1 and the SDK 37 platform. Whether F-Droid's buildserver offers all of them, and whether its JDK gives the same bytes as the release workflow's, is checked on the first `fdroiddata` build (#655).
+F-Droid's buildserver (fdroidserver `buildserver/`, Debian trixie) supports the toolchain:
+
+- JDK 21, from `default-jdk-headless`.
+- Gradle 9.8.1, from the wrapper, whose `gradle-9.8.1-bin.zip` checksum is in F-Droid's `gradle-transparency-log`.
+- AGP 9.4.1, which Gradle downloads from Google's Maven repository like any other plugin.
+- The SDK 37 platform, which is not preinstalled (the image stops at `android-33`). Its SDK folder has the licenses accepted and is writable, so AGP downloads the platform during the build.
 
 ## Layout
 
