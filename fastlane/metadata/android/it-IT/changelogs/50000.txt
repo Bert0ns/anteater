@@ -1,0 +1,2 @@
+- Un nuovo modello per le immagini, con licenza open source, trova più foto da eliminare. La prima scansione dopo l'aggiornamento rianalizza tutte le immagini, quindi dura di più.
+- Le pagine dei PDF e i file di testo si aprono a schermo intero, e i PDF si ingrandiscono con due dita o un doppio tocco.
