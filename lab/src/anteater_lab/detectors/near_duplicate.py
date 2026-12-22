@@ -23,17 +23,17 @@ from anteater_lab.model import GROUP_KEY, ROLE_KEY, Category, MediaRef, MediaTyp
 MAX_DISTANCE = 10
 """Hamming distance between 64-bit pHashes that still links two images."""
 NEAR_DUPLICATE_MIN_COSINE = 0.94
-"""Embedding similarity that still links two images. 49 of 50 photos cropped to 75%
-of their area are above it. It links about as many pairs as 0.90 did with MobileCLIP2-S0
-(docs/design.md, section 5)."""
+"""Embedding similarity that still links two images. 45 of 50 photos cropped to 75%
+of their area are above it. It links as many pairs of a phone's photos as 0.90 did with
+MobileCLIP2-S0 (docs/design.md, section 5)."""
 VIDEO_MAX_DURATION_GAP_MS = 100
 """Two videos further apart in length are not compared. A WhatsApp copy and its original had the
 same length on the labeled videos, and a re-encode moves it by an audio frame or two at most
 (docs/design.md, section 5)."""
 VIDEO_MIN_FRAME_COSINE = 0.89
-"""Frame similarity that still links two videos of about one length. It lets through as many
-pairs of photos as 0.80 did with MobileCLIP2-S0, where two labeled copies scored 0.887 and 0.980 and
-no other pair within the length gap was above 0.6 (docs/design.md, section 5)."""
+"""Frame similarity that still links two videos of about one length. Copies of
+60 test clips re-encoded as WhatsApp does score 0.894 or more, and 0.34% of the pairs of different
+clips reach it, before the length gap (docs/design.md, section 5)."""
 _CHUNK = 1024
 
 

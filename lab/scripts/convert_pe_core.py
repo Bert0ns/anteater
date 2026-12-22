@@ -6,10 +6,11 @@
 #     "onnxruntime==1.32.0",
 #     "onnxscript==0.7.2",
 #     "open_clip_torch==4.3.0",
-#     "pillow-heif>=1.8.1",
+#     "huggingface-hub==2.8.0",
+#     "pillow-heif==1.9.0",
 #     "timm==1.0.32",
 #     "torch==2.16.0",
-#     "torchvision",
+#     "torchvision==0.29.2",
 # ]
 #
 # [[tool.uv.index]]
@@ -141,6 +142,7 @@ def export_images(model: torch.nn.Module, path: Path) -> None:
     assert len(blocks) == 12, f"timm changed its attention: {len(blocks)} blocks found"
     for block in blocks:
         assert isinstance(block.q_norm, torch.nn.Identity) and not block.rotate_half
+        assert isinstance(block.k_norm, torch.nn.Identity)
         block.forward = types.MethodType(attention, block)
     program = torch.onnx.export(
         encoder,

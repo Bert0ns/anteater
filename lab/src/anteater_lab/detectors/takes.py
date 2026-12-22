@@ -22,8 +22,8 @@ TAKES_MAX_GAP_MS = 300000
 groups 95 camera videos in 34 groups, against 53 in 18 at one minute (#172)."""
 TAKES_MIN_COSINE = 0.81
 """Two takes whose closest frames are below this are different subjects. Recall first: it
-lets through as many pairs of photos as 0.50 did with MobileCLIP2-S0, which every half of a labeled
-clip, the closest thing to two takes of a moment, was above (docs/design.md, section 5)."""
+lets through about as many pairs of photos as 0.50 did with MobileCLIP2-S0, which every half of a
+labeled clip, the closest thing to two takes of a moment, was above (docs/design.md, section 5)."""
 SHORT_TAKE_RATIO = 0.5
 """A take at most this share of the next take's length reads as a failed start."""
 

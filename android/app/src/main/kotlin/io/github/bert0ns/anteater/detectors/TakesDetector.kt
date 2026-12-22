@@ -18,7 +18,7 @@ import java.io.File
 const val TAKES_MAX_GAP_MS = 300000
 
 /**
- * Two takes whose closest frames are below this are different subjects. Recall first: it lets through as many pairs of
+ * Two takes whose closest frames are below this are different subjects. Recall first: it lets through about as many pairs of
  * photos as 0.50 did with MobileCLIP2-S0, which every half of a labeled clip, the closest thing to two takes of a moment,
  * was above (docs/design.md §5).
  */

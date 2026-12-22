@@ -283,7 +283,7 @@ val downloadPeCore = tasks.register<DownloadModel>("downloadPeCore") {
 
 /**
  * Generates the bundled open-source notice asset (`licenses.json`) for all runtime dependencies and
- * ML models, plus `ppocr/LICENSE` alongside the PP-OCRv4 binary (docs/design.md §5, §8).
+ * ML models, plus the licenses of PE-Core and PP-OCRv4 beside their files (docs/design.md §5, §8).
  */
 @CacheableTask
 abstract class GenerateLicenses : DefaultTask() {
@@ -443,6 +443,8 @@ abstract class GenerateLicenses : DefaultTask() {
         val assetOut = outputDirectory.file("licenses.json").get().asFile
         assetOut.parentFile.mkdirs()
         assetOut.writeText(json)
+
+        outputDirectory.file("pe_core_t16_256.LICENSE").get().asFile.writeText("$peCoreText\n")
 
         val ppocrLicenseOut = resourcesDirectory.file("ppocr/LICENSE").get().asFile
         ppocrLicenseOut.parentFile.mkdirs()

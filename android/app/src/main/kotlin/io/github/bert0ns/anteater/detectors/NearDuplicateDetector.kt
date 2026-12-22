@@ -26,8 +26,8 @@ import java.util.Locale
 const val MAX_DISTANCE = 10
 
 /**
- * Embedding similarity that still links two images. 49 of 50 photos cropped to 75% of their
- * area are above it. It links about as many pairs as 0.90 did with MobileCLIP2-S0
+ * Embedding similarity that still links two images. 45 of 50 photos cropped to 75% of their
+ * area are above it. It links as many pairs of a phone's photos as 0.90 did with MobileCLIP2-S0
  * (docs/design.md, section 5).
  */
 const val NEAR_DUPLICATE_MIN_COSINE = 0.94f
@@ -38,7 +38,7 @@ const val NEAR_DUPLICATE_MIN_COSINE = 0.94f
  */
 const val VIDEO_MAX_DURATION_GAP_MS = 100
 
-/** Frame similarity that still links two videos of about one length. It lets through as many pairs of photos as 0.80 did with MobileCLIP2-S0, where two labeled copies scored 0.887 and 0.980 and no other pair within the length gap was above 0.6 (docs/design.md §5). */
+/** Frame similarity that still links two videos of about one length. Copies of 60 test clips re-encoded as WhatsApp does score 0.894 or more, and 0.34% of the pairs of different clips reach it, before the length gap (docs/design.md §5). */
 const val VIDEO_MIN_FRAME_COSINE = 0.89f
 
 /**

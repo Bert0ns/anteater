@@ -212,7 +212,7 @@ A video signal reuses an image category when it means the same thing: `EXACT_DUP
 
 **Short clips (#395).** A short clip frees little, but the maintainer wants them found to keep the phone tidy: on their phone 68 camera videos of 3 to 10 seconds hold 4.7 GB, and the 153 WhatsApp clips under 10 seconds that MediaStore lists hold 0.3 GB. A 4 second clip of a person can be a memory all the same, so length is evidence and not a verdict. `SHORT_CLIPS` is a group detector that accepts videos only, in the last video step with the other group detectors (§7), and it gives each video shorter than `SHORT_CLIP_MAX_MS` (15 s) one signal whose score combines these pieces, each a chance with its own weight:
 - *Length*, `DURATION_WEIGHT` (0.4) up to `FULL_DURATION_MS` (5 s), fading to 0 at 15 s. A very short clip is the same measure and not another piece.
-- *A photo beside it*: a camera photo (a file in `DCIM`, but not its `Screenshots` folder, where a Samsung saves screenshots) with a capture time at most `PHOTO_WINDOW_MS` (a minute) from the clip's, either side, whose embedding is at least `PHOTO_MIN_COSINE` (0.6) alike a frame of the clip. `captured_at` of both is a local wall clock, which is what §7 kept it for. Without the photo's embedding or the clip's frames, time alone decides, as for `TAKES`. Weight `PHOTO_WEIGHT` (0.5).
+- *A photo beside it*: a camera photo (a file in `DCIM`, but not its `Screenshots` folder, where a Samsung saves screenshots) with a capture time at most `PHOTO_WINDOW_MS` (a minute) from the clip's, either side, whose embedding is at least `PHOTO_MIN_COSINE` (0.84, #649) alike a frame of the clip. `captured_at` of both is a local wall clock, which is what §7 kept it for. Without the photo's embedding or the clip's frames, time alone decides, as for `TAKES`. Weight `PHOTO_WEIGHT` (0.5).
 - *A failed take*: the video has the role `short_take` in the chain `TAKES` builds (§5, #392). The detector calls `TakesDetector` on the same videos and reads its roles, so the chain, its gap and its frame break are not written twice. Weight `TAKE_WEIGHT` (0.6).
 - *Recorded by mistake*: the video is dark, bright, flat or blurred on most frames. It is the larger of the video's own `BAD_EXPOSURE` and `BLURRY` scores, which are the median over the frames (#394), counted when at least `MISTAKE_MIN_SCORE` (0.15, the `BLURRY` threshold for videos) and weighed by `MISTAKE_WEIGHT` (0.8) times that score.
 - *A GIF-style clip*: no audio track, a short side of at most `GIF_MAX_SIDE` (480) and a messaging app's folder. Weight `GIF_WEIGHT` (0.6).
@@ -284,20 +284,31 @@ With about 10,000 images, the embeddings take roughly 20 MB (512 float32 values 
 
 The 113 ms of S16 were measured before the attention was rewritten (below), so it would take less now; at 256 px and with the faster operators it took 37 ms. "Proposed" means `DOCUMENT`, `FORWARDED` or `SCREENSHOT` at the balanced thresholds, which did not change. T16 at 256 px finds what the larger ones find on the trash and costs what the old model did. Two costs are known. More photos are proposed (3.2% of the public COCO photos read as documents before, 8.2% now), which recall over precision accepts. And at the conservative preset `FORWARDED` finds fewer of the trash images (8 of 99 against 24): most of the ones it loses are screenshots of chats and games sent on WhatsApp, which PE-Core puts in the `screenshot` class. Adding that class to `FORWARDED` was considered and dropped, since `SCREENSHOT` is a category of its own. SigLIP2-B32 and DataComp-B32 were left out for their size, and ViTamin-S (LTT) proposed 69 of the 99.
 
-**Thresholds.** PE-Core's cosines sit higher than MobileCLIP2-S0's, so every cosine bar moved. Each new one lets through about as many pairs of the 500 phone photos as the old one did:
+**Thresholds.** PE-Core's cosines sit higher than MobileCLIP2-S0's, so every cosine bar moved, to let through about as many pairs of the 500 phone photos as the old one did (124,750 pairs, decoded as in a scan):
 
-| | before | now |
+| | before | pairs | now | pairs |
+|---|---|---|---|---|
+| `NEAR_DUPLICATE_MIN_COSINE` | 0.90 | 80 | 0.94 | 80 |
+| `VIDEO_MIN_FRAME_COSINE`, `BURST_MIN_COSINE`, the labeling tool's `CLUSTER_COSINE` | 0.80 | 187 | 0.89 | 311 |
+| `PHOTO_MIN_COSINE` | 0.60 | 1,079 | 0.84 | 1,275 |
+| `TAKES_MIN_COSINE` | 0.50 | 2,657 | 0.81 | 3,104 |
+
+The bar of 0.89 is looser than the old one on purpose, since PE-Core reacts more than MobileCLIP2-S0 to a loss of detail, and the copies of a video lose the most. The labeled videos are gone, so it was checked on 60 clips of 4 s made by panning over camera photos at 1080p and 14 Mbit/s, each re-encoded at 848×480 and 1.5 or 0.6 Mbit/s as WhatsApp does. All 120 copies stay linked to their original (0.894 at the lowest), where the old model and bar linked 108. Of the pairs of different clips 0.34% pass, against 0.20%, and the 100 ms length rule still applies to them. No real video has checked it.
+
+On 50 public photos, a perceptual hash or a cosine of 0.94 links these copies, against the old model at 0.90:
+
+| | MobileCLIP2-S0 | PE-Core-T16 |
 |---|---|---|
-| `NEAR_DUPLICATE_MIN_COSINE` | 0.90 | 0.94 |
-| `VIDEO_MIN_FRAME_COSINE`, `BURST_MIN_COSINE`, the labeling tool's `CLUSTER_COSINE` | 0.80 | 0.89 |
-| `PHOTO_MIN_COSINE` | 0.60 | 0.84 |
-| `TAKES_MIN_COSINE` | 0.50 | 0.81 |
+| recompressed, shrunk to a fifth, or brightened | all | all |
+| cropped to 75% of the area | 50 | 46 |
+| cropped to half | 35 | 28 |
+| with a caption | 45 | 47 |
 
-On 50 public photos, a perceptual hash or a cosine of 0.94 links all the recompressed, shrunk and brightened copies, 96% of the crops to 75% of the area, 74% of the crops to half and 94% of the copies with a caption, against 100%, 72% and 90% for the last three before. The bars for videos come from pairs of photos too: the labeled videos behind the old ones are gone, so no video has checked them. The measurements in the rest of this section that name MobileCLIP or a cosine on a video were made with the old model.
+The hash carries the recompressed and shrunk ones: by cosine alone 2 of 50 recompressed copies pass, against 46 before. So the loss is on copies both cropped and recompressed. Of 60 camera photos cropped to 75% and saved at 800 px as a chat app does, 41 are linked, against 50. A bar of 0.92 would link 57 of them, but it nearly doubles the linked pairs of the phone photos, and most of the new pairs are different photos of one moment, which the review would then propose as copies. The bar stays at 0.94.
 
 **Attention as plain operators.** ONNX Runtime's WebGPU provider has fast fused operators for attention, and the exporter's default graph without them took 47 ms at 384 px. But `MultiHeadAttention` gives wrong results on the phone's Adreno GPU: a cosine of 0.996 with the CPU's embedding at the worst of 16 images. The exported graph multiplies queries, keys and values with plain `MatMul`s, which costs about 1 ms more an image (15.5 against 14.2) and agrees with the CPU to within 1e-6.
 
-**License.** PE-Core is Apache 2.0, and so is the PP-OCRv4 text detector. Apache 2.0 asks for the license text next to a redistributed copy, and for a notice of what was changed. PE-Core's is an asset of the release that holds the model. The pinned RapidOCR revision ships none, so the Android build writes `ppocr/LICENSE` (with the PaddlePaddle and RapidOCR copyright notices and the Apache 2.0 terms) into the APK's resources beside the model and includes PaddleOCR, YuNet, PE-Core-T16 (with its copyright and a line on the conversion), all runtime libraries (including `cryptohash`'s xxHash BSD 2-Clause notice), and ONNX Runtime's `ThirdPartyNotices.txt` in the bundled `licenses.json` asset (#589).
+**License.** PE-Core is Apache 2.0, and so is the PP-OCRv4 text detector. Apache 2.0 asks for the license text next to a redistributed copy, and for a notice of what was changed. PE-Core's is an asset of the release that holds the model, and the Android build writes `pe_core_t16_256.LICENSE` beside the model in the APK's assets. The pinned RapidOCR revision ships none, so the build writes `ppocr/LICENSE` (with the PaddlePaddle and RapidOCR copyright notices and the Apache 2.0 terms) into the APK's resources beside that model. It includes PaddleOCR, YuNet, PE-Core-T16 (with its copyright and a line on the conversion), all runtime libraries (including `cryptohash`'s xxHash BSD 2-Clause notice), and ONNX Runtime's `ThirdPartyNotices.txt` in the bundled `licenses.json` asset (#589).
 
 **Phones that scanned with the old model.** Vectors of two models cannot be compared, and the model is part of the key of a stored vector, so the old ones would stay in the index and never be read. The Room migration from 15 to 16 deletes them, for images and video frames. The next scan embeds every image again, and samples the video frames again when videos are scanned. `DOCUMENT`, `FORWARDED`, `NEAR_DUPLICATE`, `BURST`, `TAKES` and `SHORT_CLIPS` got a new version, so their results are computed again too. The user's decisions (§6.3), hashes and metadata stay. The lab's schema did not change: its index can be deleted and scanned again.
 
