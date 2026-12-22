@@ -2,6 +2,7 @@
 package io.github.bert0ns.anteater.ui
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.animation.core.AnimationState
@@ -79,7 +80,13 @@ private const val SHARPEN_DELAY_MS = 150L
 private const val FLING_REST_MS = 40L
 
 /** The [rect] of a page that is on screen, in the pixels of the whole page at the zoom, which is [page] large. */
-internal data class PagePart(val page: IntSize, val rect: IntRect)
+internal data class PagePart(val page: IntSize, val rect: IntRect) {
+    /** From the points of a page of [width] by [height] to the pixels of a bitmap of [rect]. */
+    fun matrix(width: Int, height: Int) = Matrix().apply {
+        setScale(page.width.toFloat() / width, page.height.toFloat() / height)
+        postTranslate(-rect.left.toFloat(), -rect.top.toFloat())
+    }
+}
 
 /** A [part] of a page drawn at the zoom it was asked for. */
 internal class SharpPart(val part: PagePart, val bitmap: Bitmap)
@@ -111,10 +118,12 @@ private fun LazyListState.visiblePart(index: Int, zoom: Zoom): PagePart? {
     return visiblePart(IntSize(info.viewportSize.width, item.size), (item.offset - info.viewportStartOffset).toFloat(), zoom.size, zoom.scale, zoom.offset)
 }
 
-/** Zooms and pans, and scrolls the list by what is left of a pan once the view is at the edge of what the list lays out. */
-private fun LazyListState.transform(zoom: Zoom, centroid: Offset, pan: Offset, by: Float) {
+/** Zooms and pans, and scrolls the list by what is left of a pan once the view is at the edge of what the list lays out. Returns whether the pages moved. */
+private fun LazyListState.transform(zoom: Zoom, centroid: Offset, pan: Offset, by: Float): Boolean {
+    val before = zoom.offset
     val rest = zoom.transform(centroid, pan, by)
-    if (rest.y != 0f) dispatchRawDelta(-rest.y / zoom.scale)
+    val scrolled = if (rest.y != 0f) dispatchRawDelta(-rest.y / zoom.scale) else 0f
+    return scrolled != 0f || zoom.offset != before
 }
 
 /**
@@ -152,14 +161,17 @@ private fun Modifier.pageGestures(zoom: Zoom, list: LazyListState, scope: Corout
                     panned += pan
                     lastMove = event.changes[0].uptimeMillis
                     tracker.addPosition(lastMove, panned)
-                } else if (!pressed && dragging && zoom.scale > 1f && event.changes[0].uptimeMillis - lastMove < FLING_REST_MS) {
+                    // A lift that comes consumed is a gesture the system took over: it has no fling.
+                } else if (!pressed && dragging && zoom.scale > 1f && event.changes.none { it.isConsumed } && event.changes[0].uptimeMillis - lastMove < FLING_REST_MS) {
                     val limit = viewConfiguration.maximumFlingVelocity
                     val velocity = tracker.calculateVelocity(Velocity(limit, limit))
                     fling = scope.launch {
                         var last = Offset.Zero
                         AnimationState(Offset.VectorConverter, Offset.Zero, Offset(velocity.x, velocity.y)).animateDecay(decay) {
-                            list.transform(zoom, Offset.Zero, value - last, 1f)
+                            val step = value - last
                             last = value
+                            // At the edge it ends, or it would take the taps that follow as fingers that stop it.
+                            if (step != Offset.Zero && !list.transform(zoom, Offset.Zero, step, 1f)) cancelAnimation()
                         }
                     }
                 }

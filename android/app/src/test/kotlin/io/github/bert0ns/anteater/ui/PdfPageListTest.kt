@@ -19,6 +19,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -140,6 +141,49 @@ class PdfPageListTest {
         }
 
         assertTrue("rested $rested, flung ${position() - again}", list.firstVisibleItemIndex > 0 || position() - again > rested * 1.2f)
+    }
+
+    @Test
+    fun `a tap soon after a fling reaches the end of the last page is told`() {
+        show(pages = 2)
+        touch { doubleClick(center) }
+        repeat(15) { touch { swipeUp() } }
+        assertTrue(!list.canScrollForward)
+        compose.mainClock.autoAdvance = false
+        val pages = compose.onNodeWithTag("pages")
+
+        pages.performTouchInput { swipe(center, center - Offset(0f, 100f), durationMillis = 50) }
+        compose.mainClock.advanceTimeBy(200)
+        pages.performTouchInput { click() }
+        compose.mainClock.advanceTimeBy(1_000)
+
+        assertEquals(1, taps)
+    }
+
+    @Test
+    fun `a drag the system takes over does not fling`() {
+        show()
+        touch { doubleClick(center) }
+        touch {
+            down(center)
+            repeat(5) { moveBy(Offset(0f, -10f), delayMillis = 10) }
+        }
+        val before = list.firstVisibleItemIndex to position()
+
+        touch { cancel() }
+        compose.mainClock.advanceTimeBy(1_000)
+
+        assertEquals(before, list.firstVisibleItemIndex to position())
+    }
+
+    @Test
+    fun `the corners of a part are the corners of its bitmap`() {
+        val part = PagePart(IntSize(4000, 5600), IntRect(500, 300, 1500, 2300))
+        val corners = floatArrayOf(500f / 8, 300f / 8, 1500f / 8, 2300f / 8) // a page of 500 x 700 points, at 8 pixels to a point
+
+        part.matrix(500, 700).mapPoints(corners)
+
+        assertArrayEquals(floatArrayOf(0f, 0f, 1000f, 2000f), corners, 0.01f)
     }
 
     @Test

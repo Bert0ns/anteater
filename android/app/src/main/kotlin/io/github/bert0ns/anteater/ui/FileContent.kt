@@ -3,7 +3,6 @@ package io.github.bert0ns.anteater.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color.WHITE
-import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.layout.PaddingValues
@@ -140,11 +139,7 @@ private class OpenPdf(file: File) {
     suspend fun renderPart(index: Int, part: PagePart): Bitmap? = draw(index) { page ->
         createBitmap(part.rect.width, part.rect.height).also {
             it.eraseColor(WHITE)
-            val matrix = Matrix().apply {
-                setScale(part.page.width.toFloat() / page.width, part.page.height.toFloat() / page.height)
-                postTranslate(-part.rect.left.toFloat(), -part.rect.top.toFloat())
-            }
-            page.render(it, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            page.render(it, null, part.matrix(page.width, page.height), PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
         }
     }
 
