@@ -67,12 +67,13 @@ internal fun FileFullSize(
 private fun FileKindPage(file: FileView, onClose: () -> Unit) {
     val bar = LocalFullSizeBar.current
     val tapLabel = if (bar.screenReader) stringResource(R.string.close) else null
+    val tap = { if (bar.tapPhoto()) onClose() }
     Box(
         Modifier.fillMaxSize()
             .swipeBar(bar, onClose, closesAtOnce = true)
-            .clickable(interactionSource = null, indication = null, onClickLabel = tapLabel) { if (bar.tapPhoto()) onClose() },
+            .clickable(interactionSource = null, indication = null, onClickLabel = tapLabel, onClick = tap),
         contentAlignment = Alignment.Center,
     ) {
-        FileContentPage(file) { Icon(painterResource(iconOf(file.original)), null, Modifier.size(128.dp), tint = Color.White) }
+        FileContentPage(file, tap) { Icon(painterResource(iconOf(file.original)), null, Modifier.size(128.dp), tint = Color.White) }
     }
 }

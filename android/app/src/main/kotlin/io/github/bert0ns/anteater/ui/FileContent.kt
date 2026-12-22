@@ -3,17 +3,12 @@ package io.github.bert0ns.anteater.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color.WHITE
+import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -27,8 +22,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -72,11 +65,11 @@ internal fun readText(file: File, limit: Int = TEXT_LIMIT): TextPreview {
     return TextPreview(String(bytes, 0, min(bytes.size, limit), Charsets.UTF_8), cut = bytes.size > limit)
 }
 
-/** The content of [file] over the black of the viewer, or [fallback] when it has none or cannot be read. */
+/** The content of [file] over the black of the viewer, or [fallback] when it has none or cannot be read. Pages that zoom see a tap first, to tell it from a double tap, and call [onTap]. */
 @Composable
-internal fun FileContentPage(file: FileView, fallback: @Composable () -> Unit) {
+internal fun FileContentPage(file: FileView, onTap: () -> Unit, fallback: @Composable () -> Unit) {
     when (contentOf(file.original.path)) {
-        FileContent.PDF -> PdfPages(File(file.path), fallback)
+        FileContent.PDF -> PdfPages(File(file.path), onTap, fallback)
         FileContent.TEXT -> TextPage(File(file.path), fallback)
         FileContent.NONE -> fallback()
     }
@@ -107,7 +100,7 @@ private fun TextPage(file: File, fallback: @Composable () -> Unit) {
 }
 
 /** The room a page leaves at the bottom for the bar of the viewer. */
-private val BAR_ROOM = 200.dp
+internal val BAR_ROOM = 200.dp
 
 /**
  * A PDF opened for reading. A [PdfRenderer] draws one page at a time, so [render] and [close] take turns on a lock a cancelled
@@ -134,20 +127,30 @@ private class OpenPdf(file: File) {
     }
 
     /** Page [index] as a bitmap [width] pixels wide, or null when it cannot be drawn or the PDF is closed. */
-    suspend fun render(index: Int, width: Int): Bitmap? = lock.withLock {
-        if (closed) return null
-        withContext(Dispatchers.IO) {
-            runCatching {
-                renderer.openPage(index).use { page ->
-                    // Capped, so a page of a poster does not ask for a bitmap that cannot exist.
-                    val scale = min(width.toFloat() / page.width, MAX_PAGE_PX.toFloat() / page.height)
-                    createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1)).also {
-                        it.eraseColor(WHITE)
-                        page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    }
-                }
-            }.getOrNull()
+    suspend fun render(index: Int, width: Int): Bitmap? = draw(index) { page ->
+        // Capped, so a page of a poster does not ask for a bitmap that cannot exist.
+        val scale = min(width.toFloat() / page.width, MAX_PAGE_PX.toFloat() / page.height)
+        createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1)).also {
+            it.eraseColor(WHITE)
+            page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
         }
+    }
+
+    /** The [part] of page [index] a zoom shows, as a bitmap of its size, or null when it cannot be drawn or the PDF is closed. */
+    suspend fun renderPart(index: Int, part: PagePart): Bitmap? = draw(index) { page ->
+        createBitmap(part.rect.width, part.rect.height).also {
+            it.eraseColor(WHITE)
+            val matrix = Matrix().apply {
+                setScale(part.page.width.toFloat() / page.width, part.page.height.toFloat() / page.height)
+                postTranslate(-part.rect.left.toFloat(), -part.rect.top.toFloat())
+            }
+            page.render(it, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        }
+    }
+
+    private suspend fun draw(index: Int, draw: (PdfRenderer.Page) -> Bitmap): Bitmap? = lock.withLock {
+        if (closed) return null
+        withContext(Dispatchers.IO) { runCatching { renderer.openPage(index).use(draw) }.getOrNull() }
     }
 
     /** Closes the PDF once the page being drawn is done. Never on the caller's thread: it is the last of the screen's work. */
@@ -170,18 +173,8 @@ private const val MAX_PAGE_PX = 4096
 /** The width over the height of a page, or that of an A4 page for a PDF that gives a page no size. */
 internal fun pageAspect(width: Int, height: Int): Float = if (width > 0 && height > 0) width.toFloat() / height else 210f / 297f
 
-/** Page [index] of [count] as a white sheet of the shape [aspect], with its [bitmap] once drawn. Its own node for a screen reader, whatever holds it. */
 @Composable
-internal fun PdfPage(index: Int, count: Int, aspect: Float, bitmap: Bitmap?) {
-    Box(Modifier.fillMaxWidth().aspectRatio(aspect).background(Color.White).semantics(mergeDescendants = true) {}) {
-        bitmap?.let {
-            Image(it.asImageBitmap(), stringResource(R.string.file_pdf_page, index + 1, count), Modifier.fillMaxSize(), contentScale = ContentScale.FillWidth)
-        }
-    }
-}
-
-@Composable
-private fun PdfPages(file: File, fallback: @Composable () -> Unit) {
+private fun PdfPages(file: File, onTap: () -> Unit, fallback: @Composable () -> Unit) {
     // A PDF the renderer refuses, such as one with a password, is a failed result: the icon stays.
     val opened by produceState<Result<OpenPdf>?>(null, file) {
         var pdf: OpenPdf? = null
@@ -199,15 +192,5 @@ private fun PdfPages(file: File, fallback: @Composable () -> Unit) {
         return
     }
     val width = LocalResources.current.displayMetrics.widthPixels
-    LazyColumn(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-        contentPadding = PaddingValues(top = 64.dp, bottom = BAR_ROOM),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(pdf.aspects.size) { index ->
-            val page by produceState<Bitmap?>(null, index, width) { value = pdf.render(index, width) }
-            // The white page keeps its room before it is drawn, so only the pages on screen are asked for.
-            PdfPage(index, pdf.aspects.size, pdf.aspects[index], page)
-        }
-    }
+    PdfPageList(pdf.aspects, width, onTap, pdf::render, pdf::renderPart)
 }

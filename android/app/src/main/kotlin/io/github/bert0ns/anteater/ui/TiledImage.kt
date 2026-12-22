@@ -91,14 +91,15 @@ internal class Zoom(private val image: IntSize, private val maxScale: Float? = n
     /** The zoom as a share of the original's full resolution: 1 is one screen pixel for each pixel of the photo. */
     val share get() = scale * fitScale(image, size)
 
-    /** Keeps the point under [centroid] where it is while zooming, then pans, and never shows past the photo's edge. */
-    fun transform(centroid: Offset, pan: Offset, zoom: Float) {
+    /** Keeps the point under [centroid] where it is while zooming, then pans, and never shows past the photo's edge. Returns the part of the move the edge stopped. */
+    fun transform(centroid: Offset, pan: Offset, zoom: Float): Offset {
         // The event that lifts the last finger has no finger that was down before: no centroid, and NaN would reach the layer.
-        if (centroid == Offset.Unspecified) return
+        if (centroid == Offset.Unspecified) return Offset.Zero
         val next = (scale * zoom).coerceIn(1f, maxScale ?: max(1f, MAX_SHARE / fitScale(image, size)))
         val moved = centroid - (centroid - offset) * (next / scale) + pan
         scale = next
         offset = Offset(moved.x.coerceIn(size.width * (1 - next), 0f), moved.y.coerceIn(size.height * (1 - next), 0f))
+        return moved - offset
     }
 
     fun reset() {
