@@ -99,7 +99,7 @@ def test_close_embeddings_link_images_the_hash_misses(tmp_path):
     original = save(scene(1), tmp_path / "DCIM/Camera/a.jpg")
     crop = save(scene(1).crop((200, 150, 1400, 1050)), tmp_path / "Pictures/a-crop.jpg")
     other = save(scene(2), tmp_path / "DCIM/Camera/b.jpg")
-    vectors = {original: unit(1, 0), crop: unit(1, 0.4), other: unit(0, 1)}
+    vectors = {original: unit(1, 0), crop: unit(1, 0.3), other: unit(0, 1)}
 
     assert run([original, crop, other]) == {}  # the crop's hash is far from the original
 
@@ -107,7 +107,7 @@ def test_close_embeddings_link_images_the_hash_misses(tmp_path):
 
     assert set(signals) == {original, crop}
     assert signals[crop][0].evidence[ROLE_KEY] == Role.INFERIOR
-    assert float(signals[crop][0].evidence["cosine"]) == pytest.approx(0.928, abs=1e-3)
+    assert float(signals[crop][0].evidence["cosine"]) == pytest.approx(0.958, abs=1e-3)
     assert signals[crop][0].score > 0.5
 
 
@@ -165,8 +165,8 @@ def test_hashes_10_bits_apart_link_and_11_bits_apart_do_not():
     assert apart == {}
 
 
-@pytest.mark.parametrize(("cosine", "linked"), [(0.90, True), (0.89, False)])
-def test_embeddings_link_at_cosine_0_90_and_not_below(cosine, linked):
+@pytest.mark.parametrize(("cosine", "linked"), [(0.94, True), (0.93, False)])
+def test_embeddings_link_at_cosine_0_94_and_not_below(cosine, linked):
     a, b = fake("a", 2000), fake("b", 1000)
     vectors = {a: unit(1), b: unit(cosine, np.sqrt(1 - cosine**2))}
 

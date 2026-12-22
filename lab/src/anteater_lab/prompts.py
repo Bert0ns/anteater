@@ -1,10 +1,10 @@
-"""Zero-shot classes and their MobileCLIP prompts, in one versioned place (docs/design.md, 5).
+"""Zero-shot classes and their PE-Core prompts, in one versioned place (docs/design.md, 5).
 
 The prompt embeddings are generated once and committed in `prompt_embeddings.json`, which
 the Android app ships as is, so it never needs the text encoder. After editing PROMPTS,
 bump VERSION and the version of every detector using them, then regenerate the file:
 
-    uv run python -m anteater_lab.prompts
+    uv run scripts/convert_pe_core.py
 """
 
 import base64
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from anteater_lab import mobileclip
+from anteater_lab import pe_core
 
 VERSION = 1
 PROMPTS = {
@@ -85,7 +85,7 @@ EMBEDDINGS = Path(__file__).with_name("prompt_embeddings.json")
 def classify(embedding: np.ndarray) -> dict[str, tuple[float, str]]:
     """Probability of each class for one image embedding, with the class's best prompt."""
     texts, vectors = _embeddings()
-    probabilities = mobileclip.zero_shot(embedding[None, :], vectors)[0]
+    probabilities = pe_core.zero_shot(embedding[None, :], vectors)[0]
     result = {}
     for name, prompts in PROMPTS.items():
         indices = [texts.index(prompt) for prompt in prompts]
@@ -98,29 +98,12 @@ def classify(embedding: np.ndarray) -> dict[str, tuple[float, str]]:
 @functools.cache
 def _embeddings() -> tuple[list[str], np.ndarray]:
     stored = json.loads(EMBEDDINGS.read_text())
-    if stored["version"] != VERSION or stored["model"] != mobileclip.MODEL_ID:
-        raise RuntimeError(f"{EMBEDDINGS.name} is stale: regenerate it (see anteater_lab.prompts)")
+    if stored["version"] != VERSION or stored["model"] != pe_core.MODEL_ID:
+        raise RuntimeError(
+            f"{EMBEDDINGS.name} is stale: regenerate it (scripts/convert_pe_core.py)"
+        )
     texts = list(stored["prompts"])
     vectors = np.stack(
         [np.frombuffer(base64.b64decode(v), dtype="<f4") for v in stored["prompts"].values()]
     )
     return texts, vectors
-
-
-def generate() -> dict:
-    texts = [prompt for prompts in PROMPTS.values() for prompt in prompts]
-    vectors = mobileclip.MobileClip().embed_texts(texts)
-    return {
-        "version": VERSION,
-        "model": mobileclip.MODEL_ID,
-        "encoding": "base64 of 512 little-endian float32, L2-normalized",
-        "prompts": {
-            text: base64.b64encode(vector.astype("<f4").tobytes()).decode()
-            for text, vector in zip(texts, vectors, strict=True)
-        },
-    }
-
-
-if __name__ == "__main__":
-    EMBEDDINGS.write_text(json.dumps(generate(), indent=1) + "\n")
-    print(f"wrote {EMBEDDINGS}")

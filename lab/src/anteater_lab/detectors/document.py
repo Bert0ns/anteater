@@ -1,6 +1,6 @@
 """DOCUMENT: slides, whiteboards, notes, homework, receipts, printed pages (docs/design.md, 5).
 
-Two pieces of evidence, combined as independent chances (noisy OR): the MobileCLIP
+Two pieces of evidence, combined as independent chances (noisy OR): the PE-Core
 zero-shot class, and how much of the image is text. The text weight saturates at
 FULL_COVERAGE, a page of printed text; photos stay well under 1%.
 """
@@ -18,7 +18,7 @@ TEXT_WEIGHT = 0.8
 
 class DocumentDetector:
     id = "document"
-    version = 3
+    version = 4
     category = Category.DOCUMENT
     """Bump with prompts.VERSION too."""
     uses_embeddings = True

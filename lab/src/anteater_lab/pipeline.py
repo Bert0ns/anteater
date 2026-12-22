@@ -22,7 +22,7 @@ import av
 import numpy as np
 import xxhash
 
-from anteater_lab import hashing, mobileclip
+from anteater_lab import hashing, pe_core
 from anteater_lab.detectors import AnalysisContext, Detector, GroupDetector, blur
 from anteater_lab.detectors.base import Photo, accepted_media_types
 from anteater_lab.detectors.blur import BlurDetector
@@ -124,7 +124,7 @@ class MissingEmbedding(LookupError):
 
 
 class Embedder(Protocol):
-    """Embeds images preprocessed by `mobileclip.preprocess`, as `MobileClip` does."""
+    """Embeds images preprocessed by `pe_core.preprocess`, as `PeCore` does."""
 
     id: str
     version: int
@@ -267,7 +267,7 @@ def _image_steps(
         progress,
         before_embeddings=True,
     )
-    # A sticker is listed under STICKER only (docs/design.md, 8), so neither MobileCLIP nor
+    # A sticker is listed under STICKER only (docs/design.md, 8), so neither PE-Core nor
     # text coverage runs on it.
     embeddable = [i for i in readable if not is_sticker_folder(i.path)]
     # A sticker scanned before those rules keeps results they no longer produce: drop them so
@@ -639,7 +639,7 @@ def _frame_pixels(
     try:
         inputs, measures = {}, {}
         for time_ms, frame in read_frames(video.path, times):
-            inputs[time_ms] = mobileclip.model_input(frame)
+            inputs[time_ms] = pe_core.model_input(frame)
             measures[time_ms] = measure_frame(frame)
         return inputs, measures
     except (UnreadableVideo, av.FFmpegError) as error:
@@ -799,7 +799,7 @@ def _embed(
 
 def _preprocess(image: MediaRef) -> np.ndarray | str:
     try:
-        return mobileclip.preprocess(image.path)
+        return pe_core.preprocess(image.path)
     except Exception as error:
         return _describe(error)
 

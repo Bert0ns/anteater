@@ -157,7 +157,7 @@ class NearDuplicateDetectorTest {
         val other = save(TestImage.texture(800, 600, seed = 2), "DCIM/Camera/b.jpg")
         val vectors = mapOf(
             original to unit(1f, 0f),
-            crop to unit(1f, 0.4f),
+            crop to unit(1f, 0.3f),
             other to unit(0f, 1f),
         )
 
@@ -167,7 +167,7 @@ class NearDuplicateDetectorTest {
 
         assertEquals(setOf(original, crop), signals.keys)
         assertEquals(Role.INFERIOR.value, signals[crop]!![0].evidence[ROLE_KEY])
-        assertEquals(0.928f, signals[crop]!![0].evidence["cosine"]!!.toFloat(), 1e-3f)
+        assertEquals(0.958f, signals[crop]!![0].evidence["cosine"]!!.toFloat(), 1e-3f)
         assertTrue(signals[crop]!![0].score > 0.5f)
     }
 
@@ -238,7 +238,7 @@ class NearDuplicateDetectorTest {
     }
 
     @Test
-    fun `embeddings with cosine 0 90 link and 0 89 do not`() {
+    fun `embeddings with cosine 0 94 link and 0 93 do not`() {
         val a = fake("a", 2000)
         val b = fake("b", 1000)
         val hashes = mapOf(a to base, b to base.inv()) // 64 bits apart: only the embedding can link
@@ -251,8 +251,8 @@ class NearDuplicateDetectorTest {
             ),
         )
 
-        assertEquals(setOf(a, b), cosine(0.90f).keys)
-        assertTrue(cosine(0.89f).isEmpty())
+        assertEquals(setOf(a, b), cosine(0.94f).keys)
+        assertTrue(cosine(0.93f).isEmpty())
     }
 
     @Test

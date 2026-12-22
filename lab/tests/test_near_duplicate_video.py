@@ -191,9 +191,9 @@ def test_a_sent_copy_links_to_a_camera_video_whatever_their_instants():
 def test_frames_at_the_bar_link_and_just_under_it_do_not():
     videos = Videos()
     videos.add("a", length_ms=5000, frames=[[1, 0, 0]])
-    videos.add("b", folder=SENT, length_ms=5000, frames=[[0.81, (1 - 0.81**2) ** 0.5, 0]])
+    videos.add("b", folder=SENT, length_ms=5000, frames=[[0.90, (1 - 0.90**2) ** 0.5, 0]])
     videos.add("c", length_ms=9000, frames=[[1, 0, 0]])
-    videos.add("d", folder=SENT, length_ms=9000, frames=[[0.79, (1 - 0.79**2) ** 0.5, 0]])
+    videos.add("d", folder=SENT, length_ms=9000, frames=[[0.88, (1 - 0.88**2) ** 0.5, 0]])
 
     assert roles(videos.run()) == {"a": Role.BEST, "b": Role.INFERIOR}
 

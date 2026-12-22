@@ -49,17 +49,13 @@ class LicensesScreenTest {
         val notices = Licenses.load(context)
         val byId = notices.associateBy { it.id }
 
-        val mobileClip = byId.getValue("mobileclip2-s0")
-        assertEquals(NoticeKind.MODEL, mobileClip.kind)
-        assertTrue(mobileClip.detail.contains("ONNX"))
-        assertTrue(mobileClip.licenseName.contains("Apple Machine Learning Research Model"))
-        assertTrue(
-            mobileClip.licenseText.startsWith(
-                "Apple Machine Learning Research Model is licensed under the Apple Machine Learning Research Model License Agreement.",
-            ),
-        )
-        assertTrue(mobileClip.licenseText.contains("Derivative notice"))
-        assertTrue(mobileClip.licenseText.contains("Research Purposes"))
+        val peCore = byId.getValue("pe-core-t16")
+        assertEquals(NoticeKind.MODEL, peCore.kind)
+        assertTrue(peCore.detail.contains("ONNX"))
+        assertEquals("Apache License 2.0", peCore.licenseName)
+        assertTrue(peCore.licenseText.contains("Copyright (c) Meta Platforms, Inc. and affiliates."))
+        assertTrue(peCore.licenseText.contains("Changed for Anteater"))
+        assertTrue(peCore.licenseText.contains("Version 2.0, January 2004"))
 
         val ppocr = byId.getValue("ppocr-v4")
         assertEquals(NoticeKind.MODEL, ppocr.kind)
@@ -178,8 +174,8 @@ class LicensesScreenTest {
         // Full-screen view covers the navigation bar and shows Back in the top bar.
         compose.onAllNodesWithText("Compress").assertCountEquals(0)
         compose.onNodeWithText("Open-source licenses").assertIsDisplayed()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("MobileCLIP2-S0").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("MobileCLIP2-S0").assertIsDisplayed()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("PE-Core-T16").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("PE-Core-T16").assertIsDisplayed()
 
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitUntil(5_000) {

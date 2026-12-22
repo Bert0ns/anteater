@@ -4,9 +4,9 @@ import io.github.bert0ns.anteater.detectors.Detector
 import io.github.bert0ns.anteater.detectors.GroupDetector
 import io.github.bert0ns.anteater.folders.isStickerFolder
 import io.github.bert0ns.anteater.index.ImageIndex
-import io.github.bert0ns.anteater.mobileclip.MODEL_ID
-import io.github.bert0ns.anteater.mobileclip.MODEL_VERSION
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.pecore.MODEL_ID
+import io.github.bert0ns.anteater.pecore.MODEL_VERSION
 
 /** The [Failure.step] of an image the model could not embed, and the id of its row. */
 const val EMBEDDING_STEP = "embedding"

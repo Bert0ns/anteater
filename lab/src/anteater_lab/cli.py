@@ -13,8 +13,8 @@ from anteater_lab.evaluation import evaluate, format_report
 from anteater_lab.index import ImageIndex
 from anteater_lab.labeling import LabelingServer, audio_sample, clusters, sample, strata
 from anteater_lab.labels import LabelStore
-from anteater_lab.mobileclip import MobileClip
 from anteater_lab.model import MediaType
+from anteater_lab.pe_core import PeCore
 from anteater_lab.ranker import THRESHOLDS, VIDEO_THRESHOLDS, Ranker
 
 DATA = Path(__file__).resolve().parents[2] / "data"
@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> None:
     scan.add_argument(
         "--no-embeddings",
         action="store_true",
-        help="skip MobileCLIP, so no embeddings and no video frames (no model download)",
+        help="skip PE-Core, so no embeddings and no video frames (no model download)",
     )
     scan.add_argument(
         "--videos", action="store_true", help="also run the video steps, after the image steps"
@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> None:
     args.index.parent.mkdir(parents=True, exist_ok=True)
     with ImageIndex(args.index) as index:
         if args.command == "scan":
-            embedder = None if args.no_embeddings else MobileClip()
+            embedder = None if args.no_embeddings else PeCore()
             _scan(index, args.folder, args.jobs, embedder, args.videos, args.only_videos, args.zone)
         elif args.command == "report":
             _report(index, args.top)
@@ -177,7 +177,7 @@ def _label(
             queue = sample(ranked, size, exclude, seed)
         groups = []
         if grouped and media_type is MediaType.IMAGE:  # no grid shows a video
-            groups = clusters(queue, index.embeddings(MobileClip.id, MobileClip.version))
+            groups = clusters(queue, index.embeddings(PeCore.id, PeCore.version))
         in_groups = {image for group in groups for image in group}
         groups += [[image] for image in queue if image not in in_groups]
         server = LabelingServer(groups, store, port, strata(ranked))

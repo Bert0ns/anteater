@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from anteater_lab import mobileclip, prompts
+from anteater_lab import pe_core, prompts
 from anteater_lab.detectors import AnalysisContext
 from anteater_lab.detectors.document import DocumentDetector
 from anteater_lab.detectors.forwarded import ForwardedDetector
@@ -13,7 +13,6 @@ from anteater_lab.metadata import ImageMetadata
 from anteater_lab.model import Category, MediaRef
 
 STORED = json.loads(prompts.EMBEDDINGS.read_text())
-HAS_MODEL = all((mobileclip.MODELS / name).exists() for name in mobileclip._FILES)
 
 
 def prompt_vector(text):
@@ -30,7 +29,7 @@ def analyze(detector, text, path="/sdcard/Download/a.jpg", camera=False):
 
 def test_stored_embeddings_cover_exactly_the_current_prompts():
     assert STORED["version"] == prompts.VERSION
-    assert STORED["model"] == mobileclip.MODEL_ID
+    assert STORED["model"] == pe_core.MODEL_ID
     assert list(STORED["prompts"]) == [p for ps in prompts.PROMPTS.values() for p in ps]
 
 
@@ -38,15 +37,6 @@ def test_every_prompt_appears_once():
     every = [p for ps in prompts.PROMPTS.values() for p in ps]
 
     assert len(every) == len(set(every))
-
-
-@pytest.mark.skipif(not HAS_MODEL, reason="MobileCLIP files not downloaded into lab/data/models")
-def test_stored_embeddings_match_the_text_encoder():
-    generated = prompts.generate()
-
-    for text, encoded in generated["prompts"].items():
-        expected = np.frombuffer(base64.b64decode(encoded), dtype="<f4")
-        np.testing.assert_allclose(prompt_vector(text), expected, atol=1e-5)
 
 
 def test_class_probabilities_sum_to_one():

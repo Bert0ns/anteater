@@ -2,7 +2,7 @@
 
 YuNet (OpenCV Zoo, MIT license) is a 230 KB ONNX face detector, committed under assets/
 with its license so the Android app can ship the same file. It runs on ONNX Runtime here
-and on Android, like MobileCLIP. The decoding below follows OpenCV's FaceDetectorYN and
+and on Android, like PE-Core. The decoding below follows OpenCV's FaceDetectorYN and
 gives the same boxes.
 """
 

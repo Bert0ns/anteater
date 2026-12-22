@@ -7,7 +7,7 @@ same video into lab/data/, dump the log, and run from lab/:
     uv run python scripts/compare_frames.py data/<video>.mp4 data/frames-log.txt
 
 It prints, for each time, the cosine between the two embeddings and the mean colour and clipped
-share on each side. It needs the MobileCLIP files in lab/data/models/.
+share on each side.
 """
 
 import argparse
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from anteater_lab import frames, mobileclip
+from anteater_lab import frames, pe_core
 
 LINE = re.compile(
     r"frame (\d+) mean ([\d.]+) ([\d.]+) ([\d.]+) clipped ([\d.]+) embedding ([A-Za-z0-9+/=]+)"
@@ -44,8 +44,8 @@ def main() -> None:
     taken = dict(frames.read_frames(args.video, sorted(phone)))
     if missing := sorted(phone.keys() - taken.keys()):
         print(f"the phone kept frames at {missing} ms, which the lab's keyframes do not")
-    vectors = mobileclip.MobileClip().embed_pixels(
-        np.stack([mobileclip.model_input(image) for image in taken.values()])
+    vectors = pe_core.PeCore().embed_pixels(
+        np.stack([pe_core.model_input(image) for image in taken.values()])
     )
     print("time ms  cosine   phone mean RGB      lab mean RGB        phone clip  lab clip")
     for (time_ms, image), vector in zip(taken.items(), vectors, strict=True):

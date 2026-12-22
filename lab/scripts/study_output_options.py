@@ -39,8 +39,8 @@ from anteater_lab.evaluation import CategoryResult, evaluate
 from anteater_lab.folders import is_sticker_folder
 from anteater_lab.index import ImageIndex
 from anteater_lab.labels import Decision, Label, LabelStore
-from anteater_lab.mobileclip import MobileClip
 from anteater_lab.model import Category, IndexedMedia, MediaType, Protection, Signal
+from anteater_lab.pe_core import PeCore
 from anteater_lab.ranker import THRESHOLDS, Ranker
 from anteater_lab.runtime import OnnxRuntime
 
@@ -334,7 +334,7 @@ def _auc(positions: np.ndarray, deletes: np.ndarray) -> float:
 def report(index_path: Path, labels_path: Path, coverage_file: Path, speed_file: Path) -> str:
     with ImageIndex(index_path) as index:
         images = index.indexed_media(MediaType.IMAGE)
-        embeddings = index.embeddings(MobileClip.id, MobileClip.version)
+        embeddings = index.embeddings(PeCore.id, PeCore.version)
     with LabelStore(labels_path) as store:
         labels = store.all()
     coverage = {Path(p): c for p, c in json.loads(coverage_file.read_text()).items()}

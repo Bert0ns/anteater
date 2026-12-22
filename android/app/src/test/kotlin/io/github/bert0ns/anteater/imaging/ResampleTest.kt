@@ -16,11 +16,11 @@ private fun noiseArgb(width: Int, height: Int, seed: Int): Argb {
     return Argb(width, height, IntArray(width * height) { random.nextInt() })
 }
 
-/** Up, down, odd, one pixel wide or high, and the sizes Text and MobileClip ask for. */
+/** Up, down, odd, one pixel wide or high, and the sizes Text and PeCore ask for. */
 private val SIZES = listOf(
     Triple(1000 to 750, 640 to 480, "down, as Text"),
     Triple(1080 to 2400, 288 to 640, "down, a tall screenshot as Text"),
-    Triple(750 to 1000, 256 to 341, "down, as MobileClip"),
+    Triple(750 to 1000, 256 to 341, "down, as PeCore"),
     Triple(333 to 217, 160 to 96, "down, odd sides"),
     Triple(97 to 53, 640 to 352, "up"),
     Triple(31 to 64, 32 to 65, "almost the same"),

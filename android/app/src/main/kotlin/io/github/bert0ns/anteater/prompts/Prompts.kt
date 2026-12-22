@@ -1,15 +1,15 @@
-// Zero-shot classes and their MobileCLIP prompts, in one versioned place (docs/design.md §5).
+// Zero-shot classes and their PE-Core prompts, in one versioned place (docs/design.md §5).
 // Mirrors lab/src/anteater_lab/prompts.py.
 //
 // The prompt embeddings are generated once in the lab and committed there in prompt_embeddings.json,
 // which the build copies into the app as is, so the app never needs the text encoder. After editing
 // PROMPTS, bump VERSION and the version of every detector using them, then regenerate the file in the lab:
 //
-//     uv run python -m anteater_lab.prompts
+//     uv run scripts/convert_pe_core.py
 package io.github.bert0ns.anteater.prompts
 
-import io.github.bert0ns.anteater.mobileclip.MODEL_ID
-import io.github.bert0ns.anteater.mobileclip.zeroShot
+import io.github.bert0ns.anteater.pecore.MODEL_ID
+import io.github.bert0ns.anteater.pecore.zeroShot
 import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder

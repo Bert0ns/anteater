@@ -28,7 +28,7 @@ import io.github.bert0ns.anteater.hashing.perceptualHash as hashPerceptual
 data class AnalysisContext(
     val contentHash: suspend (MediaRef) -> String = { hashFile(it) },
     val perceptualHash: suspend (MediaRef) -> ULong = { hashPerceptual(it) },
-    /** L2-normalized MobileCLIP2-S0 embedding, 512 floats. Throws [MissingEmbedding] when the image has none. */
+    /** L2-normalized PE-Core-T16 embedding, 512 floats. Throws [MissingEmbedding] when the image has none. */
     val embedding: suspend (MediaRef) -> FloatArray = { throw MissingEmbedding(it) },
     /** Throws [io.github.bert0ns.anteater.metadata.UnreadableImage] when the header can't be decoded. */
     val metadata: suspend (MediaRef) -> ImageMetadata = { readMetadata(File(it.path)) },
@@ -64,7 +64,7 @@ data class AnalysisContext(
 data class Photo(
     /** Local time with no zone, as [VideoMetadata.capturedAt] is, so the two compare as wall clocks. */
     val capturedAt: LocalDateTime,
-    /** L2-normalized MobileCLIP embedding, null when the photo has none stored. */
+    /** L2-normalized PE-Core embedding, null when the photo has none stored. */
     val embedding: FloatArray?,
 )
 

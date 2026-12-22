@@ -30,8 +30,8 @@ const val DURATION_WEIGHT = 0.4f
 /** A camera photo this close in time to the clip, either side, reads as the photo the clip was meant to be. */
 const val PHOTO_WINDOW_MS = 60000
 
-/** The closest frame of the clip and the photo must be this alike, when both have an embedding. The 99th percentile of the cosine between a frame and a photo that are not related is 0.62. */
-const val PHOTO_MIN_COSINE = 0.6f
+/** The closest frame of the clip and the photo must be this alike, when both have an embedding. About 99% of the camera photos taken over a day apart are below it (docs/design.md §5). */
+const val PHOTO_MIN_COSINE = 0.84f
 const val PHOTO_WEIGHT = 0.5f
 
 /** A failed take: `TAKES` found a longer take of the same moment after it. */
@@ -54,7 +54,7 @@ const val GIF_MAX_SIDE = 480
 class ShortClipsDetector : GroupDetector {
     override val id = "short_clips"
 
-    override val version = 1
+    override val version = 2
     override val category = Category.SHORT_CLIPS
     override val mediaTypes = setOf(MediaType.VIDEO)
 

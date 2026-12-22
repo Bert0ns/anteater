@@ -1,4 +1,4 @@
-package io.github.bert0ns.anteater.mobileclip
+package io.github.bert0ns.anteater.pecore
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -14,10 +14,10 @@ import java.io.File
 import kotlin.system.measureNanoTime
 
 /**
- * How long MobileCLIP2-S0 takes per image on the phone (docs/design.md §5). The numbers go to
+ * How long PE-Core-T16 takes per image on the phone (docs/design.md §5). The numbers go to
  * logcat under the tag "anteater-speed".
  */
-class MobileClipSpeedDeviceTest {
+class PeCoreSpeedDeviceTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val folder = File(context.cacheDir, "speed-test").apply { mkdirs() }
 
@@ -42,7 +42,7 @@ class MobileClipSpeedDeviceTest {
             Log.i(TAG, "preprocess ${image.name}: ${millis(nanos, rounds)} ms")
         }
 
-        val model = MobileClip { OnnxRuntime(context.assets.open(VISION_MODEL_ASSET).use { it.readBytes() }) }
+        val model = PeCore { OnnxRuntime(context.assets.open(VISION_MODEL_ASSET).use { it.readBytes() }) }
         val load = measureNanoTime { model.embedPixels(listOf(preprocess(images[0]))) }
         Log.i(TAG, "model load and first image: ${millis(load, 1)} ms")
         for (batch in listOf(1, 16)) {

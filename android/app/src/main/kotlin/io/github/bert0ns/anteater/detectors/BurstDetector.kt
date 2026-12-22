@@ -19,7 +19,7 @@ import java.util.Locale
 val MAX_GAP: Duration = Duration.ofSeconds(3)
 
 /** Consecutive shots below this similarity are different subjects, whatever the time. */
-const val BURST_MIN_COSINE = 0.80f
+const val BURST_MIN_COSINE = 0.89f
 
 /**
  * Photos from the same camera whose capture times are at most MAX_GAP apart are chained
@@ -30,7 +30,7 @@ const val BURST_MIN_COSINE = 0.80f
  */
 class BurstDetector : GroupDetector {
     override val id = "burst"
-    override val version = 3
+    override val version = 4
     override val category = Category.BURST
 
     override suspend fun analyze(images: List<MediaRef>, context: AnalysisContext): Map<MediaRef, List<Signal>> {

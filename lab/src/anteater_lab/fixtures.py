@@ -25,9 +25,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from anteater_lab import frames, hashing, mobileclip
+from anteater_lab import frames, hashing, pe_core
 from anteater_lab.detectors import AnalysisContext
-from anteater_lab.detectors.base import Photo
+from anteater_lab.detectors.base import Photo, accepted_media_types
 from anteater_lab.detectors.blur import BlurDetector
 from anteater_lab.detectors.exposure import ExposureDetector
 from anteater_lab.detectors.faces import FaceDetector
@@ -151,11 +151,11 @@ def write_images(root: Path) -> None:
 
 
 def expected(root: Path, embed: bool) -> dict:
-    """What the lab says about the fixture images. Embeddings need the MobileCLIP model."""
+    """What the lab says about the fixture images. Embeddings need the PE-Core model."""
     paths = sorted(p for p in root.rglob("*") if p.is_file() and p.suffix != ".json")
     images = [MediaRef(p, p.stat().st_size, 0) for p in paths]
     metadata = {image: read_metadata(image.path) for image in images}
-    model = mobileclip.MobileClip() if embed else None
+    model = pe_core.PeCore() if embed else None
     vectors = {}
     if model:
         vectors = {i: model.embed_images([i.path])[0] for i in images}
@@ -172,6 +172,8 @@ def expected(root: Path, embed: bool) -> dict:
             with contextlib.suppress(LookupError):  # the detector needs embeddings
                 signals[image] += detector.analyze(image, context)
     for detector in GROUP_DETECTORS:
+        if MediaType.IMAGE not in accepted_media_types(detector):
+            continue  # like the pipeline: ffprobe gives an image a duration of one frame
         for image, found in detector.analyze(images, context).items():
             signals[image] += found
 
@@ -202,18 +204,18 @@ def expected(root: Path, embed: bool) -> dict:
     return {
         "format_version": FORMAT_VERSION,
         "tolerance": TOLERANCE,
-        "embedding_model": mobileclip.MODEL_ID if embed else None,
+        "embedding_model": pe_core.MODEL_ID if embed else None,
         "images": result,
     }
 
 
 def frames_expected() -> dict:
     """The frames the lab samples from each fixture video it reads, and their embeddings."""
-    model = mobileclip.MobileClip()
+    model = pe_core.PeCore()
     videos = {}
     for name, video in json.loads((VIDEOS / "expected.json").read_text())["videos"].items():
         taken = dict(frames.read_frames(VIDEOS / name, frames.frame_times(video["duration_ms"])))
-        pixels = np.stack([mobileclip.model_input(image) for image in taken.values()])
+        pixels = np.stack([pe_core.model_input(image) for image in taken.values()])
         stats = [frames.brightness(image) for image in taken.values()]
         videos[name] = {
             "times_ms": list(taken),
@@ -224,7 +226,7 @@ def frames_expected() -> dict:
         }
     return {
         "tolerance": FRAME_TOLERANCE,
-        "embedding_model": mobileclip.MODEL_ID,
+        "embedding_model": pe_core.MODEL_ID,
         "videos": videos,
     }
 
@@ -254,11 +256,11 @@ TAKE_CLIPS = [
      "duration_ms": 10000},
     {"path": "DCIM/Screen recordings/rec2.mp4", "captured_instant": _at("10:00:40"),
      "duration_ms": 10000},
-    # Frames: c2 has one frame like c1's, c3 looks like neither, and c4 has none.
+    # Frames: c2 has one frame like c1's (a cosine of 0.84), c3 looks like neither, and c4 has none.
     {"path": "DCIM/Camera/c1.mp4", "captured_instant": _at("12:00:00"), "duration_ms": 10000,
      "frames": [[1, 0, 0], [0.6, 0.8, 0]]},
     {"path": "DCIM/Camera/c2.mp4", "captured_instant": _at("12:01:00"), "duration_ms": 10000,
-     "frames": [[0, 0.8, 0.6]]},
+     "frames": [[0.2, 0.9, 0.39]]},
     {"path": "DCIM/Camera/c3.mp4", "captured_instant": _at("12:02:00"), "duration_ms": None,
      "frames": [[1, 0, 0]]},
     {"path": "DCIM/Camera/c4.mp4", "captured_instant": _at("12:03:00"), "duration_ms": 10000},
@@ -305,15 +307,15 @@ NEAR_DUPLICATE_CLIPS = [
      "bitrate": 1000000,
      "frames": [[0.5, 0, 0.87], [0.4, 0.1, 0.9], [0.25, 0.25, 0.93], [0.1, 0.4, 0.9],
                 [0, 0.5, 0.87]]},
-    # One frame each: a cosine of 0.81 links, and 0.79 does not.
+    # One frame each: a cosine of 0.90 links, and 0.88 does not.
     {"path": "DCIM/Camera/bar.mp4", "duration_ms": 5000, "width": 1080, "height": 1920,
      "bitrate": 8000000, "frames": [[1, 0, 0]]},
     {"path": f"{_SENT}/bar-over.mp4", "duration_ms": 5000, "width": 480, "height": 848,
-     "bitrate": 1000000, "frames": [[0.81, 0.5864, 0]]},
+     "bitrate": 1000000, "frames": [[0.9, 0.4359, 0]]},
     {"path": "DCIM/Camera/under.mp4", "duration_ms": 6000, "width": 1080, "height": 1920,
      "bitrate": 8000000, "frames": [[1, 0, 0]]},
     {"path": f"{_SENT}/bar-under.mp4", "duration_ms": 6000, "width": 480, "height": 848,
-     "bitrate": 1000000, "frames": [[0.79, 0.6131, 0]]},
+     "bitrate": 1000000, "frames": [[0.88, 0.475, 0]]},
     # The first and last are further apart than the gap, and link through the middle one.
     {"path": f"{_SENT}/chain-1.mp4", "duration_ms": 30000, "width": 720, "height": 1280,
      "bitrate": 2000000, "frames": [[0, 0.6, 0.8]]},
@@ -450,7 +452,7 @@ SHORT_CLIP_CLIPS = [
     {"path": "DCIM/Camera/one-dark-frame.mp4", "duration_ms": 8000,
      "measures": [_DARK] + [_SHARP] * 4},
     # The edges of the two floors: a score of 0.156 for the dark frames and 0.141, and a closest
-    # frame at a cosine of 0.61 and of 0.59.
+    # frame at a cosine of 0.85 and of 0.83.
     {"path": "DCIM/Camera/just-dark-enough.mp4", "duration_ms": 8000,
      "measures": [_SHARP | {"p95": 84}] * 5},
     {"path": "DCIM/Camera/not-dark-enough.mp4", "duration_ms": 8000,
@@ -477,8 +479,8 @@ SHORT_CLIP_PHOTOS = [
     {"captured_at": "2024-05-01T12:00:10", "embedding": [0, 1, 0]},
     {"captured_at": "2024-05-01T13:00:30", "embedding": None},
     {"captured_at": "2024-05-01T14:00:20", "embedding": None},
-    {"captured_at": "2024-05-01T16:00:30", "embedding": [0.61, 0.79, 0]},
-    {"captured_at": "2024-05-01T17:00:30", "embedding": [0.59, 0.81, 0]},
+    {"captured_at": "2024-05-01T16:00:30", "embedding": [0.85, 0.5268, 0]},
+    {"captured_at": "2024-05-01T17:00:30", "embedding": [0.83, 0.5578, 0]},
 ]  # fmt: skip
 
 

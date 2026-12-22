@@ -24,6 +24,8 @@ _URL = (
     "https://huggingface.co/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173"
     "/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx"
 )
+MODEL = models.MODELS / "ppocr" / "ch_PP-OCRv4_det_infer.onnx"
+"""Where the detector is, once something has downloaded it."""
 _SHA256 = "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9"
 
 
@@ -48,5 +50,4 @@ def text_coverage(path: Path, runtime: ModelRuntime | None = None) -> float:
 @functools.cache
 def _default_runtime() -> OnnxRuntime:
     """One thread: it runs in every pipeline worker process at once."""
-    path = models.fetch(_URL, _SHA256, models.MODELS / "ppocr" / "ch_PP-OCRv4_det_infer.onnx")
-    return OnnxRuntime(path, threads=1)
+    return OnnxRuntime(models.fetch(_URL, _SHA256, MODEL), threads=1)

@@ -43,7 +43,6 @@ import io.github.bert0ns.anteater.metadata.UnreadableVideo
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.metadata.oggDurationMs
 import io.github.bert0ns.anteater.metadata.readMetadata
-import io.github.bert0ns.anteater.mobileclip.preprocess
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.FrameMeasures
 import io.github.bert0ns.anteater.model.GROUP_KEY
@@ -57,6 +56,7 @@ import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.SignalIdentity
 import io.github.bert0ns.anteater.model.toMediaRef
+import io.github.bert0ns.anteater.pecore.preprocess
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.sources.FilesystemMediaSource
@@ -2004,7 +2004,7 @@ class PipelineTest {
         )
     }
 
-    /** Embeds an image as its mean color, padded to MobileCLIP's 512 values. */
+    /** Embeds an image as its mean color, padded to PE-Core's 512 values. */
     private class MeanColorEmbedder(override val version: Int = 1, private val scale: Float = 1f) : Embedder {
         override val id = "mean_color"
 

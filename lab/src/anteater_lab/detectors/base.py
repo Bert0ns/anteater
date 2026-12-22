@@ -45,7 +45,7 @@ class Photo:
     """Local time with no zone, as `VideoMetadata.captured_at` is, so the two compare as wall
     clocks."""
     embedding: np.ndarray | None
-    """L2-normalized MobileCLIP embedding, None when the photo has none stored."""
+    """L2-normalized PE-Core embedding, None when the photo has none stored."""
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ class AnalysisContext:
     content_hash: Callable[[MediaRef], str] = hashing.content_hash
     perceptual_hash: Callable[[MediaRef], int] = hashing.perceptual_hash
     embedding: Callable[[MediaRef], np.ndarray] = lambda image: _embed(image)
-    """L2-normalized MobileCLIP embedding."""
+    """L2-normalized PE-Core embedding."""
     metadata: Callable[[MediaRef], ImageMetadata] = lambda image: read_metadata(image.path)
     """Raises `UnreadableImage` when the header can't be decoded."""
     sharpness: Callable[[MediaRef], float] = lambda image: _peak_variance(image)
@@ -99,9 +99,9 @@ def _peak_variance(image: MediaRef) -> float:
 
 
 def _embed(image: MediaRef) -> np.ndarray:
-    from anteater_lab import mobileclip  # loads ONNX Runtime only when a detector needs it
+    from anteater_lab import pe_core  # loads ONNX Runtime only when a detector needs it
 
-    return mobileclip.default_model().embed_images([image.path])[0]
+    return pe_core.default_model().embed_images([image.path])[0]
 
 
 class Detector(Protocol):

@@ -50,6 +50,7 @@ jobs:
             fi
           done
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "PREVIOUS=v$latest" >> "$GITHUB_ENV"
 
       - name: Write the signing key
         env:
@@ -89,5 +90,7 @@ jobs:
           # R8 renames the classes, so a crash's stack trace needs this file to read.
           mapping="anteater-$VERSION-mapping.txt"
           cp app/build/outputs/mapping/release/mapping.txt "$mapping"
+          # The notes start from the last version, not from a model-* release.
           gh release create "v$VERSION" "$apk" "$apk.sha256" "$mapping" \
-            --target "$GITHUB_SHA" --title "Anteater $VERSION" --generate-notes
+            --target "$GITHUB_SHA" --title "Anteater $VERSION" \
+            --generate-notes --notes-start-tag "$PREVIOUS"

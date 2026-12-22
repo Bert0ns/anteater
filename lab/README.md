@@ -91,7 +91,7 @@ uv run anteater-lab scan data/device    # find and analyze every image under the
 uv run anteater-lab report              # candidates per category, top 10 paths each
 ```
 
-The first `scan` downloads MobileCLIP2-S0 (45 MB) and PP-OCRv4's text detector (5 MB) into `lab/data/models/`; `--no-embeddings` skips it. `scan` stores everything in `lab/data/index.sqlite` as it goes. Run it again after an interruption or after copying new images: it only analyzes what is new or changed, or what a newer detector version has not seen yet. Images that are gone from the folder leave the index. `--jobs` sets the number of worker processes (all cores by default). `scan` finds and records videos without opening them. `--videos` also runs the video steps after the image steps, as the app's daily scan does once "Scan videos" has run, and `--only-videos` runs the walk and the video steps alone, as "Scan videos" does (docs/design.md, section 4). The video steps read the metadata, then take five frames from each video, embed them with MobileCLIP and measure them for `BLURRY`, `BAD_EXPOSURE` and `FACES`, which `--no-embeddings` skips, so it gives a video none of those signals. `--zone` sets the time zone a video's capture time goes to, such as `Europe/Rome`; it defaults to the machine's, so pass the phone's zone when the machine runs in UTC. The index refuses to open if its schema version changed: delete it and scan again.
+The first `scan` downloads PE-Core-T16 (12 MB) and PP-OCRv4's text detector (5 MB) into `lab/data/models/`; `--no-embeddings` skips it. `scripts/convert_pe_core.py` makes PE-Core's file and the prompts' embeddings again. `scan` stores everything in `lab/data/index.sqlite` as it goes. Run it again after an interruption or after copying new images: it only analyzes what is new or changed, or what a newer detector version has not seen yet. Images that are gone from the folder leave the index. `--jobs` sets the number of worker processes (all cores by default). `scan` finds and records videos without opening them. `--videos` also runs the video steps after the image steps, as the app's daily scan does once "Scan videos" has run, and `--only-videos` runs the walk and the video steps alone, as "Scan videos" does (docs/design.md, section 4). The video steps read the metadata, then take five frames from each video, embed them with PE-Core and measure them for `BLURRY`, `BAD_EXPOSURE` and `FACES`, which `--no-embeddings` skips, so it gives a video none of those signals. `--zone` sets the time zone a video's capture time goes to, such as `Europe/Rome`; it defaults to the machine's, so pass the phone's zone when the machine runs in UTC. The index refuses to open if its schema version changed: delete it and scan again.
 
 ## Label
 
@@ -111,7 +111,7 @@ uv run python scripts/study_short_audio.py --out data/short_audio_study.txt
 
 prints, for voice notes and for the other audio apart, how many files each band holds and how many of its labeled files are deletes and keeps, then, for each cut from 1 s to 30 s, the share of labeled deletes shorter than it, the keeps it would flag too, and the files it would flag in the whole index. It prints counts only, no paths, so the report can be pasted into an issue. The maintainer set the `SHORT_AUDIO` cut at 4.5 s without it (`docs/design.md` §5); it stays for checking a change to the cut. About 200 labels (`--size 200`) give each band some 25.
 
-With `--clusters`, similar images in the sample (by MobileCLIP embedding) come first, as grids of up to 48: click an image to leave it out, then one key labels the rest. The images left out and those alike to no other are shown one by one afterwards, or in a later session.
+With `--clusters`, similar images in the sample (by PE-Core embedding) come first, as grids of up to 48: click an image to leave it out, then one key labels the rest. The images left out and those alike to no other are shown one by one afterwards, or in a later session.
 
 ## Evaluate
 
@@ -139,7 +139,7 @@ Prints the recall on the labeled images with the current thresholds, and the num
 | `anteater_lab.models` | Downloads model files once into `lab/data/models/`, checked against a SHA-256 |
 | `anteater_lab.assets` | Small model files committed with their license (YuNet face detector) |
 | `anteater_lab.runtime` | `ModelRuntime` interface and `OnnxRuntime` |
-| `anteater_lab.mobileclip` | MobileCLIP2-S0 image and text embeddings, zero-shot scores |
+| `anteater_lab.pe_core` | PE-Core-T16 image embeddings, zero-shot scores |
 | `anteater_lab.text` | Text coverage from PP-OCRv4's text detector |
 | `anteater_lab.prompts` | Zero-shot classes and prompts; their embeddings are committed in `prompt_embeddings.json` |
 | `anteater_lab.labels` | `LabelStore`: keep/delete labels keyed by content hash |

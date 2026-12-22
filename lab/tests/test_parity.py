@@ -494,3 +494,37 @@ def test_the_raw_heads_match_across_escapes():
         "sources.RAW_HEADS: lab II*\\x00,IIRO, android IIU\\x00"
     ]
     assert parity.brand_values(upper) == {"sources.RAW_HEADS": "II*\\x00,IIR\\x4f"}
+
+
+def test_a_different_image_encoder_is_a_mismatch():
+    lab = parity.encoder(
+        'MODEL_ID = "new"\nINPUT_SIDE = 256\n\n\nclass Model:\n    version = 1\n',
+        parity.LAB_CONSTANT,
+    )
+    android = parity.encoder(
+        'const val MODEL_ID = "old"\nconst val MODEL_VERSION = 2\nconst val INPUT_SIDE = 256\n',
+        parity.ANDROID_CONSTANT,
+    )
+
+    assert parity.mismatches(lab, android) == [
+        "encoder.id: lab new, android old",
+        "encoder.version: lab 1, android 2",
+    ]
+
+
+def test_an_image_encoder_that_cannot_be_read_fails_instead_of_matching():
+    with pytest.raises(SystemExit, match="image encoder"):
+        parity.encoder("INPUT_SIDE = 256\n", parity.LAB_CONSTANT)
+
+
+def test_the_hash_of_the_encoder_s_file_is_read_from_each_side():
+    old, new = "0" * 64, "a" * 64
+    build = (
+        f'files.put("ppocr/x.onnx", "https://x {old}")\n'
+        f'files.put("pe_core_x.onnx", "https://y " + "{new}")\n'
+    )
+
+    assert parity.encoder_file(f'_SHA256 = "{new}"\n') == {"encoder.sha256": new}
+    assert parity.encoder_file(build) == {"encoder.sha256": new}
+    with pytest.raises(SystemExit, match="SHA-256"):
+        parity.encoder_file("")

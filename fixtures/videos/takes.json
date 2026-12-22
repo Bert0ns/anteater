@@ -67,9 +67,9 @@
    "duration_ms": 10000,
    "frames": [
     [
-     0,
-     0.8,
-     0.6
+     0.2,
+     0.9,
+     0.39
     ]
    ],
    "path": "DCIM/Camera/c2.mp4"
@@ -103,7 +103,7 @@
      "takes": "4"
     },
     "score": 1.0,
-    "version": 1
+    "version": 2
    }
   ],
   "DCIM/Camera/a2.mp4": [
@@ -116,7 +116,7 @@
      "takes": "4"
     },
     "score": 1.0,
-    "version": 1
+    "version": 2
    }
   ],
   "DCIM/Camera/a3.mp4": [
@@ -129,7 +129,7 @@
      "takes": "4"
     },
     "score": 1.0,
-    "version": 1
+    "version": 2
    }
   ],
   "DCIM/Camera/a4.mp4": [
@@ -142,7 +142,7 @@
      "takes": "4"
     },
     "score": 1.0,
-    "version": 1
+    "version": 2
    }
   ],
   "DCIM/Camera/c1.mp4": [
@@ -155,7 +155,7 @@
      "takes": "2"
     },
     "score": 1.0,
-    "version": 1
+    "version": 2
    }
   ],
   "DCIM/Camera/c2.mp4": [
@@ -168,7 +168,7 @@
      "takes": "2"
     },
     "score": 1.0,
-    "version": 1
+    "version": 2
    }
   ],
   "DCIM/Camera/c3.mp4": [
@@ -181,7 +181,7 @@
      "takes": "2"
     },
     "score": 1.0,
-    "version": 1
+    "version": 2
    }
   ],
   "DCIM/Camera/c4.mp4": [
@@ -194,7 +194,7 @@
      "takes": "2"
     },
     "score": 1.0,
-    "version": 1
+    "version": 2
    }
   ]
  }

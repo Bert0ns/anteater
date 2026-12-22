@@ -26,11 +26,11 @@ import java.util.Locale
 const val MAX_DISTANCE = 10
 
 /**
- * Embedding similarity that still links two images. A 75% crop of a photo scores about
- * 0.90 with MobileCLIP-S0; different photos of the same party stay under 0.8. MobileCLIP2-S0
- * links about as many pairs at this threshold (docs/design.md, section 5).
+ * Embedding similarity that still links two images. 49 of 50 photos cropped to 75% of their
+ * area are above it. It links about as many pairs as 0.90 did with MobileCLIP2-S0
+ * (docs/design.md, section 5).
  */
-const val NEAR_DUPLICATE_MIN_COSINE = 0.90f
+const val NEAR_DUPLICATE_MIN_COSINE = 0.94f
 
 /**
  * Two videos further apart in length are not compared. A WhatsApp copy and its original had the same length on the labeled videos, and a
@@ -38,8 +38,8 @@ const val NEAR_DUPLICATE_MIN_COSINE = 0.90f
  */
 const val VIDEO_MAX_DURATION_GAP_MS = 100
 
-/** Frame similarity that still links two videos of about one length. On the labeled videos the two copies scored 0.887 and 0.980, and no other pair within the length gap above 0.6. Without the gap, 0.7% of the other pairs reach it. */
-const val VIDEO_MIN_FRAME_COSINE = 0.80f
+/** Frame similarity that still links two videos of about one length. It lets through as many pairs of photos as 0.80 did with MobileCLIP2-S0, where two labeled copies scored 0.887 and 0.980 and no other pair within the length gap was above 0.6 (docs/design.md §5). */
+const val VIDEO_MIN_FRAME_COSINE = 0.89f
 
 /**
  * Two images are linked when their perceptual hashes are within a Hamming distance, which catches
@@ -51,7 +51,7 @@ const val VIDEO_MIN_FRAME_COSINE = 0.80f
  */
 class NearDuplicateDetector : GroupDetector {
     override val id = "near_duplicate"
-    override val version = 3
+    override val version = 4
     override val category = Category.NEAR_DUPLICATE
     override val mediaTypes = setOf(MediaType.IMAGE, MediaType.VIDEO)
 
