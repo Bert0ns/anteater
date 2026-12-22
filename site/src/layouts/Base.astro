@@ -14,7 +14,8 @@ interface Props {
 
 const { lang, page = "home" } = Astro.props;
 const t = strings[lang];
-const meta = page === "home" ? t.meta : t[page].meta;
+// `privacy` holds the strings of the home page's section, and `policy` those of the page.
+const meta = page === "home" ? t.meta : t[page === "privacy" ? "policy" : page].meta;
 const site = Astro.site!.origin;
 const canonical = site + pagePath(lang, page);
 const other = otherLang(lang);

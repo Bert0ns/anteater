@@ -296,7 +296,8 @@
     },
     "missing": "Not asked for. The app cannot connect to a network.",
     "libraries": "Android libraries the app uses add a few small permissions of their own, such as keeping the phone awake during a scan, starting the daily scan again after a reboot and reading whether the phone is online. None of them lets the app connect.",
-    "check": "Read the manifest on GitHub"
+    "check": "Read the manifest on GitHub",
+    "policy": "Read the privacy policy"
   },
   "safety": {
     "title": "Nothing is lost by accident",
@@ -984,6 +985,195 @@
     "license": "GNU General Public License v3.0",
     "after": ". The source, the technical details and the design notes are on GitHub: "
   },
+  "policy": {
+    "meta": {
+      "title": "Privacy policy - Anteater",
+      "description": "The privacy policy of the Anteater app and website: the app collects and sends no data, what it keeps on your phone, each permission, and how the contact form handles your message.",
+      "ogDescription": "The app collects and sends no data. What it keeps on your phone, each permission, and how the contact form handles your message."
+    },
+    "title": "Privacy policy",
+    "lead": "The Anteater app collects no data and sends none: it cannot connect to a network. This page explains what it keeps on your phone, and what happens when you visit this website or write to me.",
+    "updated": "In effect from 22 December 2026.",
+    "toc": "Jump to",
+    "sections": [
+      {
+        "id": "who",
+        "title": "Who publishes Anteater",
+        "body": [
+          "Anteater is a free, open-source app made and published by Davide Bertoni, an independent developer in Italy. I am the data controller for the little personal data described here, which comes only from the website and the contact form.",
+          "For any question about privacy, write to me with the contact form."
+        ],
+        "links": [
+          {
+            "label": "Contact form",
+            "to": "contact"
+          },
+          {
+            "label": "Davide Bertoni's website",
+            "to": "https://www.bertons.me"
+          }
+        ]
+      },
+      {
+        "id": "app",
+        "title": "What the app collects",
+        "body": [
+          "Nothing. Anteater has no network permission, so Android does not let it connect to anything. It has no account, ads, analytics or crash reports, and I receive no data from it. All the analysis runs on your phone.",
+          "A file leaves Anteater only when you ask for it, by sharing it or opening it with another app. What that app does with it is covered by its own policy."
+        ]
+      },
+      {
+        "id": "stored",
+        "title": "What stays on your phone",
+        "body": [
+          "Anteater reads the photos, videos, audio and other files in your phone's storage, and keeps the results so that it does not start over at each scan. This data is in the app's private storage, and the app excludes it from Android's backups. The trash is the exception: it is in the shared storage."
+        ],
+        "items": [
+          {
+            "term": "Index",
+            "desc": "The path, size and date of each file, details such as the camera, the capture time and the duration, and what you decided to keep."
+          },
+          {
+            "term": "Analysis results",
+            "desc": "The scores behind each suggestion, and numbers computed from images and videos to compare them. For faces, it counts them and measures them to order the suggestions, and does not recognise who they are."
+          },
+          {
+            "term": "Installed apps",
+            "desc": "When it finds an APK file, it checks whether that app is installed and which version, and keeps the result with the file. It keeps no list of your apps."
+          },
+          {
+            "term": "Previews",
+            "desc": "Small copies of photos and video frames, so that lists open faster."
+          },
+          {
+            "term": "Settings and history",
+            "desc": "Your choices, such as excluded folders, the last scan, and how much space you freed."
+          },
+          {
+            "term": "Trash",
+            "desc": "The files you removed, with where they came from and when, in a folder called .anteater-trash at the root of the storage. Other apps with access to all files can read it."
+          }
+        ]
+      },
+      {
+        "id": "remove",
+        "title": "How to remove it",
+        "body": [
+          "In the app's Settings, Delete the analysis data removes the numbers used to compare images and videos. To remove everything in the app's private storage, clear the app's storage in Android's settings or uninstall Anteater.",
+          "Neither removes the trash. Empty it in the app first, or delete the .anteater-trash folder yourself."
+        ],
+        "links": [
+          {
+            "label": "Trash and undo",
+            "to": "features#trash"
+          }
+        ]
+      },
+      {
+        "id": "permissions",
+        "title": "Permissions",
+        "body": [
+          "This is what the app asks for, and why."
+        ]
+      },
+      {
+        "id": "website",
+        "title": "This website",
+        "body": [
+          "This website sets no cookies, has no trackers or analytics, and its pages load nothing from other sites. It is hosted on GitHub Pages: GitHub logs and stores the IP address of visitors for security purposes. I have no access to those logs.",
+          "The APK is downloaded from GitHub too, under GitHub's own privacy statement."
+        ],
+        "links": [
+          {
+            "label": "GitHub's privacy statement",
+            "to": "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+          }
+        ]
+      },
+      {
+        "id": "form",
+        "title": "The contact form",
+        "body": [
+          "If you write to me with the contact form, I receive your name, your email address and your message, and I use them only to read and answer you. You are free not to send them, but the form does not work without them. The legal basis is my legitimate interest in answering the people who write to me (Article 6(1)(f) GDPR).",
+          "The form is sent to my website, bertons.me. To limit spam, its server uses your IP address to count the messages sent in the last 10 minutes, and checks the text automatically for abusive language: clearly abusive messages are not delivered. The IP address is not in the email I receive.",
+          "These services handle the message for me, and can process it in the United States under the safeguards of the GDPR, such as the standard contractual clauses:"
+        ],
+        "items": [
+          {
+            "term": "Vercel",
+            "desc": "Hosts bertons.me and receives the form. It keeps technical logs of the requests for a limited time."
+          },
+          {
+            "term": "Resend",
+            "desc": "Sends the message to me by email, and keeps a copy in its delivery log for a limited time."
+          },
+          {
+            "term": "Google",
+            "desc": "Hosts my mailbox, in Gmail."
+          }
+        ],
+        "links": [
+          {
+            "label": "Privacy policy of bertons.me",
+            "to": "https://www.bertons.me/en/privacy/"
+          }
+        ]
+      },
+      {
+        "id": "rights",
+        "title": "How long I keep it, and your rights",
+        "body": [
+          "I keep a message for as long as it takes to deal with it, and then delete it. I do not sell messages, share them with anyone else or use them for advertising.",
+          "You can ask me to see, correct or delete your data, to receive a copy of it, to restrict its use, or object to it. Write to me with the contact form. You can also complain to your data protection authority, which in Italy is the Garante per la protezione dei dati personali."
+        ],
+        "links": [
+          {
+            "label": "Contact form",
+            "to": "contact"
+          },
+          {
+            "label": "Garante per la protezione dei dati personali",
+            "to": "https://www.garanteprivacy.it"
+          }
+        ]
+      },
+      {
+        "id": "changes",
+        "title": "Changes to this policy",
+        "body": [
+          "If this policy changes, the new version appears on this page with a new date. A change to what the app does with your data is also announced in the notes of the release that brings it. Every earlier version stays public in the project's history on GitHub."
+        ],
+        "links": [
+          {
+            "label": "History of this page",
+            "to": "https://github.com/Bert0ns/anteater/commits/main/site/src/i18n/en.json"
+          },
+          {
+            "label": "Releases",
+            "to": "https://github.com/Bert0ns/anteater/releases"
+          }
+        ]
+      }
+    ]
+  },
+  "contact": {
+    "meta": {
+      "title": "Contact - Anteater",
+      "description": "Write to the developer of Anteater about the app, a problem or your privacy.",
+      "ogDescription": "Write to the developer of Anteater about the app, a problem or your privacy."
+    },
+    "title": "Contact",
+    "lead": "Questions about the app, a problem, or a request about your privacy: your message reaches Davide Bertoni, who makes Anteater, by email.",
+    "name": "Name",
+    "email": "Email",
+    "message": "Message",
+    "trap": "Leave this field empty",
+    "send": "Send message",
+    "sent": "Message sent. Thank you, I will answer by email.",
+    "note": "Your name, email address and message are used only to answer you.",
+    "privacy": "How the form handles your data",
+    "issues": "For bugs and ideas you can also open an issue on GitHub, where everyone can read it."
+  },
   "footer": {
     "license": "Anteater • GNU GPLv3",
     "releases": "Releases",
@@ -992,7 +1182,9 @@
     "sections": "Explore",
     "project": "Project",
     "licenseLink": "License",
-    "privacy": "No trackers, no cookies, no third-party requests."
+    "privacy": "No trackers, no cookies, no third-party requests.",
+    "policy": "Privacy policy",
+    "contact": "Contact"
   },
   "a11y": {
     "skip": "Skip to content"

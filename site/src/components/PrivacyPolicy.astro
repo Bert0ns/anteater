@@ -1,0 +1,78 @@
+---
+import PermissionList from "./PermissionList.astro";
+import Base from "../layouts/Base.astro";
+import { pagePath, strings, type Lang, type Page } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = strings[lang].policy;
+
+// A link is a full URL, or a page with an optional anchor, written as "features#trash".
+function link(to: string) {
+  if (to.startsWith("https://")) return { href: to, target: "_blank", rel: "noopener noreferrer" };
+  const [page, anchor] = to.split("#");
+  return { href: pagePath(lang, page as Page) + (anchor ? `#${anchor}` : "") };
+}
+---
+
+<Base lang={lang} page="privacy">
+  <main id="main">
+    <div class="page-head container">
+      <h1>{t.title}</h1>
+      <p class="page-lead">{t.lead}</p>
+      <p class="meta-text">{t.updated}</p>
+      <nav class="toc" aria-label={t.toc}>
+        <ul>
+          {t.sections.map((section) => <li><a href={`#${section.id}`}>{section.title}</a></li>)}
+        </ul>
+      </nav>
+    </div>
+
+    <div class="sections container">
+      {
+        t.sections.map((section) => (
+          <section id={section.id} aria-labelledby={`${section.id}-title`}>
+            <h2 id={`${section.id}-title`}>{section.title}</h2>
+            <div class="policy-text">
+              {section.body.map((text) => <p>{text}</p>)}
+              {section.id === "permissions" && <PermissionList lang={lang} />}
+              {"items" in section && (
+                <dl class="feature-list">
+                  {section.items.map((item) => (
+                    <div class="feature-row">
+                      <dt class="feature-term">{item.term}</dt>
+                      <dd class="feature-desc">{item.desc}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {"links" in section && (
+                <ul class="policy-links">
+                  {section.links.map((item) => <li><a class="text-link" {...link(item.to)}>{item.label}</a></li>)}
+                </ul>
+              )}
+            </div>
+          </section>
+        ))
+      }
+    </div>
+  </main>
+</Base>
+
+<style>
+  .policy-text > p {
+    max-width: var(--prose);
+  }
+
+  .policy-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    margin-top: var(--space-4);
+    font-size: var(--step--1);
+    list-style: none;
+  }
+</style>

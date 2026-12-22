@@ -12,8 +12,8 @@ export function homePath(lang: Lang): string {
   return lang === "en" ? "/" : `/${lang}/`;
 }
 
-export type Page = "home" | "features" | "faq";
-export const pages: Page[] = ["home", "features", "faq"];
+export type Page = "home" | "features" | "faq" | "privacy" | "contact";
+export const pages: Page[] = ["home", "features", "faq", "privacy", "contact"];
 
 /** The path of a page in a language: `/features/` in English, `/it/features/` in Italian. */
 export function pagePath(lang: Lang, page: Page): string {

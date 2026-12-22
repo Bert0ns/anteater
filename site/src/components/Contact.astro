@@ -1,0 +1,113 @@
+---
+import Base from "../layouts/Base.astro";
+import { pagePath, strings, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = strings[lang].contact;
+// api/contact.ts of bertons.me sends the message with Resend, since this site is static and cannot hold
+// the key. It reads the page's origin, and sends the reader back to #sent here. The limits are its own.
+const endpoint = "https://www.bertons.me/api/contact/";
+---
+
+<Base lang={lang} page="contact">
+  <main id="main">
+    <div class="page-head container">
+      <h1>{t.title}</h1>
+      <p class="page-lead">{t.lead}</p>
+
+      <p id="sent" class="sent" role="status"><span class="dot" aria-hidden="true"></span>{t.sent}</p>
+
+      <form class="contact-form" action={endpoint} method="post">
+        <input type="hidden" name="lang" value={lang} />
+        <label class="trap" aria-hidden="true">
+          {t.trap}
+          <input type="text" name="company" tabindex="-1" autocomplete="off" />
+        </label>
+        <label>
+          {t.name}
+          <input type="text" name="name" autocomplete="name" maxlength="100" required />
+        </label>
+        <label>
+          {t.email}
+          <input type="email" name="email" autocomplete="email" maxlength="254" required />
+        </label>
+        <label>
+          {t.message}
+          <textarea name="message" rows="8" maxlength="2000" required></textarea>
+        </label>
+        <p class="meta-text">
+          {t.note} <a href={`${pagePath(lang, "privacy")}#form`}>{t.privacy}</a>
+        </p>
+        <button type="submit" class="btn btn-primary"><span class="dot" aria-hidden="true"></span>{t.send}</button>
+      </form>
+
+      <p class="meta-text">
+        <a href="https://github.com/Bert0ns/anteater/issues" target="_blank" rel="noopener noreferrer">{t.issues}</a>
+      </p>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .contact-form {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-5);
+    max-width: var(--prose);
+    margin-block: var(--space-6);
+  }
+
+  .contact-form label {
+    display: grid;
+    gap: var(--space-2);
+    width: 100%;
+    font-weight: 600;
+  }
+
+  /* Only a bot fills this field. Off the screen and not display: none, which some bots skip. */
+  .contact-form .trap {
+    position: absolute;
+    left: -100vw;
+    width: 1px;
+    overflow: hidden;
+  }
+
+  .contact-form input,
+  .contact-form textarea {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-s);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: 400;
+  }
+
+  .contact-form textarea {
+    resize: vertical;
+  }
+
+  /* The endpoint sends the reader back to #sent, so the page needs no script to say so. */
+  .sent {
+    display: none;
+    align-items: center;
+    gap: var(--space-3);
+    max-width: var(--prose);
+    margin-top: var(--space-6);
+    padding: var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-m);
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .sent:target {
+    display: flex;
+  }
+</style>

@@ -111,7 +111,7 @@ aligned with `text-wrap: pretty`.
   the most that fit in the bar at 900 px with the Italian labels, and the footer has the full list.
   When a sub-issue adds or renames a section, change the `links` list in `Header.astro` and
   `Footer.astro`.
-- `Base.astro` takes a `page` (`home`, `features` or `faq`), which sets the canonical URL, the `hreflang`
+- `Base.astro` takes a `page` (`home`, `features`, `faq`, `privacy` or `contact`), which sets the canonical URL, the `hreflang`
   tags, the meta strings and the language switch. A new page adds its name to `Page` in `i18n/index.ts`.
 - The footer has the logo and a line about the app, two link lists and a bottom row with the licence
   and the privacy line.
