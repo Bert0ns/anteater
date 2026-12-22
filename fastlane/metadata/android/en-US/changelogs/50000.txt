@@ -1,0 +1,2 @@
+- A new image model with an open source license finds more photos to clean up. The first scan after the update analyses every image again, so it takes longer.
+- PDF pages and text files open in the full size view, and PDF pages can be zoomed with a pinch or a double tap.
