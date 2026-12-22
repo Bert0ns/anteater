@@ -296,7 +296,8 @@
     },
     "missing": "Non richiesto. L'app non può collegarsi a una rete.",
     "libraries": "Le librerie Android usate dall'app aggiungono qualche piccolo permesso, come tenere acceso il telefono durante una scansione, far ripartire la scansione giornaliera dopo un riavvio e leggere se il telefono è online. Nessuno permette all'app di collegarsi.",
-    "check": "Leggi il manifest su GitHub"
+    "check": "Leggi il manifest su GitHub",
+    "policy": "Leggi l'informativa sulla privacy"
   },
   "safety": {
     "title": "Nulla si perde per sbaglio",
@@ -984,6 +985,195 @@
     "license": "GNU General Public License v3.0",
     "after": ". Il codice sorgente, i dettagli tecnici e le note di progettazione sono su GitHub: "
   },
+  "policy": {
+    "meta": {
+      "title": "Informativa sulla privacy - Anteater",
+      "description": "L'informativa sulla privacy dell'app e del sito Anteater: l'app non raccoglie e non invia dati, cosa conserva sul telefono, ogni permesso, e come il modulo di contatto tratta il tuo messaggio.",
+      "ogDescription": "L'app non raccoglie e non invia dati. Cosa conserva sul telefono, ogni permesso, e come il modulo di contatto tratta il tuo messaggio."
+    },
+    "title": "Informativa sulla privacy",
+    "lead": "L'app Anteater non raccoglie dati e non ne invia: non può collegarsi a una rete. Questa pagina spiega cosa conserva sul telefono, e cosa succede quando visiti questo sito o mi scrivi.",
+    "updated": "In vigore dal 22 dicembre 2026.",
+    "toc": "Vai a",
+    "sections": [
+      {
+        "id": "who",
+        "title": "Chi pubblica Anteater",
+        "body": [
+          "Anteater è un'app gratuita e open source, creata e pubblicata da Davide Bertoni, sviluppatore indipendente in Italia. Sono il titolare del trattamento dei pochi dati personali descritti qui, che arrivano solo dal sito e dal modulo di contatto.",
+          "Per qualsiasi domanda sulla privacy, scrivimi con il modulo di contatto."
+        ],
+        "links": [
+          {
+            "label": "Modulo di contatto",
+            "to": "contact"
+          },
+          {
+            "label": "Il sito di Davide Bertoni",
+            "to": "https://www.bertons.me"
+          }
+        ]
+      },
+      {
+        "id": "app",
+        "title": "Cosa raccoglie l'app",
+        "body": [
+          "Nulla. Anteater non ha il permesso di rete, quindi Android non le permette di collegarsi a nulla. Non ha account, pubblicità, statistiche d'uso o segnalazioni automatiche degli errori, e io non ricevo alcun dato. Tutta l'analisi avviene sul telefono.",
+          "Un file esce da Anteater solo quando lo chiedi tu, condividendolo o aprendolo con un'altra app. Ciò che quell'app ne fa dipende dalla sua informativa."
+        ]
+      },
+      {
+        "id": "stored",
+        "title": "Cosa resta sul telefono",
+        "body": [
+          "Anteater legge foto, video, audio e altri file nella memoria del telefono, e conserva i risultati per non ricominciare da capo a ogni scansione. Questi dati sono nella memoria privata dell'app, che li esclude dai backup di Android. Fa eccezione il cestino, che è nella memoria condivisa."
+        ],
+        "items": [
+          {
+            "term": "Indice",
+            "desc": "Il percorso, la dimensione e la data di ogni file, dettagli come la fotocamera, il momento dello scatto e la durata, e ciò che hai deciso di tenere."
+          },
+          {
+            "term": "Risultati dell'analisi",
+            "desc": "I punteggi dietro ogni suggerimento, e numeri calcolati da immagini e video per confrontarli. I volti li conta e li misura per ordinare i suggerimenti, senza riconoscere di chi sono."
+          },
+          {
+            "term": "App installate",
+            "desc": "Quando trova un file APK, controlla se quell'app è installata e in quale versione, e conserva il risultato insieme al file. Non conserva un elenco delle tue app."
+          },
+          {
+            "term": "Anteprime",
+            "desc": "Copie piccole di foto e fotogrammi dei video, per aprire più in fretta gli elenchi."
+          },
+          {
+            "term": "Opzioni e cronologia",
+            "desc": "Le tue scelte, come le cartelle escluse, l'ultima scansione e quanto spazio hai liberato."
+          },
+          {
+            "term": "Cestino",
+            "desc": "I file che hai rimosso, con la loro provenienza e la data, in una cartella chiamata .anteater-trash nella radice della memoria. Le altre app con accesso a tutti i file possono leggerla."
+          }
+        ]
+      },
+      {
+        "id": "remove",
+        "title": "Come eliminarli",
+        "body": [
+          "Nelle Opzioni dell'app, Elimina i dati dell'analisi rimuove i numeri usati per confrontare immagini e video. Per rimuovere tutto ciò che è nella memoria privata dell'app, cancella i dati dell'app dalle impostazioni di Android o disinstalla Anteater.",
+          "Nessuna delle due cose rimuove il cestino. Svuotalo prima dall'app, oppure elimina tu la cartella .anteater-trash."
+        ],
+        "links": [
+          {
+            "label": "Cestino e annullamento",
+            "to": "features#trash"
+          }
+        ]
+      },
+      {
+        "id": "permissions",
+        "title": "Permessi",
+        "body": [
+          "Questo è ciò che l'app chiede, e perché."
+        ]
+      },
+      {
+        "id": "website",
+        "title": "Questo sito",
+        "body": [
+          "Questo sito non usa cookie, tracker o statistiche, e le sue pagine non caricano nulla da altri siti. È ospitato su GitHub Pages: GitHub registra e conserva l'indirizzo IP dei visitatori per motivi di sicurezza. Io non ho accesso a quei registri.",
+          "Anche l'APK si scarica da GitHub, secondo l'informativa di GitHub."
+        ],
+        "links": [
+          {
+            "label": "Informativa sulla privacy di GitHub (in inglese)",
+            "to": "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+          }
+        ]
+      },
+      {
+        "id": "form",
+        "title": "Il modulo di contatto",
+        "body": [
+          "Se mi scrivi con il modulo di contatto, ricevo il tuo nome, il tuo indirizzo email e il tuo messaggio, e li uso solo per leggerti e risponderti. Sei libero di non inviarli, ma senza il modulo non funziona. La base giuridica è il mio legittimo interesse a rispondere a chi mi scrive (articolo 6, paragrafo 1, lettera f del GDPR).",
+          "Il modulo viene inviato al mio sito, bertons.me. Per limitare lo spam, il suo server usa il tuo indirizzo IP per contare i messaggi inviati negli ultimi 10 minuti, e controlla in automatico se il testo contiene offese: i messaggi chiaramente offensivi non vengono recapitati. L'indirizzo IP non è nell'email che ricevo.",
+          "Questi servizi trattano il messaggio per mio conto, e possono farlo negli Stati Uniti con le garanzie previste dal GDPR, come le clausole contrattuali standard:"
+        ],
+        "items": [
+          {
+            "term": "Vercel",
+            "desc": "Ospita bertons.me e riceve il modulo. Conserva i registri tecnici delle richieste per un tempo limitato."
+          },
+          {
+            "term": "Resend",
+            "desc": "Mi invia il messaggio per email, e ne conserva una copia nel registro degli invii per un tempo limitato."
+          },
+          {
+            "term": "Google",
+            "desc": "Ospita la mia casella di posta, su Gmail."
+          }
+        ],
+        "links": [
+          {
+            "label": "Informativa sulla privacy di bertons.me",
+            "to": "https://www.bertons.me/it/privacy/"
+          }
+        ]
+      },
+      {
+        "id": "rights",
+        "title": "Per quanto li conservo, e i tuoi diritti",
+        "body": [
+          "Conservo un messaggio per il tempo che serve a gestirlo, e poi lo elimino. Non vendo i messaggi, non li condivido con altri e non li uso per la pubblicità.",
+          "Puoi chiedermi di vedere, correggere o eliminare i tuoi dati, di riceverne una copia, di limitarne l'uso, oppure opporti. Scrivimi con il modulo di contatto. Puoi anche presentare un reclamo all'autorità per la protezione dei dati, che in Italia è il Garante per la protezione dei dati personali."
+        ],
+        "links": [
+          {
+            "label": "Modulo di contatto",
+            "to": "contact"
+          },
+          {
+            "label": "Garante per la protezione dei dati personali",
+            "to": "https://www.garanteprivacy.it"
+          }
+        ]
+      },
+      {
+        "id": "changes",
+        "title": "Modifiche a questa informativa",
+        "body": [
+          "Se questa informativa cambia, la nuova versione appare in questa pagina con una nuova data. Una modifica a ciò che l'app fa con i tuoi dati viene annunciata anche nelle note della release che la introduce. Tutte le versioni precedenti restano pubbliche nella cronologia del progetto su GitHub."
+        ],
+        "links": [
+          {
+            "label": "Cronologia di questa pagina",
+            "to": "https://github.com/Bert0ns/anteater/commits/main/site/src/i18n/it.json"
+          },
+          {
+            "label": "Release",
+            "to": "https://github.com/Bert0ns/anteater/releases"
+          }
+        ]
+      }
+    ]
+  },
+  "contact": {
+    "meta": {
+      "title": "Contatti - Anteater",
+      "description": "Scrivi a chi sviluppa Anteater per l'app, un problema o la tua privacy.",
+      "ogDescription": "Scrivi a chi sviluppa Anteater per l'app, un problema o la tua privacy."
+    },
+    "title": "Contatti",
+    "lead": "Domande sull'app, un problema o una richiesta sulla tua privacy: il messaggio arriva per email a Davide Bertoni, che sviluppa Anteater.",
+    "name": "Nome",
+    "email": "Email",
+    "message": "Messaggio",
+    "trap": "Lascia vuoto questo campo",
+    "send": "Invia il messaggio",
+    "sent": "Messaggio inviato. Grazie, ti risponderò per email.",
+    "note": "Nome, indirizzo email e messaggio servono solo a risponderti.",
+    "privacy": "Come il modulo tratta i tuoi dati",
+    "issues": "Per errori e idee puoi anche aprire una segnalazione su GitHub, dove tutti possono leggerla."
+  },
   "footer": {
     "license": "Anteater • GNU GPLv3",
     "releases": "Release",
@@ -992,7 +1182,9 @@
     "sections": "Esplora",
     "project": "Progetto",
     "licenseLink": "Licenza",
-    "privacy": "Nessun tracker, nessun cookie, nessuna richiesta a terzi."
+    "privacy": "Nessun tracker, nessun cookie, nessuna richiesta a terzi.",
+    "policy": "Informativa sulla privacy",
+    "contact": "Contatti"
   },
   "a11y": {
     "skip": "Vai al contenuto"

@@ -12,7 +12,7 @@ if (!existsSync(dist)) {
 }
 
 // Pages that must exist, so a page that stops building fails here and not by being silently unchecked.
-const pages = ["", "features/", "faq/", "it/", "it/features/", "it/faq/"];
+const pages = ["", "features/", "faq/", "privacy/", "contact/"].flatMap((page) => [page, `it/${page}`]);
 const missing = pages.filter((page) => !existsSync(join(dist, page, "index.html")));
 if (missing.length > 0) {
   console.error(`missing pages in dist/: ${missing.join(", ")}`);
