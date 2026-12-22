@@ -277,7 +277,11 @@ val downloadPpocr = tasks.register<DownloadModel>("downloadPpocr") {
 // The PE-Core-T16 image encoder, which lab/scripts/convert_pe_core.py makes, from a release of this
 // repository that holds only the model. The same URL and SHA-256 as lab/src/anteater_lab/pe_core.py.
 val downloadPeCore = tasks.register<DownloadModel>("downloadPeCore") {
-    files.put("pe_core_t16_256.onnx", "https://github.com/Bert0ns/anteater/releases/download/model-pe-core-t16-256-v1/pe_core_t16_256.onnx " + "0a93699306d6d9f6856057750300c640d633218022f6bc9e8621f64ac6bae295")
+    files.put(
+        "pe_core_t16_256.onnx",
+        "https://github.com/Bert0ns/anteater/releases/download/model-pe-core-t16-256-v1/pe_core_t16_256.onnx " +
+            "0a93699306d6d9f6856057750300c640d633218022f6bc9e8621f64ac6bae295",
+    )
     outputDirectory.set(layout.buildDirectory.dir("generated/pecore"))
 }
 

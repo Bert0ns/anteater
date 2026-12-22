@@ -29,7 +29,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -57,7 +56,7 @@ class LicensesScreenTest {
         assertTrue(peCore.licenseText.contains("Copyright (c) Meta Platforms, Inc. and affiliates."))
         assertTrue(peCore.licenseText.contains("Changed for Anteater"))
         assertTrue(peCore.licenseText.contains("Version 2.0, January 2004"))
-        assertEquals(peCore.licenseText.trim(), File("build/generated/licenses/assets/pe_core_t16_256.LICENSE").readText().trim())
+        assertEquals(peCore.licenseText.trim(), context.assets.open("pe_core_t16_256.LICENSE").bufferedReader().use { it.readText() }.trim())
 
         val ppocr = byId.getValue("ppocr-v4")
         assertEquals(NoticeKind.MODEL, ppocr.kind)

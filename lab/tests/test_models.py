@@ -32,3 +32,13 @@ def test_a_file_is_downloaded_once(tmp_path, monkeypatch):
     for _ in range(2):
         assert models.fetch(URL, digest, tmp_path / "model.onnx").read_bytes() == content
     assert downloads == [URL]
+
+
+def test_a_file_of_another_version_is_neither_used_nor_overwritten(tmp_path):
+    path = tmp_path / "model.onnx"
+    path.write_bytes(b"old model")
+
+    with pytest.raises(RuntimeError, match="Delete it"):
+        models.fetch(URL, "0" * 64, path)
+
+    assert path.read_bytes() == b"old model"

@@ -50,7 +50,7 @@ jobs:
             fi
           done
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "PREVIOUS=v$latest" >> "$GITHUB_ENV"
+          echo "PREVIOUS=${latest:+v$latest}" >> "$GITHUB_ENV"
 
       - name: Write the signing key
         env:
@@ -93,4 +93,4 @@ jobs:
           # The notes start from the last version, not from a model-* release.
           gh release create "v$VERSION" "$apk" "$apk.sha256" "$mapping" \
             --target "$GITHUB_SHA" --title "Anteater $VERSION" \
-            --generate-notes --notes-start-tag "$PREVIOUS"
+            --generate-notes ${PREVIOUS:+--notes-start-tag "$PREVIOUS"}
