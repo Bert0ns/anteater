@@ -95,6 +95,7 @@ fun SettingsScreen(
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
     }
     val websiteUrl = stringResource(R.string.settings_website_url)
+    val privacyUrl = stringResource(R.string.settings_privacy_url)
     val sourceUrl = stringResource(R.string.settings_source_url)
     var choosingRetention by remember { mutableStateOf(false) }
     var confirmingEmbeddings by remember { mutableStateOf(false) }
@@ -320,6 +321,13 @@ fun SettingsScreen(
                 headlineContent = { Text(stringResource(R.string.settings_website)) },
                 supportingContent = { Text(websiteUrl) },
                 modifier = Modifier.clickable { uriHandler.openUri(websiteUrl) },
+            )
+        }
+        item {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_privacy)) },
+                supportingContent = { Text(privacyUrl) },
+                modifier = Modifier.clickable { uriHandler.openUri(privacyUrl) },
             )
         }
         item {

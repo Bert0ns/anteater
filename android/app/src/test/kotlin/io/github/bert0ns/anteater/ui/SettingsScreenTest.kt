@@ -217,7 +217,7 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun `settings screen opens website and source links`() {
+    fun `settings screen opens the website, privacy policy and source links`() {
         val opened = mutableListOf<String>()
         val uriHandler = object : UriHandler {
             override fun openUri(uri: String) {
@@ -231,14 +231,12 @@ class SettingsScreenTest {
             }
         }
 
-        // About comes last.
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("https://anteater.bertons.me"))
-        compose.onNodeWithText("https://anteater.bertons.me").performClick()
-        assertEquals(listOf("https://anteater.bertons.me"), opened)
-
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("https://github.com/Bert0ns/anteater"))
-        compose.onNodeWithText("https://github.com/Bert0ns/anteater").performClick()
-        assertEquals(listOf("https://anteater.bertons.me", "https://github.com/Bert0ns/anteater"), opened)
+        val urls = listOf("https://anteater.bertons.me", "https://anteater.bertons.me/privacy/", "https://github.com/Bert0ns/anteater")
+        for (url in urls) {
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText(url))
+            compose.onNodeWithText(url).performClick()
+        }
+        assertEquals(urls, opened)
     }
 
     @Test

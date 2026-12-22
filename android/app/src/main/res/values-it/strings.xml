@@ -450,6 +450,8 @@
     <string name="settings_about">Informazioni</string>
     <string name="settings_version">Versione %1$s</string>
     <string name="settings_website">Sito web</string>
+    <string name="settings_privacy">Informativa sulla privacy</string>
+    <string name="settings_privacy_url">https://anteater.bertons.me/it/privacy/</string>
     <string name="settings_source">Codice sorgente</string>
     <string name="settings_licenses">Licenze open source</string>
     <string name="licenses_models">Modelli</string>
