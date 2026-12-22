@@ -16,7 +16,7 @@ Anteater also looks in folders that gallery apps skip, such as WhatsApp's. A cat
 The Compress tab makes large photos and videos smaller, with a before and after slider that shows the real result. Originals go to the trash, and one button undoes a whole batch.
 
 <b>Private by design</b><br>
-Everything runs on the phone, with three bundled models (MobileCLIP2, YuNet and PP-OCRv4). The app does not have the network permission, so nothing can leave the phone.
+Everything runs on the phone, with three bundled models (PE-Core, YuNet and PP-OCRv4). The app does not have the network permission, so nothing can leave the phone.
 
 <b>Good to know</b>
 <ul>

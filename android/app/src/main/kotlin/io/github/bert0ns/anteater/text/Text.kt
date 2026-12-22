@@ -30,7 +30,7 @@ const val DETECTOR_RESOURCE = "/ppocr/ch_PP-OCRv4_det_infer.onnx"
 /**
  * RGB normalized with ImageNet mean and deviation, shape (1, 3, H, W), H and W multiples of 32
  * with the longest near [INPUT_SIDE]. The channels go through Pillow's steps, the three at once, as in
- * [io.github.bert0ns.anteater.mobileclip.preprocess]. Each is normalized in its own plane and copied into
+ * [io.github.bert0ns.anteater.pecore.preprocess]. Each is normalized in its own plane and copied into
  * the direct buffer ONNX Runtime reads, so no other array of the whole input is made.
  */
 fun preprocess(file: File): Tensor = trace("Text.preprocess") {

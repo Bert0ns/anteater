@@ -13,7 +13,7 @@ import java.util.Locale
 import kotlin.math.min
 
 /**
- * Two pieces of evidence, combined as independent chances (noisy OR): the MobileCLIP zero-shot
+ * Two pieces of evidence, combined as independent chances (noisy OR): the PE-Core zero-shot
  * class, and how much of the image is text. The text weight saturates at [FULL_COVERAGE], a page
  * of printed text; photos stay well under 1%.
  */
@@ -21,7 +21,7 @@ class DocumentDetector(private val coverage: (File) -> Float = ::textCoverage) :
     override val id = "document"
 
     /** Bump with [VERSION]. */
-    override val version = 3
+    override val version = 4
     override val category = Category.DOCUMENT
     override val usesEmbeddings = true
 

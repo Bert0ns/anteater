@@ -22,7 +22,7 @@ NO_CAMERA_EXIF_WEIGHT = 0.1
 
 class ForwardedDetector:
     id = "forwarded"
-    version = 2
+    version = 3
     category = Category.FORWARDED
     """Bump with prompts.VERSION."""
     uses_embeddings = True

@@ -18,10 +18,11 @@ import java.io.File
 const val TAKES_MAX_GAP_MS = 300000
 
 /**
- * Two takes whose closest frames are below this are different subjects. Recall first: the halves of one clip, the closest
- * thing to two takes of a moment, were all above it on the labeled videos.
+ * Two takes whose closest frames are below this are different subjects. Recall first: it lets through about as many pairs of
+ * photos as 0.50 did with MobileCLIP2-S0, which every half of a labeled clip, the closest thing to two takes of a moment,
+ * was above (docs/design.md §5).
  */
-const val TAKES_MIN_COSINE = 0.50f
+const val TAKES_MIN_COSINE = 0.81f
 
 /** A take at most this share of the next take's length reads as a failed start. */
 const val SHORT_TAKE_RATIO = 0.5f
@@ -34,7 +35,7 @@ const val SHORT_TAKE_RATIO = 0.5f
  */
 class TakesDetector : GroupDetector {
     override val id = "takes"
-    override val version = 1
+    override val version = 2
     override val category = Category.TAKES
     override val mediaTypes = setOf(MediaType.VIDEO)
 

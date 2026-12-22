@@ -493,7 +493,7 @@ def test_a_new_blur_version_reruns_burst_on_an_unchanged_library(photos, index):
 
 
 class MeanColorEmbedder:
-    """Embeds an image as its mean color, padded to MobileCLIP's 512 values."""
+    """Embeds an image as its mean color, padded to PE-Core's 512 values."""
 
     id = "mean_color"
 
@@ -997,8 +997,8 @@ def test_no_image_step_receives_a_video(photos, index, monkeypatch):
     monkeypatch.setattr(pipeline, "read_metadata", spying("metadata", pipeline.read_metadata))
     for name in ("perceptual_hash", "content_hash"):
         monkeypatch.setattr(pipeline.hashing, name, spying(name, getattr(pipeline.hashing, name)))
-    preprocess = pipeline.mobileclip.preprocess
-    monkeypatch.setattr(pipeline.mobileclip, "preprocess", spying("embedding", preprocess))
+    preprocess = pipeline.pe_core.preprocess
+    monkeypatch.setattr(pipeline.pe_core, "preprocess", spying("embedding", preprocess))
     detectors = [Seen("fast", seen), Seen("embedded", seen, uses_embeddings=True)]
     exact = pipeline.ExactDuplicateDetector()  # the one group detector that hashes the files
 
@@ -1675,14 +1675,17 @@ def test_a_new_photo_runs_the_short_clips_and_no_other_group_detector(videos, in
     again = run_clips(videos, index, *detectors)
 
     assert again.detector_runs == 1
-    assert index.group_fingerprint("short_clips:video", 1) is not None
+    assert (
+        index.group_fingerprint("short_clips:video", pipeline.ShortClipsDetector.version)
+        is not None
+    )
     assert run_clips(videos, index, *detectors).detector_runs == 0
 
 
 def test_a_new_takes_version_runs_the_short_clips_again(videos, index, monkeypatch):
     run_clips(videos, index, pipeline.ShortClipsDetector())
 
-    monkeypatch.setattr(pipeline.TakesDetector, "version", 2)
+    monkeypatch.setattr(pipeline.TakesDetector, "version", pipeline.TakesDetector.version + 1)
 
     assert run_clips(videos, index, pipeline.ShortClipsDetector()).detector_runs == 1
 

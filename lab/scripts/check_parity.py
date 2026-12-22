@@ -16,7 +16,9 @@ sources/MediaSource.kt), the extension table of the file kinds and the audio ext
 FILE_KINDS_VERSION (files.py and files/FileKinds.kt), the values of MediaType (model.py and
 model/Model.kt), the hidden app folder rules (folders.py and folders/Folders.kt): their ids and
 the folders they match, and the constants of the audio duration reader (metadata.py and
-metadata/AudioDuration.kt), its Ogg tails among them.
+metadata/AudioDuration.kt), its Ogg tails among them, and what identifies the image encoder and
+feeds it (pe_core.py and pecore/PeCore.kt): its id, version, input side, dimensions and scale, and
+the SHA-256 of its file (pe_core.py and app/build.gradle.kts).
 """
 
 import re
@@ -214,6 +216,32 @@ def media_types(source: str, enum_re) -> dict[str, str]:
     return {f"model.MediaType.{name}": value for name, value in entries}
 
 
+ENCODER_ID = re.compile(r'^(?:const val )?MODEL_ID = "(\w+)"', re.M)
+ENCODER_VERSION = re.compile(r"^(?:    version|const val MODEL_VERSION) = (\d+)", re.M)
+
+
+def encoder(source: str, constant_re) -> dict[str, str]:
+    """The id, version and numbers of the image encoder, as "encoder.<NAME>". Exits when it cannot
+    read the id or the version, which would otherwise match as missing on both sides."""
+    model, version = ENCODER_ID.search(source), ENCODER_VERSION.search(source)
+    if not model or not version:
+        sys.exit("parity: cannot read the id and version of the image encoder")
+    numbers = prefixed("encoder", source, constant_re)
+    numbers.pop("encoder.MODEL_VERSION", None)  # the lab's is an attribute of the class
+    return numbers | {"encoder.id": model.group(1), "encoder.version": version.group(1)}
+
+
+ENCODER_FILE = re.compile(r'(?:^_SHA256 = |"pe_core_\w+\.onnx",[^)]*?)"([0-9a-f]{64})"', re.M)
+
+
+def encoder_file(source: str) -> dict[str, str]:
+    """The SHA-256 of the image encoder's file. Exits when it cannot read it."""
+    found = ENCODER_FILE.search(source)
+    if not found:
+        sys.exit("parity: cannot read the SHA-256 of the image encoder")
+    return {"encoder.sha256": found.group(1)}
+
+
 HIDDEN_FOLDER_LISTS = ("HIDDEN_RULES", "WHATSAPP_FOLDERS", "WHATSAPP_RULE_FOLDERS")
 BRAND_LISTS = ("HEIF_BRANDS", "VIDEO_BRANDS", "AUDIO_BRANDS", "RAW_HEADS", "RAW_BRANDS")
 OPENING = {"(": ")", "{": "}"}
@@ -280,6 +308,10 @@ def main() -> int:
     android |= android_types
     lab |= audio_duration((LAB / "metadata.py").read_text(), LAB_CONSTANT)
     android |= audio_duration((ANDROID / "metadata/AudioDuration.kt").read_text(), ANDROID_CONSTANT)
+    lab |= encoder((LAB / "pe_core.py").read_text(), LAB_CONSTANT)
+    android |= encoder((ANDROID / "pecore/PeCore.kt").read_text(), ANDROID_CONSTANT)
+    lab |= encoder_file((LAB / "pe_core.py").read_text())
+    android |= encoder_file((ROOT / "android/app/build.gradle.kts").read_text())
     lab |= hidden_folder_values((LAB / "folders.py").read_text())
     android |= hidden_folder_values((ANDROID / "folders/Folders.kt").read_text())
     if not lab or not android:

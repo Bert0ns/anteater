@@ -2,7 +2,7 @@
 // lab/src/anteater_lab/detectors/faces.py.
 //
 // YuNet (OpenCV Zoo, MIT license) is a 230 KB ONNX face detector. The build copies the lab's file
-// into the app, so both run the same model on ONNX Runtime, like MobileCLIP. The decoding below
+// into the app, so both run the same model on ONNX Runtime, like PE-Core. The decoding below
 // follows OpenCV's FaceDetectorYN and gives the same boxes.
 package io.github.bert0ns.anteater.detectors
 

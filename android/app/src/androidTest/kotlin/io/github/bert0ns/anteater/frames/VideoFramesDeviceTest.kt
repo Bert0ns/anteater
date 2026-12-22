@@ -12,9 +12,9 @@ import io.github.bert0ns.anteater.imaging.Argb
 import io.github.bert0ns.anteater.metadata.UnreadableVideo
 import io.github.bert0ns.anteater.metadata.readVideoMetadata
 import io.github.bert0ns.anteater.millis
-import io.github.bert0ns.anteater.mobileclip.MobileClip
-import io.github.bert0ns.anteater.mobileclip.VISION_MODEL_ASSET
-import io.github.bert0ns.anteater.mobileclip.modelInput
+import io.github.bert0ns.anteater.pecore.PeCore
+import io.github.bert0ns.anteater.pecore.VISION_MODEL_ASSET
+import io.github.bert0ns.anteater.pecore.modelInput
 import io.github.bert0ns.anteater.runtime.OnnxRuntime
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,7 +63,7 @@ import kotlin.system.measureNanoTime
 class VideoFramesDeviceTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val assets = InstrumentationRegistry.getInstrumentation().context.assets
-    private val model by lazy { MobileClip { OnnxRuntime(context.assets.open(VISION_MODEL_ASSET).use { it.readBytes() }) } }
+    private val model by lazy { PeCore { OnnxRuntime(context.assets.open(VISION_MODEL_ASSET).use { it.readBytes() }) } }
 
     @Before
     fun refuseTheInstalledApp() {

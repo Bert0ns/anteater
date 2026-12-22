@@ -263,22 +263,6 @@ tasks.withType<DownloadModel>().configureEach {
     offlineDirectory.set(layout.dir(providers.gradleProperty("anteater.modelsDir").map { rootProject.file(it) }))
 }
 
-// The MobileCLIP2-S0 image encoder, from the same revision and with the same SHA-256 as
-// lab/src/anteater_lab/mobileclip.py, with its license. Packed in the APK, never committed.
-val downloadMobileClip = tasks.register<DownloadModel>("downloadMobileClip") {
-    files.put(
-        "mobileclip2_s0/vision_model.onnx",
-        "https://huggingface.co/plhery/mobileclip2-onnx/resolve/ba95759a5bdbaca53e9111e2550a76ec09c8fd9e/onnx/s0/vision_model.onnx " +
-            "13d20ebfa8a8f63890eb2727fe4dc63009ff970f43e0f7d9d2ed999659f70c8a",
-    )
-    files.put(
-        "mobileclip2_s0/LICENSE",
-        "https://huggingface.co/apple/MobileCLIP2-S0/resolve/3136ea51c8ed56b9f9abfab04cb816735aaad6cb/LICENSE " +
-            "30c59d255d2b4075ba11b81ce5aa0109c28d28138d66d52f7f5d8cbba814df8b",
-    )
-    outputDirectory.set(layout.buildDirectory.dir("generated/mobileclip"))
-}
-
 // PP-OCRv4 text detection, from the same revision and with the same SHA-256 as
 // lab/src/anteater_lab/text.py. Packed in the APK as a resource, never committed.
 val downloadPpocr = tasks.register<DownloadModel>("downloadPpocr") {
@@ -290,18 +274,25 @@ val downloadPpocr = tasks.register<DownloadModel>("downloadPpocr") {
     outputDirectory.set(layout.buildDirectory.dir("generated/ppocr"))
 }
 
+// The PE-Core-T16 image encoder, which lab/scripts/convert_pe_core.py makes, from a release of this
+// repository that holds only the model. The same URL and SHA-256 as lab/src/anteater_lab/pe_core.py.
+val downloadPeCore = tasks.register<DownloadModel>("downloadPeCore") {
+    files.put(
+        "pe_core_t16_256.onnx",
+        "https://github.com/Bert0ns/anteater/releases/download/model-pe-core-t16-256-v1/pe_core_t16_256.onnx " +
+            "0a93699306d6d9f6856057750300c640d633218022f6bc9e8621f64ac6bae295",
+    )
+    outputDirectory.set(layout.buildDirectory.dir("generated/pecore"))
+}
+
 /**
  * Generates the bundled open-source notice asset (`licenses.json`) for all runtime dependencies and
- * ML models, plus `ppocr/LICENSE` alongside the PP-OCRv4 binary (docs/design.md §5, §8).
+ * ML models, plus the licenses of PE-Core and PP-OCRv4 beside their files (docs/design.md §5, §8).
  */
 @CacheableTask
 abstract class GenerateLicenses : DefaultTask() {
     @get:Input
     abstract val components: ListProperty<String>
-
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val mobileClipLicense: RegularFileProperty
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -336,12 +327,11 @@ abstract class GenerateLicenses : DefaultTask() {
         val mitBody = mitLicense.get().asFile.readText().trim()
         val yunetText = yunetLicense.get().asFile.readText().trim()
         val xxHashText = xxHashLicense.get().asFile.readText().trim()
-        val mobileClipText = buildString {
-            appendLine("Apple Machine Learning Research Model is licensed under the Apple Machine Learning Research Model License Agreement.")
+        val peCoreText = buildString {
+            appendLine("Copyright (c) Meta Platforms, Inc. and affiliates.")
+            appendLine("Changed for Anteater: the image encoder alone, exported to ONNX at 256 px with its weights rounded to 16 bits.")
             appendLine()
-            appendLine("Derivative notice: Anteater bundles an ONNX conversion of the MobileCLIP2-S0 image encoder prepared by plhery (plhery/mobileclip2-onnx).")
-            appendLine()
-            append(mobileClipLicense.get().asFile.readText().trim())
+            append(apacheTerms)
         }
         val ppocrText = buildString {
             appendLine("Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.")
@@ -375,16 +365,16 @@ abstract class GenerateLicenses : DefaultTask() {
             "onnxruntime-third-party" to ("Third-Party Notices" to onnxThirdPartyText),
             "checker-qual-mit" to ("MIT License" to "Copyright 2004-present by the Checker Framework developers.\n\n$mitBody"),
             "yunet-mit" to ("MIT License" to yunetText),
-            "apple-ml-research" to ("Apple Machine Learning Research Model License Agreement" to mobileClipText),
+            "pe-core-apache-2.0" to ("Apache License 2.0" to peCoreText),
         )
 
         val entries = mutableListOf<Map<String, String>>()
         entries += mapOf(
-            "id" to "mobileclip2-s0",
-            "name" to "MobileCLIP2-S0",
-            "detail" to "Apple (ONNX image encoder conversion by plhery)",
+            "id" to "pe-core-t16",
+            "name" to "PE-Core-T16",
+            "detail" to "Meta (image encoder, converted to ONNX)",
             "kind" to "model",
-            "license" to "apple-ml-research",
+            "license" to "pe-core-apache-2.0",
         )
         entries += mapOf(
             "id" to "ppocr-v4",
@@ -458,6 +448,8 @@ abstract class GenerateLicenses : DefaultTask() {
         assetOut.parentFile.mkdirs()
         assetOut.writeText(json)
 
+        outputDirectory.file("pe_core_t16_256.LICENSE").get().asFile.writeText("$peCoreText\n")
+
         val ppocrLicenseOut = resourcesDirectory.file("ppocr/LICENSE").get().asFile
         ppocrLicenseOut.parentFile.mkdirs()
         ppocrLicenseOut.writeText("$ppocrText\n")
@@ -503,7 +495,6 @@ val onnxRuntimeNotices = configurations.create("onnxRuntimeNotices") {
 }
 
 val generateLicenses = tasks.register<GenerateLicenses>("generateLicenses") {
-    mobileClipLicense.set(downloadMobileClip.flatMap { it.outputDirectory.file("mobileclip2_s0/LICENSE") })
     yunetLicense.set(rootProject.layout.projectDirectory.file("../lab/src/anteater_lab/assets/LICENSE.yunet"))
     apache2License.set(layout.projectDirectory.file("licenses/Apache-2.0.txt"))
     mitLicense.set(layout.projectDirectory.file("licenses/MIT.txt"))
@@ -532,7 +523,7 @@ androidComponents {
                 )
             }
         }
-        variant.sources.assets?.addGeneratedSourceDirectory(downloadMobileClip, DownloadModel::outputDirectory)
+        variant.sources.assets?.addGeneratedSourceDirectory(downloadPeCore, DownloadModel::outputDirectory)
         variant.sources.assets?.addGeneratedSourceDirectory(generateLicenses, GenerateLicenses::outputDirectory)
         variant.sources.resources?.addGeneratedSourceDirectory(downloadPpocr, DownloadModel::outputDirectory)
         variant.sources.resources?.addGeneratedSourceDirectory(generateLicenses, GenerateLicenses::resourcesDirectory)

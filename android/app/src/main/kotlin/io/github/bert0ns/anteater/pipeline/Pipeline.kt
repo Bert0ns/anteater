@@ -52,8 +52,6 @@ import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.metadata.readAudioDurationMs
 import io.github.bert0ns.anteater.metadata.readMetadata
 import io.github.bert0ns.anteater.metadata.readVideoMetadata
-import io.github.bert0ns.anteater.mobileclip.modelInput
-import io.github.bert0ns.anteater.mobileclip.preprocess
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.FrameMeasures
 import io.github.bert0ns.anteater.model.MediaRef
@@ -61,6 +59,8 @@ import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.pecore.modelInput
+import io.github.bert0ns.anteater.pecore.preprocess
 import io.github.bert0ns.anteater.sources.InstalledPackages
 import io.github.bert0ns.anteater.sources.MediaSource
 import io.github.bert0ns.anteater.tracing.traceSuspend
@@ -180,7 +180,7 @@ private const val STORE_BATCH = 32
 private const val MIN_READERS = 4
 private const val MAX_READERS = 8
 
-/** Embeds images preprocessed by [preprocess], as [io.github.bert0ns.anteater.mobileclip.MobileClip] does. */
+/** Embeds images preprocessed by [preprocess], as [io.github.bert0ns.anteater.pecore.PeCore] does. */
 interface Embedder {
     val id: String
     val version: Int
@@ -400,7 +400,7 @@ class Pipeline(
         phase("detectors", stats) {
             analyzeEach(stickersLast(readable), detectors.filter { !it.usesEmbeddings }, "detectors", stats, progress)
         }
-        // A sticker is listed under STICKER only (docs/design.md §8), so neither MobileCLIP nor text coverage runs on it.
+        // A sticker is listed under STICKER only (docs/design.md §8), so neither PE-Core nor text coverage runs on it.
         val (stickers, embeddable) = readable.partition { isStickerFolder(it.path) }
         stats.counts["stickers"] = stickers.size
         // A sticker scanned before those rules keeps results they no longer produce: drop them so a library gives the same result either way.

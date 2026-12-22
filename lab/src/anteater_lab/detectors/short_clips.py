@@ -32,9 +32,9 @@ found with no other evidence, as the maintainer asked. The slider can go past it
 PHOTO_WINDOW_MS = 60000
 """A camera photo this close in time to the clip, either side, reads as the photo the clip was
 meant to be."""
-PHOTO_MIN_COSINE = 0.6
-"""The closest frame of the clip and the photo must be this alike, when both have an embedding. The
-99th percentile of the cosine between a frame and a photo that are not related is 0.62."""
+PHOTO_MIN_COSINE = 0.84
+"""The closest frame of the clip and the photo must be this alike, when both have an embedding.
+About 99% of the camera photos taken over a day apart are below it (docs/design.md, section 5)."""
 PHOTO_WEIGHT = 0.5
 TAKE_WEIGHT = 0.6
 """A failed take: `TAKES` found a longer take of the same moment after it."""
@@ -49,7 +49,7 @@ GIF_MAX_SIDE = 480
 
 class ShortClipsDetector:
     id = "short_clips"
-    version = 1
+    version = 2
     category = Category.SHORT_CLIPS
     media_types = frozenset({MediaType.VIDEO})
 

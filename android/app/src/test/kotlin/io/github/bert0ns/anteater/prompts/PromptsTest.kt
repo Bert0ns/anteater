@@ -1,7 +1,7 @@
 // Tests for Prompts translated from lab/tests/test_zero_shot.py.
 package io.github.bert0ns.anteater.prompts
 
-import io.github.bert0ns.anteater.mobileclip.MODEL_ID
+import io.github.bert0ns.anteater.pecore.MODEL_ID
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows

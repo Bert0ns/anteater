@@ -179,7 +179,7 @@ class AccessibilityTest {
     @Test
     fun `the licenses screen has targets of 48 dp`() {
         compose.setContent { LicensesScreen() }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("MobileCLIP2-S0").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("PE-Core-T16").fetchSemanticsNodes().isNotEmpty() }
 
         assertTouchTargets("licenses")
     }

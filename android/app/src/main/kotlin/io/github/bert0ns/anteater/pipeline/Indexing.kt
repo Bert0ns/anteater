@@ -35,9 +35,9 @@ import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.MainActivity
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.compress.CompressBatch
-import io.github.bert0ns.anteater.mobileclip.MobileClip
-import io.github.bert0ns.anteater.mobileclip.VISION_MODEL_ASSET
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.pecore.PeCore
+import io.github.bert0ns.anteater.pecore.VISION_MODEL_ASSET
 import io.github.bert0ns.anteater.runtime.FallbackRuntime
 import io.github.bert0ns.anteater.runtime.ModelRuntime
 import io.github.bert0ns.anteater.runtime.OnnxRuntime
@@ -578,7 +578,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
         try {
             val trashFailures = purgeTrash(app)
             // The model loads when the first batch needs it, and the session is closed when the scan ends.
-            MobileClip(::loadVision).use { embedder ->
+            PeCore(::loadVision).use { embedder ->
                 app.lastScan.run(images = images, videos = videos) { imagesDone ->
                     // Once, though a night pass hands the same stats to the report of its image steps and to the final one.
                     fun withTrash(stats: Stats) = stats.apply { if (!failures.containsAll(trashFailures)) failures += trashFailures }
@@ -597,7 +597,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
     private suspend fun purgeTrash(app: AnteaterApp): List<Failure> = purgeExpiredTrash(app) { purgeExpired(app) }
 
     // The CPU fallback reads the model again only if the GPU fails, so the bytes are not held through the scan.
-    protected open fun loadVision(): ModelRuntime = FallbackRuntime(OnnxRuntime(visionModel(), gpu = true, name = "mobileclip")) { OnnxRuntime(visionModel(), name = "mobileclip") }
+    protected open fun loadVision(): ModelRuntime = FallbackRuntime(OnnxRuntime(visionModel(), gpu = true, name = "pecore")) { OnnxRuntime(visionModel(), name = "pecore") }
 
     private fun visionModel() = applicationContext.assets.open(VISION_MODEL_ASSET).use { it.readBytes() }
 
@@ -607,7 +607,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
 
     protected open suspend fun purgeExpired(app: AnteaterApp): ExpiredPurge = app.trash.purgeExpired()
 
-    protected open fun pipeline(app: AnteaterApp, embedder: MobileClip): Pipeline {
+    protected open fun pipeline(app: AnteaterApp, embedder: PeCore): Pipeline {
         val power = applicationContext.getSystemService(PowerManager::class.java)
         return Pipeline(app.index, embedder = embedder, trash = app.trash, thermalStatus = { runCatching { power?.currentThermalStatus }.getOrNull() }, packages = AndroidPackages(applicationContext.packageManager))
     }

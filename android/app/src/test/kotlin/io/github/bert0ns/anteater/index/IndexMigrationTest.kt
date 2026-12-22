@@ -18,6 +18,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -328,6 +329,26 @@ class IndexMigrationTest {
         }
         context.openOrCreateDatabase(NAME, Context.MODE_PRIVATE, null).use {
             it.rawQuery("SELECT name FROM sqlite_master WHERE name = 'images_by_size'", null).use { cursor -> assertEquals(1, cursor.count) }
+        }
+    }
+
+    @Test
+    fun `version 15 opens without the old model's vectors, and keeps what was found and decided`() {
+        createDatabase(context, 15).use {
+            it.execSQL("INSERT INTO images (path, size, mtime_ns, review_state) VALUES ('/photos/a.jpg', 100, 1, 'kept')")
+            it.execSQL("INSERT INTO images (path, size, mtime_ns, media_type) VALUES ('/videos/clip.mp4', 900, 2, 'video')")
+            it.execSQL("INSERT INTO analyses (path, detector_id, detector_version) VALUES ('/photos/a.jpg', 'blur', 1)")
+            it.execSQL("INSERT INTO embeddings (path, model, model_version, vector) VALUES ('/photos/a.jpg', 'mobileclip2_s0', 1, x'0000803F')")
+            it.execSQL("INSERT INTO frame_embeddings (path, model, model_version, frames_version, time_ms, vector) VALUES ('/videos/clip.mp4', 'mobileclip2_s0', 1, 5, 0, x'0000803F')")
+        }
+
+        ImageIndex.open(context, NAME).use {
+            runBlocking {
+                assertEquals(emptySet<String>(), it.embeddedPaths("mobileclip2_s0", 1))
+                assertEquals(emptyMap<String, List<Long>>(), it.sampledTimes("mobileclip2_s0", 1, 5))
+                assertTrue(it.isAnalyzed("/photos/a.jpg", "blur", 1))
+                assertEquals(ReviewState.KEPT, it.reviewState("/photos/a.jpg"))
+            }
         }
     }
 }

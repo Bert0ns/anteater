@@ -30,7 +30,7 @@ PREVIEW_SIDE = 1600
 """Browsers can't show HEIC: every image is sent as a JPEG this size at most."""
 THUMBNAIL_SIDE = 400
 """Size of each image in a cluster's grid. Zooming in loads the original at full size."""
-CLUSTER_COSINE = 0.8
+CLUSTER_COSINE = 0.89
 """Embedding similarity to a cluster's first image that still joins the cluster."""
 MAX_CLUSTER = 48
 """Larger clusters are split: a grid should fit one screen."""

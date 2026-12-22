@@ -20,13 +20,13 @@ from anteater_lab.model import GROUP_KEY, ROLE_KEY, Category, MediaRef, Signal
 
 MAX_GAP = timedelta(seconds=3)
 """EXIF capture times have 1 s resolution; manual bursts are often 1-2 s apart."""
-BURST_MIN_COSINE = 0.80
+BURST_MIN_COSINE = 0.89
 """Consecutive shots below this similarity are different subjects, whatever the time."""
 
 
 class BurstDetector:
     id = "burst"
-    version = 3
+    version = 4
     category = Category.BURST
 
     def analyze(

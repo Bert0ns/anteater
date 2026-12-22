@@ -26,12 +26,12 @@ import io.github.bert0ns.anteater.detectors.AnalysisContext
 import io.github.bert0ns.anteater.detectors.GroupDetector
 import io.github.bert0ns.anteater.metadata.UnreadableImage
 import io.github.bert0ns.anteater.metadata.UnreadableVideo
-import io.github.bert0ns.anteater.mobileclip.MobileClip
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
+import io.github.bert0ns.anteater.pecore.PeCore
 import io.github.bert0ns.anteater.runtime.ModelRuntime
 import io.github.bert0ns.anteater.runtime.Tensor
 import io.github.bert0ns.anteater.trash.AppTrash
@@ -681,7 +681,7 @@ class IndexingWorkTest {
             return purge()
         }
 
-        override fun pipeline(app: AnteaterApp, embedder: MobileClip) = Pipeline(
+        override fun pipeline(app: AnteaterApp, embedder: PeCore) = Pipeline(
             app.index,
             detectors = emptyList(),
             groupDetectors = emptyList(),
@@ -1044,7 +1044,7 @@ class IndexingWorkTest {
                     throw IllegalStateException("ForegroundServiceStartNotAllowedException")
                 }
                 override suspend fun purgeExpired(app: AnteaterApp) = ExpiredPurge.NONE
-                override fun pipeline(app: AnteaterApp, embedder: MobileClip) = Pipeline(app.index, detectors = emptyList(), groupDetectors = emptyList())
+                override fun pipeline(app: AnteaterApp, embedder: PeCore) = Pipeline(app.index, detectors = emptyList(), groupDetectors = emptyList())
                 override suspend fun scan(): Result {
                     try {
                         return super.scan()
@@ -1075,7 +1075,7 @@ class IndexingWorkTest {
                 override fun hasStorageAccess() = true
                 override suspend fun setForegroundInfo(info: ForegroundInfo) {}
                 override suspend fun purgeExpired(app: AnteaterApp): ExpiredPurge = throw IllegalStateException("disk error during purge")
-                override fun pipeline(app: AnteaterApp, embedder: MobileClip) = Pipeline(app.index, detectors = emptyList(), groupDetectors = emptyList())
+                override fun pipeline(app: AnteaterApp, embedder: PeCore) = Pipeline(app.index, detectors = emptyList(), groupDetectors = emptyList())
                 override suspend fun scan(): Result {
                     try {
                         return super.scan()
@@ -1118,7 +1118,7 @@ class IndexingWorkTest {
                 override fun hasStorageAccess() = true
                 override suspend fun setForegroundInfo(info: ForegroundInfo) {}
                 override suspend fun purgeExpired(app: AnteaterApp) = trash.purgeExpired()
-                override fun pipeline(app: AnteaterApp, embedder: MobileClip) = Pipeline(app.index, detectors = emptyList(), groupDetectors = emptyList())
+                override fun pipeline(app: AnteaterApp, embedder: PeCore) = Pipeline(app.index, detectors = emptyList(), groupDetectors = emptyList())
                 override suspend fun scan(): Result {
                     try {
                         return super.scan()
@@ -1172,7 +1172,7 @@ class IndexingWorkTest {
             return runtime
         }
 
-        override fun pipeline(app: AnteaterApp, embedder: MobileClip): Pipeline {
+        override fun pipeline(app: AnteaterApp, embedder: PeCore): Pipeline {
             if (loadModel) embedder.load()
             check(!fail) { "pipeline exploded" }
             return Pipeline(app.index, detectors = emptyList(), groupDetectors = listOfNotNull(stopWith), embedder = embedder)

@@ -15,8 +15,6 @@ import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.SlowMotion
-import io.github.bert0ns.anteater.mobileclip.MODEL_ID
-import io.github.bert0ns.anteater.mobileclip.MODEL_VERSION
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.MediaRef
@@ -25,6 +23,8 @@ import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
+import io.github.bert0ns.anteater.pecore.MODEL_ID
+import io.github.bert0ns.anteater.pecore.MODEL_VERSION
 import io.github.bert0ns.anteater.pipeline.DETECTORS
 import io.github.bert0ns.anteater.pipeline.GROUP_DETECTORS
 import io.github.bert0ns.anteater.pipeline.IndexWorker

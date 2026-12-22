@@ -261,8 +261,8 @@
    "duration_ms": 5000,
    "frames": [
     [
-     0.81,
-     0.5864,
+     0.9,
+     0.4359,
      0
     ]
    ],
@@ -289,8 +289,8 @@
    "duration_ms": 6000,
    "frames": [
     [
-     0.79,
-     0.6131,
+     0.88,
+     0.475,
      0
     ]
    ],
@@ -396,7 +396,7 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 3
+    "version": 4
    }
   ],
   "DCIM/Camera/hdr.mp4": [
@@ -408,7 +408,7 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 3
+    "version": 4
    }
   ],
   "DCIM/Camera/take-1-export.mp4": [
@@ -420,7 +420,7 @@
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 3
+    "version": 4
    }
   ],
   "DCIM/Camera/take-1.mp4": [
@@ -432,7 +432,7 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 3
+    "version": 4
    }
   ],
   "DCIM/Camera/trip.mp4": [
@@ -444,7 +444,7 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 3
+    "version": 4
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/bar-over.mp4": [
@@ -456,7 +456,7 @@
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 3
+    "version": 4
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/chain-1.mp4": [
@@ -468,7 +468,7 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 3
+    "version": 4
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/chain-2.mp4": [
@@ -480,7 +480,7 @@
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 3
+    "version": 4
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/chain-3.mp4": [
@@ -492,7 +492,7 @@
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 3
+    "version": 4
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/hdr.mp4": [
@@ -504,7 +504,7 @@
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 3
+    "version": 4
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/party-1.mp4": [
@@ -516,7 +516,7 @@
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 3
+    "version": 4
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/party-2.mp4": [
@@ -528,7 +528,7 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 3
+    "version": 4
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/trip-hd.mp4": [
@@ -540,7 +540,7 @@
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 3
+    "version": 4
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/trip-sd.mp4": [
@@ -552,7 +552,7 @@
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 3
+    "version": 4
    }
   ]
  }

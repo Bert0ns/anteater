@@ -24,7 +24,7 @@ class ForwardedDetector : Detector {
     override val id = "forwarded"
 
     /** Bump with [VERSION]. */
-    override val version = 2
+    override val version = 3
     override val category = Category.FORWARDED
 
     /** Of an image: a video's signal reads no embedding. */

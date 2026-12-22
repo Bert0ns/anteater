@@ -9,8 +9,13 @@ MODELS = Path(__file__).resolve().parents[2] / "data" / "models"
 
 
 def fetch(url: str, sha256: str, path: Path) -> Path:
-    """`path`, downloaded from `url` first if missing. Raises if the checksum differs."""
+    """`path`, downloaded from `url` first if missing. Raises if the checksum differs,
+    also for a file that is there: it may be another version, or an export not published yet."""
     if path.exists():
+        if (digest := hashlib.sha256(path.read_bytes()).hexdigest()) != sha256:
+            raise RuntimeError(
+                f"{path}: SHA-256 {digest}, expected {sha256}. Delete it to download."
+            )
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
     # One partial file per process: pipeline workers may all fetch a model at once.

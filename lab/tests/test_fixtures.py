@@ -3,13 +3,12 @@ import json
 import av
 import pytest
 
-from anteater_lab import fixtures, mobileclip
+from anteater_lab import fixtures, pe_core, text
 from anteater_lab.frames import frame_times
 
 EXPECTED = json.loads((fixtures.ROOT / "expected.json").read_text())
-HAS_MODEL = all((mobileclip.MODELS / name).exists() for name in mobileclip._FILES)
 WITHOUT_EMBEDDINGS = {"blur", "exposure", "screenshot", "faces", "sticker", "exact_duplicate"}
-"""Detectors whose output does not depend on embeddings, so CI can check them."""
+"""Detectors whose output does not depend on embeddings."""
 
 
 def signals(images, detectors=None):
@@ -52,7 +51,10 @@ def test_lab_still_matches_the_fixtures_without_embeddings():
     )
 
 
-@pytest.mark.skipif(not HAS_MODEL, reason="MobileCLIP files not downloaded into lab/data/models")
+@pytest.mark.skipif(
+    not (pe_core.MODEL.exists() and text.MODEL.exists()),
+    reason="PE-Core or PP-OCRv4 not downloaded into lab/data/models",
+)
 def test_lab_still_matches_every_fixture_signal():
     actual = fixtures.expected(fixtures.ROOT, embed=True)["images"]
 
@@ -78,7 +80,9 @@ def test_the_hdr_fixtures_give_their_only_keyframe_once():
         assert FRAMES["videos"][name]["times_ms"] == [300], name
 
 
-@pytest.mark.skipif(not HAS_MODEL, reason="MobileCLIP files not downloaded into lab/data/models")
+@pytest.mark.skipif(
+    not pe_core.MODEL.exists(), reason="PE-Core not downloaded into lab/data/models"
+)
 def test_lab_still_embeds_the_frames_of_the_fixture_videos_as_they_record():
     actual = fixtures.frames_expected()["videos"]
 

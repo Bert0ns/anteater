@@ -23,7 +23,7 @@ The detectors are tuned on one person's library, so expect some wrong suggestion
 The Photos tab of Clean lists the space you can free in nine categories:
 
 - **Exact copies.** Identical files, matched with xxHash3-64.
-- **Similar copies.** Recompressed, resized or edited copies, found with 64-bit DCT perceptual hashes (pHash) and MobileCLIP embeddings.
+- **Similar copies.** Recompressed, resized or edited copies, found with 64-bit DCT perceptual hashes (pHash) and PE-Core embeddings.
 - **Bursts.** Photos taken at most three seconds apart.
 - **Blurry.** Low Laplacian sharpness on the subject, so intentional portrait blur is not flagged.
 - **Too dark or too bright.** Pocket shots, black frames and blown-out images, from luminance histograms.
@@ -45,7 +45,7 @@ Exact copies, similar copies and bursts open as groups. The app picks the best c
 The Videos tab of Clean has its own scan button ("Scan videos"), its own counts and its own total. Its first row, "Largest videos", lists every video you have not reviewed, biggest first. Below it are the categories that have a video detector:
 
 - **Exact copies.** Same size and content hash.
-- **Similar copies.** Videos of nearly the same length (within 100 ms) whose five MobileCLIP frame embeddings match. It finds the re-encoded copy WhatsApp keeps in `Sent` and keeps the camera original.
+- **Similar copies.** Videos of nearly the same length (within 100 ms) whose five PE-Core frame embeddings match. It finds the re-encoded copy WhatsApp keeps in `Sent` and keeps the camera original.
 - **Blurry** and **Too dark or too bright.** The median over the five frames, with thresholds of their own.
 - **Forwarded.** Every video in a messaging app's folder, `Sent` included.
 - **Takes of one moment.** Camera videos that start within five minutes of the previous one's end, split where the frames differ. There is no best take, so nothing is preselected.
@@ -173,7 +173,7 @@ Detectors emit `Signal` values with confidence scores, and the `Ranker` combines
 
 The app bundles three neural models and runs them with ONNX Runtime:
 
-- **MobileCLIP2-S0.** A 45 MB image encoder that gives 512-dimensional embeddings for similar-copy search, zero-shot document and meme detection, and the five frames of each video. The text prompts are embedded in the Python lab and shipped as JSON, so the phone has no text encoder. The encoder runs on the GPU through WebGPU and falls back to the CPU.
+- **PE-Core-T16.** A 12 MB image encoder by Meta (Apache 2.0) that gives 512-dimensional embeddings for similar-copy search, zero-shot document and meme detection, and the five frames of each video. The text prompts are embedded in the Python lab and shipped as JSON, so the phone has no text encoder. The encoder runs on the GPU through WebGPU and falls back to the CPU.
 - **YuNet.** A 230 KB face detector that protects portraits.
 - **PP-OCRv4.** A text detector that measures how much of an image is text.
 

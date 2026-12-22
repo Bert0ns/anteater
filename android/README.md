@@ -31,13 +31,13 @@ That task installs the debug app over any installed Anteater and uninstalls it w
 
 ## Offline builds
 
-The build downloads the MobileCLIP2-S0 and PP-OCRv4 models from Hugging Face (`DownloadModel` in `app/build.gradle.kts`), each checked against a pinned SHA-256. For a build with no network during Gradle, such as F-Droid's, fetch the files first and point `-Panteater.modelsDir` at them:
+The build downloads PP-OCRv4 from Hugging Face and PE-Core-T16 from a release of this repository that holds only the model (`DownloadModel` in `app/build.gradle.kts`), each checked against a pinned SHA-256. YuNet comes from `lab/src/anteater_lab/assets/`. For a build with no network during Gradle, such as F-Droid's, fetch the files first and point `-Panteater.modelsDir` at them:
 
 ```bash
 ./gradlew --offline -Panteater.modelsDir=/path/to/models assembleRelease
 ```
 
-The directory holds each file at the name it has under `app/build/generated/<task>/` (`ppocr/ch_PP-OCRv4_det_infer.onnx`, `mobileclip2_s0/vision_model.onnx`, `mobileclip2_s0/LICENSE`). The URL and SHA-256 of each are in the `files` of `downloadMobileClip` and `downloadPpocr`. With the property set, the build copies the files after checking their hash and never opens a connection. A missing file stops it with the URL to fetch it from, and a hash that does not match stops it as well. Gradle's own dependencies still need the Gradle cache (or `--offline` once it is warm).
+The directory holds each file at the name it has under `app/build/generated/<task>/` (`ppocr/ch_PP-OCRv4_det_infer.onnx`, `pe_core_t16_256.onnx`). The URL and SHA-256 of each are in the `files` of `downloadPpocr` and `downloadPeCore`. With the property set, the build copies the files after checking their hash and never opens a connection. A missing file stops it with the URL to fetch it from, and a hash that does not match stops it as well. Gradle's own dependencies still need the Gradle cache (or `--offline` once it is warm).
 
 `assembleRelease` succeeded this way with no network at all (`unshare -rn`, which leaves only the loopback) and the Gradle cache already warm (#652).
 
@@ -101,8 +101,8 @@ The code names its heavy steps with `androidx.tracing`, so a Perfetto trace of t
 | `Review.overview`, `Review.counts`, `Review.page` | the three `Review` loads, each with the two above inside |
 | `Pipeline.walk`, `Pipeline.metadata`, `Pipeline.jpegHeaders`, `Pipeline.detectors`, `Pipeline.embeddings`, `Pipeline.embeddedDetectors`, `Pipeline.groupDetectors` | the phases of `Pipeline.run`, with the same times as the `scan-time` log. The detectors that read the embeddings run beside the embeddings (`embedAndClassify`), so `Pipeline.embeddings` holds their first part, from the start of the two to the last batch stored, and `Pipeline.embeddedDetectors` the rest. The sum of the two is the classification phase. The log's `embeddings` time also holds what comes just before the trace's `Pipeline.embeddings`: the reads of the stored embeddings and of the analyzed paths, and the first `Pipeline.tasks` section |
 | `Imaging.decode` | one image's decode at one sample size, with its bounds read the first time. In the detectors phase an image's steps share their decodes (`Pixels`), so an image has one for each sample size its steps need: 1 for a sticker, a PNG or a small JPEG, up to 3 for a JPEG whose drafts at 640, 512 and 256 all differ |
-| `Text.preprocess`, `MobileClip.preprocess` | one image's preprocessing, each with `Imaging.decode` inside |
-| `Onnx.run.yunet`, `Onnx.run.ppocr`, `Onnx.run.mobileclip` | one `ModelRuntime.run` call of `OnnxRuntime`, named after the model it runs (the faces, the text coverage and the embeddings) |
+| `Text.preprocess`, `PeCore.preprocess` | one image's preprocessing, each with `Imaging.decode` inside |
+| `Onnx.run.yunet`, `Onnx.run.ppocr`, `Onnx.run.pecore` | one `ModelRuntime.run` call of `OnnxRuntime`, named after the model it runs (the faces, the text coverage and the embeddings) |
 | `Imaging.exif`, `Imaging.gray` | one `orientation` read of the EXIF, once per image in the detectors phase, and one grayscale at one side computed from a decode: in the detectors phase, one at 512 for `blur` and one at 256 that `exposure` and the perceptual hash share. Each holds the `Imaging.decode` and `Imaging.exif` it is the first of its image to need |
 | `Detector.<id>.image`, `Detector.<id>.sticker` | one per-image detector's `analyze` call on one image, for each of `blur`, `exposure`, `faces`, `screenshot`, `sticker`, `document` and `forwarded`. `.sticker` is for an image in a sticker folder, so stickers can be split out. An async section. The detectors of an image run from the largest draft side down (`faces` at 640, `blur` at 512, `exposure` at 256), and a decode shows inside the first one that needs it, so a later one that shares it is shorter by that much |
 | `Pipeline.phash.image`, `Pipeline.phash.sticker` | one perceptual hash. It reads the grayscale `exposure` computed, so it holds no decode unless exposure did not run on the image |
@@ -275,7 +275,7 @@ The release APK builds reproducibly, so the `fdroiddata` recipe can list `Binari
 
 The recipe needs:
 
-- `UpdateCheckMode: Tags`, `AutoUpdateMode: Version` and `UpdateCheckData: android/version.properties|versionCode=(\d+)|.|versionName=([0-9.]+)`. The version name pattern stops at the digits, since `checkupdates` does not strip it.
+- `UpdateCheckMode: Tags ^v`, since the `model-*` tags are not versions of the app, `AutoUpdateMode: Version` and `UpdateCheckData: android/version.properties|versionCode=(\d+)|.|versionName=([0-9.]+)`. The version name pattern stops at the digits, since `checkupdates` does not strip it.
 - `subdir: android/app`, `gradle: [yes]`, and `Binaries: https://github.com/Bert0ns/anteater/releases/download/v%v/anteater-%v.apk` with `AllowedAPKSigningKeys` set to the release key's SHA-256.
 - No `gradleprops`, since the version comes from `version.properties`.
 - No ABI field. `abiFilters` keeps only `arm64-v8a`, so the APK holds only that ABI of ONNX Runtime's native library, and F-Droid reads its `nativecode` from the APK's `lib/` folder.
@@ -303,7 +303,7 @@ F-Droid's buildserver (fdroidserver `buildserver/`, Debian trixie) supports the 
 | `io.github.bert0ns.anteater.frames` | The frames sampled from a video, and their blur, exposure and face measures | `anteater_lab.frames`, `anteater_lab.frame_measures` |
 | `io.github.bert0ns.anteater.hashing`, `.folders` | Content hash (xxHash3), camera and messaging folders | `anteater_lab.hashing`, `anteater_lab.folders` |
 | `io.github.bert0ns.anteater.runtime` | `ModelRuntime` and `OnnxRuntime`: on-device models behind one interface | `anteater_lab.runtime` |
-| `io.github.bert0ns.anteater.mobileclip`, `.prompts` | MobileCLIP2-S0 image embeddings, and the zero-shot classes with the prompts' stored embeddings | `anteater_lab.mobileclip`, `anteater_lab.prompts` |
+| `io.github.bert0ns.anteater.pecore`, `.prompts` | PE-Core-T16 image embeddings, and the zero-shot classes with the prompts' stored embeddings | `anteater_lab.pe_core`, `anteater_lab.prompts` |
 | `io.github.bert0ns.anteater.text` | `textCoverage`: PP-OCRv4 text detection, the share of the image covered by text | `anteater_lab.text` |
 | `io.github.bert0ns.anteater.imaging` | `loadGrayscale`: Pillow's decoding, luminance and Lanczos thumbnail, step by step | `anteater_lab.imaging` |
 | `io.github.bert0ns.anteater.review` | `Review`: pages of candidates, and decisions applied to the trash and the index together | none |

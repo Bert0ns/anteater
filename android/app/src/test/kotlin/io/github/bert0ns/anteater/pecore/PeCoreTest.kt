@@ -1,4 +1,4 @@
-package io.github.bert0ns.anteater.mobileclip
+package io.github.bert0ns.anteater.pecore
 
 import io.github.bert0ns.anteater.runtime.ModelRuntime
 import io.github.bert0ns.anteater.runtime.Tensor
@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-class MobileClipTest {
+class PeCoreTest {
     private class Runtime : ModelRuntime {
         var closed = 0
 
@@ -20,7 +20,7 @@ class MobileClipTest {
     @Test
     fun `loading twice makes one model`() {
         var loads = 0
-        val clip = MobileClip { Runtime().also { loads++ } }
+        val clip = PeCore { Runtime().also { loads++ } }
 
         clip.load()
         clip.load()
@@ -31,7 +31,7 @@ class MobileClipTest {
     @Test
     fun `closing closes the model that was loaded`() {
         val runtime = Runtime()
-        val clip = MobileClip { runtime }
+        val clip = PeCore { runtime }
         clip.load()
 
         clip.close()
@@ -42,7 +42,7 @@ class MobileClipTest {
     @Test
     fun `closing before the model was needed loads nothing`() {
         var loads = 0
-        val clip = MobileClip { Runtime().also { loads++ } }
+        val clip = PeCore { Runtime().also { loads++ } }
 
         clip.close()
 
@@ -51,7 +51,7 @@ class MobileClipTest {
 
     @Test
     fun `a model that does not load throws from load`() {
-        val clip = MobileClip { throw IllegalStateException("damaged") }
+        val clip = PeCore { throw IllegalStateException("damaged") }
 
         assertThrows(IllegalStateException::class.java) { clip.load() }
         clip.close()

@@ -16,7 +16,7 @@ Anteater guarda anche nelle cartelle che le app della galleria ignorano, come qu
 La scheda Comprimi rende più piccoli foto e video grandi, con un cursore prima e dopo che mostra il vero risultato. Gli originali vanno nel cestino, e un solo pulsante annulla tutta la compressione.
 
 <b>Privato per progetto</b><br>
-Tutto avviene sul telefono, con tre modelli inclusi (MobileCLIP2, YuNet e PP-OCRv4). L'app non ha il permesso di rete, quindi niente può lasciare il telefono.
+Tutto avviene sul telefono, con tre modelli inclusi (PE-Core, YuNet e PP-OCRv4). L'app non ha il permesso di rete, quindi niente può lasciare il telefono.
 
 <b>Da sapere</b>
 <ul>

@@ -918,7 +918,7 @@ interface IndexDao {
         ImageRow::class, AnalysisRow::class, SignalRow::class, KeptSignalRow::class, KeptDetectorRow::class, EmbeddingRow::class,
         FrameEmbeddingRow::class, FrameMeasuresRow::class, GroupRunRow::class, ExcludedFolderRow::class, IndexMetaRow::class, JpegRow::class, VideoRow::class,
     ],
-    version = 15,
+    version = 16,
 )
 abstract class IndexDatabase : RoomDatabase() {
     abstract fun dao(): IndexDao
@@ -1120,5 +1120,16 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
 val MIGRATION_14_15 = object : Migration(14, 15) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `images_by_size` ON `images` (`media_type` ASC, `review_state` ASC, `size` DESC, `path` ASC)")
+    }
+}
+
+/**
+ * PE-Core-T16 replaced MobileCLIP2-S0 (docs/design.md §5). The model is part of the key of both tables, so the vectors of
+ * the old one would stay beside the new ones for good, about 4 KB each. The next scan embeds everything again.
+ */
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DELETE FROM embeddings")
+        db.execSQL("DELETE FROM frame_embeddings")
     }
 }
