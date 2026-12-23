@@ -2,15 +2,11 @@ package io.github.bert0ns.anteater.ui
 
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
@@ -42,7 +38,6 @@ class DiagnosticsScreenTest {
         compose.setContent { App(model) }
         compose.onNodeWithText("Settings").performClick()
         awaitText("Keep trashed files for")
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Diagnostic report"))
         compose.onNodeWithText("Diagnostic report").performClick()
         awaitText("Share")
 
@@ -53,7 +48,8 @@ class DiagnosticsScreenTest {
         compose.onNodeWithText(report).assertExists()
         compose.onNodeWithText("Compress").assertDoesNotExist()
 
-        compose.onNodeWithText("Share").performScrollTo().assertIsDisplayed().performClick()
+        // The report is longer than the screen, and Share is in view without a scroll.
+        compose.onNodeWithText("Share").assertIsDisplayed().performClick()
         val chooser = shadowOf(app).nextStartedActivity
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
         val send = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!

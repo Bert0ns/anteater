@@ -54,7 +54,7 @@ class SettingsScreenTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w411dp-h891dp") // the bar takes room from the list
-    fun `settings opens from home with what the user changes first and About last`() {
+    fun `settings opens from home with the diagnostic report first and About last`() {
         compose.setContent {
             App()
         }
@@ -63,6 +63,7 @@ class SettingsScreenTest {
 
         // The view model changes screen on its own scope, after it has read the retention.
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Keep trashed files for").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Diagnostic report").assertIsDisplayed()
         compose.onNodeWithText("Keep trashed files for").assertIsDisplayed()
         compose.onNodeWithText("30 days").assertIsDisplayed()
         // The screen is named as the bar names it.

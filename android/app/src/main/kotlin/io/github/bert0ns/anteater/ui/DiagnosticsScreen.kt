@@ -20,14 +20,16 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
 
-/** The whole [report], with Share under it, so the user goes past all of it first. What it shares is the text it shows. */
+/** The whole [report], with Share always in view under it. What it shares is the text it shows. */
 @Composable
 fun DiagnosticsScreen(report: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(R.string.diagnostics_intro), style = MaterialTheme.typography.bodyMedium)
-        Text(report, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-        Button({ context.startActivity(shareTextIntent(report)) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.share)) }
+    Column(modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.diagnostics_intro), style = MaterialTheme.typography.bodyMedium)
+            Text(report, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        }
+        Button({ context.startActivity(shareTextIntent(report)) }, Modifier.fillMaxWidth().padding(16.dp)) { Text(stringResource(R.string.share)) }
     }
 }
 

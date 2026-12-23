@@ -162,7 +162,7 @@ The Compress tab makes large camera JPEGs and videos smaller instead of deleting
   </tr>
   <tr>
     <td><img src="docs/screenshots/trash.png" width="250" alt="Trash screen showing the days left before deletion"></td>
-    <td><img src="docs/screenshots/settings.png" width="250" alt="Settings screen with trash retention, haptics and the automatic scan"></td>
+    <td><img src="docs/screenshots/settings.png" width="250" alt="Settings screen with the diagnostic report, trash retention and excluded folders"></td>
     <td><img src="docs/screenshots/storage-map.png" width="250" alt="Storage map treemap of device folders"></td>
   </tr>
 </table>
