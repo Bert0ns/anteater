@@ -292,7 +292,8 @@
       "FOREGROUND_SERVICE": "Lascia finire una scansione lunga, con una notifica visibile.",
       "FOREGROUND_SERVICE_DATA_SYNC": "Il tipo di lavoro in background di una scansione.",
       "FOREGROUND_SERVICE_MEDIA_PROCESSING": "Lo stesso per una compressione, da Android 15 in poi.",
-      "POST_NOTIFICATIONS": "Mostra l'avanzamento di una scansione o di una compressione."
+      "POST_NOTIFICATIONS": "Mostra l'avanzamento di una scansione o di una compressione.",
+      "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS": "Ti chiede di far andare una compressione programmata ad app chiusa. Puoi dire di no."
     },
     "missing": "Non richiesto. L'app non può collegarsi a una rete.",
     "libraries": "Le librerie Android usate dall'app aggiungono qualche piccolo permesso, come tenere acceso il telefono durante una scansione, far ripartire la scansione giornaliera dopo un riavvio e leggere se il telefono è online. Nessuno permette all'app di collegarsi.",

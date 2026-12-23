@@ -292,7 +292,8 @@
       "FOREGROUND_SERVICE": "Lets a long scan finish, with a notification showing.",
       "FOREGROUND_SERVICE_DATA_SYNC": "The kind of background work a scan is.",
       "FOREGROUND_SERVICE_MEDIA_PROCESSING": "The same for a batch of compression, on Android 15 and newer.",
-      "POST_NOTIFICATIONS": "Shows the progress of a scan or a compression batch."
+      "POST_NOTIFICATIONS": "Shows the progress of a scan or a compression batch.",
+      "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS": "Asks you to let a scheduled compression run with the app closed. You can say no."
     },
     "missing": "Not asked for. The app cannot connect to a network.",
     "libraries": "Android libraries the app uses add a few small permissions of their own, such as keeping the phone awake during a scan, starting the daily scan again after a reboot and reading whether the phone is online. None of them lets the app connect.",

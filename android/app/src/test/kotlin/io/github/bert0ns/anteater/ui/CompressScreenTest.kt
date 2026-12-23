@@ -1,6 +1,8 @@
 package io.github.bert0ns.anteater.ui
 
 import android.os.Handler
+import android.os.PowerManager
+import android.provider.Settings
 import android.text.format.Formatter
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
@@ -60,6 +62,10 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.compress.Batch
@@ -90,6 +96,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -998,6 +1005,63 @@ class CompressScreenTest {
         assertEquals(listOf(listOf(big.path) to CompressionLevel.BALANCED), batches.started)
         assertEquals(listOf(BatchSchedule(LocalTime.of(23, 0), charging = false)), batches.scheduled)
         assertEquals(emptySet<String>(), model.state.value.selected)
+    }
+
+    private fun exempt() = shadowOf(app.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, true)
+
+    @Test
+    fun `scheduling asks for the battery exemption, after saying why, and schedules the batch whatever the answer`() {
+        show(model(big))
+        awaitText("1 photo, largest first")
+        tile("IMG_1.jpg").performClick()
+        compose.onNodeWithText("Continue with 1 photo").performClick()
+        awaitText("Compress 1 photo?")
+
+        compose.onNodeWithText("Schedule").performClick()
+        compose.onNodeWithText("always run in the background", substring = true).assertExists()
+        assertNull(shadowOf(app).nextStartedActivity)
+        compose.onNodeWithText("Schedule the compression").performScrollTo().performClick()
+
+        val asked = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, asked.action)
+        assertEquals("package:${app.packageName}", asked.dataString)
+        assertEquals(1, batches.scheduled.size)
+    }
+
+    @Test
+    fun `with the battery exemption scheduling asks for nothing`() {
+        exempt()
+        batches.mutableState.value = BatchState.Paused(5, 12, 412_000_000)
+        show(model(big))
+        awaitText("Paused, 7 of 12 left")
+
+        compose.onNodeWithText("Schedule").performClick()
+        compose.onNodeWithText("always run in the background", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Schedule the compression").performScrollTo().performClick()
+
+        assertEquals(1, batches.scheduledResumes.size)
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test
+    fun `only a scheduled batch of videos warns that it may start over, until the user gives the exemption`() {
+        val state = BatchState.Scheduled(LocalTime.of(23, 0), charging = false, done = 0, total = 2, savedBytes = 0)
+        batches.list.value = listOf(Batch(1, MediaType.IMAGE, state), Batch(2, MediaType.VIDEO, state))
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+        }
+        val model = model(big)
+        compose.setContent { CompositionLocalProvider(LocalLifecycleOwner provides owner) { CompressScreen(model, null) } }
+        awaitText("The phone can stop the compression", substring = true)
+        compose.onAllNodesWithText("The phone can stop the compression", substring = true).assertCountEquals(1)
+
+        exempt()
+        compose.runOnUiThread {
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("The phone can stop the compression", substring = true).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
