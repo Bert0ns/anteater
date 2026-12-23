@@ -4,13 +4,12 @@ import android.text.format.Formatter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -291,6 +290,15 @@ private fun Gallery.openVideoTab(model: ReviewViewModel, setup: CompressSetup) {
     click(str(R.string.tab_videos))
     val shown = setup.videos.orEmpty().count { it.listed(ResolutionCap.P1080, FrameRateCap.FPS_60) }
     if (setup.videos != null) awaitText(plural(R.plurals.compress_videos_heading, shown, shown))
+}
+
+/** Selects the first [count] videos. The button of the first selection covers the last tiles, so each one is scrolled to first. */
+private fun Gallery.selectVideos(setup: CompressSetup, count: Int) {
+    for (video in setup.videos!!.take(count)) {
+        val name = File(video.path).name
+        scrollTo(hasContentDescription(name, substring = true))
+        described(name)[0].performScrollTo().performClick()
+    }
 }
 
 private fun Gallery.openCompress(model: ReviewViewModel, setup: CompressSetup) {
@@ -756,7 +764,7 @@ val scenes: List<Scene> = listOf(
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
-        scrollToVideos()
+        openTrashedVideos()
         described("VID_")[0].performTouchInput { longClick() }
         awaitTag("fullSize")
     },
@@ -764,14 +772,14 @@ val scenes: List<Scene> = listOf(
         val model = app(trashed(this, unreadable = setOf(1)))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
-        scrollToVideos()
+        openTrashedVideos()
         awaitText(str(R.string.video_unreadable))
     },
-    Scene("trash-videos", "Trash, scrolled to its videos", "Read each video's length, size and days left on its frame, select videos to bring them back or to delete them for good, or hold one to see it full size.", Variant.base) {
+    Scene("trash-videos", "Trash, the Videos tab", "Read each video's length, size and days left on its frame, select videos to bring them back or to delete them for good, or hold one to see it full size.", Variant.base) {
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
-        scrollToVideos()
+        openTrashedVideos()
     },
     // Compress
     Scene("compress-empty", "Compress, nothing to compress", "Read why the list is empty, or open the sheet of what can be compressed.", Variant.base) {
@@ -817,14 +825,14 @@ val scenes: List<Scene> = listOf(
     Scene("compress-videos-summary", "Compress, the summary of videos with the slow motion warning", "Read what the copies lose, that HDR stays HLG and which videos are left as they are, change the settings, then compress or cancel.", Variant.full) {
         val setup = videoRoll()
         openVideoTab(app(compress = setup), setup)
-        for (position in 0..4) described(File(setup.videos!![position].path).name)[0].performClick()
+        selectVideos(setup, 5)
         click(plural(R.plurals.compress_videos_continue, 5, 5))
         awaitText(plural(R.plurals.compress_video_summary_title, 4, 4))
     },
     Scene("compress-videos-summary-end", "Compress, the summary of videos scrolled to what the copies lose", "Read the warning about slow motion and how long the originals stay in the trash, then compress or cancel.", Variant.base) {
         val setup = videoRoll()
         openVideoTab(app(compress = setup), setup)
-        for (position in 0..4) described(File(setup.videos!![position].path).name)[0].performClick()
+        selectVideos(setup, 5)
         click(plural(R.plurals.compress_videos_continue, 5, 5))
         awaitText(plural(R.plurals.compress_video_summary_title, 4, 4))
         scrollToEnd(inDialog = true)
@@ -1047,7 +1055,8 @@ val scenes: List<Scene> = listOf(
         world.commit()
         Crashes.forDevice(app).add(IllegalStateException("not in the report", IOException("nor this")), "5.0.1 (50001)")
         val model = app()
-        goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings }
+        // The rows above grow when the counts and the storage arrive, and push this one off the screen.
+        goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings && it.state.value.coverage != null && it.state.value.storage != null }
         scrollTo(str(R.string.diagnostics))
         click(str(R.string.diagnostics))
         awaitModel(model, "the report") { it.state.value.screen == Screen.Diagnostics }
@@ -1062,8 +1071,9 @@ val scenes: List<Scene> = listOf(
 /** The label of the snackbar's offer, with the size of the last page as the app writes it in the scene's language. */
 private fun Gallery.freeNowLabel(model: ReviewViewModel) = str(R.string.free_now, Formatter.formatShortFileSize(app, model.state.value.lastDecision!!.trashed.sumOf { it.size }))
 
-private fun Gallery.scrollToVideos() {
-    compose.onNode(hasScrollAction()).performScrollToNode(hasContentDescription("VID_", substring = true))
+private fun Gallery.openTrashedVideos() {
+    click(str(R.string.tab_videos))
+    await("the videos") { described("VID_").fetchSemanticsNodes().isNotEmpty() }
     settle()
 }
 

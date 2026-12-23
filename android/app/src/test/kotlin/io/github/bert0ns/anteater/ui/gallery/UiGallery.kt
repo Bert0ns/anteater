@@ -264,9 +264,12 @@ class Gallery(val compose: ComposeTestRule, val app: AnteaterApp, val world: Gal
     }
 
     /** Scrolls the first vertically scrollable list until [text] is on screen. */
-    fun scrollTo(text: String, substring: Boolean = false) {
+    fun scrollTo(text: String, substring: Boolean = false) = scrollTo(hasText(text, substring = substring))
+
+    /** Scrolls the first vertically scrollable list until a node that matches [node] is on screen. */
+    fun scrollTo(node: SemanticsMatcher) {
         val vertical = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-        compose.onAllNodes(hasScrollAction() and vertical)[0].performScrollToNode(hasText(text, substring = substring))
+        compose.onAllNodes(hasScrollAction() and vertical)[0].performScrollToNode(node)
     }
 
     /** Swipes the first list that scrolls, or the last one with [inDialog] (a dialog's window comes last), up until it stops, as a finger does. */
