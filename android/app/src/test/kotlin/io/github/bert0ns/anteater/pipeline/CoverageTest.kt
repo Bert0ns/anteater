@@ -60,7 +60,7 @@ class CoverageTest {
         assertEquals(Coverage("blur", 1, analysed = 2, needed = 2), rows["blur"])
         assertEquals(Coverage("faces", 1, analysed = 2, needed = 2), rows["faces"])
         assertEquals(Coverage("screenshot", 1, analysed = 3, needed = 3), rows["screenshot"])
-        assertEquals(Coverage("near_duplicate", 4, analysed = 3, needed = 3), rows["near_duplicate"])
+        assertEquals(Coverage("near_duplicate", 5, analysed = 3, needed = 3), rows["near_duplicate"])
     }
 
     @Test
@@ -144,6 +144,6 @@ class CoverageTest {
 
         assertEquals(Coverage("embedding", 1, analysed = 2, needed = 2), rows["embedding"])
         assertEquals(Coverage("screenshot", 1, analysed = 3, needed = 3), rows["screenshot"])
-        assertEquals(Coverage("near_duplicate", 4, analysed = 3, needed = 3), rows["near_duplicate"])
+        assertEquals(Coverage("near_duplicate", 5, analysed = 3, needed = 3), rows["near_duplicate"])
     }
 }

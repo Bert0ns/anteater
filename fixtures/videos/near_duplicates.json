@@ -384,6 +384,104 @@
    "height": 1920,
    "path": "DCIM/Camera/take-1-export.mp4",
    "width": 1080
+  },
+  {
+   "bitrate": 8000000,
+   "duration_ms": 40000,
+   "frames": [
+    [
+     1,
+     0,
+     0
+    ]
+   ],
+   "height": 1920,
+   "path": "DCIM/Camera/turn-0.mp4",
+   "width": 1080
+  },
+  {
+   "bitrate": 2000000,
+   "duration_ms": 40000,
+   "frames": [
+    [
+     0.9063,
+     0.4226,
+     0
+    ]
+   ],
+   "height": 1280,
+   "path": "WhatsApp/Media/WhatsApp Video/Sent/turn-25.mp4",
+   "width": 720
+  },
+  {
+   "bitrate": 1000000,
+   "duration_ms": 40000,
+   "frames": [
+    [
+     0.6428,
+     0.766,
+     0
+    ]
+   ],
+   "height": 848,
+   "path": "WhatsApp/Media/WhatsApp Video/Sent/turn-50.mp4",
+   "width": 480
+  },
+  {
+   "bitrate": 900000,
+   "duration_ms": 40000,
+   "frames": [
+    [
+     0.6293,
+     0.7771,
+     0
+    ]
+   ],
+   "height": 848,
+   "path": "WhatsApp/Media/WhatsApp Video/Sent/turn-51.mp4",
+   "width": 480
+  },
+  {
+   "bitrate": 50000000,
+   "duration_ms": 50000,
+   "frames": [
+    [
+     1,
+     0,
+     0
+    ]
+   ],
+   "height": 3840,
+   "path": "DCIM/Camera/two-a.mp4",
+   "width": 2160
+  },
+  {
+   "bitrate": 8000000,
+   "duration_ms": 50000,
+   "frames": [
+    [
+     0.766,
+     0.6428,
+     0
+    ]
+   ],
+   "height": 1920,
+   "path": "DCIM/Camera/two-b.mp4",
+   "width": 1080
+  },
+  {
+   "bitrate": 1000000,
+   "duration_ms": 50000,
+   "frames": [
+    [
+     0.9272,
+     0.3746,
+     0
+    ]
+   ],
+   "height": 848,
+   "path": "WhatsApp/Media/WhatsApp Video/Sent/two-b.mp4",
+   "width": 480
   }
  ],
  "signals": {
@@ -396,7 +494,7 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 4
+    "version": 5
    }
   ],
   "DCIM/Camera/hdr.mp4": [
@@ -408,7 +506,7 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 4
+    "version": 5
    }
   ],
   "DCIM/Camera/take-1-export.mp4": [
@@ -416,11 +514,12 @@
     "category": "near_duplicate",
     "detector": "near_duplicate",
     "evidence": {
+     "cosine": "1.000",
      "group": "b008d3f5568a299b",
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 4
+    "version": 5
    }
   ],
   "DCIM/Camera/take-1.mp4": [
@@ -432,7 +531,7 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 4
+    "version": 5
    }
   ],
   "DCIM/Camera/trip.mp4": [
@@ -444,7 +543,31 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 4
+    "version": 5
+   }
+  ],
+  "DCIM/Camera/turn-0.mp4": [
+   {
+    "category": "near_duplicate",
+    "detector": "near_duplicate",
+    "evidence": {
+     "group": "01b9b8e2c6d62974",
+     "role": "best"
+    },
+    "score": 0.0,
+    "version": 5
+   }
+  ],
+  "DCIM/Camera/two-b.mp4": [
+   {
+    "category": "near_duplicate",
+    "detector": "near_duplicate",
+    "evidence": {
+     "group": "3d8656f3dd0d0222",
+     "role": "best"
+    },
+    "score": 0.0,
+    "version": 5
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/bar-over.mp4": [
@@ -452,11 +575,12 @@
     "category": "near_duplicate",
     "detector": "near_duplicate",
     "evidence": {
+     "cosine": "0.900",
      "group": "e07026c3b9623d62",
      "role": "inferior"
     },
-    "score": 1.0,
-    "version": 4
+    "score": 0.545454437082464,
+    "version": 5
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/chain-1.mp4": [
@@ -468,7 +592,7 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 4
+    "version": 5
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/chain-2.mp4": [
@@ -476,23 +600,12 @@
     "category": "near_duplicate",
     "detector": "near_duplicate",
     "evidence": {
+     "cosine": "1.000",
      "group": "232c3fb65f6f8a44",
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 4
-   }
-  ],
-  "WhatsApp/Media/WhatsApp Video/Sent/chain-3.mp4": [
-   {
-    "category": "near_duplicate",
-    "detector": "near_duplicate",
-    "evidence": {
-     "group": "232c3fb65f6f8a44",
-     "role": "inferior"
-    },
-    "score": 1.0,
-    "version": 4
+    "version": 5
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/hdr.mp4": [
@@ -500,11 +613,12 @@
     "category": "near_duplicate",
     "detector": "near_duplicate",
     "evidence": {
+     "cosine": "0.990",
      "group": "8fae50d7755e7a51",
      "role": "inferior"
     },
-    "score": 1.0,
-    "version": 4
+    "score": 0.9530518596822566,
+    "version": 5
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/party-1.mp4": [
@@ -512,11 +626,12 @@
     "category": "near_duplicate",
     "detector": "near_duplicate",
     "evidence": {
+     "cosine": "1.000",
      "group": "8b9cd790922df4d5",
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 4
+    "version": 5
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/party-2.mp4": [
@@ -528,7 +643,7 @@
      "role": "best"
     },
     "score": 0.0,
-    "version": 4
+    "version": 5
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/trip-hd.mp4": [
@@ -536,11 +651,12 @@
     "category": "near_duplicate",
     "detector": "near_duplicate",
     "evidence": {
+     "cosine": "1.000",
      "group": "86bdcdb5b285c736",
      "role": "inferior"
     },
     "score": 1.0,
-    "version": 4
+    "version": 5
    }
   ],
   "WhatsApp/Media/WhatsApp Video/Sent/trip-sd.mp4": [
@@ -548,11 +664,63 @@
     "category": "near_duplicate",
     "detector": "near_duplicate",
     "evidence": {
+     "cosine": "0.997",
      "group": "86bdcdb5b285c736",
      "role": "inferior"
     },
-    "score": 1.0,
-    "version": 4
+    "score": 0.9848487702282993,
+    "version": 5
+   }
+  ],
+  "WhatsApp/Media/WhatsApp Video/Sent/turn-25.mp4": [
+   {
+    "category": "near_duplicate",
+    "detector": "near_duplicate",
+    "evidence": {
+     "cosine": "0.906",
+     "group": "01b9b8e2c6d62974",
+     "role": "inferior"
+    },
+    "score": 0.5740909468043933,
+    "version": 5
+   }
+  ],
+  "WhatsApp/Media/WhatsApp Video/Sent/turn-50.mp4": [
+   {
+    "category": "near_duplicate",
+    "detector": "near_duplicate",
+    "evidence": {
+     "group": "cc721be07f8ad0b5",
+     "role": "best"
+    },
+    "score": 0.0,
+    "version": 5
+   }
+  ],
+  "WhatsApp/Media/WhatsApp Video/Sent/turn-51.mp4": [
+   {
+    "category": "near_duplicate",
+    "detector": "near_duplicate",
+    "evidence": {
+     "cosine": "1.000",
+     "group": "cc721be07f8ad0b5",
+     "role": "inferior"
+    },
+    "score": 0.998966401273554,
+    "version": 5
+   }
+  ],
+  "WhatsApp/Media/WhatsApp Video/Sent/two-b.mp4": [
+   {
+    "category": "near_duplicate",
+    "detector": "near_duplicate",
+    "evidence": {
+     "cosine": "0.951",
+     "group": "3d8656f3dd0d0222",
+     "role": "inferior"
+    },
+    "score": 0.7774002226916226,
+    "version": 5
    }
   ]
  }

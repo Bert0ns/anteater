@@ -780,7 +780,7 @@
         {
           "id": "settings-thresholds",
           "term": "Detection thresholds",
-          "desc": "A slider for each category, except exact copies, WhatsApp stickers, takes of one moment and the Largest videos, audio and files lists, which have none. Videos have their own sliders for blurry, too dark or too bright, and short clips, and the other video categories follow the photo sliders. Three presets, Conservative, Balanced and Aggressive, set all the sliders at once. The live count shows how many more or fewer files you would see, and Reset to defaults puts them all back. Short audio has a slider of its own, and the file categories have none."
+          "desc": "A slider for each category, except exact copies, WhatsApp stickers, takes of one moment and the Largest videos, audio and files lists, which have none. Videos have their own sliders for similar copies, blurry, too dark or too bright, and short clips, and the other video categories follow the photo sliders. Three presets, Conservative, Balanced and Aggressive, set all the sliders at once. The live count shows how many more or fewer files you would see, and Reset to defaults puts them all back. Short audio has a slider of its own, and the file categories have none."
         },
         {
           "id": "settings-excluded",

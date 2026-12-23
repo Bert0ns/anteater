@@ -6,7 +6,8 @@ close, which also catches crops and edits. Linked images form a group. Recall fi
 thresholds start loose.
 
 Two videos are linked when their lengths match and their frames look alike: a copy WhatsApp
-re-encoded, such as the one in `Sent`, never matches its original by content hash (#396).
+re-encoded, such as the one in `Sent`, never matches its original by content hash (#396). Each copy
+is linked to the best one of its group, so no chain puts two unlike videos together (#678).
 """
 
 from collections.abc import Iterable, Sequence
@@ -39,7 +40,7 @@ _CHUNK = 1024
 
 class NearDuplicateDetector:
     id = "near_duplicate"
-    version = 4
+    version = 5
     category = Category.NEAR_DUPLICATE
     media_types = frozenset({MediaType.IMAGE, MediaType.VIDEO})
 
@@ -81,24 +82,30 @@ class NearDuplicateDetector:
             frames = context.frames(video)
             if meta is not None and meta.duration_ms is not None and len(frames) > 0:
                 members.append((meta.duration_ms, video, meta, np.stack(frames)))
-        members.sort(key=lambda m: (m[0], str(m[1].path)))
-        links = []
-        for i, (length, video, meta, frames) in enumerate(members):
-            for j in range(i + 1, len(members)):
-                other_length, other, other_meta, other_frames = members[j]
-                if other_length - length > VIDEO_MAX_DURATION_GAP_MS:
-                    break
-                if _takes(video, meta, other, other_meta):
-                    continue
-                if _frame_similarity(frames, other_frames) >= VIDEO_MIN_FRAME_COSINE:
-                    links.append((i, j))
+        members.sort(key=lambda m: _video_preference(m[1], m[2]))
+        links = _video_links(members)
+        # From the most preferred video down, each joins the best copy it looks most like, or
+        # starts a group of its own when it is linked to none.
+        groups: dict[int, list[int]] = {}
+        for i in range(len(members)):
+            bests = [b for b in sorted(links[i]) if b in groups]
+            if bests:
+                groups[max(bests, key=links[i].__getitem__)].append(i)
+            else:
+                groups[i] = []
         result = {}
-        for component in _components(len(members), links):
-            best = min(component, key=lambda i: _video_preference(members[i][1], members[i][2]))
+        for best, copies in groups.items():
+            if not copies:
+                continue
             group_id = xxhash.xxh3_64(str(members[best][1].path).encode()).hexdigest()
-            for i in component:
-                role, score = (Role.BEST, 0.0) if i == best else (Role.INFERIOR, 1.0)
-                evidence = {GROUP_KEY: group_id, ROLE_KEY: role}
+            for i in [best, *copies]:
+                evidence, score = {GROUP_KEY: group_id, ROLE_KEY: Role.BEST}, 0.0
+                if i != best:
+                    cosine = links[i][best]
+                    evidence |= {ROLE_KEY: Role.INFERIOR, "cosine": f"{cosine:.3f}"}
+                    # 1 for identical frames and 0.5 at the linking bar, as for images.
+                    margin = (cosine - VIDEO_MIN_FRAME_COSINE) / (1.0 - VIDEO_MIN_FRAME_COSINE)
+                    score = min(1.0, 0.5 + 0.5 * margin)
                 signal = Signal(self.id, self.version, Category.NEAR_DUPLICATE, score, evidence)
                 result[members[i][1]] = [signal]
         return result
@@ -174,6 +181,26 @@ def _preference(image: MediaRef, context: AnalysisContext) -> tuple:
     meta = context.metadata(image)
     pixels = meta.width * meta.height
     return -pixels, -image.size / pixels, not meta.has_camera_exif, _folder(image), str(image.path)
+
+
+def _video_links(
+    members: list[tuple[int, MediaRef, VideoMetadata, np.ndarray]],
+) -> list[dict[int, float]]:
+    """For each video, the ones it is linked to and how much their frames look alike."""
+    links: list[dict[int, float]] = [{} for _ in members]
+    by_length = sorted(range(len(members)), key=lambda i: members[i][0])
+    for position, i in enumerate(by_length):
+        length, video, meta, frames = members[i]
+        for j in by_length[position + 1 :]:
+            other_length, other, other_meta, other_frames = members[j]
+            if other_length - length > VIDEO_MAX_DURATION_GAP_MS:
+                break
+            if _takes(video, meta, other, other_meta):
+                continue
+            similarity = _frame_similarity(frames, other_frames)
+            if similarity >= VIDEO_MIN_FRAME_COSINE:
+                links[i][j] = links[j][i] = similarity
+    return links
 
 
 def _frame_similarity(a: np.ndarray, b: np.ndarray) -> float:

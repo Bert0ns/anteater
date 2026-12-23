@@ -50,7 +50,9 @@ class NearDuplicateVideoTest {
             val s = signals.single()
             video.path to listOf(s.detectorId, s.detectorVersion, (s.kind as Category).value, s.score, s.evidence)
         }
-        assertEquals(expected, actual)
+        // The score last, apart: the lab adds its cosines up in another order, so the last digits differ.
+        assertEquals(expected.mapValues { it.value - it.value[3] }, actual.mapValues { it.value - it.value[3] })
+        for ((path, signal) in expected) assertEquals(path, signal[3] as Float, actual.getValue(path)[3] as Float, 1e-4f)
     }
 
     @Test

@@ -141,7 +141,8 @@ class ThresholdsScreenTest {
     fun `only the categories whose video score is graded have a slider under Videos`() {
         compose.setContent { ThresholdsScreen(THRESHOLDS, emptyMap(), emptyMap(), { _, _ -> }, {}) }
 
-        compose.onAllNodes(hasContentDescription(", videos", substring = true)).assertCountEquals(3)
+        compose.onAllNodes(hasContentDescription(", videos", substring = true)).assertCountEquals(4)
+        compose.onNodeWithContentDescription("Similar copies, videos").assertExists()
         compose.onNodeWithContentDescription("Blurry, videos").assertExists()
         compose.onNodeWithContentDescription("Too dark or too bright, videos").assertExists()
         compose.onNodeWithContentDescription("Short clips, videos").assertExists()
@@ -158,11 +159,13 @@ class ThresholdsScreenTest {
                 emptyMap(),
                 { _, _ -> },
                 {},
-                videoCounts = mapOf(Category.BLURRY to 3, Category.BAD_EXPOSURE to 1),
-                videoDefaultCounts = mapOf(Category.BLURRY to 6, Category.BAD_EXPOSURE to 0),
+                videoCounts = mapOf(Category.NEAR_DUPLICATE to 7, Category.BLURRY to 3, Category.BAD_EXPOSURE to 1),
+                videoDefaultCounts = mapOf(Category.NEAR_DUPLICATE to 9, Category.BLURRY to 6, Category.BAD_EXPOSURE to 0),
             )
         }
 
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("7 videos to review"))
+        compose.onNodeWithText("2 videos fewer than at the default").assertExists()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("3 videos to review"))
         compose.onNodeWithText("3 videos to review").assertExists()
         compose.onNodeWithText("3 videos fewer than at the default").assertExists()

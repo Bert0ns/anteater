@@ -1379,6 +1379,32 @@ class ReviewTest {
     }
 
     @Test
+    fun `the videos' similar copies threshold unmarks the weaker copies and hides the weaker groups, and the photos' leaves them alone`() = test {
+        fun clip(path: String, group: String, role: Role, score: Float) = video(path, 100).also { v ->
+            runBlocking { index.setSignals(v.path, "near_duplicate", 5, listOf(nearDuplicate(group, role, score))) }
+        }
+        clip("DCIM/a.mp4", "strong", Role.BEST, 0f)
+        val close = clip("Download/a.mp4", "strong", Role.INFERIOR, 0.95f)
+        clip("Download/a2.mp4", "strong", Role.INFERIOR, 0.6f)
+        clip("DCIM/b.mp4", "weak", Role.BEST, 0f)
+        clip("Download/b.mp4", "weak", Role.INFERIOR, 0.55f)
+        image("p.jpg", nearDuplicate("photos", Role.BEST))
+        image("q.jpg", nearDuplicate("photos", Role.INFERIOR, 0.55f))
+        suspend fun groups() = page(Category.NEAR_DUPLICATE, mediaType = MediaType.VIDEO).groups
+        suspend fun photos() = page(Category.NEAR_DUPLICATE).groups.map { it.id }
+
+        thresholds = THRESHOLDS + (Category.NEAR_DUPLICATE to 1f)
+        assertEquals(setOf("strong", "weak"), groups().map { it.id }.toSet())
+        assertEquals(emptyList<String>(), photos())
+
+        thresholds = THRESHOLDS
+        videoThresholds = VIDEO_THRESHOLDS + (Category.NEAR_DUPLICATE to 0.7f)
+        assertEquals(listOf("strong"), groups().map { it.id })
+        assertEquals(listOf(close), groups().single().images.filter { it.suggestTrash }.map { it.image })
+        assertEquals(listOf("photos"), photos())
+    }
+
+    @Test
     fun `a video of a group carries what the index read of it, so the page can draw the placeholder of one that cannot be read`() = test {
         val best = duplicateVideo("DCIM/Camera/clip.mov", 300, "v", Role.BEST)
         val copy = duplicateVideo("Download/clip.mov", 300, "v", Role.INFERIOR)

@@ -1,6 +1,8 @@
+import math
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from anteater_lab.detectors import GROUP_KEY, ROLE_KEY, AnalysisContext, Role
 from anteater_lab.detectors.near_duplicate import (
@@ -46,6 +48,24 @@ class Videos:
             video_metadata=self.meta.__getitem__, frames=lambda v: self.frames.get(v, [])
         )
         return NearDuplicateDetector().analyze(list(self.meta), context)
+
+
+def at(degrees):
+    """One frame turned by an angle: two of them link up to 27 degrees apart (cosine 0.891)."""
+    return [[math.cos(math.radians(degrees)), math.sin(math.radians(degrees)), 0]]
+
+
+def groups(signals):
+    """Each group as its best copy and the names of the others."""
+    members = {}
+    for video, (signal,) in signals.items():
+        members.setdefault(signal.evidence[GROUP_KEY], {})[video.path.stem] = signal.evidence
+    return {
+        next(n for n, e in group.items() if e[ROLE_KEY] == Role.BEST): {
+            n for n, e in group.items() if e[ROLE_KEY] == Role.INFERIOR
+        }
+        for group in members.values()
+    }
 
 
 def roles(signals):
@@ -198,15 +218,62 @@ def test_frames_at_the_bar_link_and_just_under_it_do_not():
     assert roles(videos.run()) == {"a": Role.BEST, "b": Role.INFERIOR}
 
 
-def test_copies_further_apart_than_the_gap_link_through_one_between_them():
+def test_a_copy_further_than_the_gap_from_the_best_one_is_not_grouped_through_another():
     gap = VIDEO_MAX_DURATION_GAP_MS
     videos = Videos()
     videos.add("first", length_ms=20000)
     videos.add("middle", folder=SENT, length_ms=20000 + gap * 6 // 10)
     videos.add("last", folder=SENT, length_ms=20000 + gap * 12 // 10)
 
-    assert roles(videos.run()) == {
-        "first": Role.BEST,
-        "middle": Role.INFERIOR,
-        "last": Role.INFERIOR,
-    }
+    assert groups(videos.run()) == {"first": {"middle"}}
+
+
+def test_a_video_unlike_the_best_copy_is_not_grouped_through_another():
+    videos = Videos()
+    videos.add("best", frames=at(0))
+    videos.add("between", folder=SENT, side=720, frames=at(25))
+    videos.add("unlike", folder=SENT, side=480, frames=at(50))
+
+    assert groups(videos.run()) == {"best": {"between"}}
+
+
+def test_videos_unlike_the_best_copy_that_match_each_other_form_their_own_group():
+    videos = Videos()
+    videos.add("best", frames=at(0))
+    videos.add("between", folder=SENT, side=720, frames=at(25))
+    videos.add("other-hd", folder=SENT, side=640, frames=at(50))
+    videos.add("other-sd", folder=SENT, side=480, frames=at(51))
+
+    assert groups(videos.run()) == {"best": {"between"}, "other-hd": {"other-sd"}}
+
+
+def test_a_copy_that_matches_two_originals_joins_the_one_it_looks_most_like():
+    videos = Videos()
+    videos.add("a", side=2160, frames=at(0))
+    videos.add("b", frames=at(40))
+    videos.add("copy-of-b", folder=SENT, side=480, frames=at(22))
+
+    assert groups(videos.run()) == {"b": {"copy-of-b"}}
+
+
+def test_a_sent_copy_does_not_put_two_takes_in_one_group():
+    videos = Videos()
+    videos.add("take-1", side=2160, instant=1_714_550_400_000)
+    videos.add("take-2", instant=1_714_550_460_000)
+    videos.add("sent", folder=SENT, side=480)
+
+    assert groups(videos.run()) == {"take-1": {"sent"}}
+
+
+@pytest.mark.parametrize(
+    ("cosine", "score"), [(0.8901, 0.5), (0.945, 0.75), (0.978, 0.9), (1.0, 1.0)]
+)
+def test_a_copy_scores_by_how_much_its_frames_look_like_the_best_ones(cosine, score):
+    videos = Videos()
+    videos.add("best", frames=[[1, 0, 0]])
+    copy = videos.add("copy", folder=SENT, frames=[[cosine, (1 - cosine**2) ** 0.5, 0]])
+
+    (signal,) = videos.run()[copy]
+
+    assert signal.score == pytest.approx(score, abs=1e-3)
+    assert float(signal.evidence["cosine"]) == pytest.approx(cosine, abs=1e-3)

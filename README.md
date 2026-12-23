@@ -57,7 +57,7 @@ Exact copies, similar copies and bursts open as groups. The app picks the best c
 The Videos tab of Clean has its own scan button ("Scan videos"), its own counts and its own total. Its first row, "Largest videos", lists every video you have not reviewed, biggest first. Below it are the categories that have a video detector:
 
 - **Exact copies.** Same size and content hash.
-- **Similar copies.** Videos of nearly the same length (within 100 ms) whose five PE-Core frame embeddings match. It finds the re-encoded copy WhatsApp keeps in `Sent` and keeps the camera original.
+- **Similar copies.** Videos of nearly the same length (within 100 ms) whose five PE-Core frame embeddings match. Every copy in a group matches the one that is kept. It finds the re-encoded copy WhatsApp keeps in `Sent` and keeps the camera original. It has a threshold of its own.
 - **Blurry** and **Too dark or too bright.** The median over the five frames, with thresholds of their own.
 - **Forwarded.** Every video in a messaging app's folder, `Sent` included.
 - **Takes of one moment.** Camera videos that start within five minutes of the previous one's end, split where the frames differ. There is no best take, so nothing is preselected.
@@ -135,7 +135,7 @@ The Compress tab makes large camera JPEGs and videos smaller instead of deleting
 ### Settings and storage map
 
 - **Trash retention**, **Daily scan**, **Haptics**, and **Language** on Android 13 and newer.
-- **Detection thresholds.** A slider for each category except Exact copies, WhatsApp stickers, Takes of one moment and the file categories, with live candidate counts. Blurry and Too dark or too bright have a second slider for videos, Short clips has one for videos only, and Short audio one for audio. Three presets, Conservative, Balanced and Aggressive, set every slider at once for a shorter or a deeper review.
+- **Detection thresholds.** A slider for each category except Exact copies, WhatsApp stickers, Takes of one moment and the file categories, with live candidate counts. Similar copies, Blurry and Too dark or too bright have a second slider for videos, Short clips has one for videos only, and Short audio one for audio. Three presets, Conservative, Balanced and Aggressive, set every slider at once for a shorter or a deeper review.
 - **Excluded folders.** Folders and their subfolders left out of the review and the map.
 - **Hidden app folders.** One switch per preset folder rule that matches something on the phone. It starts on, which hides the rule's files and audio, and turning it off shows them.
 - **Storage map.** A treemap of the space per folder, with lines for videos, audio and other files. Tap a block for its size and file count, open it, or exclude the folder.

@@ -537,6 +537,20 @@ def test_only_conservative_leaves_out_short_audio_of_3_to_4_5_seconds(preset, li
     assert ranked["four.opus"].is_candidate is listed
 
 
+def test_similar_videos_are_held_to_their_own_threshold_and_photos_to_theirs():
+    signal = Signal("near_duplicate", 5, Category.NEAR_DUPLICATE, 0.6)
+    video = IndexedMedia(MediaRef(Path("a.mp4"), 1, 0, MediaType.VIDEO), signals=(signal,))
+    photo = image("a.jpg", signal)
+
+    def listed(**limits):
+        ranked = Ranker(**limits).rank([video, photo])
+        return {c.image.ref.path.name for c in ranked if c.is_candidate}
+
+    assert listed() == {"a.mp4", "a.jpg"}
+    assert listed(thresholds=DEFAULT_THRESHOLDS | {Category.NEAR_DUPLICATE: 0.9}) == {"a.mp4"}
+    assert listed(video_thresholds=VIDEO_THRESHOLDS | {Category.NEAR_DUPLICATE: 0.9}) == {"a.jpg"}
+
+
 def test_audio_is_held_to_its_own_thresholds():
     signal = Signal("short_audio", 1, Category.SHORT_AUDIO, 0.6)
     audio = IndexedMedia(MediaRef(Path("a.opus"), 1, 0, MediaType.AUDIO), signals=(signal,))

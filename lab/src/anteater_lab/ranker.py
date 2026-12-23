@@ -37,6 +37,7 @@ THRESHOLDS = {
 evaluation report's sweep, for recall (docs/design.md, 10). Keep them equal to the app's."""
 
 VIDEO_THRESHOLDS = {
+    Category.NEAR_DUPLICATE: 0.5,
     Category.BLURRY: 0.15,
     Category.BAD_EXPOSURE: 0.4,
     Category.SHORT_CLIPS: 0.3,
@@ -63,6 +64,7 @@ CONSERVATIVE_THRESHOLDS = {
     Category.FORWARDED: 0.7,
 }
 CONSERVATIVE_VIDEO_THRESHOLDS = {
+    Category.NEAR_DUPLICATE: 0.7,
     Category.BLURRY: 0.25,
     Category.BAD_EXPOSURE: 0.7,
     Category.SHORT_CLIPS: 0.45,

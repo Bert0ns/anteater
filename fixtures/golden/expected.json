@@ -94,7 +94,7 @@
       "role": "inferior"
      },
      "score": 0.6125,
-     "version": 4
+     "version": 5
     }
    ],
    "width": 640
@@ -191,7 +191,7 @@
       "role": "best"
      },
      "score": 0.0,
-     "version": 4
+     "version": 5
     }
    ],
    "width": 640
@@ -288,7 +288,7 @@
       "role": "inferior"
      },
      "score": 0.9091,
-     "version": 4
+     "version": 5
     },
     {
      "category": "burst",
@@ -397,7 +397,7 @@
       "role": "best"
      },
      "score": 0.0,
-     "version": 4
+     "version": 5
     },
     {
      "category": "burst",
@@ -506,7 +506,7 @@
       "role": "inferior"
      },
      "score": 1.0,
-     "version": 4
+     "version": 5
     },
     {
      "category": "burst",
@@ -615,7 +615,7 @@
       "role": "inferior"
      },
      "score": 0.5673,
-     "version": 4
+     "version": 5
     }
    ],
    "width": 640
@@ -722,7 +722,7 @@
       "role": "best"
      },
      "score": 0.0,
-     "version": 4
+     "version": 5
     },
     {
      "category": "burst",
@@ -916,7 +916,7 @@
       "role": "inferior"
      },
      "score": 0.9811,
-     "version": 4
+     "version": 5
     }
    ],
    "width": 320
@@ -1108,7 +1108,7 @@
       "role": "inferior"
      },
      "score": 1.0,
-     "version": 4
+     "version": 5
     },
     {
      "category": "burst",
