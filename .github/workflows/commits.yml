@@ -18,6 +18,8 @@ jobs:
       - name: Check the PR title and every commit subject
         env:
           TITLE: ${{ github.event.pull_request.title }}
+          # Dependabot does not shorten its PR titles, only its commit subjects, which stay checked at 72.
+          TITLE_MAX: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && 200 || 72 }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -26,12 +28,12 @@ jobs:
           bad=0
           check() {
             grep -Eq "$skip" <<<"$2" && return
-            if ! grep -Eq "$format" <<<"$2" || [ "${#2}" -gt 72 ]; then
-              echo "::error::$1 does not follow 'type(scope): subject' (lowercase, no final period, at most 72 characters): $2"
+            if ! grep -Eq "$format" <<<"$2" || [ "${#2}" -gt "${3:-72}" ]; then
+              echo "::error::$1 does not follow 'type(scope): subject' (lowercase, no final period, at most ${3:-72} characters): $2"
               bad=1
             fi
           }
-          check "PR title" "$TITLE"
+          check "PR title" "$TITLE" "$TITLE_MAX"
           while IFS= read -r subject; do
             check "Commit" "$subject"
           done < <(git log --format=%s "$BASE..$HEAD")

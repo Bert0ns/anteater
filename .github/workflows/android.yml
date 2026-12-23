@@ -50,7 +50,7 @@ jobs:
           restore-keys: |
             robolectric-${{ runner.os }}-
       - if: steps.changed.outputs.run
-        run: ./gradlew ktlintCheck assembleDebug testDebugUnitTest lintDebug :baselineprofile:compileNonMinifiedReleaseKotlin
+        run: ./gradlew ktlintCheck assembleDebug testDebugUnitTest lintDebug compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin
       - if: steps.changed.outputs.run
         uses: actions/upload-artifact@v5
         with:

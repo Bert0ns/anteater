@@ -8,7 +8,7 @@ You need JDK 21 or newer (Robolectric needs it for the unit tests on SDK 37) and
 
 ```bash
 cd android
-./gradlew ktlintCheck assembleDebug testDebugUnitTest lintDebug :baselineprofile:compileNonMinifiedReleaseKotlin
+./gradlew ktlintCheck assembleDebug testDebugUnitTest lintDebug compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin
 ```
 
 `./gradlew ktlintFormat` fixes the formatting that `ktlintCheck` reports (rules in `.editorconfig`).
@@ -29,6 +29,8 @@ Instrumented tests run on a connected phone. The app trash tests move files on i
 
 That task installs the debug app over any installed Anteater and uninstalls it when it ends. On a phone you use, build with `-PapplicationIdSuffix=.heiccheck`, which installs beside Anteater, and run the test by hand: `HeicRotationDeviceTest` lists the commands.
 
+The build command above compiles these tests (`compileDebugAndroidTestKotlin`) without running them, so a change that breaks one fails CI.
+
 ## Offline builds
 
 The build downloads PP-OCRv4 from Hugging Face and PE-Core-T16 from a release of this repository that holds only the model (`DownloadModel` in `app/build.gradle.kts`), each checked against a pinned SHA-256. YuNet comes from `lab/src/anteater_lab/assets/`. For a build with no network during Gradle, such as F-Droid's, fetch the files first and point `-Panteater.modelsDir` at them:
@@ -40,6 +42,12 @@ The build downloads PP-OCRv4 from Hugging Face and PE-Core-T16 from a release of
 The directory holds each file at the name it has under `app/build/generated/<task>/` (`ppocr/ch_PP-OCRv4_det_infer.onnx`, `pe_core_t16_256.onnx`). The URL and SHA-256 of each are in the `files` of `downloadPpocr` and `downloadPeCore`. With the property set, the build copies the files after checking their hash and never opens a connection. A missing file stops it with the URL to fetch it from, and a hash that does not match stops it as well. Gradle's own dependencies still need the Gradle cache (or `--offline` once it is warm).
 
 `assembleRelease` succeeded this way with no network at all (`unshare -rn`, which leaves only the loopback) and the Gradle cache already warm (#652).
+
+## Dependency updates
+
+Dependabot opens pull requests once a month ([`dependabot.yml`](../.github/dependabot.yml)), one group for each ecosystem. ONNX Runtime and Media3 are left out of the groups, so each comes in its own pull request. A green CI is not enough to merge these two: try them on a phone first. ONNX Runtime can change the embeddings and the other models' results, and Media3 can change the video encodes, previews and playback.
+
+A Gradle update that adds a runtime dependency from a group `GenerateLicenses` does not know fails the build until its license is added to `app/build.gradle.kts`.
 
 ## Install (sideload)
 
