@@ -67,6 +67,9 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          # The default cache of v6 is proprietary and has its own terms of use; this one is MIT.
+          cache-provider: basic
 
       # Tests and lint already ran on every PR before it merged to main.
       - name: Build
