@@ -37,3 +37,11 @@ body:
       placeholder: Pixel 8, Android 15
     validations:
       required: true
+  - type: textarea
+    id: diagnostic-report
+    attributes:
+      label: Diagnostic report
+      description: In the app, open Settings, Diagnostic report, read it, then tap Share and paste the text here. It has no file names, folders or images. Versions up to 5.0.1 do not have it.
+      render: text
+    validations:
+      required: false

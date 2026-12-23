@@ -8,7 +8,7 @@ If a picture would help, let an AI generate a similar example with everything pe
 
 ## Report a problem
 
-- [Report a bug](https://github.com/Bert0ns/anteater/issues/new?template=bug.yml) when the app crashes, freezes or does something other than what it says.
+- [Report a bug](https://github.com/Bert0ns/anteater/issues/new?template=bug.yml) when the app crashes, freezes or does something other than what it says. The diagnostic report helps: in the app, open Settings, Diagnostic report, read it and share it.
 - [Report a wrong suggestion](https://github.com/Bert0ns/anteater/issues/new?template=wrong-suggestion.yml) when Anteater flags a file you want to keep.
 
 ## Change the code

@@ -1030,7 +1030,7 @@
         "body": [
           "Nulla. Anteater non ha il permesso di rete, quindi Android non le permette di collegarsi a nulla. Non ha account, pubblicità, statistiche d'uso o segnalazioni automatiche degli errori, e io non ricevo alcun dato. Tutta l'analisi avviene sul telefono.",
           "Un file esce da Anteater solo quando lo chiedi tu, condividendolo o aprendolo con un'altra app. Ciò che quell'app ne fa dipende dalla sua informativa.",
-          "Lo stesso vale per il rapporto diagnostico nelle Opzioni, un testo che puoi condividere per segnalare un problema. Contiene la versione dell'app, il modello del telefono, la versione di Android, i tempi dell'ultima scansione, quanti suggerimenti ha ogni categoria, gli ultimi arresti anomali e le ultime volte in cui Android ha chiuso l'app. Non contiene nomi di file, cartelle, immagini o posizione, e lo leggi tutto prima di condividerlo."
+          "Lo stesso vale per il rapporto diagnostico nelle Opzioni, un testo che puoi condividere per segnalare un problema. Contiene la versione dell'app, il modello del telefono, la versione di Android, i tempi e il numero di errori dell'ultima scansione, quanti suggerimenti ha ogni categoria, gli ultimi arresti anomali e lavori in background falliti, e le ultime volte in cui Android ha chiuso l'app. Non contiene nomi di file, cartelle, immagini o posizione, e lo leggi tutto prima di condividerlo."
         ]
       },
       {
@@ -1061,8 +1061,8 @@
             "desc": "Le tue scelte, come le cartelle escluse, l'ultima scansione e quanto spazio hai liberato."
           },
           {
-            "term": "Arresti anomali",
-            "desc": "Gli ultimi tre arresti anomali dell'app: quando, in quale versione e in quale punto del codice. Il messaggio di errore, che potrebbe nominare un file, non viene conservato."
+            "term": "Arresti anomali e lavori falliti",
+            "desc": "Gli ultimi tre arresti anomali dell'app e gli ultimi tre lavori in background falliti, come una scansione: quando, in quale versione e in quale punto del codice. Il messaggio di errore, che potrebbe nominare un file, non viene conservato."
           },
           {
             "term": "Cestino",
