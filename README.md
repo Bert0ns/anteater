@@ -267,7 +267,7 @@ python3 lab/scripts/check_parity.py
 
 ## Roadmap
 
-The next steps are in [`docs/design.md`](docs/design.md#11-future-work-and-open-questions), section 11. The main ones are learning each category's threshold from your keep and trash decisions, and measuring the recall of the sensitivity presets.
+The next steps are in [`docs/design.md`](docs/design.md#11-future-work-and-open-questions), section 11. The main one is measuring the recall of the default thresholds and the sensitivity presets on newly labeled photos and videos ([#673](https://github.com/Bert0ns/anteater/issues/673)).
 
 ## License
 
