@@ -4,6 +4,8 @@ The detectors are tuned on one person's library, so reports from other phones he
 
 **Never attach personal photos, videos, audio or documents, or screenshots that show them.** Issues are public. Describe the file in words.
 
+If a picture would help, let an AI generate a similar example with everything personal left out or censored: no real faces, names, addresses, numbers or messages. Describe the scene to the AI in words instead of uploading your file, and say in the issue that the example is generated.
+
 ## Report a problem
 
 - [Report a bug](https://github.com/Bert0ns/anteater/issues/new?template=bug.yml) when the app crashes, freezes or does something other than what it says.
