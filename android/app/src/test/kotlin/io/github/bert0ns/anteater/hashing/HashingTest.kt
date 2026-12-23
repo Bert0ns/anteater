@@ -46,6 +46,27 @@ class HashingTest {
         assertNotEquals(ha, hc)
     }
 
+    // Digests from the lab (xxhash.xxh3_64_hexdigest): stored hashes must survive a library update. The
+    // lengths take each of XXH3's code paths, and the last one is read in three chunks.
+    @Test
+    fun `content hash is the lab's xxh3`() {
+        val expected = mapOf(
+            0 to "2d06800538d394c2",
+            3 to "3698b80191e625f9",
+            8 to "60e1baa91347a1f2",
+            16 to "f9fbd0260ba978df",
+            128 to "31ccf8dec850d035",
+            240 to "e315d53d5129eede",
+            241 to "18773c512b008a63",
+            1024 to "f1c18c411ad4114c",
+            3_000_000 to "a286ac6e7459d3d4",
+        )
+        for ((size, hash) in expected) {
+            val file = File(folder.root, "$size").apply { writeBytes(ByteArray(size) { (it * 31 + it / 251).toByte() }) }
+            assertEquals("$size bytes", hash, contentHash(file.toMediaRef()))
+        }
+    }
+
     @Test
     fun `perceptual hash survives recompression and light blur`() {
         val scene = TestImage.texture(800, 600, seed = 1)

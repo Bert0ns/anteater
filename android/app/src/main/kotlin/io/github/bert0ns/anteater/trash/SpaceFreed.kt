@@ -45,7 +45,7 @@ class SpaceFreed(private val preferences: SharedPreferences) {
     fun records(): List<Freed> = synchronized(lock) { read() }
 
     /** Adds [changes] to their days. A total never goes below zero, so taking back what was never counted costs nothing. */
-    fun add(changes: List<Freed>) = synchronized(lock) {
+    fun add(changes: List<Freed>): Unit = synchronized(lock) {
         if (changes.isEmpty()) return
         val totals = read().associateTo(LinkedHashMap()) { (it.day to it.kind) to it.bytes }
         for (change in changes) {

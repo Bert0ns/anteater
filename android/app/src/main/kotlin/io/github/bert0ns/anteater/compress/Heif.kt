@@ -167,7 +167,7 @@ private class HeifReader(private val bytes: Bytes) {
     private fun meta(meta: IsoBox): Meta? {
         if (meta.dataSize < 4 || meta.dataSize > MAX_META_BYTES) return null
         val children = isoBoxes(bytes, meta.dataStart + 4, meta.end) ?: return null
-        fun child(type: String) = children.filter { it.type == type }.let { if (it.size > 1) return null else it.firstOrNull() }
+        fun child(type: String): IsoBox? = children.filter { it.type == type }.let { if (it.size > 1) return null else it.firstOrNull() }
         val hdlr = data(child("hdlr") ?: return null, 4096) ?: return null
         // version and flags, pre_defined, then handler_type
         if (hdlr.size < 12 || String(hdlr, 8, 4, Charsets.ISO_8859_1) != "pict") return null
