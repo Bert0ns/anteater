@@ -11,6 +11,7 @@ class ReopeningRuntimeTest {
 
     private val runtime = ReopeningRuntime {
         val id = ++opened
+        Thread.sleep(50) // long enough for parallel first runs to overlap
         events += "open $id"
         object : ModelRuntime {
             override fun run(inputs: Map<String, Tensor>): Map<String, Tensor> = emptyMap<String, Tensor>().also { synchronized(events) { events += "run $id" } }

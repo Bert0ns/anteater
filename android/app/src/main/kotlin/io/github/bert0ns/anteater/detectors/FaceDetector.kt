@@ -156,7 +156,7 @@ internal object YuNet {
  * Shared by every pipeline worker. The scan closes it when it ends, and the next one opens it again. One thread, as the
  * lab's: they all run the detector at once.
  */
-internal val faceRuntime: ModelRuntime = ReopeningRuntime {
+internal val faceRuntime = ReopeningRuntime {
     val stream = object {}.javaClass.getResourceAsStream(MODEL) ?: error("Resource $MODEL not found on classpath")
     OnnxRuntime(stream.use { it.readBytes() }, threads = 1, name = "yunet")
 }

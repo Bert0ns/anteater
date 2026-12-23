@@ -58,11 +58,13 @@ class FallbackRuntime(private var current: ModelRuntime, private var fallback: (
 
 /**
  * Opens the runtime [open] builds on the first run, and again on the first one after a [close], so a model shared by the
- * whole process gives its memory back between two scans (docs/design.md §5). Runs can go on in parallel, but [close] must
- * wait for them to end: a session closed under a run crashes the process.
+ * whole process gives its memory back between two scans (docs/design.md §5). Runs can go on in parallel. [close] does
+ * not wait for them, so call it only once they have ended: a session closed under a run crashes the process.
  */
 class ReopeningRuntime(private val open: () -> ModelRuntime) : ModelRuntime {
     private var current: ModelRuntime? = null
+
+    internal val isOpen: Boolean @Synchronized get() = current != null
 
     override fun run(inputs: Map<String, Tensor>): Map<String, Tensor> = opened().run(inputs)
 
