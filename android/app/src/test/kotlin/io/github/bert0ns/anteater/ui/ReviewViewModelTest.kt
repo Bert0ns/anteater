@@ -625,6 +625,40 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `Organize Downloads opened from settings belongs to it, and Back returns to settings`() {
+        val model = ReviewViewModel(app)
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.state.value.screen == Screen.Settings }
+
+        model.openOrganizeDownloads()
+        settle(model) { it.state.value.screen == Screen.OrganizeDownloads(Destination.Settings) }
+        assertEquals(Destination.Settings, model.state.value.screen.destination)
+        assertTrue(model.state.value.screen.coversNavigation)
+
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Settings }
+    }
+
+    @Test
+    fun `Organize Downloads opened from the Files tab belongs to Clean, and Back reads the tab again`() {
+        val model = ReviewViewModel(app)
+        model.selectCleanTab(CleanTab.FILES)
+        model.refresh()
+        settle(model) { it.state.value.cleanTab == CleanTab.FILES }
+
+        model.openOrganizeDownloads()
+        settle(model) { it.state.value.screen == Screen.OrganizeDownloads(Destination.Clean) }
+        assertEquals(Destination.Clean, model.state.value.screen.destination)
+        assertTrue(model.state.value.screen.coversNavigation)
+        recordFile("/sdcard/Documents/a.pdf", 10)
+
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Home }
+        assertEquals(CleanTab.FILES, model.state.value.cleanTab)
+        assertEquals(mapOf(FileKind.DOCUMENT to FileCount(1, 10)), model.state.value.fileSummary)
+    }
+
+    @Test
     fun `the map keeps its zoom while the user is on another destination`() {
         blurry("/sdcard/Family/a.jpg", 0.9f)
         blurry("/sdcard/Other/c.jpg", 0.8f)

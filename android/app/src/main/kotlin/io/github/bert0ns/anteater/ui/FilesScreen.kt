@@ -76,7 +76,8 @@ import java.io.File
 /**
  * The Files tab, under "Scan now": the space "Largest files" can free, then its row with the count and the size, which opens
  * the list, then the categories that have a file detector. Until a scan has recorded a file, it
- * says files appear after the next scan.
+ * says files appear after the next scan. The row of "Organize Downloads" comes last, scan or not, since that screen reads the
+ * disk itself.
  */
 @Composable
 fun FilesTab(
@@ -86,8 +87,26 @@ fun FilesTab(
     modifier: Modifier = Modifier,
     categories: List<CategorySummary> = emptyList(),
     onOpenCategory: (Category) -> Unit = {},
+    onOpenOrganizeDownloads: () -> Unit = {},
 ) {
-    ListTab(indexed, R.string.files_after_scan, R.string.files_largest, R.plurals.files_count, summary.values.total(), onOpen, modifier) {
+    ListTab(
+        indexed,
+        R.string.files_after_scan,
+        R.string.files_largest,
+        R.plurals.files_count,
+        summary.values.total(),
+        onOpen,
+        modifier,
+        footer = {
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.organize_downloads)) },
+                    supportingContent = { Text(stringResource(R.string.settings_organize_downloads_hint)) },
+                    modifier = Modifier.clickable(onClick = onOpenOrganizeDownloads),
+                )
+            }
+        },
+    ) {
         categoryRows(categories, MediaType.FILE, R.plurals.files_count, onOpenCategory)
     }
 }
@@ -99,7 +118,7 @@ internal fun LazyListScope.categoryRows(categories: List<CategorySummary>, media
     }
 }
 
-/** What the Files and Audio tabs share: the sentence until anything is [indexed], the space the largest list can free, and its row. */
+/** What the Files and Audio tabs share: the sentence until anything is [indexed], the space the largest list can free, and its row. [footer] shows either way. */
 @Composable
 internal fun ListTab(
     indexed: Boolean,
@@ -109,24 +128,26 @@ internal fun ListTab(
     total: FileCount,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    footer: LazyListScope.() -> Unit = {},
     categories: LazyListScope.() -> Unit = {},
 ) {
     LazyColumn(modifier.fillMaxSize()) {
-        if (!indexed) {
-            item { Text(stringResource(beforeScan), Modifier.padding(16.dp)) }
-            return@LazyColumn
-        }
-        if (total.bytes > 0) {
-            item {
-                Text(
-                    stringResource(R.string.freeable_total, Formatter.formatShortFileSize(LocalContext.current, total.bytes)),
-                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+        if (indexed) {
+            if (total.bytes > 0) {
+                item {
+                    Text(
+                        stringResource(R.string.freeable_total, Formatter.formatShortFileSize(LocalContext.current, total.bytes)),
+                        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
             }
+            item { TabRow(stringResource(largest), counted, total.count, total.bytes, onOpen) }
+            categories()
+        } else {
+            item { Text(stringResource(beforeScan), Modifier.padding(16.dp)) }
         }
-        item { TabRow(stringResource(largest), counted, total.count, total.bytes, onOpen) }
-        categories()
+        footer()
     }
 }
 
