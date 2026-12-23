@@ -6,6 +6,9 @@ import android.content.SharedPreferences
 import android.os.storage.StorageManager
 import androidx.core.content.edit
 import io.github.bert0ns.anteater.compress.CompressBatch
+import io.github.bert0ns.anteater.diagnostics.CrashHandler
+import io.github.bert0ns.anteater.diagnostics.Crashes
+import io.github.bert0ns.anteater.diagnostics.appVersion
 import io.github.bert0ns.anteater.folders.HiddenFolderSetting
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.pipeline.DailyScanSetting
@@ -54,6 +57,7 @@ class AnteaterApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashHandler.install { Crashes.forDevice(this).add(it, appVersion(this)) }
         // A batch a killed process left shows as running, and its job goes on with it (docs/design.md §9).
         CompressBatch.restore(this)
     }

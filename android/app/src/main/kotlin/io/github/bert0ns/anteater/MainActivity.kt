@@ -81,6 +81,7 @@ import io.github.bert0ns.anteater.ui.CleanTabs
 import io.github.bert0ns.anteater.ui.CompressScreen
 import io.github.bert0ns.anteater.ui.CompressViewModel
 import io.github.bert0ns.anteater.ui.Destination
+import io.github.bert0ns.anteater.ui.DiagnosticsScreen
 import io.github.bert0ns.anteater.ui.FavoriteRequestHost
 import io.github.bert0ns.anteater.ui.FilesScreen
 import io.github.bert0ns.anteater.ui.FilesTab
@@ -419,6 +420,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 Screen.Thresholds -> stringResource(R.string.settings_thresholds)
                                 Screen.SpaceFreed -> stringResource(R.string.space_freed)
                                 Screen.Licenses -> stringResource(R.string.settings_licenses)
+                                Screen.Diagnostics -> stringResource(R.string.diagnostics)
                             },
                             // A folder's name is the user's, and can be long.
                             maxLines = 1,
@@ -578,6 +580,7 @@ private fun AppContent(model: ReviewViewModel) {
                             onOpenSpaceFreed = model::openSpaceFreed,
                             spaceFreed = state.spaceFreed?.totalBytes(),
                             onOpenLicenses = model::openLicenses,
+                            onOpenDiagnostics = model::openDiagnostics,
                             retentionDays = state.retentionDays,
                             onRetentionChange = model::chooseRetention,
                             pendingRetention = state.pendingRetention,
@@ -631,6 +634,7 @@ private fun AppContent(model: ReviewViewModel) {
                         is Screen.OrganizeDownloads -> OrganizeDownloadsScreen(busy = progress != null || compressing, snackbar, model::refresh, Modifier.readableWidth())
                         Screen.SpaceFreed -> SpaceFreedScreen(state.spaceFreed, Modifier.readableWidth())
                         Screen.Licenses -> LicensesScreen(Modifier.readableWidth())
+                        Screen.Diagnostics -> DiagnosticsScreen(state.diagnostics, Modifier.readableWidth())
                         Screen.Compress -> CompressScreen(compressModel, progress)
                     }
                 }
