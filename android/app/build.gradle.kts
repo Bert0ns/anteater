@@ -18,7 +18,9 @@ val appVersion = Properties().apply { rootProject.file("version.properties").inp
 
 android {
     namespace = "io.github.bert0ns.anteater"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     dependenciesInfo {
         includeInApk = false

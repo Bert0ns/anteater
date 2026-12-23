@@ -47,6 +47,8 @@ The directory holds each file at the name it has under `app/build/generated/<tas
 
 Dependabot opens pull requests once a month ([`dependabot.yml`](../.github/dependabot.yml)), one group for each ecosystem. ONNX Runtime and Media3 are left out of the groups, so each comes in its own pull request. A green CI is not enough to merge these two: try them on a phone first. ONNX Runtime can change the embeddings and the other models' results, and Media3 can change the video encodes, previews and playback.
 
+cryptohash stays at 1.0.2. 2.0.0 brings in `com.appmattus.uint:uint128`, which calls `Runtime.version()` when it loads. Android has no such method, so R8 fails on the release build and hashing would crash on a phone ([appmattus/crypto#191](https://github.com/appmattus/crypto/issues/191)). Neither the JVM tests nor CI's debug build show it, so run `assembleRelease` on an update of a library that also ships a plain JVM artifact.
+
 A Gradle update that adds a runtime dependency from a group `GenerateLicenses` does not know fails the build until its license is added to `app/build.gradle.kts`.
 
 ## Install (sideload)
@@ -291,9 +293,9 @@ The recipe needs:
 F-Droid's buildserver (fdroidserver `buildserver/`, Debian trixie) supports the toolchain:
 
 - JDK 21, from `default-jdk-headless`.
-- Gradle 9.8.1, from the wrapper, whose `gradle-9.8.1-bin.zip` checksum is in F-Droid's `gradle-transparency-log`.
-- AGP 9.4.1, which Gradle downloads from Google's Maven repository like any other plugin.
-- The SDK 37 platform, which is not preinstalled (the image stops at `android-33`). Its SDK folder has the licenses accepted and is writable, so AGP downloads the platform during the build.
+- Gradle 9.9.4, from the wrapper, whose `gradle-9.9.4-bin.zip` checksum is in F-Droid's `gradle-transparency-log`.
+- AGP 9.5.3, which Gradle downloads from Google's Maven repository like any other plugin.
+- The SDK 37.1 platform (`compileSdk`; `targetSdk` stays 37), which is not preinstalled (the image stops at `android-33`). Its SDK folder has the licenses accepted and is writable, so AGP downloads the platform during the build.
 
 ## Layout
 
