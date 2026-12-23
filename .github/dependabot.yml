@@ -13,6 +13,10 @@ updates:
       gradle:
         patterns: ["*"]
         exclude-patterns: ["com.microsoft.onnxruntime:*", "androidx.media3:*"]
+    ignore:
+      # Calls Runtime.version(), which Android does not have (appmattus/crypto#191).
+      - dependency-name: com.appmattus.crypto:cryptohash
+        versions: ["2.0.0"]
 
   - package-ecosystem: uv
     directory: /lab

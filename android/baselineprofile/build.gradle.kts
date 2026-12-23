@@ -6,7 +6,9 @@ plugins {
 
 android {
     namespace = "io.github.bert0ns.anteater.baselineprofile"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         minSdk = 30
