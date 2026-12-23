@@ -32,4 +32,11 @@ class ManifestTest {
         assertTrue("MANAGE_EXTERNAL_STORAGE must be present", permissions.contains(Manifest.permission.MANAGE_EXTERNAL_STORAGE))
         assertTrue("QUERY_ALL_PACKAGES lets the APK detector see installed apps", permissions.contains(Manifest.permission.QUERY_ALL_PACKAGES))
     }
+
+    @Test
+    fun `onnx runtime's telemetry provider is absent from merged manifest`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val providers = context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_PROVIDERS.toLong())).providers.orEmpty().map { it.name }
+        assertTrue("$providers", providers.isNotEmpty() && providers.none { "Telemetry" in it })
+    }
 }
