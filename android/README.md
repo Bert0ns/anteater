@@ -305,6 +305,7 @@ F-Droid's buildserver (fdroidserver `buildserver/`, Debian trixie) supports the 
 | `io.github.bert0ns.anteater.metadata` | `ImageMetadata` and `readMetadata` | `anteater_lab.metadata` |
 | `io.github.bert0ns.anteater.trash` | `Trash` and `AppTrash`: the only code that deletes files (`docs/design.md` §9) | none: the lab never deletes |
 | `io.github.bert0ns.anteater.sources` | `MediaSource`: the deep scan, MediaStore, and both merged | `anteater_lab.sources` |
+| `io.github.bert0ns.anteater.diagnostics` | The diagnostic report and the stored crashes (`docs/design.md` §8) | none: Android only |
 | `io.github.bert0ns.anteater.ui` | Compose screens | `anteater_lab.labeling` (the lab's only UI) |
 | `io.github.bert0ns.anteater.detectors` | `Detector`, `GroupDetector`, `AnalysisContext`, and the detectors ported so far | `anteater_lab.detectors` |
 | `io.github.bert0ns.anteater.compress` | `Compressor` for photos, `VideoCompressor` for videos, and `CompressBatch` with its WorkManager job (`docs/design.md` §9) | none: compression is Android only |

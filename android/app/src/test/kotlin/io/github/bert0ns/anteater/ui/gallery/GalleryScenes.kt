@@ -28,6 +28,7 @@ import io.github.bert0ns.anteater.compress.Refusal
 import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.compress.VideoRefusal
+import io.github.bert0ns.anteater.diagnostics.Crashes
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
@@ -53,6 +54,7 @@ import io.github.bert0ns.anteater.ui.Screen
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import java.io.IOException
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -1039,6 +1041,16 @@ val scenes: List<Scene> = listOf(
         scrollTo(str(R.string.settings_thresholds))
         click(str(R.string.settings_thresholds))
         awaitModel(model, "the thresholds") { it.state.value.screen == Screen.Thresholds && it.state.value.thresholdCounts.isNotEmpty() }
+    },
+    Scene("diagnostics", "Diagnostic report, opened from Settings", "Read the whole report, then share it as text with another app.", Variant.full) {
+        world.library()
+        world.commit()
+        Crashes.forDevice(app).add(IllegalStateException("not in the report", IOException("nor this")), "5.0.1 (50001)")
+        val model = app()
+        goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings }
+        scrollTo(str(R.string.diagnostics))
+        click(str(R.string.diagnostics))
+        awaitModel(model, "the report") { it.state.value.screen == Screen.Diagnostics }
     },
     // Permissions
     Scene("permission-all-files", "First run, the screen that asks for All files access", "Open the system settings to grant All files access. Nothing else in the app works before that.", Variant.wide) {

@@ -58,6 +58,7 @@ fun SettingsScreen(
     /** All the space freed so far, null until the history is read. */
     spaceFreed: Long? = null,
     onOpenLicenses: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
     retentionDays: Int = TrashRetention.DEFAULT_DAYS,
     onRetentionChange: (Int) -> Unit = {},
     pendingRetention: RetentionChange? = null,
@@ -335,6 +336,13 @@ fun SettingsScreen(
                 headlineContent = { Text(stringResource(R.string.settings_source)) },
                 supportingContent = { Text(sourceUrl) },
                 modifier = Modifier.clickable { uriHandler.openUri(sourceUrl) },
+            )
+        }
+        item {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.diagnostics)) },
+                supportingContent = { Text(stringResource(R.string.settings_diagnostics_hint)) },
+                modifier = Modifier.clickable { onOpenDiagnostics() },
             )
         }
         item {

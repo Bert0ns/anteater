@@ -454,6 +454,9 @@
     <string name="settings_privacy_url">https://anteater.bertons.me/it/privacy/</string>
     <string name="settings_source">Codice sorgente</string>
     <string name="settings_licenses">Licenze open source</string>
+    <string name="diagnostics">Rapporto diagnostico</string>
+    <string name="settings_diagnostics_hint">Per segnalare un problema. Lo leggi prima di condividerlo.</string>
+    <string name="diagnostics_intro">Questo è il rapporto completo. Non contiene nomi di file, cartelle o immagini, e Anteater non lo invia. Leggilo, poi condividilo con l\'app che scegli.</string>
     <string name="licenses_models">Modelli</string>
     <string name="licenses_libraries">Librerie</string>
     <string name="licenses_toggle">Mostra o nascondi il testo della licenza</string>

@@ -1003,7 +1003,7 @@
     },
     "title": "Privacy policy",
     "lead": "The Anteater app collects no data and sends none: it cannot connect to a network. This page explains what it keeps on your phone, and what happens when you visit this website or write to me.",
-    "updated": "In effect from 22 December 2026.",
+    "updated": "In effect from 23 December 2026.",
     "toc": "Jump to",
     "sections": [
       {
@@ -1028,8 +1028,9 @@
         "id": "app",
         "title": "What the app collects",
         "body": [
-          "Nothing. Anteater has no network permission, so Android does not let it connect to anything. It has no account, ads, analytics or crash reports, and I receive no data from it. All the analysis runs on your phone.",
-          "A file leaves Anteater only when you ask for it, by sharing it or opening it with another app. What that app does with it is covered by its own policy."
+          "Nothing. Anteater has no network permission, so Android does not let it connect to anything. It has no account, ads or analytics, it does not send crash reports, and I receive no data from it. All the analysis runs on your phone.",
+          "A file leaves Anteater only when you ask for it, by sharing it or opening it with another app. What that app does with it is covered by its own policy.",
+          "The same goes for the diagnostic report in Settings, a text you can share to report a problem. It holds the app version, the phone model, the Android version, the times of the last scan, how many suggestions each category has, and the last crashes and times Android closed the app. It has no file names, folders, images or location, and you read all of it before you share it."
         ]
       },
       {
@@ -1058,6 +1059,10 @@
           {
             "term": "Settings and history",
             "desc": "Your choices, such as excluded folders, the last scan, and how much space you freed."
+          },
+          {
+            "term": "Crashes",
+            "desc": "The last three crashes of the app: when, in which version, and where in the code. The error message, which could name a file, is not kept."
           },
           {
             "term": "Trash",
