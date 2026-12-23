@@ -27,7 +27,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -183,8 +182,7 @@ class AccessibilityTest {
         RuntimeEnvironment.setFontScale(2f)
         compose.setContent { DiagnosticsScreen("Anteater diagnostic report\n".repeat(40)) }
 
-        compose.onNodeWithText("Condividi").performScrollTo().assertIsDisplayed()
-        compose.onNode(hasScrollAction()).performTouchInput { swipeUp() } // to the padding under the button, off the edge
+        compose.onNodeWithText("Condividi").assertIsDisplayed()
         assertTouchTargets("diagnostic report")
     }
 
