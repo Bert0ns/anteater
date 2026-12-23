@@ -1,16 +1,25 @@
 package io.github.bert0ns.anteater.diagnostics
 
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.bert0ns.anteater.AnteaterApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.util.concurrent.CancellationException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -80,19 +89,66 @@ class CrashesTest {
     }
 
     @Test
-    fun `the app installs the handler, which stores the crash`() {
+    fun `installing again replaces the handler and keeps the one that was there before`() {
         val installed = Thread.getDefaultUncaughtExceptionHandler()
-        assertTrue(installed is CrashHandler)
-        // Installing again replaces it and keeps the handler that was there before.
-        val previous = Thread.UncaughtExceptionHandler { _, _ -> }
+        assertTrue(installed is CrashHandler) // the app's own
+        val passed = mutableListOf<Throwable>()
+        val first = mutableListOf<Throwable>()
+        val error = IOException("x")
         try {
-            Thread.setDefaultUncaughtExceptionHandler(previous)
-            CrashHandler.install { }
-            CrashHandler.install { crashes.add(it, "1") }
-            Thread.getDefaultUncaughtExceptionHandler()!!.uncaughtException(Thread.currentThread(), IOException("x"))
+            Thread.setDefaultUncaughtExceptionHandler { _, e -> passed += e }
+            CrashHandler.install { first += it }
+            CrashHandler.install { crashes.add(it) }
+            Thread.getDefaultUncaughtExceptionHandler()!!.uncaughtException(Thread.currentThread(), error)
         } finally {
             Thread.setDefaultUncaughtExceptionHandler(installed)
         }
+
+        assertEquals(emptyList<Throwable>(), first)
+        assertEquals(listOf<Throwable>(error), passed)
         assertEquals("java.io.IOException", crashes.recent().single().trace.lines().first())
     }
+
+    @Test
+    fun `failed jobs do not push out a crash, and a cancelled one is not kept`() {
+        crashes.add(IOException(), "1", at = 1)
+        repeat(5) { crashes.addFailedJob(OutOfMemoryError("/sdcard/a.jpg")) }
+        crashes.addFailedJob(CancellationException("stopped"))
+
+        assertEquals(listOf(true, true, true, false), crashes.recent().map { it.failedJob })
+        assertEquals("java.lang.OutOfMemoryError", crashes.recent().first().trace.lines().first())
+    }
+
+    @Test
+    fun `damaged stored crashes read as none, and the next one is stored`() {
+        val preferences = context.getSharedPreferences("crashes", Context.MODE_PRIVATE)
+        for (damaged in listOf("[{\"at\":1", "{}", "[{\"at\":1}]", "[3]")) {
+            preferences.edit().putString("crashes", damaged).commit()
+            assertEquals(damaged, emptyList<Crash>(), crashes.recent())
+            crashes.add(IOException(), "1", at = 9)
+            assertEquals(damaged, listOf(9L), crashes.recent().map { it.at })
+        }
+    }
+
+    @Test
+    fun `what a worker throws is kept as a failed job`() {
+        val app = context as AnteaterApp
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, app.workManagerConfiguration)
+
+        val request = OneTimeWorkRequestBuilder<BrokenWorker>().build()
+        WorkManager.getInstance(app).enqueue(request).result.get()
+        val deadline = System.nanoTime() + 10_000_000_000
+        while (crashes.recent().isEmpty() && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+
+        val job = crashes.recent().single()
+        assertTrue(job.failedJob)
+        assertEquals("java.lang.OutOfMemoryError", job.trace.lines().first())
+    }
+}
+
+class BrokenWorker(context: Context, parameters: WorkerParameters) : Worker(context, parameters) {
+    override fun doWork(): Result = throw OutOfMemoryError("/storage/emulated/0/IMG_1.jpg")
 }

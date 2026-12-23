@@ -536,10 +536,13 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
                     if (scanned) TilePreparing.enqueue(applicationContext)
                 }
             }
-        } catch (error: Exception) {
+        } catch (error: Throwable) { // an OutOfMemoryError too: WorkManager would fail the job the same way, with no trace of it in Settings
             if (error is CancellationException) throw error
             Log.e(Indexing.TAG, "Scan failed", error)
-            (applicationContext as? AnteaterApp)?.lastScan?.recordFailure()
+            (applicationContext as? AnteaterApp)?.run {
+                crashes.addFailedJob(error)
+                lastScan.recordFailure()
+            }
             return Result.failure()
         } finally {
             if (nightly) Indexing.pinNextDaily(applicationContext, id)

@@ -987,7 +987,7 @@ class IndexingWorkTest {
                 override suspend fun scan(): Result {
                     try {
                         scans.incrementAndGet()
-                        throw IllegalStateException("crash in scan")
+                        throw OutOfMemoryError("crash in scan")
                     } finally {
                         done.complete(Unit)
                     }
@@ -1000,6 +1000,7 @@ class IndexingWorkTest {
 
         assertEquals(1, scans.get())
         assertTrue(appInstance.lastScan.failed)
+        assertEquals(listOf("java.lang.OutOfMemoryError"), appInstance.crashes.recent().filter { it.failedJob }.map { it.trace.lines().first() })
         assertEquals(millis(at(23, 2)), nightly().nextScheduleTimeMillis)
         assertFalse(IndexWorker.running.isLocked)
     }

@@ -82,6 +82,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true // the version, for the diagnostic report
     }
 
     // Android 13 and later lists English and Italian under Apps, Anteater, Language.
