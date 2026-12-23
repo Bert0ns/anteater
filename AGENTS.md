@@ -67,6 +67,9 @@ Every commit subject and PR title must pass `commit-format`: `type(scope): subje
 - Scopes: `android`, `lab`, `site`, `skills` (omit when a change spans the repo).
 - Body: explain why, and follow `unslop` (plain words, no em dashes).
 - Small PRs squash merge, medium ones rebase merge, and large ones merge commit, so every commit in a PR must follow the format.
+- Rulesets protect `main`. Nobody can force push or delete it. Changes need a PR with the `android`, `lab`, `parity`, `site` and `commit-format` checks, which repository admins can bypass.
+- Never push to `main` directly unless the maintainer asks for it in that moment: open a PR. Agents push with the maintainer's account, so GitHub does not stop them.
+- With the maintainer's OK, a reviewed PR may be merged before CI finishes, never over a failed check.
 
 ## Layout
 
