@@ -35,6 +35,7 @@ import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.MainActivity
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.compress.CompressBatch
+import io.github.bert0ns.anteater.detectors.faceRuntime
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.pecore.PeCore
 import io.github.bert0ns.anteater.pecore.VISION_MODEL_ASSET
@@ -46,6 +47,7 @@ import io.github.bert0ns.anteater.sources.FilesystemMediaSource
 import io.github.bert0ns.anteater.sources.MediaSource
 import io.github.bert0ns.anteater.sources.MediaStoreSource
 import io.github.bert0ns.anteater.sources.MergedMediaSource
+import io.github.bert0ns.anteater.text.textRuntime
 import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.trash.ExpiredPurge
 import io.github.bert0ns.anteater.ui.Destination
@@ -593,6 +595,10 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             return Result.success()
         } finally {
             applicationContext.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+            // The pipeline has waited for all its workers, stopped or not, so no run is in progress. Left open, the two
+            // keep hundreds of megabytes until the process ends (#699).
+            textRuntime.close()
+            faceRuntime.close()
         }
     }
 

@@ -30,7 +30,7 @@ fun floatBuffer(size: Int): FloatBuffer = ByteBuffer.allocateDirect(size * Float
 interface ModelRuntime : AutoCloseable {
     fun run(inputs: Map<String, Tensor>): Map<String, Tensor>
 
-    /** Frees what the model holds. Most runtimes live as long as the process and have nothing to free. */
+    /** Frees what the model holds. A runtime with nothing to free keeps this empty one. */
     override fun close() {}
 }
 
@@ -54,6 +54,26 @@ class FallbackRuntime(private var current: ModelRuntime, private var fallback: (
     }
 
     override fun close() = current.close()
+}
+
+/**
+ * Opens the runtime [open] builds on the first run, and again on the first one after a [close], so a model shared by the
+ * whole process gives its memory back between two scans (docs/design.md §5). Runs can go on in parallel, but [close] must
+ * wait for them to end: a session closed under a run crashes the process.
+ */
+class ReopeningRuntime(private val open: () -> ModelRuntime) : ModelRuntime {
+    private var current: ModelRuntime? = null
+
+    override fun run(inputs: Map<String, Tensor>): Map<String, Tensor> = opened().run(inputs)
+
+    @Synchronized
+    private fun opened() = current ?: open().also { current = it }
+
+    @Synchronized
+    override fun close() {
+        current?.close()
+        current = null
+    }
 }
 
 /**

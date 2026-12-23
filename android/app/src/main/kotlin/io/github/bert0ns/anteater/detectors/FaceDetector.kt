@@ -18,6 +18,7 @@ import io.github.bert0ns.anteater.model.Protection
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.runtime.ModelRuntime
 import io.github.bert0ns.anteater.runtime.OnnxRuntime
+import io.github.bert0ns.anteater.runtime.ReopeningRuntime
 import io.github.bert0ns.anteater.runtime.Tensor
 import io.github.bert0ns.anteater.runtime.floatBuffer
 import java.nio.FloatBuffer
@@ -43,7 +44,7 @@ class FaceDetector(private val injected: ModelRuntime? = null) : Detector {
     /** Of a video. */
     override val usesFrames = true
 
-    private val runtime by lazy { injected ?: defaultRuntime }
+    private val runtime by lazy { injected ?: faceRuntime }
 
     override suspend fun analyze(image: MediaRef, context: AnalysisContext): List<Signal> {
         if (image.mediaType == MediaType.VIDEO) return video(context.frameMeasures(image))
@@ -151,8 +152,11 @@ internal object YuNet {
     }
 }
 
-/** Lives for the process and is shared by every pipeline worker. One thread, as the lab's: they all run the detector at once. */
-internal val defaultRuntime: ModelRuntime by lazy {
+/**
+ * Shared by every pipeline worker. The scan closes it when it ends, and the next one opens it again. One thread, as the
+ * lab's: they all run the detector at once.
+ */
+internal val faceRuntime: ModelRuntime = ReopeningRuntime {
     val stream = object {}.javaClass.getResourceAsStream(MODEL) ?: error("Resource $MODEL not found on classpath")
     OnnxRuntime(stream.use { it.readBytes() }, threads = 1, name = "yunet")
 }
