@@ -30,12 +30,15 @@
 It exports the text encoder to ONNX in several sizes, times a query on this computer's CPU, and
 searches public photos with the QUERIES below in English and Italian, through the app's own image
 encoder and preprocessing. The photos and their human-checked labels are Open Images V7's
-validation and test sets (photos CC BY 2.0, labels CC BY 4.0). A photo nobody checked for a label
-counts as a miss, so every precision here is a lower bound, for both languages alike.
+validation and test sets (photos CC BY 2.0, labels CC BY 4.0). Most of the library is picked to
+match a query, so it holds far more matches than a phone would, which raises the precision. A photo
+nobody checked for a label counts as a miss, which lowers it. The thinned libraries, with only a few
+matches left for each query, show how much the first one matters.
 
 Everything it downloads or makes (about 3 GB) stays in data/text_search/, which git ignores. It has
 an environment of its own, as convert_pe_core.py does, and ONNX Runtime at the app's version. The
-first run took over 20 minutes on a busy desktop. Later ones reuse its files and take a few.
+first run took over 20 minutes on a busy desktop. Later ones reuse its files and take a few:
+delete the folder after changing the queries, the models or the fit.
 """
 
 import csv
@@ -62,6 +65,13 @@ DATA = Path(__file__).resolve().parents[1] / "data" / "text_search"
 PHOTOS_PER_QUERY = 40
 LIBRARY = 5000
 TOP = 10
+SHA256 = {
+    "classes.csv": "84a4373a0efb7fd6d93fe19b0e7ceb6c1b855c233d13b9b78a9a33655c9fdce3",
+    "labels_val.csv": "92ddbdfceb3626e044df5e89100b24f6c22a79c1888a4bddd00a6f231d86d56a",
+    "labels_test.csv": "917d3ca8c0a2e09d652fb3148e9264df6117bfcaccf425a60a29b23269487953",
+    "ita-eng.tar.xz": "a13d3d8468f8daee1a371d0022eb8e4054e595a8405fe28b7030ddf153fda284",
+    "coco.zip": "113a836d90195ee1f884e704da6304dfaaecff1f023f49b6ca93c4aaae470268",
+}
 
 QUERIES = [
     # English, Italian, Open Images labels: "A|B" is either, "A+B" is both.
@@ -154,7 +164,7 @@ QUERIES = [
     ("woman with glasses", "donna con gli occhiali", "Woman+Glasses"),
     ("child in the pool", "bambino in piscina", "Child+Swimming pool"),
 ]
-"""Written before the first run, and not changed after it."""
+"""Written before the first run, and not changed after it ("neonato" is closer to "newborn")."""
 
 
 def matching(labels: str, photos: Mapping[str, set[str]]) -> set[str]:
@@ -168,6 +178,18 @@ def precision(scores: np.ndarray, relevant: np.ndarray, top: int = TOP) -> np.nd
     """For each query (row), the share of its `top` best photos that are relevant."""
     best = np.argsort(-scores, axis=1, kind="stable")[:, :top]
     return np.take_along_axis(relevant, best, axis=1).mean(axis=1)
+
+
+def thinned(scores: np.ndarray, relevant: np.ndarray, keep: int, draws: int = 20) -> float:
+    """The mean number of matches in the `TOP` best photos when the library holds at most `keep`
+    of each query's matches, picked at random, over `draws` draws."""
+    rng = np.random.default_rng(0)
+    found = []
+    for _ in range(draws):
+        order = np.where(relevant, rng.random(relevant.shape), 2).argsort(axis=1).argsort(axis=1)
+        left = np.where(relevant & (order >= keep), -np.inf, scores)
+        found.append(precision(left, relevant).mean() * TOP)
+    return float(np.mean(found))
 
 
 def f1(scores: np.ndarray, relevant: np.ndarray, cut: float) -> np.ndarray:
@@ -208,15 +230,21 @@ def download(url: str, path: Path) -> Path:
     return path
 
 
-def open_images() -> tuple[list[Path], dict[str, set[str]]]:
-    """The library to search, and the photos a person confirmed for each label."""
+def open_images() -> tuple[list[Path], dict[str, set[str]], int]:
+    """The library to search, the photos a person confirmed for each label, and how many of the
+    library were picked because they match a query."""
+    from anteater_lab import models
+
     base = "https://storage.googleapis.com/openimages/v7/oidv7-"
-    with download(f"{base}class-descriptions.csv", DATA / "classes.csv").open() as file:
+    with models.fetch(
+        f"{base}class-descriptions.csv", SHA256["classes.csv"], DATA / "classes.csv"
+    ).open() as file:
         names = {row["LabelName"]: row["DisplayName"] for row in csv.DictReader(file)}
     photos, folder = defaultdict(set), {}
     for short, name in (("val", "validation"), ("test", "test")):
         url = f"{base}{short}-annotations-human-imagelabels.csv"
-        with download(url, DATA / f"labels_{short}.csv").open() as file:
+        path = DATA / f"labels_{short}.csv"
+        with models.fetch(url, SHA256[path.name], path).open() as file:
             for row in csv.DictReader(file):
                 folder[row["ImageID"]] = name
                 if float(row["Confidence"]) == 1:
@@ -228,6 +256,7 @@ def open_images() -> tuple[list[Path], dict[str, set[str]]]:
     chosen = {}
     for _, _, labels in QUERIES:
         chosen |= dict.fromkeys(shuffled(matching(labels, photos))[:PHOTOS_PER_QUERY])
+    picked = len(chosen)
     for image in shuffled(folder):
         if len(chosen) >= LIBRARY:
             break
@@ -238,7 +267,7 @@ def open_images() -> tuple[list[Path], dict[str, set[str]]]:
             lambda i: download(f"{bucket}/{folder[i]}/{i}.jpg", DATA / "photos" / f"{i}.jpg"),
             chosen,
         )
-        return list(paths), photos
+        return list(paths), photos, picked
 
 
 def in_batches(function, items, size: int) -> np.ndarray:
@@ -360,7 +389,9 @@ def timing(path: Path, tokens: np.ndarray, threads: int) -> tuple[float, float, 
     a process of its own, so nothing else is in the memory it reads."""
 
     def resident() -> float:
-        return int(re.search(r"VmRSS:\s+(\d+)", Path("/proc/self/status").read_text())[1]) / 1e3
+        return (
+            int(re.search(r"VmRSS:\s+(\d+)", Path("/proc/self/status").read_text())[1]) * 1024 / 1e6
+        )
 
     import onnxruntime  # noqa: F401  its own memory is not the model's
 
@@ -378,13 +409,17 @@ def free_dictionary() -> dict[str, str]:
     """FreeDict's Italian to English words (WikDict, CC BY-SA 4.0), first translation each."""
     import tarfile
 
+    from anteater_lab import models
+
     url = (
         "https://download.freedict.org/dictionaries/ita-eng/2026.12.07"
         "/freedict-ita-eng-2026.12.07.src.tar.xz"
     )
     table = {}
     tei = "{http://www.tei-c.org/ns/1.0}"
-    with tarfile.open(download(url, DATA / "ita-eng.tar.xz")) as archive:
+    with tarfile.open(
+        models.fetch(url, SHA256["ita-eng.tar.xz"], DATA / "ita-eng.tar.xz")
+    ) as archive:
         for entry in ET.parse(archive.extractfile("ita-eng/ita-eng.tei")).iter(f"{tei}entry"):
             word, meaning = entry.find(f".//{tei}orth"), entry.find(f".//{tei}quote")
             if word is not None and meaning is not None and word.text and meaning.text:
@@ -392,21 +427,22 @@ def free_dictionary() -> dict[str, str]:
     return table
 
 
-def multilingual(texts: list[str]) -> np.ndarray:
-    """Sentence embeddings of a multilingual DistilBERT (Apache 2.0, 135 MB as int8)."""
+def multilingual_file(name: str) -> Path:
     from huggingface_hub import hf_hub_download
-    from tokenizers import Tokenizer
 
     repository = "sentence-transformers/clip-ViT-B-32-multilingual-v1"
     revision = "58edf8cada9e398793dca955574a48cbb7f18be2"
+    return Path(hf_hub_download(repository, name, revision=revision, cache_dir=DATA / "hub"))
 
-    def get(name):
-        return hf_hub_download(repository, name, revision=revision, cache_dir=DATA / "hub")
 
-    tokenizer = Tokenizer.from_file(get("tokenizer.json"))
+def multilingual(texts: list[str]) -> np.ndarray:
+    """Sentence embeddings of a multilingual DistilBERT (Apache 2.0), as int8."""
+    from tokenizers import Tokenizer
+
+    tokenizer = Tokenizer.from_file(str(multilingual_file("tokenizer.json")))
     tokenizer.enable_truncation(64)
     tokenizer.enable_padding()
-    encoder = session(Path(get("onnx/model_quint8_avx2.onnx")))
+    encoder = session(multilingual_file("onnx/model_quint8_avx2.onnx"))
 
     def embed(texts):
         batch = tokenizer.encode_batch(texts)
@@ -423,8 +459,15 @@ def fit_multilingual(embed, english: list[str], italian: list[str]) -> dict[str,
     only: COCO's captions (CC BY 4.0) and Open Images' label names, without the queries."""
     stored = DATA / "multilingual.npz"
     if not stored.exists():
-        url = "http://images.cocodataset.org/annotations/annotations_trainval2017.zip"
-        with zipfile.ZipFile(download(url, DATA / "coco.zip")) as archive:
+        from anteater_lab import models
+
+        # COCO's own host has no HTTPS. This is the bucket behind it.
+        url = (
+            "https://s3.amazonaws.com/images.cocodataset.org"
+            "/annotations/annotations_trainval2017.zip"
+        )
+        file = models.fetch(url, SHA256["coco.zip"], DATA / "coco.zip")
+        with zipfile.ZipFile(file) as archive:
             captions = json.loads(archive.read("annotations/captions_train2017.json"))[
                 "annotations"
             ]
@@ -500,14 +543,15 @@ def main() -> None:
         tokenizer([text])
     say(f"tokenizing (Python): {(time.perf_counter() - start) / len(tokens) * 1e3:.2f} ms")
 
-    paths, photos = open_images()
+    paths, photos, picked = open_images()
     vectors = embed_photos(paths)
     names = np.array([path.stem for path in paths])
     relevant = np.stack([np.isin(names, list(matching(q[2], photos))) for q in QUERIES])
     single = np.array(["+" not in q[2] for q in QUERIES])
     say(
-        f"\n{len(names)} photos, {single.sum()} one-thing queries, {(~single).sum()} two-thing"
-        f" queries; photos per query: median {np.median(relevant.sum(1)):.0f},"
+        f"\n{len(names)} photos, {picked} picked to match a query,"
+        f" {single.sum()} one-thing queries, {(~single).sum()} two-thing queries;"
+        f" photos per query: median {np.median(relevant.sum(1)):.0f},"
         f" from {relevant.sum(1).min()} to {relevant.sum(1).max()}"
     )
 
@@ -549,6 +593,17 @@ def main() -> None:
     gaps = np.random.default_rng(0).choice(p_en - p_it, (10_000, len(p_en))).mean(1)
     low, high = np.percentile(gaps, [2.5, 97.5])
     say(f"chance {chance:.3f}; English minus Italian, 95% interval {low:.2f} to {high:.2f}")
+    say("matches in the first 10, when the library keeps only some of each query's matches:")
+    for name in (
+        "English",
+        "Italian",
+        "Italian + FreeDict, averaged",
+        "Italian, multilingual",
+    ):
+        found = [thinned(results[name] @ vectors.T, relevant, keep) for keep in (20, 10, 5)]
+        say("{:<28} of 20: {:.1f}  of 10: {:.1f}  of 5: {:.1f}".format(name, *found))
+    encoder_file = multilingual_file("onnx/model_quint8_avx2.onnx").read_bytes()
+    say(f"multilingual: {len(encoder_file) / 1e6:.1f} MB, {deflated(encoder_file):.1f} in APK")
     packed = json.dumps(table, ensure_ascii=False).encode()
     say(f"FreeDict: {len(table)} words, {len(packed) / 1e6:.2f} MB, {deflated(packed):.2f} in APK")
 
@@ -573,6 +628,7 @@ def main() -> None:
     middle, high, top = np.percentile(cosine[~relevant], [50, 95, 99])
     say(f"English cosines of the rest: median {middle:.3f}, 95% {high:.3f}, 99% {top:.3f}")
     best = cosine.max(1)
+    # Not a clean test: some of the photos left are matches nobody labeled.
     absent = np.where(relevant, -1, cosine).max(1)
     say(f"best cosine per query: {best.min():.3f} to {best.max():.3f}")
     say(

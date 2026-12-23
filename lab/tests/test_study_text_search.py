@@ -24,6 +24,14 @@ def test_precision_counts_the_relevant_photos_among_the_best():
     assert study.precision(SCORES, RELEVANT, top=2).tolist() == [1.0, 0.0]
 
 
+def test_a_thinned_library_keeps_only_some_matches_of_each_query():
+    scores = np.array([[0.9, 0.8, 0.7] + [0.5] * 20])
+    relevant = np.array([[True] * 3 + [False] * 20])
+
+    assert study.thinned(scores, relevant, keep=3) == 3
+    assert study.thinned(scores, relevant, keep=1) == 1
+
+
 def test_the_best_cut_is_the_one_with_the_best_mean_f1():
     cut, one, own = study.best_cuts(SCORES, RELEVANT)
 
