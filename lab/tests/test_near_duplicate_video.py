@@ -43,11 +43,12 @@ class Videos:
             self.frames[video] = [np.array(v, dtype=np.float32) / np.linalg.norm(v) for v in frames]
         return video
 
-    def run(self):
+    def run(self, backwards=False):
         context = AnalysisContext(
             video_metadata=self.meta.__getitem__, frames=lambda v: self.frames.get(v, [])
         )
-        return NearDuplicateDetector().analyze(list(self.meta), context)
+        videos = list(self.meta)
+        return NearDuplicateDetector().analyze(videos[::-1] if backwards else videos, context)
 
 
 def at(degrees):
@@ -277,3 +278,32 @@ def test_a_copy_scores_by_how_much_its_frames_look_like_the_best_ones(cosine, sc
 
     assert signal.score == pytest.approx(score, abs=1e-3)
     assert float(signal.evidence["cosine"]) == pytest.approx(cosine, abs=1e-3)
+
+
+def test_a_video_with_a_broken_frame_vector_is_linked_to_none_and_leaves_the_others_grouped():
+    videos = Videos()
+    videos.add("original", frames=at(0))
+    videos.add("copy", folder=SENT, frames=at(0))
+    videos.add("broken", folder=SENT, frames=[[math.nan, 0, 0]])
+
+    assert groups(videos.run()) == {"original": {"copy"}}
+
+
+def test_the_order_of_the_videos_does_not_change_the_groups_or_the_scores():
+    videos = Videos()
+    videos.add("best", frames=at(0))
+    videos.add("between", folder=SENT, side=720, frames=at(25))
+    videos.add("other-hd", folder=SENT, side=640, frames=at(50))
+    videos.add("other-sd", folder=SENT, side=480, frames=at(51))
+
+    assert videos.run(backwards=True) == videos.run()
+
+
+@pytest.mark.parametrize("backwards", [False, True])
+def test_a_copy_as_close_to_two_best_copies_joins_the_one_ranked_first(backwards):
+    videos = Videos()
+    videos.add("a-small", frames=[[0.92, 0.392, 0]])
+    videos.add("z-large", side=2160, frames=[[0.92, -0.392, 0]])
+    videos.add("copy", folder=SENT, side=480, frames=at(0))
+
+    assert groups(videos.run(backwards)) == {"z-large": {"copy"}}

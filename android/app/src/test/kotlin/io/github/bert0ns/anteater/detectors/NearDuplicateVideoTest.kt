@@ -19,40 +19,72 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 class NearDuplicateVideoTest {
     private val fixture = JSONObject(File("../../fixtures/videos/near_duplicates.json").readText())
+    private val byVideo = fixture.getJSONArray("clips").let { array -> (0 until array.length()).map(array::getJSONObject) }
+        .associateBy { MediaRef(it.getString("path"), 0, 0, MediaType.VIDEO) }
+    private val fixtureContext = AnalysisContext(
+        videoMetadata = { video ->
+            val clip = byVideo.getValue(video)
+            fun long(key: String) = if (clip.isNull(key)) null else clip.getLong(key)
+            VideoMetadata(clip.getInt("width"), clip.getInt("height"), long("duration_ms"), null, long("bitrate"), false, null, false, null, long("captured_instant"))
+        },
+        frames = { video ->
+            val frames = byVideo.getValue(video).optJSONArray("frames") ?: JSONArray()
+            (0 until frames.length()).map { i -> frames.getJSONArray(i).let { f -> FloatArray(f.length()) { f.getDouble(it).toFloat() } } }
+        },
+    )
 
     @Test
-    fun `the copies the lab links among its made-up clips match exactly`() = runBlocking {
-        val clips = fixture.getJSONArray("clips").let { array -> (0 until array.length()).map(array::getJSONObject) }
-        val byVideo = clips.associateBy { MediaRef(it.getString("path"), 0, 0, MediaType.VIDEO) }
-        val context = AnalysisContext(
-            videoMetadata = { video ->
-                val clip = byVideo.getValue(video)
-                fun long(key: String) = if (clip.isNull(key)) null else clip.getLong(key)
-                VideoMetadata(clip.getInt("width"), clip.getInt("height"), long("duration_ms"), null, long("bitrate"), false, null, false, null, long("captured_instant"))
-            },
-            frames = { video ->
-                val frames = byVideo.getValue(video).optJSONArray("frames") ?: JSONArray()
-                (0 until frames.length()).map { i -> frames.getJSONArray(i).let { f -> FloatArray(f.length()) { f.getDouble(it).toFloat() } } }
-            },
-        )
-
-        val found = NearDuplicateDetector().analyze(byVideo.keys.toList(), context)
+    fun `the copies the lab links among its made-up clips match`() = runBlocking {
+        val found = NearDuplicateDetector().analyze(byVideo.keys.toList(), fixtureContext)
 
         val expected = fixture.getJSONObject("signals").let { signals ->
             signals.keys().asSequence().associateWith { path ->
                 signals.getJSONArray(path).getJSONObject(0).let { s ->
                     val evidence = s.getJSONObject("evidence")
-                    listOf(s.getString("detector"), s.getInt("version"), s.getString("category"), s.getDouble("score").toFloat(), evidence.keys().asSequence().associateWith(evidence::getString))
+                    s.getDouble("score").toFloat() to listOf(s.getString("detector"), s.getInt("version"), s.getString("category"), evidence.keys().asSequence().associateWith(evidence::getString))
                 }
             }
         }
         val actual = found.entries.associate { (video, signals) ->
             val s = signals.single()
-            video.path to listOf(s.detectorId, s.detectorVersion, (s.kind as Category).value, s.score, s.evidence)
+            video.path to (s.score to listOf(s.detectorId, s.detectorVersion, (s.kind as Category).value, s.evidence))
         }
-        // The score last, apart: the lab adds its cosines up in another order, so the last digits differ.
-        assertEquals(expected.mapValues { it.value - it.value[3] }, actual.mapValues { it.value - it.value[3] })
-        for ((path, signal) in expected) assertEquals(path, signal[3] as Float, actual.getValue(path)[3] as Float, 1e-4f)
+        assertEquals(expected.mapValues { it.value.second }, actual.mapValues { it.value.second })
+        // The lab adds its cosines up in another order, so the last digits of a score differ.
+        for ((path, signal) in expected) assertEquals(path, signal.first, actual.getValue(path).first, 1e-4f)
+    }
+
+    @Test
+    fun `the order of the videos does not change the groups or the scores`() = runBlocking {
+        val videos = byVideo.keys.toList()
+
+        assertEquals(NearDuplicateDetector().analyze(videos, fixtureContext), NearDuplicateDetector().analyze(videos.reversed(), fixtureContext))
+    }
+
+    /** The role each video gets, by file name, from its one frame and in either order of the input. The first video is the largest. */
+    private suspend fun roles(vararg clips: Pair<String, FloatArray>): Map<String, String> {
+        val videos = clips.associate { (path, frame) -> MediaRef(path, 0, 0, MediaType.VIDEO) to frame }
+        val context = AnalysisContext(
+            videoMetadata = { VideoMetadata(if (it.path == clips[0].first) 2160 else 1080, 1920, 10_000, null, null, false, null, false) },
+            frames = { listOf(videos.getValue(it)) },
+        )
+        val found = NearDuplicateDetector().analyze(videos.keys.toList(), context)
+        assertEquals(found, NearDuplicateDetector().analyze(videos.keys.reversed(), context))
+        return found.entries.associate { (video, signals) -> File(video.path).nameWithoutExtension to signals.single().evidence.getValue(ROLE_KEY) }
+    }
+
+    @Test
+    fun `a video with a broken frame vector is linked to none and leaves the others grouped`() = runBlocking {
+        val found = roles("DCIM/original.mp4" to floatArrayOf(1f, 0f), "Download/copy.mp4" to floatArrayOf(1f, 0f), "Download/broken.mp4" to floatArrayOf(Float.NaN, 0f))
+
+        assertEquals(mapOf("original" to "best", "copy" to "inferior"), found)
+    }
+
+    @Test
+    fun `a copy as close to two best copies joins the one ranked first`() = runBlocking {
+        val found = roles("DCIM/z-large.mp4" to floatArrayOf(0.92f, -0.392f), "DCIM/a-small.mp4" to floatArrayOf(0.92f, 0.392f), "Download/copy.mp4" to floatArrayOf(1f, 0f))
+
+        assertEquals(mapOf("z-large" to "best", "copy" to "inferior"), found)
     }
 
     @Test
