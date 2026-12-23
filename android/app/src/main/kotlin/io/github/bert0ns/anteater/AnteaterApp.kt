@@ -5,10 +5,10 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.storage.StorageManager
 import androidx.core.content.edit
+import androidx.work.Configuration
 import io.github.bert0ns.anteater.compress.CompressBatch
 import io.github.bert0ns.anteater.diagnostics.CrashHandler
 import io.github.bert0ns.anteater.diagnostics.Crashes
-import io.github.bert0ns.anteater.diagnostics.appVersion
 import io.github.bert0ns.anteater.folders.HiddenFolderSetting
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.pipeline.DailyScanSetting
@@ -35,7 +35,9 @@ class NotificationPreferences(private val preferences: SharedPreferences) {
 }
 
 /** Holds the one index and trash the app and its background work share. */
-class AnteaterApp : Application() {
+class AnteaterApp :
+    Application(),
+    Configuration.Provider {
     val index: ImageIndex by lazy { ImageIndex.open(this) }
     val trashRetention: TrashRetention by lazy { TrashRetention(getSharedPreferences("settings", MODE_PRIVATE)) }
     val thresholds: Thresholds by lazy { Thresholds(getSharedPreferences("settings", MODE_PRIVATE)) }
@@ -55,9 +57,20 @@ class AnteaterApp : Application() {
     val spaceFreed: SpaceFreed by lazy { SpaceFreed.forDevice(this) }
     val trash: AppTrash by lazy { AppTrash.forDevice(this, retention = { trashRetention.duration }) }
 
+    val crashes: Crashes by lazy { Crashes.forDevice(this) }
+
+    /** WorkManager catches what a worker throws, so it never reaches [CrashHandler]. A cancelled worker does not come here. */
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerInitializationExceptionHandler { crashes.addFailedJob(it.throwable) }
+            .setWorkerExecutionExceptionHandler { crashes.addFailedJob(it.throwable) }
+            .build()
+
     override fun onCreate() {
         super.onCreate()
-        CrashHandler.install { Crashes.forDevice(this).add(it, appVersion(this)) }
+        // Opened now: a thread that is out of memory could not.
+        val crashes = crashes
+        CrashHandler.install { crashes.add(it) }
         // A batch a killed process left shows as running, and its job goes on with it (docs/design.md §9).
         CompressBatch.restore(this)
     }

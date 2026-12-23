@@ -5,25 +5,40 @@ package io.github.bert0ns.anteater.diagnostics
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import io.github.bert0ns.anteater.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.CancellationException
 
-/** A crash at [at] in the app's [version], with the [trace] that [cleanTrace] made of it. */
-data class Crash(val at: Long, val version: String, val trace: String)
+/** The app's version name and code, such as "5.0.1 (50001)". */
+internal const val APP_VERSION = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
 
-/** The last [MAX_CRASHES] crashes, newest first, in preferences of their own. */
+/**
+ * A crash at [at] in the app's [version], with the [trace] that [cleanTrace] made of it. With [failedJob] it is the failure
+ * of a background job, such as a scan, which leaves the app open.
+ */
+data class Crash(val at: Long, val version: String, val trace: String, val failedJob: Boolean = false)
+
+/** The last [MAX_CRASHES] crashes and as many failed jobs, newest first, in preferences of their own. */
 class Crashes(private val preferences: SharedPreferences) {
     fun recent(): List<Crash> = runCatching {
         val json = JSONArray(preferences.getString(KEY, null) ?: "[]")
-        List(json.length()) { json.getJSONObject(it) }.map { Crash(it.getLong("at"), it.getString("version"), it.getString("trace")) }
+        List(json.length()) { json.getJSONObject(it) }.map { Crash(it.getLong("at"), it.getString("version"), it.getString("trace"), it.getBoolean("failed_job")) }
     }.getOrDefault(emptyList())
 
-    fun add(error: Throwable, version: String, at: Long = System.currentTimeMillis()): Unit = synchronized(lock) {
+    /** Keeps the failure [error] of a background job. A job that was cancelled did not fail, and a failure to store is not one more. */
+    fun addFailedJob(error: Throwable) {
+        if (error !is CancellationException) runCatching { add(error, failedJob = true) }
+    }
+
+    fun add(error: Throwable, version: String = APP_VERSION, at: Long = System.currentTimeMillis(), failedJob: Boolean = false): Unit = synchronized(lock) {
+        // Three of each, so a scan that fails every night does not push out a crash.
+        val (jobs, crashes) = (listOf(Crash(at, version, cleanTrace(error), failedJob)) + recent()).partition { it.failedJob }
         val json = JSONArray()
-        for (crash in (listOf(Crash(at, version, cleanTrace(error))) + recent()).take(MAX_CRASHES)) {
-            json.put(JSONObject().put("at", crash.at).put("version", crash.version).put("trace", crash.trace))
+        for (crash in (jobs.take(MAX_CRASHES) + crashes.take(MAX_CRASHES)).sortedByDescending { it.at }) {
+            json.put(JSONObject().put("at", crash.at).put("version", crash.version).put("trace", crash.trace).put("failed_job", crash.failedJob))
         }
         // Committed: the process dies right after.
         preferences.edit(commit = true) { putString(KEY, json.toString()) }

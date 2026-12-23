@@ -7,8 +7,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.R
-import io.github.bert0ns.anteater.diagnostics.Crashes
-import io.github.bert0ns.anteater.diagnostics.appVersion
 import io.github.bert0ns.anteater.diagnostics.diagnosticReport
 import io.github.bert0ns.anteater.diagnostics.processExits
 import io.github.bert0ns.anteater.files.FileKind
@@ -620,7 +618,7 @@ class ReviewViewModel @JvmOverloads constructor(
     fun openDiagnostics() = load {
         val overviews = review.overviews().mapValues { (_, overview) -> overview.categories }
         val counts = overviews + mapOf(MediaType.AUDIO to review.audioCategories(), MediaType.FILE to review.fileCategories())
-        val report = withContext(Dispatchers.IO) { diagnosticReport(appVersion(app), counts, app.lastScan.report, processExits(app), Crashes.forDevice(app).recent()) }
+        val report = withContext(Dispatchers.IO) { diagnosticReport(counts, app.lastScan.report, app.lastScan.failed, processExits(app), app.crashes.recent()) }
         it.copy(screen = Screen.Diagnostics, diagnostics = report)
     }
 

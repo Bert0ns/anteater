@@ -751,6 +751,7 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
         } catch (e: Exception) {
             // A failed job would fail the job appended behind it too: the batch it was on ends, and a new job takes the rest.
             Log.e(TAG, "The compression failed", e)
+            (applicationContext as? AnteaterApp)?.crashes?.addFailedJob(e)
         } finally {
             try {
                 // Before the result: once it is out, the next batch can start and post its own notification under this id.

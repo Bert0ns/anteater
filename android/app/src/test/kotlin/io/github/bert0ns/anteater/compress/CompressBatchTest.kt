@@ -710,6 +710,7 @@ class CompressBatchTest {
         assertEquals(1, ((CompressBatch.state.value[1].state) as BatchState.Finished).result.compressed)
         waitFor { !running() }
         assertTrue(jobs().none { it.state == WorkInfo.State.FAILED })
+        assertEquals(listOf("java.io.IOException"), (app as AnteaterApp).crashes.recent().filter { it.failedJob }.map { it.trace.lines().first() })
     }
 
     @Test

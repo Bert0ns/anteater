@@ -15,37 +15,38 @@ import java.util.Locale
 
 private const val MAX_EXITS = 10
 
-/** The app's version name and code, such as "5.0.1 (50001)". */
-fun appVersion(context: Context): String = context.packageManager.getPackageInfo(context.packageName, 0).let { "${it.versionName} (${it.longVersionCode})" }
-
-/** The last times Android ended the app's process, newest first, with the reason. */
-fun processExits(context: Context): List<ApplicationExitInfo> = context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, MAX_EXITS)
+/** The last times Android ended the app's process, newest first, with the reason. Null when it cannot say, so the rest of the report still opens. */
+fun processExits(context: Context): List<ApplicationExitInfo>? = runCatching { context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, MAX_EXITS) }.getOrNull()
 
 /**
  * The report, in English on every phone since the developer reads it. It is an allowlist: each line is a number, a date or
  * a name from the code. The free text of [exits] (`description` and the trace) and the file names in [scan] are left out.
+ * [lastScanFailed] is about the last attempt, which [scan], the last scan that finished, can be older than.
  * Dates are in UTC, as the phone's time zone says where it is.
  */
 fun diagnosticReport(
-    version: String,
     counts: Map<MediaType, List<CategorySummary>>,
     scan: ScanReport?,
-    exits: List<ApplicationExitInfo>,
+    lastScanFailed: Boolean,
+    exits: List<ApplicationExitInfo>?,
     crashes: List<Crash>,
     now: Long = System.currentTimeMillis(),
 ): String = buildString {
     appendLine("Anteater diagnostic report")
     appendLine("Created: ${utc(now)}")
-    appendLine("App: $version")
+    appendLine("App: $APP_VERSION")
     appendLine("Phone: ${Build.MANUFACTURER} ${Build.MODEL}")
     appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
 
     appendLine("\nLast scan")
+    appendLine("last attempt failed: ${if (lastScanFailed) "yes" else "no"}")
     if (scan == null) {
-        appendLine("none")
+        appendLine("finished: none")
     } else {
         appendLine("finished: ${utc(scan.finishedAt)}")
         appendLine("scanned: ${listOfNotNull("photos".takeIf { scan.images }, "videos".takeIf { scan.videos }).joinToString(" and ")}")
+        appendLine("unreadable files: ${scan.unreadable}")
+        scan.failures.forEach { (step, count) -> appendLine("failures in $step: $count") }
         scan.durationMs?.let { appendLine("total: ${seconds(it)}") }
         scan.phaseMs.forEach { (phase, ms) -> appendLine("$phase: ${seconds(ms)}") }
     }
@@ -56,12 +57,15 @@ fun diagnosticReport(
     }
 
     appendLine("\nLast process exits")
-    if (exits.isEmpty()) appendLine("none")
-    for (exit in exits) appendLine("${utc(exit.timestamp)}: ${reasonName(exit.reason)}, status ${exit.status}, importance ${exit.importance}, ${exit.pss / 1024} MB")
+    if (exits == null) appendLine("not available")
+    if (exits?.isEmpty() == true) appendLine("none")
+    for (exit in exits.orEmpty()) appendLine("${utc(exit.timestamp)}: ${reasonName(exit.reason)}, status ${exit.status}, importance ${exit.importance}, ${exit.pss / 1024} MB")
 
-    appendLine("\nLast crashes")
-    if (crashes.isEmpty()) appendLine("none")
-    append(crashes.joinToString("\n\n") { "${utc(it.at)}, app ${it.version}\n${it.trace}" })
+    val (jobs, closing) = crashes.partition { it.failedJob }
+    for ((title, entries) in listOf("Last crashes, which closed the app" to closing, "Last failed background jobs, which left the app open" to jobs)) {
+        appendLine("\n$title")
+        appendLine(entries.joinToString("\n\n") { "${utc(it.at)}, app ${it.version}\n${it.trace}" }.ifEmpty { "none" })
+    }
 }.trimEnd()
 
 private val UTC = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.ROOT).withZone(ZoneOffset.UTC)
@@ -77,8 +81,12 @@ private fun reasonName(reason: Int) = when (reason) {
     ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "dependency died"
     ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "excessive resource usage"
     ApplicationExitInfo.REASON_EXIT_SELF -> "exited by itself"
+    ApplicationExitInfo.REASON_FREEZER -> "frozen in the background"
     ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "initialization failure"
     ApplicationExitInfo.REASON_LOW_MEMORY -> "low memory"
+    ApplicationExitInfo.REASON_OTHER -> "other"
+    ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE -> "package state change"
+    ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "package updated"
     ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "permission change"
     ApplicationExitInfo.REASON_SIGNALED -> "signal"
     ApplicationExitInfo.REASON_USER_REQUESTED -> "user requested"
