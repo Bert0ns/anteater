@@ -16,6 +16,18 @@ Anteater is an Android app that inspects device storage, including folders marke
 
 The detectors are tuned on one person's library, so expect some wrong suggestions and some misses. Cloud libraries such as Google Photos, iOS and desktop are not covered.
 
+## Install and update
+
+Download the APK from the [latest release](https://github.com/Bert0ns/anteater/releases/latest) and open it on a phone with Android 11 or newer. The [website](https://anteater.bertons.me/#install) has the steps and how to check the file.
+
+Anteater has no network access, so it cannot look for updates. [Obtainium](https://github.com/ImranR98/Obtainium) can do that from the GitHub releases:
+
+1. Install Obtainium from its [releases page](https://github.com/ImranR98/Obtainium/releases/latest).
+2. In Obtainium, tap **Add app**, paste `https://github.com/Bert0ns/anteater` into **App source URL** and tap **+**.
+3. Tap **Install**, and allow Obtainium to install apps when Android asks. If Anteater is already on the phone, Obtainium recognizes it and shows **Update** when there is a newer version.
+
+Keep Obtainium's default settings. They pick the newest release that is not a pre-release, so the releases that hold only a model (`model-*`) are not offered as app versions.
+
 ## Features
 
 ### Categories and cleanup

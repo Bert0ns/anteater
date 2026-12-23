@@ -378,6 +378,16 @@
       "copy": "Copy",
       "copied": "Copied"
     },
+    "obtainium": {
+      "title": "Updates through Obtainium",
+      "body": "Anteater has no network access, so it cannot look for updates. Obtainium is a free app that watches the releases on GitHub, tells you about a new one and installs it.",
+      "download": "Get Obtainium",
+      "steps": [
+        "Install Obtainium on your phone.",
+        "In Obtainium, tap Add app. Paste the address below into App source URL and tap the + button. Keep the default settings.",
+        "Tap Install, and allow Obtainium to install apps when Android asks. If Anteater is already on the phone, Obtainium recognizes it and shows Update when there is a newer version."
+      ]
+    },
     "play": {
       "text": "Not on Google Play: Anteater needs All files access, which Google Play allows only for a few kinds of apps.",
       "link": "Why not Google Play?"
@@ -930,7 +940,7 @@
           {
             "id": "google-play",
             "q": "Why is it not on Google Play?",
-            "a": "Google Play allows All files access only for a few kinds of apps, such as file managers, so Anteater is a direct APK download on GitHub. Publishing on Google Play is not a goal for now. Because the app has no network permission, it cannot look for updates by itself, so check the releases page from time to time.",
+            "a": "Google Play allows All files access only for a few kinds of apps, such as file managers, so Anteater is a direct APK download on GitHub. Publishing on Google Play is not a goal for now. Because the app has no network permission, it cannot look for updates by itself. Obtainium can do that for you, or you can check the releases page from time to time.",
             "link": {
               "label": "How to install and check the download",
               "to": "home#install"
