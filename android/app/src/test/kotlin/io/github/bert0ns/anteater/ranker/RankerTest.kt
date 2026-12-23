@@ -459,6 +459,17 @@ class RankerTest {
     }
 
     @Test
+    fun `similar videos are held to their own threshold and photos to theirs`() {
+        val signal = Signal("near_duplicate", 5, Category.NEAR_DUPLICATE, 0.6f)
+        val media = listOf(video("a.mp4", signal), image("a.jpg", signal))
+        fun listed(ranker: Ranker) = ranker.rank(media).filter { it.isCandidate }.map { it.image.ref.path }.toSet()
+
+        assertEquals(setOf("a.mp4", "a.jpg"), listed(Ranker()))
+        assertEquals(setOf("a.mp4"), listed(Ranker(THRESHOLDS + (Category.NEAR_DUPLICATE to 0.9f))))
+        assertEquals(setOf("a.jpg"), listed(Ranker(videoThresholds = VIDEO_THRESHOLDS + (Category.NEAR_DUPLICATE to 0.9f))))
+    }
+
+    @Test
     fun `audio is held to its own thresholds`() {
         val audio = IndexedMedia(MediaRef("a.opus", 1, 0, MediaType.AUDIO), signals = listOf(Signal("short_audio", 1, Category.SHORT_AUDIO, 0.6f)))
 

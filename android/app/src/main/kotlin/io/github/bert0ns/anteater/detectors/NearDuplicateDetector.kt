@@ -164,9 +164,10 @@ class NearDuplicateDetector : GroupDetector {
                 if (members[j].lengthMs - members[i].lengthMs > VIDEO_MAX_DURATION_GAP_MS) break
                 if (takes(members[i], members[j])) continue
                 val similarity = frameSimilarity(members[i].frames, members[j].frames)
-                if (similarity < VIDEO_MIN_FRAME_COSINE) continue
-                links[i][j] = similarity
-                links[j][i] = similarity
+                if (similarity >= VIDEO_MIN_FRAME_COSINE) { // false for the NaN of a broken vector
+                    links[i][j] = similarity
+                    links[j][i] = similarity
+                }
             }
         }
         return links
