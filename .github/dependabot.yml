@@ -1,0 +1,46 @@
+# One grouped pull request a month for each ecosystem. ONNX Runtime and Media3 stay out of the
+# groups, so each comes on its own: they need a phone check before merging (android/README.md,
+# "Dependency updates"). The prefixes make the titles pass the commit-format check.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore(android)
+    groups:
+      gradle:
+        patterns: ["*"]
+        exclude-patterns: ["com.microsoft.onnxruntime:*", "androidx.media3:*"]
+
+  - package-ecosystem: uv
+    directory: /lab
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore(lab)
+    groups:
+      uv:
+        patterns: ["*"]
+        exclude-patterns: ["onnxruntime"]
+
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore(site)
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]

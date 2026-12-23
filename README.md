@@ -212,7 +212,7 @@ Prerequisites: JDK 21 and the Android SDK.
 
 ```bash
 cd android
-./gradlew ktlintCheck testDebugUnitTest lintDebug assembleDebug :baselineprofile:compileNonMinifiedReleaseKotlin
+./gradlew ktlintCheck testDebugUnitTest lintDebug assembleDebug compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin
 ```
 
 To render the README and website screenshots:
