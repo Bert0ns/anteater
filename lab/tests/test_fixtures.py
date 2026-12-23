@@ -126,7 +126,11 @@ def test_the_takes_fixture_still_matches_the_lab():
 def test_the_near_duplicates_fixture_still_matches_the_lab():
     expected = json.loads(fixtures.NEAR_DUPLICATES.read_text())
 
-    assert fixtures.near_duplicates_expected() == expected
+    actual = fixtures.near_duplicates_expected()
+    assert actual["clips"] == expected["clips"]
+    assert_close(actual["signals"], expected["signals"])
+    for path, (signal,) in expected["signals"].items():
+        assert actual["signals"][path][0]["evidence"] == signal["evidence"]
     roles = {s[0]["evidence"]["role"] for s in expected["signals"].values()}
     assert roles == {"best", "inferior"}
 

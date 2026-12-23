@@ -40,6 +40,7 @@ val THRESHOLDS: Map<Category, Float> = mapOf(
  * video labels (docs/design.md §5). Keep them equal to the lab's.
  */
 val VIDEO_THRESHOLDS: Map<Category, Float> = mapOf(
+    Category.NEAR_DUPLICATE to 0.5f,
     Category.BLURRY to 0.15f,
     Category.BAD_EXPOSURE to 0.4f,
     Category.SHORT_CLIPS to 0.3f,
@@ -64,6 +65,7 @@ val CONSERVATIVE_THRESHOLDS: Map<Category, Float> = mapOf(
 )
 
 val CONSERVATIVE_VIDEO_THRESHOLDS: Map<Category, Float> = mapOf(
+    Category.NEAR_DUPLICATE to 0.7f,
     Category.BLURRY to 0.25f,
     Category.BAD_EXPOSURE to 0.7f,
     Category.SHORT_CLIPS to 0.45f,

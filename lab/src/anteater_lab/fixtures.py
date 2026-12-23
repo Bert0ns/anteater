@@ -316,7 +316,7 @@ NEAR_DUPLICATE_CLIPS = [
      "bitrate": 8000000, "frames": [[1, 0, 0]]},
     {"path": f"{_SENT}/bar-under.mp4", "duration_ms": 6000, "width": 480, "height": 848,
      "bitrate": 1000000, "frames": [[0.88, 0.475, 0]]},
-    # The first and last are further apart than the gap, and link through the middle one.
+    # The last is linked to the middle one but too long for the first, the best: left out.
     {"path": f"{_SENT}/chain-1.mp4", "duration_ms": 30000, "width": 720, "height": 1280,
      "bitrate": 2000000, "frames": [[0, 0.6, 0.8]]},
     {"path": f"{_SENT}/chain-2.mp4", "duration_ms": 30060, "width": 480, "height": 848,
@@ -332,6 +332,23 @@ NEAR_DUPLICATE_CLIPS = [
     {"path": "DCIM/Camera/take-1-export.mp4", "duration_ms": 12000, "width": 1080,
      "height": 1920, "bitrate": 8000000, "captured_instant": 1714550400000,
      "frames": [[0.8, 0, 0.6]]},
+    # One frame each, turned by 0, 25, 50 and 51 degrees. The second looks like the first, and like
+    # the last two, which look like each other and not like the first: two groups.
+    {"path": "DCIM/Camera/turn-0.mp4", "duration_ms": 40000, "width": 1080, "height": 1920,
+     "bitrate": 8000000, "frames": [[1, 0, 0]]},
+    {"path": f"{_SENT}/turn-25.mp4", "duration_ms": 40000, "width": 720, "height": 1280,
+     "bitrate": 2000000, "frames": [[0.9063, 0.4226, 0]]},
+    {"path": f"{_SENT}/turn-50.mp4", "duration_ms": 40000, "width": 480, "height": 848,
+     "bitrate": 1000000, "frames": [[0.6428, 0.766, 0]]},
+    {"path": f"{_SENT}/turn-51.mp4", "duration_ms": 40000, "width": 480, "height": 848,
+     "bitrate": 900000, "frames": [[0.6293, 0.7771, 0]]},
+    # A copy linked to two originals joins the one it looks most like, not the larger one.
+    {"path": "DCIM/Camera/two-a.mp4", "duration_ms": 50000, "width": 2160, "height": 3840,
+     "bitrate": 50000000, "frames": [[1, 0, 0]]},
+    {"path": "DCIM/Camera/two-b.mp4", "duration_ms": 50000, "width": 1080, "height": 1920,
+     "bitrate": 8000000, "frames": [[0.766, 0.6428, 0]]},
+    {"path": f"{_SENT}/two-b.mp4", "duration_ms": 50000, "width": 480, "height": 848,
+     "bitrate": 1000000, "frames": [[0.9272, 0.3746, 0]]},
 ]  # fmt: skip
 
 

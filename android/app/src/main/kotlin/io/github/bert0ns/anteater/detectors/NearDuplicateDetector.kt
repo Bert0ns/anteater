@@ -47,11 +47,12 @@ const val VIDEO_MIN_FRAME_COSINE = 0.89f
  * also catches crops and edits. Linked images form a group. Recall first: both thresholds start loose.
  *
  * Two videos are linked when their lengths match and their frames look alike: a copy WhatsApp
- * re-encoded, such as the one in `Sent`, never matches its original by content hash (#396).
+ * re-encoded, such as the one in `Sent`, never matches its original by content hash (#396). Each
+ * copy is linked to the best one of its group, so no chain puts two unlike videos together (#678).
  */
 class NearDuplicateDetector : GroupDetector {
     override val id = "near_duplicate"
-    override val version = 4
+    override val version = 5
     override val category = Category.NEAR_DUPLICATE
     override val mediaTypes = setOf(MediaType.IMAGE, MediaType.VIDEO)
 
@@ -129,27 +130,46 @@ class NearDuplicateDetector : GroupDetector {
             val frames = context.frames(video)
             if (meta.durationMs != null && frames.isNotEmpty()) members += Clip(video, meta, meta.durationMs, frames)
         }
-        members.sortWith(compareBy({ it.lengthMs }, { it.video.path }))
-        val links = mutableListOf<Pair<Int, Int>>()
+        members.sortWith(compareBy({ folderRank(it.video.path) }, { -it.meta.width.toLong() * it.meta.height }, { -(it.meta.bitrate ?: 0) }, { it.video.path }))
+        val links = videoLinks(members)
+        // From the most preferred video down, each joins the best copy it looks most like, or starts a group of its own when it is linked to none.
+        val groups = LinkedHashMap<Int, MutableList<Int>>()
         for (i in members.indices) {
-            currentCoroutineContext().ensureActive()
-            for (j in (i + 1) until members.size) {
-                if (members[j].lengthMs - members[i].lengthMs > VIDEO_MAX_DURATION_GAP_MS) break
-                if (takes(members[i], members[j])) continue
-                if (frameSimilarity(members[i].frames, members[j].frames) >= VIDEO_MIN_FRAME_COSINE) links += i to j
-            }
+            val best = links[i].keys.filter { it in groups }.sorted().maxByOrNull { links[i].getValue(it) }
+            if (best == null) groups[i] = mutableListOf() else groups.getValue(best) += i
         }
         val result = LinkedHashMap<MediaRef, List<Signal>>()
-        for (component in components(members.size, links)) {
-            val best = component.minWith(compareBy({ folderRank(members[it].video.path) }, { -members[it].meta.width.toLong() * members[it].meta.height }, { -(members[it].meta.bitrate ?: 0) }, { members[it].video.path }))
-            val groupId = groupId(members[best].video.path)
-            for (i in component) {
-                val role = if (i == best) Role.BEST else Role.INFERIOR
-                val evidence = mapOf(GROUP_KEY to groupId, ROLE_KEY to role.value)
-                result[members[i].video] = listOf(Signal(id, version, Category.NEAR_DUPLICATE, if (i == best) 0f else 1f, evidence))
+        for ((best, copies) in groups) {
+            if (copies.isEmpty()) continue
+            val group = GROUP_KEY to groupId(members[best].video.path)
+            result[members[best].video] = listOf(Signal(id, version, Category.NEAR_DUPLICATE, 0f, mapOf(group, ROLE_KEY to Role.BEST.value)))
+            for (i in copies) {
+                val cosine = links[i].getValue(best)
+                // 1 for identical frames and 0.5 at the linking bar, as for images.
+                val score = (0.5f + 0.5f * (cosine - VIDEO_MIN_FRAME_COSINE) / (1f - VIDEO_MIN_FRAME_COSINE)).coerceAtMost(1f)
+                val evidence = mapOf(group, ROLE_KEY to Role.INFERIOR.value, "cosine" to "%.3f".format(Locale.ROOT, cosine))
+                result[members[i].video] = listOf(Signal(id, version, Category.NEAR_DUPLICATE, score, evidence))
             }
         }
         return result
+    }
+
+    /** For each video, the ones it is linked to and how much their frames look alike. */
+    private suspend fun videoLinks(members: List<Clip>): List<Map<Int, Float>> {
+        val links = List(members.size) { mutableMapOf<Int, Float>() }
+        val byLength = members.indices.sortedBy { members[it].lengthMs }
+        for ((position, i) in byLength.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            for (j in byLength.subList(position + 1, byLength.size)) {
+                if (members[j].lengthMs - members[i].lengthMs > VIDEO_MAX_DURATION_GAP_MS) break
+                if (takes(members[i], members[j])) continue
+                val similarity = frameSimilarity(members[i].frames, members[j].frames)
+                if (similarity < VIDEO_MIN_FRAME_COSINE) continue
+                links[i][j] = similarity
+                links[j][i] = similarity
+            }
+        }
+        return links
     }
 
     /**

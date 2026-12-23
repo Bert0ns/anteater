@@ -780,7 +780,7 @@
         {
           "id": "settings-thresholds",
           "term": "Soglie di rilevamento",
-          "desc": "Un cursore per ogni categoria, tranne copie identiche, sticker di WhatsApp, riprese dello stesso momento e gli elenchi Video più grandi, Audio più grandi e File più grandi, che non ne hanno. I video hanno cursori propri per sfocati, troppo scuri o troppo chiari e clip brevi, e le altre categorie di video seguono i cursori delle foto. Tre livelli di sensibilità, Prudente, Equilibrata e Aggressiva, regolano tutti i cursori in una volta. Il conteggio in tempo reale mostra quanti file in più o in meno vedresti, e Ripristina i valori predefiniti rimette tutto a posto. Gli audio brevi hanno un cursore tutto loro, e le categorie dei file non ne hanno."
+          "desc": "Un cursore per ogni categoria, tranne copie identiche, sticker di WhatsApp, riprese dello stesso momento e gli elenchi Video più grandi, Audio più grandi e File più grandi, che non ne hanno. I video hanno cursori propri per copie simili, sfocati, troppo scuri o troppo chiari e clip brevi, e le altre categorie di video seguono i cursori delle foto. Tre livelli di sensibilità, Prudente, Equilibrata e Aggressiva, regolano tutti i cursori in una volta. Il conteggio in tempo reale mostra quanti file in più o in meno vedresti, e Ripristina i valori predefiniti rimette tutto a posto. Gli audio brevi hanno un cursore tutto loro, e le categorie dei file non ne hanno."
         },
         {
           "id": "settings-excluded",

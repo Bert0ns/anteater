@@ -135,6 +135,16 @@ class ThresholdsTest {
     }
 
     @Test
+    fun `an update with a new video slider leaves the values stored before it and starts the slider at its default`() {
+        // What Conservative stored before NEAR_DUPLICATE had a threshold for videos.
+        Thresholds(preferences).apply(Preset.CONSERVATIVE)
+        preferences.edit().remove("video_threshold_NEAR_DUPLICATE").commit()
+
+        assertEquals(Preset.CONSERVATIVE.thresholds, Thresholds(preferences).values)
+        assertEquals(Preset.CONSERVATIVE.videoThresholds + (Category.NEAR_DUPLICATE to 0.5f), Thresholds(preferences).videoValues)
+    }
+
+    @Test
     fun `an audio threshold is stored apart, set by a preset, and reset with the others`() {
         Thresholds(preferences).setAudio(Category.SHORT_AUDIO, 0.8f)
         assertEquals(mapOf(Category.SHORT_AUDIO to 0.8f), Thresholds(preferences).audioValues)
