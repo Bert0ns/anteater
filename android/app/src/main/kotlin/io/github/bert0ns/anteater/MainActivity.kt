@@ -415,7 +415,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 Screen.Settings -> stringResource(R.string.nav_settings)
                                 // Zoomed in, the folder's name, so Back has a visible target.
                                 Screen.StorageMap -> state.storageMap.takeIf { it.size > 1 }?.last()?.name ?: stringResource(R.string.storage_map)
-                                Screen.OrganizeDownloads -> stringResource(R.string.organize_downloads)
+                                is Screen.OrganizeDownloads -> stringResource(R.string.organize_downloads)
                                 Screen.Thresholds -> stringResource(R.string.settings_thresholds)
                                 Screen.SpaceFreed -> stringResource(R.string.space_freed)
                                 Screen.Licenses -> stringResource(R.string.settings_licenses)
@@ -487,6 +487,7 @@ private fun AppContent(model: ReviewViewModel) {
                                     model::openFiles,
                                     categories = state.fileCategories,
                                     onOpenCategory = { model.open(it, MediaType.FILE) },
+                                    onOpenOrganizeDownloads = model::openOrganizeDownloads,
                                 )
                                 CleanTab.VIDEOS -> VideosTab(
                                     state.videos,
@@ -627,7 +628,7 @@ private fun AppContent(model: ReviewViewModel) {
                             onExclude = { model.excludeFolder(it.path) },
                             atRoot = state.storageMap.size <= 1,
                         )
-                        Screen.OrganizeDownloads -> OrganizeDownloadsScreen(busy = progress != null || compressing, snackbar, Modifier.readableWidth())
+                        is Screen.OrganizeDownloads -> OrganizeDownloadsScreen(busy = progress != null || compressing, snackbar, model::refresh, Modifier.readableWidth())
                         Screen.SpaceFreed -> SpaceFreedScreen(state.spaceFreed, Modifier.readableWidth())
                         Screen.Licenses -> LicensesScreen(Modifier.readableWidth())
                         Screen.Compress -> CompressScreen(compressModel, progress)

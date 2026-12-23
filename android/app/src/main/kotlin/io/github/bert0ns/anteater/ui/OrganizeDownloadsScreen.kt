@@ -1,4 +1,4 @@
-// "Organize Downloads" (docs/design.md §8), opened from Settings.
+// "Organize Downloads" (docs/design.md §8), opened from Settings and from the Files tab of Clean.
 package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
@@ -59,10 +59,10 @@ import java.io.File
 
 /**
  * Reads `Download/` from disk, moves what the user selects and reads it again. [busy] while a scan or a compression
- * batch runs, which the move must not overlap.
+ * batch runs, which the move must not overlap. [onMoved] runs after a move, even one the user went back from while it ran.
  */
 @Composable
-fun OrganizeDownloadsScreen(busy: Boolean, snackbar: SnackbarHostState, modifier: Modifier = Modifier) {
+fun OrganizeDownloadsScreen(busy: Boolean, snackbar: SnackbarHostState, onMoved: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -88,6 +88,7 @@ fun OrganizeDownloadsScreen(busy: Boolean, snackbar: SnackbarHostState, modifier
                     organizeDownloads(context, (context.applicationContext as AnteaterApp).index, chosen)
                 } finally {
                     moving = false
+                    onMoved()
                 }
                 reads++
                 val moved = resources.getQuantityString(R.plurals.organize_moved, result.moved.size, result.moved.size)

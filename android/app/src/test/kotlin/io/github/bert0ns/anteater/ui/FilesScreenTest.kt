@@ -173,6 +173,19 @@ class FilesScreenTest {
     }
 
     @Test
+    fun `the tab opens Organize Downloads, before the first scan too`() {
+        var indexed by mutableStateOf(false)
+        var opened = 0
+        compose.setContent { FilesTab(summary, indexed, {}, onOpenOrganizeDownloads = { opened++ }) }
+        compose.onNodeWithText("Organize Downloads").performClick()
+
+        indexed = true
+        compose.onNodeWithText("Organize Downloads").performClick()
+
+        assertEquals(2, opened)
+    }
+
+    @Test
     fun `the tabs switch to Files`() {
         var tab = CleanTab.PHOTOS
         compose.setContent { CleanTabs(tab, { tab = it }) }

@@ -69,6 +69,23 @@ class NavigationBarTest {
     }
 
     @Test
+    fun `the Files tab opens Organize Downloads, and Back returns to the Files tab`() {
+        val model = ReviewViewModel(app)
+        compose.setContent { App(model) }
+        awaitScreen(model, Screen.Home)
+        compose.onNodeWithText("Files").performClick()
+        awaitText("Organize Downloads")
+
+        compose.onNodeWithText("Organize Downloads").performClick()
+        awaitScreen(model, Screen.OrganizeDownloads(Destination.Clean))
+        compose.onAllNodesWithText("Compress").assertCountEquals(0)
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        awaitScreen(model, Screen.Home)
+        awaitText("Files appear after the next scan.")
+    }
+
+    @Test
     fun `the top bar opens the trash from Clean and from Compress, and Back returns to where it came from`() {
         val model = ReviewViewModel(app)
         compose.setContent { App(model) }
