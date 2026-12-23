@@ -64,7 +64,8 @@ class FallbackRuntime(private var current: ModelRuntime, private var fallback: (
 class OnnxRuntime(model: ByteArray, threads: Int? = null, gpu: Boolean = false, name: String = "model") : ModelRuntime {
     private val section = "Onnx.run.$name"
 
-    private val environment = OrtEnvironment.getEnvironment()
+    // ONNX Runtime's own telemetry is on by default. The manifest already leaves it no network and no HTTP client.
+    private val environment = OrtEnvironment.getEnvironment().apply { setTelemetry(false) }
     private val session = if (gpu) {
         try {
             createSession(model, threads, gpu = true)
