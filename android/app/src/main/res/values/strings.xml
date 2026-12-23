@@ -403,6 +403,9 @@
     <string name="settings_source">Source code</string>
     <string name="settings_source_url" translatable="false">https://github.com/Bert0ns/anteater</string>
     <string name="settings_licenses">Open-source licenses</string>
+    <string name="diagnostics">Diagnostic report</string>
+    <string name="settings_diagnostics_hint">For reporting a problem. You read it before you share it.</string>
+    <string name="diagnostics_intro">This is the whole report. It has no file names, folders or images, and Anteater does not send it. Read it, then share it with the app you choose.</string>
     <string name="licenses_models">Models</string>
     <string name="licenses_libraries">Libraries</string>
     <string name="licenses_toggle">Show or hide the license text</string>
