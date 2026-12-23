@@ -140,6 +140,15 @@ fun SettingsScreen(
 
     LazyColumn(modifier.fillMaxSize()) {
         // What the user changes first, then what the app reports, then About.
+        // First, so a user with a problem finds it without scrolling.
+        item {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.diagnostics)) },
+                supportingContent = { Text(stringResource(R.string.settings_diagnostics_hint)) },
+                modifier = Modifier.clickable { onOpenDiagnostics() },
+            )
+        }
+        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item { SectionTitle(R.string.trash) }
         item {
             ListItem(
@@ -336,13 +345,6 @@ fun SettingsScreen(
                 headlineContent = { Text(stringResource(R.string.settings_source)) },
                 supportingContent = { Text(sourceUrl) },
                 modifier = Modifier.clickable { uriHandler.openUri(sourceUrl) },
-            )
-        }
-        item {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.diagnostics)) },
-                supportingContent = { Text(stringResource(R.string.settings_diagnostics_hint)) },
-                modifier = Modifier.clickable { onOpenDiagnostics() },
             )
         }
         item {
