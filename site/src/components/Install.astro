@@ -10,6 +10,7 @@ const t = strings[lang].install;
 const repo = "https://github.com/Bert0ns/anteater";
 // The release has anteater-<version>.apk and anteater-<version>.apk.sha256 side by side.
 const checkCommand = "sha256sum -c *.apk.sha256";
+const obtainium = "https://github.com/ImranR98/Obtainium/releases/latest";
 ---
 
 <section id="install" class="install">
@@ -33,11 +34,11 @@ const checkCommand = "sha256sum -c *.apk.sha256";
       }
     </ol>
 
-    <div class="install-verify">
+    <div class="install-block">
       <h3>{t.verify.title}</h3>
       <p>{t.verify.body}</p>
       <div class="install-code">
-        <code id="install-command">{checkCommand}</code>
+        <code>{checkCommand}</code>
         <button
           type="button"
           class="install-copy"
@@ -50,25 +51,47 @@ const checkCommand = "sha256sum -c *.apk.sha256";
       </div>
     </div>
 
+    <div id="obtainium" class="install-block">
+      <h3>{t.obtainium.title}</h3>
+      <p>{t.obtainium.body}</p>
+      <p><a class="text-link" href={obtainium}>{t.obtainium.download}</a></p>
+      <ol class="install-list">
+        {t.obtainium.steps.map((step) => <li>{step}</li>)}
+      </ol>
+      <div class="install-code">
+        <code>https://github.com/<wbr />{repo.split("github.com/")[1]}</code>
+        <button
+          type="button"
+          class="install-copy"
+          hidden
+          data-text={repo}
+          data-copy={t.verify.copy}
+          data-copied={t.verify.copied}>{t.verify.copy}</button
+        >
+        <span class="install-status" role="status"></span>
+      </div>
+    </div>
+
     <p class="install-play">{t.play.text} <a class="text-link" href={`${pagePath(lang, "faq")}#google-play`}>{t.play.link}</a></p>
   </div>
 </section>
 
 <script>
-  // The command is plain text and can be selected without this. With JavaScript, a copy button
-  // shows up next to it.
-  const button = document.querySelector<HTMLButtonElement>(".install-copy");
-  const status = document.querySelector<HTMLElement>(".install-status");
-  if (button && navigator.clipboard) {
+  // The command and the address are plain text and can be selected without this. With JavaScript, a
+  // copy button shows up next to each.
+  for (const box of document.querySelectorAll<HTMLElement>(".install-code")) {
+    const code = box.querySelector("code");
+    const button = box.querySelector<HTMLButtonElement>(".install-copy");
+    const status = box.querySelector<HTMLElement>(".install-status");
+    if (!code || !button || !navigator.clipboard) continue;
     button.hidden = false;
     let timer: number | undefined;
     button.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(button.dataset.text ?? "");
       } catch {
-        // No permission to write. Select the command, so the user can copy it by hand.
-        const code = document.getElementById("install-command");
-        if (code) getSelection()?.selectAllChildren(code);
+        // No permission to write. Select the text, so the user can copy it by hand.
+        getSelection()?.selectAllChildren(code);
         return;
       }
       button.textContent = button.dataset.copied ?? "";
@@ -142,18 +165,24 @@ const checkCommand = "sha256sum -c *.apk.sha256";
     font-size: var(--step--1);
   }
 
-  .install-verify {
+  .install-block {
     padding-top: var(--space-5);
     border-top: 1px solid var(--line);
   }
 
-  .install-verify h3 {
+  .install-block h3 {
     margin-bottom: var(--space-1);
   }
 
-  .install-verify p {
+  .install-block p,
+  .install-list {
     max-width: 38rem;
     font-size: var(--step--1);
+  }
+
+  .install-list {
+    padding-left: var(--space-5);
+    color: var(--text-muted);
   }
 
   .install-code {

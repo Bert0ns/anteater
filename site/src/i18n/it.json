@@ -378,6 +378,16 @@
       "copy": "Copia",
       "copied": "Copiato"
     },
+    "obtainium": {
+      "title": "Aggiornamenti con Obtainium",
+      "body": "Anteater non ha accesso alla rete, quindi non può cercare aggiornamenti. Obtainium è un'app libera che controlla le release su GitHub, ti avvisa quando ce n'è una nuova e la installa.",
+      "download": "Scarica Obtainium",
+      "steps": [
+        "Installa Obtainium sul telefono.",
+        "In Obtainium, tocca Aggiungi app. Incolla l'indirizzo qui sotto in URL della fonte dell'app e tocca il pulsante +. Lascia le impostazioni predefinite.",
+        "Tocca Installa e, quando Android lo chiede, consenti a Obtainium di installare app. Se Anteater è già sul telefono, Obtainium la riconosce e mostra Aggiorna quando c'è una versione più recente."
+      ]
+    },
     "play": {
       "text": "Non è su Google Play: Anteater ha bisogno dell'accesso a tutti i file, che Google Play consente solo ad alcuni tipi di app.",
       "link": "Perché non Google Play?"
@@ -930,7 +940,7 @@
           {
             "id": "google-play",
             "q": "Perché non è su Google Play?",
-            "a": "Google Play consente l'accesso a tutti i file solo ad alcuni tipi di app, come i gestori di file, quindi Anteater si scarica direttamente come APK da GitHub. Per ora pubblicare l'app su Google Play non è un obiettivo. Poiché l'app non ha il permesso di rete, non può cercare aggiornamenti da sola, quindi ogni tanto guarda la pagina delle release.",
+            "a": "Google Play consente l'accesso a tutti i file solo ad alcuni tipi di app, come i gestori di file, quindi Anteater si scarica direttamente come APK da GitHub. Per ora pubblicare l'app su Google Play non è un obiettivo. Poiché l'app non ha il permesso di rete, non può cercare aggiornamenti da sola. Può farlo Obtainium al posto suo, oppure puoi guardare ogni tanto la pagina delle release.",
             "link": {
               "label": "Come installare e controllare il download",
               "to": "home#install"
