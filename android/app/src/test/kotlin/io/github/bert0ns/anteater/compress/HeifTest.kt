@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.time.Instant
 
 class HeifTest {
@@ -150,7 +151,7 @@ class HeifTest {
     @Test(timeout = 5_000)
     fun `an iloc of zero-sized extents is refused before it lists them`() {
         // 65,535 items of 65,535 extents whose fields take no bytes: 4 billion extents in 400 kB.
-        val items = (1..65_535).map { u16(it) + u16(0) + u16(0xFFFF) }.reduce { a, b -> a + b }
+        val items = ByteArrayOutputStream().apply { for (id in 1..65_535) write(u16(id) + u16(0) + u16(0xFFFF)) }.toByteArray()
         val iloc = fullBox("iloc", 0, 0, u16(0x0000), u16(65_535), items)
         assertEquals(JpegStatus.UNSUPPORTED, status(HeicSpec(iloc = iloc)))
     }
