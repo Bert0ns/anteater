@@ -1,0 +1,6 @@
+- "Copie simili" non segna più video diversi che hanno solo la stessa durata, e ha un cursore per i video.
+- Le foto compresse mantengono l'effetto sfondo e "Copia modifiche" di Samsung Gallery.
+- Una compressione programmata può continuare mentre usi altre app.
+- Organizza Download si apre anche dalla scheda File.
+- Nelle Impostazioni c'è un rapporto diagnostico da leggere e condividere se c'è un problema.
+- La pagina successiva si apre dall'inizio, e dopo una scansione serve meno memoria.
