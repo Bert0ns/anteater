@@ -408,6 +408,22 @@ class CategoryScreenTest {
     }
 
     @Test
+    fun `the next page opens at its top, and a page that loses a group keeps its place`() {
+        fun groups(name: String) = (1..80).map { ReviewGroup("$name$it", listOf(ReviewItem(MediaRef("/sdcard/DCIM/$name$it.jpg", 1_000, 0), suggestTrash = true, isCandidate = true))) }
+        var shown by mutableStateOf(groups("first"))
+        compose.setContent { CategoryScreen(shown, 160, emptySet(), false, {}, { _, _ -> }, {}) }
+        compose.onNode(hasScrollAction()).performScrollToIndex(60)
+
+        shown = shown.drop(1)
+        compose.waitForIdle()
+        compose.onAllNodesWithContentDescription("first2.jpg", substring = true).assertCountEquals(0)
+
+        shown = groups("second")
+        compose.waitForIdle()
+        compose.onAllNodesWithContentDescription("second1.jpg", substring = true).assertCountEquals(1)
+    }
+
+    @Test
     fun `the date control offers off, day, week, month and size and reports the choice`() {
         var chosen: ReviewOrder? = null
         compose.setContent { ReviewOrderMenu(ReviewOrder.DAY, ReviewOrder.entries) { chosen = it } }
