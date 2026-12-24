@@ -41,7 +41,7 @@ from anteater_lab.detectors.sticker import StickerDetector
 from anteater_lab.detectors.takes import TakesDetector
 from anteater_lab.files import audio_or_file
 from anteater_lab.folders import is_sticker_folder
-from anteater_lab.frame_measures import measure_frame
+from anteater_lab.frame_measures import hash_first_frame, measure_frame
 from anteater_lab.frames import FRAMES_VERSION, frame_times, read_frames
 from anteater_lab.imaging import Pixels
 from anteater_lab.index import ImageIndex
@@ -405,6 +405,7 @@ def _group_steps(
         metadata=_metadata(index),
         video_metadata=_video_metadata(videos),
         frames=lambda video: frames.get(video.path, []),
+        first_frame_hash=_cached_first_frame_hash(index),
         frame_measures=stored.measures if stored else (lambda video: ()),
         photos=stored.photos_near if stored else (lambda times, window_ms: ()),
         stored_inputs=stored.inputs if stored else (lambda: ""),
@@ -417,8 +418,9 @@ def _group_steps(
         model = f"{embedder.id}:{embedder.version}:{FRAMES_VERSION}:{len(frames)}" if frames else ""
         # A capture time read again, as by a migration, is new input though no file changed.
         model += f":{sum(m.captured_instant is not None for m in videos.values())}"
-    # A hash that failed on an earlier run is a result a group detector lacked.
-    hashed = index.hashed_paths()
+    # A hash that failed on an earlier run is a result a group detector lacked. A video's is
+    # computed by the detector that asks for it, so it is no new input.
+    hashed = set() if video else index.hashed_paths()
     # Burst reads blur's stored measure: a new blur version is new input, though no file changed.
     blur_input = f"{blur_detector.id}:{blur_detector.version}" if blur_detector else ""
     for detector in group_detectors:
@@ -826,6 +828,27 @@ def _cached_content_hash(index: ImageIndex) -> Callable[[MediaRef], str]:
         return digest
 
     return content_hash
+
+
+def _cached_first_frame_hash(index: ImageIndex) -> Callable[[MediaRef], int | None]:
+    """Computed for the videos a detector asks about, not in a step of its own: few videos have
+    another of their length that looks like them."""
+    unread: set[Path] = set()
+
+    def first_frame_hash(video: MediaRef) -> int | None:
+        if video.path in unread:
+            return None
+        phash = index.perceptual_hash(video.path)
+        if phash is None:
+            try:
+                phash = hash_first_frame(video.path)
+            except Exception:  # PyAV raises many types: the detector does without it
+                unread.add(video.path)
+                return None
+            index.set_perceptual_hash(video.path, phash)
+        return phash
+
+    return first_frame_hash
 
 
 def _stored_perceptual_hash(index: ImageIndex) -> Callable[[MediaRef], int]:

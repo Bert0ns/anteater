@@ -7,6 +7,7 @@ import pytest
 from anteater_lab.detectors import GROUP_KEY, ROLE_KEY, AnalysisContext, Role
 from anteater_lab.detectors.near_duplicate import (
     VIDEO_MAX_DURATION_GAP_MS,
+    VIDEO_MAX_FIRST_FRAME_DISTANCE,
     NearDuplicateDetector,
 )
 from anteater_lab.metadata import VideoMetadata
@@ -24,6 +25,8 @@ class Videos:
     def __init__(self):
         self.meta = {}
         self.frames = {}
+        self.first = {}
+        self.hashed = []
 
     def add(
         self,
@@ -34,21 +37,29 @@ class Videos:
         bitrate=8_000_000,
         frames=SCENE,
         instant=None,
+        first=None,
     ):
         video = MediaRef(Path(f"/phone/{folder}/{name}.mp4"), 1000, 0, MediaType.VIDEO)
         self.meta[video] = VideoMetadata(
             side, side * 16 // 9, length_ms, 30, bitrate, True, None, False, None, instant
         )
         if frames is not None:
+            self.first[video] = first
             self.frames[video] = [np.array(v, dtype=np.float32) / np.linalg.norm(v) for v in frames]
         return video
 
     def run(self, backwards=False):
         context = AnalysisContext(
-            video_metadata=self.meta.__getitem__, frames=lambda v: self.frames.get(v, [])
+            video_metadata=self.meta.__getitem__,
+            frames=lambda v: self.frames.get(v, []),
+            first_frame_hash=self.first_frame,
         )
         videos = list(self.meta)
         return NearDuplicateDetector().analyze(videos[::-1] if backwards else videos, context)
+
+    def first_frame(self, video):
+        self.hashed.append(video.path.stem)
+        return self.first[video]
 
 
 def at(degrees):
@@ -94,6 +105,40 @@ def test_lengths_up_to_the_gap_apart_link_and_further_ones_do_not():
     videos.add("c", folder=SENT, length_ms=10000 + 2 * VIDEO_MAX_DURATION_GAP_MS + 1)
 
     assert roles(videos.run()) == {"a": Role.BEST, "b": Role.INFERIOR}
+
+
+START = 0xFFFFFFFF00000000
+FLAT = 1 << 63
+
+
+@pytest.mark.parametrize(
+    ("first", "linked"),
+    [
+        (START, True),
+        (START ^ ((1 << VIDEO_MAX_FIRST_FRAME_DISTANCE) - 1), True),
+        (START ^ ((1 << VIDEO_MAX_FIRST_FRAME_DISTANCE + 1) - 1), False),
+        (0, True),  # a flat first frame, or one that does not read, says nothing
+        (FLAT, True),
+        (None, True),
+    ],
+)
+def test_videos_alike_in_length_and_frames_link_when_they_start_on_one_frame(first, linked):
+    videos = Videos()
+    videos.add("a", first=START)
+    videos.add("b", folder=SENT, first=first)
+
+    assert groups(videos.run()) == ({"a": {"b"}} if linked else {})
+
+
+def test_the_first_frame_is_read_only_for_a_pair_that_passes_the_rest():
+    videos = Videos()
+    videos.add("a", first=START)
+    videos.add("unlike", folder=SENT, frames=OTHER, first=START)
+    videos.add("longer", folder=SENT, length_ms=20000, first=START)
+
+    videos.run()
+
+    assert videos.hashed == []
 
 
 def test_videos_of_one_length_that_look_unalike_are_not_linked():

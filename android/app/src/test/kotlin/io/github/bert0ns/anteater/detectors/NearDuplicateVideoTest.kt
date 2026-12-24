@@ -27,6 +27,7 @@ class NearDuplicateVideoTest {
             fun long(key: String) = if (clip.isNull(key)) null else clip.getLong(key)
             VideoMetadata(clip.getInt("width"), clip.getInt("height"), long("duration_ms"), null, long("bitrate"), false, null, false, null, long("captured_instant"))
         },
+        firstFrameHash = { video -> byVideo.getValue(video).optString("first_frame_hash").ifEmpty { null }?.toULong(16) },
         frames = { video ->
             val frames = byVideo.getValue(video).optJSONArray("frames") ?: JSONArray()
             (0 until frames.length()).map { i -> frames.getJSONArray(i).let { f -> FloatArray(f.length()) { f.getDouble(it).toFloat() } } }
@@ -59,6 +60,17 @@ class NearDuplicateVideoTest {
         val videos = byVideo.keys.toList()
 
         assertEquals(NearDuplicateDetector().analyze(videos, fixtureContext), NearDuplicateDetector().analyze(videos.reversed(), fixtureContext))
+    }
+
+    @Test
+    fun `the first frame is read only for a pair that passes the rest`() = runBlocking {
+        val hashed = mutableSetOf<String>()
+        val context = fixtureContext.copy(firstFrameHash = { video -> fixtureContext.firstFrameHash(video).also { hashed += File(video.path).nameWithoutExtension } })
+
+        NearDuplicateDetector().analyze(byVideo.keys.toList(), context)
+
+        assertEquals(emptySet<String>(), hashed intersect setOf("other", "trip-late", "no-frames", "no-length", "under", "bar-under"))
+        assertEquals(true, "start-17" in hashed)
     }
 
     /** The role each video gets, by file name, from its one frame and in either order of the input. The first video is the largest. */

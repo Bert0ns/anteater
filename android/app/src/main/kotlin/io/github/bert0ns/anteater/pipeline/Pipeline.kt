@@ -37,6 +37,7 @@ import io.github.bert0ns.anteater.folders.isStickerFolder
 import io.github.bert0ns.anteater.frames.FRAMES_VERSION
 import io.github.bert0ns.anteater.frames.SampledFrame
 import io.github.bert0ns.anteater.frames.frameTimes
+import io.github.bert0ns.anteater.frames.hashFirstFrame
 import io.github.bert0ns.anteater.frames.measureFrame
 import io.github.bert0ns.anteater.frames.readFrames
 import io.github.bert0ns.anteater.hashing.PHASH_DECODE_SIDE
@@ -256,6 +257,8 @@ class Pipeline(
     private val audioDurationReader: (File) -> Long? = ::readAudioDurationMs,
     /** A video's frames at these times in milliseconds, by time, each preprocessed as [preprocessing] does an image, with its measures. */
     private val frameReader: (File, List<Long>) -> Map<Long, SampledFrame> = { file, times -> readFrames(file, times) { SampledFrame(modelInput(it), measureFrame(it)) } },
+    /** Hashes a video's first frame, for the few videos a group detector asks about. */
+    private val firstFrameHasher: (File) -> ULong = ::hashFirstFrame,
     /** Hashes an image from its task's [Pixels], so it reads the grayscale exposure already computed. */
     private val perceptualHasher: (MediaRef, Pixels) -> ULong = { _, pixels -> perceptualHash(pixels.gray(PHASH_DECODE_SIDE)) },
     private val contentHasher: (MediaRef) -> String = ::contentHash,
@@ -499,6 +502,7 @@ class Pipeline(
         val perceptualHashes = if (otherFiles) emptyMap() else index.perceptualHashes()
         val metadata = if (otherFiles) emptyMap() else index.allMetadata()
         val videoMetadata = if (video) index.allVideoMetadata() else emptyMap()
+        val firstFrames = mutableMapOf<String, Result<ULong>>()
         val stored = StoredForClips()
         val context = AnalysisContext(
             contentHash = {
@@ -514,6 +518,11 @@ class Pipeline(
             metadata = { metadata[it.path] ?: throw UnreadableImage(File(it.path)) },
             videoMetadata = { videoMetadata[it.path] ?: throw UnreadableVideo(File(it.path)) },
             frames = { frames[it.path].orEmpty() },
+            firstFrameHash = { video ->
+                firstFrames.getOrPut(video.path) {
+                    attempt { perceptualHashes[video.path] ?: firstFrameHasher(File(video.path)).also { index.setPerceptualHash(video.path, it) } }
+                }.getOrNull()
+            },
             frameMeasures = { stored.measures(it) },
             photos = { times, windowMs -> stored.photosNear(times, windowMs) },
             storedInputs = { stored.inputs() },
@@ -522,7 +531,8 @@ class Pipeline(
         )
         // A hash that failed on an earlier run is a result a group detector lacked. An image whose metadata failed has none either (it gets no per-image
         // analysis), so when the next scan reads the metadata and the hash appears, this changes the fingerprint and is what puts the image back in its burst.
-        val hashed = index.hashedPaths()
+        // A video's is computed by the detector that asks for it, so it is no new input.
+        val hashed = if (video) emptySet() else index.hashedPaths()
         // Burst reads blur's stored measure: a new blur version is new input, though no file changed.
         val blurInput = blur?.let { "${it.id}:${it.version}" }.orEmpty()
         val phaseName = when (mediaType) {

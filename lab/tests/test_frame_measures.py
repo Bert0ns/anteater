@@ -8,7 +8,8 @@ from anteater_lab.detectors import AnalysisContext
 from anteater_lab.detectors.blur import BlurDetector
 from anteater_lab.detectors.exposure import ExposureDetector
 from anteater_lab.detectors.faces import FaceDetector
-from anteater_lab.frame_measures import measure_frame
+from anteater_lab.frame_measures import hash_first_frame, measure_frame
+from anteater_lab.hashing import is_flat_hash
 from anteater_lab.model import MediaRef, MediaType
 
 GOLDEN = Path(__file__).resolve().parents[2] / "fixtures" / "golden"
@@ -30,6 +31,15 @@ def test_a_frame_of_a_gradient_spreads_its_light_and_has_little_detail():
 
     assert measures.p5 < 30 and measures.p95 > 225
     assert measures.peak_variance < 1
+
+
+def test_the_first_frame_of_a_video_is_hashed_and_a_flat_one_is_marked():
+    videos = GOLDEN.parent / "videos"
+    clip, same = (hash_first_frame(videos / name) for name in ("clip.mp4", "ntsc.mp4"))
+
+    assert not is_flat_hash(clip)
+    assert (clip ^ same).bit_count() <= 4  # one test pattern, encoded twice
+    assert hash_first_frame(videos / "ramp.mp4") == 0  # it starts on a flat gray
 
 
 def golden_images():

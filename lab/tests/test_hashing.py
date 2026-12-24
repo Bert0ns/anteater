@@ -1,7 +1,12 @@
 import numpy as np
 from PIL import Image, ImageFilter
 
-from anteater_lab.hashing import content_hash, perceptual_hash
+from anteater_lab.hashing import (
+    FIRST_FRAME_MIN_CONTRAST,
+    content_hash,
+    first_frame_hash,
+    perceptual_hash,
+)
 from anteater_lab.imaging import Pixels
 from anteater_lab.model import MediaRef
 
@@ -53,6 +58,17 @@ def test_flat_images_hash_the_same_on_every_platform(tmp_path):
     hashes = {phash(tmp_path, Image.new("RGB", (64, 48), c), f"{c}.png") for c in ("gray", "white")}
 
     assert hashes == {1 << 63}  # only the DC term is above the median
+
+
+def test_a_first_frame_with_little_contrast_hashes_as_a_flat_one():
+    noise = np.random.default_rng(3).normal(0, 1, (32, 32))
+    noise /= noise.std()
+    # At 32 px the hash's own resize leaves the values as they are.
+    clear = 100 + noise * (FIRST_FRAME_MIN_CONTRAST + 0.1)
+    faint = 100 + noise * (FIRST_FRAME_MIN_CONTRAST - 0.1)
+
+    assert first_frame_hash(clear.astype(np.float32)) not in (0, 1 << 63)
+    assert first_frame_hash(faint.astype(np.float32)) == 0
 
 
 def test_the_hash_from_shared_pixels_is_the_hash_from_the_file(tmp_path):
