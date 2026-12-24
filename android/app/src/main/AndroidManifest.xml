@@ -16,6 +16,8 @@
     <!-- A compression batch, on API 35 and later, where media processing has a time budget apart from dataSync's. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- A scheduled compression starts with the app closed, where Android gives a foreground service only to an app out of battery optimization (docs/design.md §9). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- The app works entirely offline. ONNX Runtime brings INTERNET for telemetry; remove it. -->
     <uses-permission
         android:name="android.permission.INTERNET"

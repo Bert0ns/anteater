@@ -721,6 +721,8 @@
     <string name="compress_schedule_title">Schedule a compression</string>
     <string name="compress_schedule_hint">The compression starts after this time, today or tomorrow, once the battery is not low.</string>
     <string name="compress_schedule_confirm">Schedule the compression</string>
+    <string name="compress_schedule_battery">When you schedule it, Android asks if Anteater can always run in the background. If you allow it, the phone does not stop the compression when you use other apps.</string>
+    <string name="compress_scheduled_battery">The phone can stop the compression when you use other apps. The video in progress then starts again from the beginning.</string>
     <string name="compress_scheduled">Starts after %1$s</string>
     <string name="compress_scheduled_charging">Starts after %1$s, while charging</string>
     <plurals name="compress_scheduled_left">
