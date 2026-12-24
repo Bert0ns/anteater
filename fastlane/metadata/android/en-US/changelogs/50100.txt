@@ -1,0 +1,6 @@
+- "Similar copies" no longer marks different videos that only have the same length, and has a slider of its own for videos.
+- Compressed photos keep Samsung Gallery's background effect and "Copy edits".
+- A scheduled compression can go on while you use other apps.
+- Organize Downloads also opens from the Files tab.
+- Settings has a diagnostic report, to read and share when something goes wrong.
+- The next page of suggestions opens at its top, and the app uses less memory after a scan.
