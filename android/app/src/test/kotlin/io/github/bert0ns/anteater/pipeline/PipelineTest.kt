@@ -700,6 +700,28 @@ class PipelineTest {
     }
 
     @Test
+    fun `the first frame of two alike videos is hashed once and stored`() {
+        val clip = videos().getValue("clip")
+        val copy = File(root, "WhatsApp/Media/WhatsApp Video/Sent/clip.mp4").apply { parentFile!!.mkdirs() }
+        clip.copyTo(copy)
+        val hashes = mapOf(clip.path to 0xFFFFFFFF00000000uL, copy.path to 0x00000000FFFFFFFFuL)
+        val read = mutableListOf<String>()
+        fun scan() = runBlocking {
+            Pipeline(index, detectors = emptyList(), groupDetectors = listOf(NearDuplicateDetector()), embedder = MeanColorEmbedder(), videoMetadataReader = ::readVideo, frameReader = ::grayFrames, firstFrameHasher = { file -> hashes.getValue(file.path).also { read += file.path } })
+                .run(source, images = false, videos = true)
+        }
+
+        scan()
+
+        assertEquals(hashes.keys, read.toSet())
+        assertEquals(2, read.size)
+        assertEquals(hashes[clip.path], runBlocking { index.perceptualHash(clip.path) })
+        assertEquals(emptyList<Any>(), runBlocking { index.signals(copy.path) }) // they start on different frames
+        assertEquals(0, scan().detectorRuns) // the stored hashes are no new input
+        assertEquals(2, read.size)
+    }
+
+    @Test
     fun `a video run lists a video in a messaging folder as forwarded and no other`() {
         val clip = videos().getValue("clip")
         val sent = File(root, "WhatsApp/Media/WhatsApp Video/Sent/clip.mp4").apply { parentFile!!.mkdirs() }

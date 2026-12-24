@@ -28,8 +28,23 @@ def perceptual_hash(image: MediaRef, pixels: Pixels | None = None) -> int:
     `pixels`, so the hash reads the grayscale exposure loaded.
     """
     pixels = pixels or Pixels(image.path)
-    gray = Image.fromarray(pixels.gray(PHASH_DECODE_SIDE))
-    small = np.asarray(gray.resize((_PHASH_SIZE, _PHASH_SIZE), Image.Resampling.LANCZOS))
+    return _hash(_shrunk(pixels.gray(PHASH_DECODE_SIDE)))
+
+
+def first_frame_hash(gray: np.ndarray) -> int:
+    """`perceptual_hash` of a video's first frame, from its grayscale at `PHASH_DECODE_SIDE`: 0, a
+    flat hash, for a frame with less contrast than `FIRST_FRAME_MIN_CONTRAST`, such as a fade from
+    black, whose hash is mostly compression noise."""
+    small = _shrunk(gray)
+    return _hash(small) if small.std() >= FIRST_FRAME_MIN_CONTRAST else 0
+
+
+def _shrunk(gray: np.ndarray) -> np.ndarray:
+    image = Image.fromarray(gray)
+    return np.asarray(image.resize((_PHASH_SIZE, _PHASH_SIZE), Image.Resampling.LANCZOS))
+
+
+def _hash(small: np.ndarray) -> int:
     # Rounded, so a flat image's AC terms are exactly 0 instead of platform-dependent noise.
     low = np.round(_DCT @ small.astype(np.float64) @ _DCT.T, 6)[:8, :8]
     bits = (low > np.median(low)).flatten()
@@ -49,6 +64,9 @@ def is_flat_hash(phash: int) -> bool:
 _PHASH_SIZE = 32
 PHASH_DECODE_SIDE = 256
 """Decode at this size before shrinking to 32 px: cheap, and enough for a smooth downscale."""
+FIRST_FRAME_MIN_CONTRAST = 2.5
+"""Standard deviation of a first frame shrunk to 32 px, in gray levels, under which its hash says
+nothing (docs/design.md, section 5)."""
 
 
 def _dct_matrix(n: int) -> np.ndarray:

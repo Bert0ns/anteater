@@ -42,17 +42,23 @@ const val VIDEO_MAX_DURATION_GAP_MS = 100
 const val VIDEO_MIN_FRAME_COSINE = 0.89f
 
 /**
+ * Hamming distance between the pHashes of two videos' first frames that still links them. 24 copies on the maintainer's phone were 0 to 10
+ * apart, and 22 pairs of other videos that passed the length and the cosine 26 to 38 (docs/design.md §5).
+ */
+const val VIDEO_MAX_FIRST_FRAME_DISTANCE = 16
+
+/**
  * Two images are linked when their perceptual hashes are within a Hamming distance, which catches
  * resized and recompressed copies such as WhatsApp's, or when their embeddings are close, which
  * also catches crops and edits. Linked images form a group. Recall first: both thresholds start loose.
  *
- * Two videos are linked when their lengths match and their frames look alike: a copy WhatsApp
+ * Two videos are linked when their lengths match, their frames look alike and they start on the same frame: a copy WhatsApp
  * re-encoded, such as the one in `Sent`, never matches its original by content hash (#396). Each
  * copy is linked to the best one of its group, so no chain puts two unlike videos together (#678).
  */
 class NearDuplicateDetector : GroupDetector {
     override val id = "near_duplicate"
-    override val version = 5
+    override val version = 6
     override val category = Category.NEAR_DUPLICATE
     override val mediaTypes = setOf(MediaType.IMAGE, MediaType.VIDEO)
 
@@ -131,7 +137,7 @@ class NearDuplicateDetector : GroupDetector {
             if (meta.durationMs != null && frames.isNotEmpty()) members += Clip(video, meta, meta.durationMs, frames)
         }
         members.sortWith(compareBy({ folderRank(it.video.path) }, { -it.meta.width.toLong() * it.meta.height }, { -(it.meta.bitrate ?: 0) }, { it.video.path }))
-        val links = videoLinks(members)
+        val links = videoLinks(members, context)
         // From the most preferred video down, each joins the best copy it looks most like, or starts a group of its own when it is linked to none.
         val groups = LinkedHashMap<Int, MutableList<Int>>()
         for (i in members.indices) {
@@ -155,7 +161,7 @@ class NearDuplicateDetector : GroupDetector {
     }
 
     /** For each video, the ones it is linked to and how much their frames look alike. */
-    private suspend fun videoLinks(members: List<Clip>): List<Map<Int, Float>> {
+    private suspend fun videoLinks(members: List<Clip>, context: AnalysisContext): List<Map<Int, Float>> {
         val links = List(members.size) { mutableMapOf<Int, Float>() }
         val byLength = members.indices.sortedBy { members[it].lengthMs }
         for ((position, i) in byLength.withIndex()) {
@@ -164,7 +170,8 @@ class NearDuplicateDetector : GroupDetector {
                 if (members[j].lengthMs - members[i].lengthMs > VIDEO_MAX_DURATION_GAP_MS) break
                 if (takes(members[i], members[j])) continue
                 val similarity = frameSimilarity(members[i].frames, members[j].frames)
-                if (similarity >= VIDEO_MIN_FRAME_COSINE) { // false for the NaN of a broken vector
+                // False for the NaN of a broken vector. The first frames last: only a pair that passes the rest needs them decoded.
+                if (similarity >= VIDEO_MIN_FRAME_COSINE && startAlike(members[i].video, members[j].video, context)) {
                     links[i][j] = similarity
                     links[j][i] = similarity
                 }
@@ -183,6 +190,16 @@ class NearDuplicateDetector : GroupDetector {
         val rows = cosines.sumOf { row -> row.max().toDouble() }
         val columns = b.indices.sumOf { j -> cosines.maxOf { it[j] }.toDouble() }
         return ((rows + columns) / (a.size + b.size)).toFloat()
+    }
+
+    /**
+     * A copy starts on its original's frame, at any size and quality. A first frame that does not read, or a flat one, such as
+     * black, says nothing: the lengths and the cosine decide alone.
+     */
+    private suspend fun startAlike(a: MediaRef, b: MediaRef, context: AnalysisContext): Boolean {
+        val hashA = context.firstFrameHash(a)?.takeUnless(::isFlatHash) ?: return true
+        val hashB = context.firstFrameHash(b)?.takeUnless(::isFlatHash) ?: return true
+        return (hashA xor hashB).countOneBits() <= VIDEO_MAX_FIRST_FRAME_DISTANCE
     }
 
     /** Two camera videos with capture instants that differ were filmed apart. A copy saved to the camera folder keeps its original's instant or has none. */

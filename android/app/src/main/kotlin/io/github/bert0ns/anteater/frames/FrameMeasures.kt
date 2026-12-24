@@ -6,11 +6,14 @@ import io.github.bert0ns.anteater.detectors.BlurDetector
 import io.github.bert0ns.anteater.detectors.ExposureDetector
 import io.github.bert0ns.anteater.detectors.YuNet
 import io.github.bert0ns.anteater.detectors.faceRuntime
+import io.github.bert0ns.anteater.hashing.PHASH_DECODE_SIDE
+import io.github.bert0ns.anteater.hashing.firstFrameHash
 import io.github.bert0ns.anteater.imaging.Argb
 import io.github.bert0ns.anteater.imaging.thumbnail
 import io.github.bert0ns.anteater.imaging.turnedLuminance
 import io.github.bert0ns.anteater.model.FrameMeasures
 import io.github.bert0ns.anteater.runtime.ModelRuntime
+import java.io.File
 
 /**
  * The measures of an upright [frame], each as the detector of an image takes it on the image's own pixels: the grayscale is a
@@ -34,3 +37,6 @@ internal fun measureFrame(frame: Argb, runtime: ModelRuntime = faceRuntime): Fra
         faceArea = (faces.maxOfOrNull { it.width * it.height } ?: 0.0) / (boxed.width.toDouble() * boxed.height),
     )
 }
+
+/** The hash of the frame a video starts with, its keyframe closest to time 0. */
+internal fun hashFirstFrame(file: File): ULong = readFrames(file, listOf(0)) { firstFrameHash(thumbnail(turnedLuminance(it, 1), PHASH_DECODE_SIDE)) }.values.single()

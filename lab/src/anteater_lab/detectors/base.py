@@ -73,6 +73,8 @@ class AnalysisContext:
     frames: Callable[[MediaRef], Sequence[np.ndarray]] = lambda video: ()
     """The L2-normalized embeddings of the video's sampled frames, in the order of their times:
     none when it has no frames stored."""
+    first_frame_hash: Callable[[MediaRef], int | None] = lambda video: None
+    """`hashing.first_frame_hash` of the video: None when its first frame does not read."""
     frame_measures: Callable[[MediaRef], Sequence[FrameMeasures]] = lambda video: ()
     """What `frame_measures.measure_frame` kept of the video's sampled frames, in the order of their
     times: none when it has no frames stored."""

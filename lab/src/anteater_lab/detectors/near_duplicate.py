@@ -35,12 +35,16 @@ VIDEO_MIN_FRAME_COSINE = 0.89
 """Frame similarity that still links two videos of about one length. Copies of
 60 test clips re-encoded as WhatsApp does score 0.894 or more, and 0.34% of the pairs of different
 clips reach it, before the length gap (docs/design.md, section 5)."""
+VIDEO_MAX_FIRST_FRAME_DISTANCE = 16
+"""Hamming distance between the pHashes of two videos' first frames that still links them. 24 copies
+on the maintainer's phone were 0 to 10 apart, and 22 pairs of other videos that passed the length
+and the cosine 26 to 38 (docs/design.md, section 5)."""
 _CHUNK = 1024
 
 
 class NearDuplicateDetector:
     id = "near_duplicate"
-    version = 5
+    version = 6
     category = Category.NEAR_DUPLICATE
     media_types = frozenset({MediaType.IMAGE, MediaType.VIDEO})
 
@@ -83,7 +87,7 @@ class NearDuplicateDetector:
             if meta is not None and meta.duration_ms is not None and len(frames) > 0:
                 members.append((meta.duration_ms, video, meta, np.stack(frames)))
         members.sort(key=lambda m: _video_preference(m[1], m[2]))
-        links = _video_links(members)
+        links = _video_links(members, context)
         # From the most preferred video down, each joins the best copy it looks most like, or
         # starts a group of its own when it is linked to none.
         groups: dict[int, list[int]] = {}
@@ -184,7 +188,7 @@ def _preference(image: MediaRef, context: AnalysisContext) -> tuple:
 
 
 def _video_links(
-    members: list[tuple[int, MediaRef, VideoMetadata, np.ndarray]],
+    members: list[tuple[int, MediaRef, VideoMetadata, np.ndarray]], context: AnalysisContext
 ) -> list[dict[int, float]]:
     """For each video, the ones it is linked to and how much their frames look alike."""
     links: list[dict[int, float]] = [{} for _ in members]
@@ -198,7 +202,8 @@ def _video_links(
             if _takes(video, meta, other, other_meta):
                 continue
             similarity = _frame_similarity(frames, other_frames)
-            if similarity >= VIDEO_MIN_FRAME_COSINE:
+            # The first frames last: only a pair that passes the rest needs them decoded.
+            if similarity >= VIDEO_MIN_FRAME_COSINE and _start_alike(video, other, context):
                 links[i][j] = links[j][i] = similarity
     return links
 
@@ -209,6 +214,15 @@ def _frame_similarity(a: np.ndarray, b: np.ndarray) -> float:
     long-GOP clip and landing at different moments in a copy."""
     cosines = a @ b.T
     return float((cosines.max(axis=1).sum() + cosines.max(axis=0).sum()) / (len(a) + len(b)))
+
+
+def _start_alike(a: MediaRef, b: MediaRef, context: AnalysisContext) -> bool:
+    """A copy starts on its original's frame, at any size and quality. A first frame that does not
+    read, or a flat one, such as black, says nothing: the lengths and the cosine decide alone."""
+    hashes = context.first_frame_hash(a), context.first_frame_hash(b)
+    if any(h is None or is_flat_hash(h) for h in hashes):
+        return True
+    return (hashes[0] ^ hashes[1]).bit_count() <= VIDEO_MAX_FIRST_FRAME_DISTANCE
 
 
 def _takes(a: MediaRef, a_meta: VideoMetadata, b: MediaRef, b_meta: VideoMetadata) -> bool:

@@ -1,9 +1,11 @@
 package io.github.bert0ns.anteater.hashing
 
 import android.graphics.Bitmap
+import io.github.bert0ns.anteater.imaging.Gray
 import io.github.bert0ns.anteater.imaging.TestImage
 import io.github.bert0ns.anteater.model.toMediaRef
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -89,5 +91,14 @@ class HashingTest {
         }.minOrNull() ?: 0
 
         assertTrue("min distance was $minDistance", minDistance > 16)
+    }
+
+    @Test
+    fun `a first frame with little contrast hashes as a flat one`() {
+        // Halves a gray level apart by twice the contrast, at the hash's own size, so its resize leaves them as they are.
+        fun frame(contrast: Double) = Gray(PHASH_SIZE, PHASH_SIZE, FloatArray(PHASH_SIZE * PHASH_SIZE) { i -> (100 + if (i % PHASH_SIZE < PHASH_SIZE / 2) contrast else -contrast).toFloat() })
+
+        assertFalse(isFlatHash(firstFrameHash(frame(FIRST_FRAME_MIN_CONTRAST + 0.5))))
+        assertEquals(0uL, firstFrameHash(frame(FIRST_FRAME_MIN_CONTRAST - 0.5)))
     }
 }
