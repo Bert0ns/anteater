@@ -424,6 +424,20 @@ class CategoryScreenTest {
     }
 
     @Test
+    fun `the page after an apply opens at its top even when it still holds a group of the last one`() {
+        fun groups(name: String) = (1..80).map { ReviewGroup("$name$it", listOf(ReviewItem(MediaRef("/sdcard/DCIM/$name$it.jpg", 1_000, 0), suggestTrash = true, isCandidate = true))) }
+        val first = groups("first")
+        var state by mutableStateOf(first to 0)
+        compose.setContent { CategoryScreen(state.first, 160, emptySet(), false, {}, { _, _ -> }, {}, pageTurn = state.second) }
+        compose.onNode(hasScrollAction()).performScrollToIndex(60)
+
+        state = groups("second") + first[60] to 1
+        compose.waitForIdle()
+
+        compose.onAllNodesWithContentDescription("second1.jpg", substring = true).assertCountEquals(1)
+    }
+
+    @Test
     fun `the date control offers off, day, week, month and size and reports the choice`() {
         var chosen: ReviewOrder? = null
         compose.setContent { ReviewOrderMenu(ReviewOrder.DAY, ReviewOrder.entries) { chosen = it } }
