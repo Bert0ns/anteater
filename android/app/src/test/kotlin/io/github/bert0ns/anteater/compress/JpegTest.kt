@@ -286,9 +286,10 @@ class JpegTest {
 
     @Test
     fun `a copy keeps the capture info at any size, Revert and Live focus only at the same size, and nothing else`() {
-        val names = samsungEntries.map { it.first } + listOf("SingeShot_DepthMap_1", "SingleShot_Meta_Info", "Original_Path_Hash_Key")
+        val tied = listOf("SingeShot_DepthMap_1", "SingleShot_Meta_Info", "Original_Path_Hash_Key", "Copy_Available_Edit_Info", "Dual_Relighting_Bokeh_Info", "Single_Relighting_Bokeh_Info")
+        val names = samsungEntries.map { it.first } + tied
         assertEquals(
-            listOf("Image_UTC_Data", "PhotoEditor_Re_Edit_Data", "MCC_Data", "DualShot_Meta_Info", "DualShot_DepthMap_1", "Camera_Capture_Mode_Info", "SingeShot_DepthMap_1", "SingleShot_Meta_Info", "Original_Path_Hash_Key"),
+            listOf("Image_UTC_Data", "PhotoEditor_Re_Edit_Data", "MCC_Data", "DualShot_Meta_Info", "DualShot_DepthMap_1", "Camera_Capture_Mode_Info") + tied,
             names.filter { keepsSefEntry(it, sameSize = true) },
         )
         assertEquals(listOf("Image_UTC_Data", "MCC_Data", "Camera_Capture_Mode_Info"), names.filter { keepsSefEntry(it, sameSize = false) })
