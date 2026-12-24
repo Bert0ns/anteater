@@ -430,6 +430,14 @@ fun CategoryScreen(
         // A new grouping reorders the page: start at its top instead of in the middle of it.
         val grid = rememberLazyGridState()
         LaunchedEffect(reviewOrder) { grid.scrollToItem(0) }
+        // So does the next page, or its first groups, already marked, would sit above the screen (#704). A page that only
+        // lost some groups keeps its place.
+        val groups = page.map { it.id }.toSet()
+        var shownGroups by remember { mutableStateOf(groups) }
+        LaunchedEffect(groups) {
+            if (groups.none { it in shownGroups }) grid.scrollToItem(0)
+            shownGroups = groups
+        }
         val movers = remember(page, category, videos) { if (videos && category != null) movingTiles(category, page) else emptyList() }
         val motion = rememberTileMotion(grid, movers, fullSize != null, canPlay, loops)
         val columns = when {
