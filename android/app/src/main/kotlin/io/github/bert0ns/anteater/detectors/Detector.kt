@@ -43,6 +43,8 @@ data class AnalysisContext(
     val videoMetadata: suspend (MediaRef) -> VideoMetadata = { readVideoMetadata(File(it.path)) },
     /** The L2-normalized embeddings of the video's sampled frames, in the order of their times: none when it has no frames stored. */
     val frames: suspend (MediaRef) -> List<FloatArray> = { emptyList() },
+    /** [io.github.bert0ns.anteater.hashing.firstFrameHash] of the video: null when its first frame does not read. */
+    val firstFrameHash: suspend (MediaRef) -> ULong? = { null },
     /** What [io.github.bert0ns.anteater.frames.measureFrame] kept of the video's sampled frames, in the order of their times: none when it has no frames stored. */
     val frameMeasures: suspend (MediaRef) -> List<FrameMeasures> = { emptyList() },
     /**

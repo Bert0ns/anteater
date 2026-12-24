@@ -1596,7 +1596,7 @@ def test_takes_kept_after_their_first_take_went_to_the_trash_do_not_come_back(vi
 def test_a_video_run_links_a_sent_copy_to_its_original_once_both_have_frames(videos, index):
     sent = videos.parent.parent / "WhatsApp/Media/WhatsApp Video/Sent"
     sent.mkdir(parents=True)
-    shutil.copy(VIDEOS / "rotated.mp4", sent / "copy.mp4")  # as long as clip.mp4
+    shutil.copy(VIDEOS / "clip.mp4", sent / "copy.mp4")
     near = [pipeline.NearDuplicateDetector()]
 
     def roles(embedder):
@@ -1613,6 +1613,32 @@ def test_a_video_run_links_a_sent_copy_to_its_original_once_both_have_frames(vid
 
     assert roles(None) == {}  # no frames, no link
     assert roles(MeanColorEmbedder()) == {"clip.mp4": "best", "copy.mp4": "inferior"}
+
+
+def test_the_first_frame_of_two_alike_videos_is_hashed_once_and_stored(videos, index, monkeypatch):
+    shutil.copy(VIDEOS / "clip.mp4", videos / "copy.mp4")
+    read = []
+
+    def first_frame(path):
+        read.append(path.name)
+        return {"clip.mp4": 0xFFFFFFFF00000000, "copy.mp4": 0x00000000FFFFFFFF}[path.name]
+
+    monkeypatch.setattr(pipeline, "hash_first_frame", first_frame)
+
+    def scan():
+        return pipeline.run(
+            videos.parent.parent, index, detectors=[],
+            group_detectors=[pipeline.NearDuplicateDetector()],
+            embedder=MeanColorEmbedder(), images=False, videos=True,
+        )  # fmt: skip
+
+    scan()
+
+    assert sorted(read) == ["clip.mp4", "copy.mp4"]
+    assert index.perceptual_hash(videos / "clip.mp4") == 0xFFFFFFFF00000000
+    assert index.signals(videos / "copy.mp4") == []  # they start on different frames
+    assert scan().detector_runs == 0  # the stored hashes are no new input
+    assert len(read) == 2
 
 
 def test_a_capture_time_read_again_runs_the_takes_again(videos, index):

@@ -4,10 +4,14 @@ The frame is measured while it is decoded for its embedding and then dropped, so
 BLURRY, BAD_EXPOSURE and FACES signals come from these numbers and not from pixels.
 """
 
+from pathlib import Path
+
 import numpy as np
 from PIL import Image
 
 from anteater_lab.detectors import blur, exposure, faces
+from anteater_lab.frames import read_frames
+from anteater_lab.hashing import PHASH_DECODE_SIDE, first_frame_hash
 from anteater_lab.model import FrameMeasures
 
 
@@ -30,6 +34,12 @@ def measure_frame(image: Image.Image, runtime: faces.ModelRuntime | None = None)
         face_confidence=max((confidence for confidence, _ in found), default=0.0),
         face_area=max((w * h for _, (_, _, w, h) in found), default=0.0) / (width * height),
     )
+
+
+def hash_first_frame(path: Path) -> int:
+    """The hash of the frame a video starts with, its keyframe closest to time 0."""
+    [(_, frame)] = read_frames(path, [0])
+    return first_frame_hash(_gray(frame, PHASH_DECODE_SIDE))
 
 
 def _gray(image: Image.Image, max_side: int) -> np.ndarray:

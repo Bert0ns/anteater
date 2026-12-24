@@ -15,6 +15,9 @@ private const val CHUNK = 1 shl 20
 const val PHASH_SIZE = 32
 const val PHASH_DECODE_SIDE = 256
 
+/** Standard deviation of a first frame shrunk to 32 px, in gray levels, under which its hash says nothing (docs/design.md §5). */
+const val FIRST_FRAME_MIN_CONTRAST = 2.5
+
 /** xxHash3 64-bit digest of the whole file, as hex. Throws an IOException if it can't be read. */
 fun contentHash(image: MediaRef): String {
     val digest = Algorithm.XXH3_64().createDigest()
@@ -39,9 +42,20 @@ fun contentHash(image: MediaRef): String {
 fun perceptualHash(image: MediaRef): ULong = perceptualHash(loadGrayscale(File(image.path), PHASH_DECODE_SIDE))
 
 /** The pHash of [gray], an image's grayscale at [PHASH_DECODE_SIDE]: the pipeline passes the one exposure computed. */
-fun perceptualHash(gray: Gray): ULong {
-    val small = resize(gray, PHASH_SIZE, PHASH_SIZE)
+fun perceptualHash(gray: Gray): ULong = hash(resize(gray, PHASH_SIZE, PHASH_SIZE))
 
+/**
+ * [perceptualHash] of a video's first frame, from its grayscale at [PHASH_DECODE_SIDE]: 0, a flat hash, for a frame with less
+ * contrast than [FIRST_FRAME_MIN_CONTRAST], such as a fade from black, whose hash is mostly compression noise.
+ */
+fun firstFrameHash(gray: Gray): ULong {
+    val small = resize(gray, PHASH_SIZE, PHASH_SIZE)
+    val mean = small.pixels.average()
+    val contrast = sqrt(small.pixels.sumOf { (it - mean) * (it - mean) } / small.pixels.size)
+    return if (contrast >= FIRST_FRAME_MIN_CONTRAST) hash(small) else 0uL
+}
+
+private fun hash(small: Gray): ULong {
     val intermediate = DoubleArray(PHASH_SIZE * PHASH_SIZE)
     for (i in 0 until PHASH_SIZE) {
         val iOffset = i * PHASH_SIZE

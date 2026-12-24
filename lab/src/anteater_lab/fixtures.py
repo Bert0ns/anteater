@@ -349,6 +349,20 @@ NEAR_DUPLICATE_CLIPS = [
      "bitrate": 8000000, "frames": [[0.766, 0.6428, 0]]},
     {"path": f"{_SENT}/two-b.mp4", "duration_ms": 50000, "width": 480, "height": 848,
      "bitrate": 1000000, "frames": [[0.9272, 0.3746, 0]]},
+    # The same length and frames, told apart by the hash of the first one: 16 bits away links, 17
+    # does not, and a flat hash or none says nothing.
+    {"path": "DCIM/Camera/start.mp4", "duration_ms": 60000, "width": 1080, "height": 1920,
+     "bitrate": 8000000, "frames": [[0, 1, 0]], "first_frame_hash": "ffffffff00000000"},
+    {"path": f"{_SENT}/start-16.mp4", "duration_ms": 60000, "width": 480, "height": 848,
+     "bitrate": 1000000, "frames": [[0, 1, 0]], "first_frame_hash": "ffffffff0000ffff"},
+    {"path": f"{_SENT}/start-17.mp4", "duration_ms": 60000, "width": 480, "height": 848,
+     "bitrate": 1000000, "frames": [[0, 1, 0]], "first_frame_hash": "fffffffe8000ff7f"},
+    {"path": f"{_SENT}/start-black.mp4", "duration_ms": 60000, "width": 480, "height": 848,
+     "bitrate": 1000000, "frames": [[0, 1, 0]], "first_frame_hash": "0000000000000000"},
+    {"path": f"{_SENT}/start-gray.mp4", "duration_ms": 60000, "width": 480, "height": 848,
+     "bitrate": 1000000, "frames": [[0, 1, 0]], "first_frame_hash": "8000000000000000"},
+    {"path": f"{_SENT}/start-unread.mp4", "duration_ms": 60000, "width": 480, "height": 848,
+     "bitrate": 1000000, "frames": [[0, 1, 0]]},
 ]  # fmt: skip
 
 
@@ -377,7 +391,11 @@ def _video_group_expected(made_up: list[dict], detector) -> dict:
     def frames(video: MediaRef) -> list[np.ndarray]:
         return [np.array(f, dtype=np.float32) for f in clips[video].get("frames", [])]
 
-    context = AnalysisContext(video_metadata=metadata, frames=frames)
+    def first_frame(video: MediaRef) -> int | None:
+        phash = clips[video].get("first_frame_hash")
+        return None if phash is None else int(phash, 16)
+
+    context = AnalysisContext(video_metadata=metadata, frames=frames, first_frame_hash=first_frame)
     found = detector.analyze(list(clips), context)
     return {
         "clips": made_up,
