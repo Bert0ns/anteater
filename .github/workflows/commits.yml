@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Check the PR title and every commit subject
+      - name: Check the PR title and every commit
         env:
           TITLE: ${{ github.event.pull_request.title }}
           # Dependabot does not shorten its PR titles, only its commit subjects, which stay checked at 72.
@@ -37,4 +37,11 @@ jobs:
           while IFS= read -r subject; do
             check "Commit" "$subject"
           done < <(git log --format=%s "$BASE..$HEAD")
+          # GitHub lists a commit's author and its co-authors as contributors (#702).
+          while IFS= read -r commit; do
+            if git show -s --format='author: %an <%ae>%n%B' "$commit" | grep -Eiq '^(author|co-authored-by):.*(@anthropic\.com>|claude\[bot\]|[+<]claude@users\.noreply\.github\.com>)'; then
+              echo "::error::Commit $commit credits Claude. Remove its Co-Authored-By line, or reset its author (git commit --amend --reset-author)."
+              bad=1
+            fi
+          done < <(git rev-list "$BASE..$HEAD")
           exit "$bad"
