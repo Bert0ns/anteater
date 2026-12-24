@@ -5,7 +5,7 @@ package io.github.bert0ns.anteater.frames
 import io.github.bert0ns.anteater.detectors.BlurDetector
 import io.github.bert0ns.anteater.detectors.ExposureDetector
 import io.github.bert0ns.anteater.detectors.YuNet
-import io.github.bert0ns.anteater.detectors.defaultRuntime
+import io.github.bert0ns.anteater.detectors.faceRuntime
 import io.github.bert0ns.anteater.imaging.Argb
 import io.github.bert0ns.anteater.imaging.thumbnail
 import io.github.bert0ns.anteater.imaging.turnedLuminance
@@ -17,7 +17,7 @@ import io.github.bert0ns.anteater.runtime.ModelRuntime
  * Lanczos thumbnail, and the faces a letterbox. The frame is measured while it is decoded for its embedding and then dropped, so
  * a video's BLURRY, BAD_EXPOSURE and FACES signals come from these numbers and not from pixels.
  */
-internal fun measureFrame(frame: Argb, runtime: ModelRuntime = defaultRuntime): FrameMeasures {
+internal fun measureFrame(frame: Argb, runtime: ModelRuntime = faceRuntime): FrameMeasures {
     val luminance = turnedLuminance(frame, 1)
     val peakVariance = BlurDetector.measure(thumbnail(luminance, BlurDetector.MAX_SIDE))?.second ?: 0.0
     val (p1, p5, p95, p99) = ExposureDetector.percentiles(thumbnail(luminance, ExposureDetector.MAX_SIDE).pixels, ExposureDetector.PERCENTILES)
