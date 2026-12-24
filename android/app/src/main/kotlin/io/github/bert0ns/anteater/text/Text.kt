@@ -13,6 +13,7 @@ import io.github.bert0ns.anteater.imaging.resampleChannels
 import io.github.bert0ns.anteater.imaging.turnedSize
 import io.github.bert0ns.anteater.runtime.ModelRuntime
 import io.github.bert0ns.anteater.runtime.OnnxRuntime
+import io.github.bert0ns.anteater.runtime.ReopeningRuntime
 import io.github.bert0ns.anteater.runtime.Tensor
 import io.github.bert0ns.anteater.runtime.floatBuffer
 import java.io.File
@@ -53,7 +54,7 @@ fun preprocess(file: File): Tensor = trace("Text.preprocess") {
 }
 
 /** The share of pixels above [TEXT_PROBABILITY], counted on the model's output buffer. */
-fun textCoverage(file: File, runtime: ModelRuntime = defaultRuntime): Float {
+fun textCoverage(file: File, runtime: ModelRuntime = textRuntime): Float {
     val probability = runtime.run(mapOf("x" to preprocess(file))).values.single().values
     val size = probability.limit()
     var text = 0
@@ -61,7 +62,8 @@ fun textCoverage(file: File, runtime: ModelRuntime = defaultRuntime): Float {
     return text / size.toFloat()
 }
 
-private val defaultRuntime: ModelRuntime by lazy {
+/** Shared by every pipeline worker. The scan closes it when it ends, and the next one opens it again. */
+internal val textRuntime = ReopeningRuntime {
     val stream = object {}.javaClass.getResourceAsStream(DETECTOR_RESOURCE) ?: error("Resource $DETECTOR_RESOURCE not found on classpath")
     // One thread: every pipeline worker runs it at once.
     OnnxRuntime(stream.use { it.readBytes() }, threads = 1, name = "ppocr")

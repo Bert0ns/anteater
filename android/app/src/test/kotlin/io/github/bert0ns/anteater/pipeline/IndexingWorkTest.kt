@@ -24,6 +24,8 @@ import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.assertOpensApp
 import io.github.bert0ns.anteater.detectors.AnalysisContext
 import io.github.bert0ns.anteater.detectors.GroupDetector
+import io.github.bert0ns.anteater.detectors.YuNet
+import io.github.bert0ns.anteater.detectors.faceRuntime
 import io.github.bert0ns.anteater.metadata.UnreadableImage
 import io.github.bert0ns.anteater.metadata.UnreadableVideo
 import io.github.bert0ns.anteater.model.MediaRef
@@ -34,6 +36,8 @@ import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.pecore.PeCore
 import io.github.bert0ns.anteater.runtime.ModelRuntime
 import io.github.bert0ns.anteater.runtime.Tensor
+import io.github.bert0ns.anteater.runtime.floatBuffer
+import io.github.bert0ns.anteater.text.textRuntime
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.ExpiredPurge
 import io.github.bert0ns.anteater.ui.Destination
@@ -1174,10 +1178,17 @@ class IndexingWorkTest {
         }
 
         override fun pipeline(app: AnteaterApp, embedder: PeCore): Pipeline {
-            if (loadModel) embedder.load()
+            if (loadModel) {
+                embedder.load()
+                textRuntime.run(mapOf("x" to blank(32)))
+                faceRuntime.run(mapOf("input" to blank(YuNet.INPUT_SIDE)))
+                assertTrue(textRuntime.isOpen && faceRuntime.isOpen)
+            }
             check(!fail) { "pipeline exploded" }
             return Pipeline(app.index, detectors = emptyList(), groupDetectors = listOfNotNull(stopWith), embedder = embedder)
         }
+
+        private fun blank(side: Int) = Tensor(longArrayOf(1, 3, side.toLong(), side.toLong()), floatBuffer(3 * side * side))
 
         override suspend fun scan(): Result {
             try {
@@ -1187,6 +1198,9 @@ class IndexingWorkTest {
             }
         }
     }
+
+    /** Left open, the two hold hundreds of megabytes until the process ends (#699). */
+    private fun assertDetectorModelsClosed() = assertFalse(textRuntime.isOpen || faceRuntime.isOpen)
 
     private fun schedule(hour: Int, kind: ScanKind = ScanKind.IMAGES, charging: Boolean = false) = Indexing.schedule(app, LocalTime.of(hour, 0), kind, charging, now)
 
@@ -1381,13 +1395,14 @@ class IndexingWorkTest {
     }
 
     @Test
-    fun `the real scan goes foreground, purges the trash and closes the model it loaded`() {
+    fun `the real scan goes foreground, purges the trash and closes the models it loaded`() {
         val (worker, runtime) = runCountingScan(loadModel = true)
 
         assertEquals(1, worker.foreground)
         assertEquals(1, worker.purged)
         assertEquals(1, worker.models)
         assertEquals(1, runtime.closed)
+        assertDetectorModelsClosed()
         assertFalse(IndexWorker.running.isLocked)
         assertEquals(1, preparing().size)
     }
@@ -1402,16 +1417,17 @@ class IndexingWorkTest {
     }
 
     @Test
-    fun `the real scan closes the model when the pipeline throws`() {
+    fun `the real scan closes the models when the pipeline throws`() {
         val (_, runtime) = runCountingScan(loadModel = true, fail = true)
 
         assertEquals(1, runtime.closed)
+        assertDetectorModelsClosed()
         assertFalse(IndexWorker.running.isLocked)
         assertEquals(0, preparing().size)
     }
 
     @Test
-    fun `the real scan closes the model when it is stopped`() {
+    fun `the real scan closes the models when it is stopped`() {
         // The device has no images here, so the group detector runs on an empty list and stops the scan.
         val stop = object : GroupDetector {
             override val id = "stop"
@@ -1423,6 +1439,7 @@ class IndexingWorkTest {
         val (_, runtime) = runCountingScan(loadModel = true, stopWith = stop)
 
         assertEquals(1, runtime.closed)
+        assertDetectorModelsClosed()
         assertFalse(IndexWorker.running.isLocked)
         assertEquals(0, preparing().size)
     }
