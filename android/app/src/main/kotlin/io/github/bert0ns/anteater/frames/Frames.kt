@@ -27,6 +27,12 @@ const val MARGIN_MS = 500
  */
 const val FRAME_MAX_SIDE = 1024
 
+/**
+ * How far from time 0 the first frame's keyframe may be. One further away is not what the video starts on: a gallery that trims a video
+ * without encoding it again keeps the frames before the cut and tells the player to skip them, so its first keyframe is out of sight.
+ */
+const val FIRST_FRAME_MAX_MS = 100
+
 /** A sampled frame as the frames step takes it: what the model reads, and what the detectors keep of it, since the frame itself is dropped. */
 class SampledFrame(val input: FloatArray, val measures: FrameMeasures)
 
@@ -81,6 +87,15 @@ internal fun <T> readFrames(file: File, timesMs: List<Long>, block: (Argb) -> T)
     } finally {
         retriever.release()
     }
+}
+
+/**
+ * The frame a video starts on, handed to [block] as [readFrames] does, or null when its first keyframe is over
+ * [FIRST_FRAME_MAX_MS] after time 0. One before time 0, hidden by a trim, throws as an unreadable video does.
+ */
+internal fun <T : Any> readFirstFrame(file: File, block: (Argb) -> T): T? {
+    if (videoTrack(file, listOf(0)).keyframeTimesUs.single() > FIRST_FRAME_MAX_MS * 1000L) return null
+    return readFrames(file, listOf(0), block).values.single()
 }
 
 private class VideoTrack(val width: Int, val height: Int, val keyframeTimesUs: List<Long>)

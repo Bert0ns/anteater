@@ -4,7 +4,7 @@ import av
 import numpy as np
 import pytest
 
-from anteater_lab.frames import frame_times, read_frames
+from anteater_lab.frames import frame_times, read_first_frame, read_frames
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "videos"
 
@@ -177,3 +177,25 @@ def test_an_untagged_frame_takes_the_matrix_android_takes_for_its_size(tmp_path,
     ((_, frame),) = read_frames(video, [0])
 
     assert np.abs(np.asarray(frame).reshape(-1, 3).mean(axis=0) - rgb).max() <= 2
+
+
+def delayed(source, path, seconds):
+    """The same video starting `seconds` later, without encoding it again."""
+    with av.open(str(source)) as video, av.open(str(path), "w") as container:
+        stream = video.streams.video[0]
+        copy = container.add_stream_from_template(stream)
+        for packet in video.demux(stream):
+            if packet.dts is not None:
+                packet.pts += int(seconds / stream.time_base)
+                packet.dts += int(seconds / stream.time_base)
+                packet.stream = copy
+                container.mux(packet)
+    return path
+
+
+def test_the_first_frame_is_the_keyframe_a_video_starts_on(tmp_path):
+    video = ramp(tmp_path / "ramp.mp4")
+
+    assert index_of(read_first_frame(video)) == 0
+    # Half a second in, it is not the picture at the start: such a video says nothing.
+    assert read_first_frame(delayed(video, tmp_path / "late.mp4", 0.5)) is None

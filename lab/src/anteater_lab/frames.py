@@ -26,6 +26,12 @@ FRAME_MAX_SIDE = 1024
 box, matching getScaledFrameAtTime on the phone; smaller videos stay at their own size."""
 
 
+FIRST_FRAME_MAX_MS = 100
+"""How far from time 0 the first frame's keyframe may be. One further away is not what the video
+starts on: a gallery that trims a video without encoding it again keeps the frames before the cut
+and tells the player to skip them, so its first keyframe is out of sight."""
+
+
 def frame_times(duration_ms: int | None) -> list[int]:
     """The times to sample, in milliseconds: the middle of each of FRAMES equal slices of the
     video, MARGIN_MS off each end, a quarter of the clip off each end when it is shorter than two
@@ -74,6 +80,19 @@ def read_frames(path: Path, times_ms: Sequence[int]) -> Iterator[tuple[int, Imag
             if best is None:
                 raise UnreadableVideo(path)
             yield time_ms, _displayed(best)
+
+
+def read_first_frame(path: Path) -> Image.Image | None:
+    """The frame a video starts on, as `read_frames` gives it, or None when no keyframe is within
+    FIRST_FRAME_MAX_MS of time 0."""
+    with av.open(str(path)) as container:
+        frames, keyframes = _frame_times(container, container.streams.video[0], Fraction(0))
+    if not keyframes:
+        raise UnreadableVideo(path)
+    if not 0 <= _nearest(keyframes, _nearest(frames, Fraction(0))) * 1000 <= FIRST_FRAME_MAX_MS:
+        return None
+    [(_, frame)] = read_frames(path, [0])
+    return frame
 
 
 def _frame_times(container, stream, last: Fraction) -> tuple[list[Fraction], list[Fraction]]:

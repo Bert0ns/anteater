@@ -4,51 +4,51 @@ path=<tmp>/card/x.png | detector_id=burst | detector_version=4
 path=<tmp>/card/x.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/card/x.png | detector_id=first_value | detector_version=1
 path=<tmp>/card/x.png | detector_id=forwarded | detector_version=3
-path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/card/x.png | detector_id=size | detector_version=2
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=size | detector_version=2
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=size | detector_version=2
 path=<tmp>/device/DCIM/Camera/gone.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/gone.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/gone.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/gone.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/gone.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/gone.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/gone.png | detector_id=size | detector_version=2
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=size | detector_version=2
 path=<tmp>/device/Documents/notes.txt | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=burst | detector_version=4
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=size | detector_version=2
 path=<tmp>/device/Pictures/broken.png | detector_id=burst | detector_version=4
 path=<tmp>/device/Pictures/broken.png | detector_id=exact_duplicate | detector_version=1
-path=<tmp>/device/Pictures/broken.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/Pictures/broken.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=burst | detector_version=4
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=exact_duplicate | detector_version=1
-path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=size | detector_version=2
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=burst | detector_version=4
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=size | detector_version=2
 [embeddings]
 path=<tmp>/card/x.png | model=arithmetic | model_version=1 | vector=f092446a751f095c
@@ -65,7 +65,7 @@ path=<tmp>/device/WhatsApp/Media/a-copy.png | model=arithmetic | model_version=1
 detector_id=burst | detector_version=4 | fingerprint=#1
 detector_id=exact_duplicate | detector_version=1 | fingerprint=#1
 detector_id=exact_duplicate:file | detector_version=1 | fingerprint=#2
-detector_id=near_duplicate | detector_version=5 | fingerprint=#1
+detector_id=near_duplicate | detector_version=6 | fingerprint=#1
 [images]
 path=<tmp>/card/Movies/v.mp4 | size=218 | mtime_ns=1700000013000000000 | review_state=unreviewed | width=null | height=null | mime=null | camera_make=null | camera_model=null | captured_at=null | unreadable=0 | content_hash=null | perceptual_hash=null | media_type=video | duration_ms=null | frame_rate=null | bitrate=null | has_audio=null | video_codec=null | hdr=null | captured_instant=null | frames_unreadable=null | file_kind=null
 path=<tmp>/card/x.png | size=218 | mtime_ns=1700000006000000000 | review_state=unreviewed | width=8 | height=6 | mime=image/png | camera_make=null | camera_model=null | captured_at=null | unreadable=0 | content_hash=7c6d5405dc1722bf | perceptual_hash=bb3da7f6656da9e2 | media_type=image | duration_ms=null | frame_rate=null | bitrate=null | has_audio=null | video_codec=null | hdr=null | captured_instant=null | frames_unreadable=null | file_kind=null
@@ -96,30 +96,30 @@ path=<tmp>/device/WhatsApp/Media/a-copy.png | version=1 | status=eligible | gain
 [signals]
 path=<tmp>/card/x.png | detector_id=first_value | detector_version=1 | category=document | score=0.0764949 | evidence={}
 path=<tmp>/card/x.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.110152 | evidence={"prompt":"a sticker","probability":"0.013","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.949157 | evidence={"group":"#3","role":"inferior","distance":"30","cosine":"0.994"}
+path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.949157 | evidence={"group":"#3","role":"inferior","distance":"30","cosine":"0.994"}
 path=<tmp>/card/x.png | detector_id=size | detector_version=2 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=exact_duplicate | detector_version=1 | category=exact_duplicate | score=0 | evidence={"group":"#4","role":"best"}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=first_value | detector_version=1 | category=document | score=0.0764949 | evidence={}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.110152 | evidence={"prompt":"a sticker","probability":"0.013","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.949157 | evidence={"group":"#3","role":"inferior","distance":"30","cosine":"0.994"}
+path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.949157 | evidence={"group":"#3","role":"inferior","distance":"30","cosine":"0.994"}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=size | detector_version=2 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=first_value | detector_version=1 | category=document | score=0.0764949 | evidence={}
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.110152 | evidence={"prompt":"a sticker","probability":"0.013","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.949157 | evidence={"group":"#3","role":"inferior","distance":"30","cosine":"0.994"}
+path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.949157 | evidence={"group":"#3","role":"inferior","distance":"30","cosine":"0.994"}
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=size | detector_version=2 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/gone.png | detector_id=first_value | detector_version=1 | category=document | score=0.082597 | evidence={}
 path=<tmp>/device/DCIM/Camera/gone.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.109794 | evidence={"prompt":"a sticker","probability":"0.012","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/gone.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.928617 | evidence={"group":"#3","role":"inferior","distance":"30","cosine":"0.991"}
+path=<tmp>/device/DCIM/Camera/gone.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.928617 | evidence={"group":"#3","role":"inferior","distance":"30","cosine":"0.991"}
 path=<tmp>/device/DCIM/Camera/gone.png | detector_id=size | detector_version=2 | category=blurry | score=0.36 | evidence={"width":"9","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=first_value | detector_version=1 | category=document | score=0.00105953 | evidence={}
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.111122 | evidence={"prompt":"a sticker","probability":"0.014","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0 | evidence={"group":"#3","role":"best","distance":"0","cosine":"1.000"}
+path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0 | evidence={"group":"#3","role":"best","distance":"0","cosine":"1.000"}
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=size | detector_version=2 | category=blurry | score=0.54 | evidence={"width":"10","mime":"image\/png"}
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=first_value | detector_version=1 | category=document | score=0.082597 | evidence={}
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.109794 | evidence={"prompt":"a sticker","probability":"0.012","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.928617 | evidence={"group":"#3","role":"inferior","distance":"30","cosine":"0.991"}
+path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.928617 | evidence={"group":"#3","role":"inferior","distance":"30","cosine":"0.991"}
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=size | detector_version=2 | category=blurry | score=0.36 | evidence={"width":"9","mime":"image\/png"}
-path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=1 | evidence={"group":"#3","role":"inferior","distance":"0"}
+path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=1 | evidence={"group":"#3","role":"inferior","distance":"0"}
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=size | detector_version=2 | category=blurry | score=0.54 | evidence={"width":"10","mime":"image\/png"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=exact_duplicate | detector_version=1 | category=exact_duplicate | score=1 | evidence={"group":"#4","role":"inferior"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=first_value | detector_version=1 | category=document | score=0.0764949 | evidence={}
@@ -134,51 +134,51 @@ path=<tmp>/card/x.png | detector_id=burst | detector_version=4
 path=<tmp>/card/x.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/card/x.png | detector_id=first_value | detector_version=1
 path=<tmp>/card/x.png | detector_id=forwarded | detector_version=3
-path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/card/x.png | detector_id=size | detector_version=2
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=size | detector_version=2
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=size | detector_version=2
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/e.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/e.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=size | detector_version=2
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=size | detector_version=2
 path=<tmp>/device/Documents/notes.txt | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=burst | detector_version=4
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=size | detector_version=2
 path=<tmp>/device/Pictures/broken.png | detector_id=burst | detector_version=4
 path=<tmp>/device/Pictures/broken.png | detector_id=exact_duplicate | detector_version=1
-path=<tmp>/device/Pictures/broken.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/Pictures/broken.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=burst | detector_version=4
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=exact_duplicate | detector_version=1
-path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=size | detector_version=2
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=burst | detector_version=4
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=size | detector_version=2
 [embeddings]
 path=<tmp>/card/x.png | model=arithmetic | model_version=1 | vector=f092446a751f095c
@@ -195,7 +195,7 @@ path=<tmp>/device/WhatsApp/Media/a-copy.png | model=arithmetic | model_version=1
 detector_id=burst | detector_version=4 | fingerprint=#1
 detector_id=exact_duplicate | detector_version=1 | fingerprint=#1
 detector_id=exact_duplicate:file | detector_version=1 | fingerprint=#2
-detector_id=near_duplicate | detector_version=5 | fingerprint=#1
+detector_id=near_duplicate | detector_version=6 | fingerprint=#1
 [images]
 path=<tmp>/card/Movies/v.mp4 | size=218 | mtime_ns=1700000013000000000 | review_state=unreviewed | width=null | height=null | mime=null | camera_make=null | camera_model=null | captured_at=null | unreadable=0 | content_hash=null | perceptual_hash=null | media_type=video | duration_ms=null | frame_rate=null | bitrate=null | has_audio=null | video_codec=null | hdr=null | captured_instant=null | frames_unreadable=null | file_kind=null
 path=<tmp>/card/x.png | size=218 | mtime_ns=1700000006000000000 | review_state=unreviewed | width=8 | height=6 | mime=image/png | camera_make=null | camera_model=null | captured_at=null | unreadable=0 | content_hash=7c6d5405dc1722bf | perceptual_hash=bb3da7f6656da9e2 | media_type=image | duration_ms=null | frame_rate=null | bitrate=null | has_audio=null | video_codec=null | hdr=null | captured_instant=null | frames_unreadable=null | file_kind=null
@@ -237,35 +237,35 @@ path=<tmp>/device/DCIM/Camera/a.png | category=near_duplicate | group_id=#4 | ro
 [signals]
 path=<tmp>/card/x.png | detector_id=first_value | detector_version=1 | category=document | score=0.0764949 | evidence={}
 path=<tmp>/card/x.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.110152 | evidence={"prompt":"a sticker","probability":"0.013","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
+path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
 path=<tmp>/card/x.png | detector_id=size | detector_version=2 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=exact_duplicate | detector_version=1 | category=exact_duplicate | score=0 | evidence={"group":"#3","role":"best"}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=first_value | detector_version=1 | category=document | score=0.0764949 | evidence={}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.110152 | evidence={"prompt":"a sticker","probability":"0.013","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
+path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=size | detector_version=2 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=first_value | detector_version=1 | category=document | score=0.00105953 | evidence={}
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.111122 | evidence={"prompt":"a sticker","probability":"0.014","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0 | evidence={"group":"#5","role":"best","distance":"0","cosine":"1.000"}
+path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0 | evidence={"group":"#5","role":"best","distance":"0","cosine":"1.000"}
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=size | detector_version=2 | category=blurry | score=0.54 | evidence={"width":"10","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=first_value | detector_version=1 | category=document | score=0.082597 | evidence={}
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.109794 | evidence={"prompt":"a sticker","probability":"0.012","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/e.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.928617 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.991"}
+path=<tmp>/device/DCIM/Camera/e.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.928617 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.991"}
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=size | detector_version=2 | category=blurry | score=0.36 | evidence={"width":"9","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=first_value | detector_version=1 | category=document | score=0.00105953 | evidence={}
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.111122 | evidence={"prompt":"a sticker","probability":"0.014","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=1 | evidence={"group":"#5","role":"inferior","distance":"0","cosine":"1.000"}
+path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=1 | evidence={"group":"#5","role":"inferior","distance":"0","cosine":"1.000"}
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=size | detector_version=2 | category=blurry | score=0.54 | evidence={"width":"10","mime":"image\/png"}
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=first_value | detector_version=1 | category=document | score=0.082597 | evidence={}
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.109794 | evidence={"prompt":"a sticker","probability":"0.012","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.928617 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.991"}
+path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.928617 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.991"}
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=size | detector_version=2 | category=blurry | score=0.36 | evidence={"width":"9","mime":"image\/png"}
-path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=1 | evidence={"group":"#5","role":"inferior","distance":"0"}
+path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=1 | evidence={"group":"#5","role":"inferior","distance":"0"}
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=size | detector_version=2 | category=blurry | score=0.54 | evidence={"width":"10","mime":"image\/png"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=exact_duplicate | detector_version=1 | category=exact_duplicate | score=1 | evidence={"group":"#3","role":"inferior"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=first_value | detector_version=1 | category=document | score=0.0764949 | evidence={}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.466091 | evidence={"prompt":"a sticker","probability":"0.013","messaging_folder":"yes","camera_exif":"no"}
-path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
+path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=size | detector_version=2 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
 [videos]
 [scan failures]
@@ -275,51 +275,51 @@ path=<tmp>/card/x.png | detector_id=burst | detector_version=4
 path=<tmp>/card/x.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/card/x.png | detector_id=first_value | detector_version=1
 path=<tmp>/card/x.png | detector_id=forwarded | detector_version=3
-path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/card/x.png | detector_id=size | detector_version=3
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=size | detector_version=3
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=size | detector_version=3
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/e.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/e.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=size | detector_version=3
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=burst | detector_version=4
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=size | detector_version=3
 path=<tmp>/device/Documents/notes.txt | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=burst | detector_version=4
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=size | detector_version=3
 path=<tmp>/device/Pictures/broken.png | detector_id=burst | detector_version=4
 path=<tmp>/device/Pictures/broken.png | detector_id=exact_duplicate | detector_version=1
-path=<tmp>/device/Pictures/broken.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/Pictures/broken.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=burst | detector_version=4
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=exact_duplicate | detector_version=1
-path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=size | detector_version=3
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=burst | detector_version=4
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=exact_duplicate | detector_version=1
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=first_value | detector_version=1
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=forwarded | detector_version=3
-path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=5
+path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=6
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=size | detector_version=3
 [embeddings]
 path=<tmp>/card/x.png | model=arithmetic | model_version=1 | vector=f092446a751f095c
@@ -336,7 +336,7 @@ path=<tmp>/device/WhatsApp/Media/a-copy.png | model=arithmetic | model_version=1
 detector_id=burst | detector_version=4 | fingerprint=#1
 detector_id=exact_duplicate | detector_version=1 | fingerprint=#1
 detector_id=exact_duplicate:file | detector_version=1 | fingerprint=#2
-detector_id=near_duplicate | detector_version=5 | fingerprint=#1
+detector_id=near_duplicate | detector_version=6 | fingerprint=#1
 [images]
 path=<tmp>/card/Movies/v.mp4 | size=218 | mtime_ns=1700000013000000000 | review_state=unreviewed | width=null | height=null | mime=null | camera_make=null | camera_model=null | captured_at=null | unreadable=0 | content_hash=null | perceptual_hash=null | media_type=video | duration_ms=null | frame_rate=null | bitrate=null | has_audio=null | video_codec=null | hdr=null | captured_instant=null | frames_unreadable=null | file_kind=null
 path=<tmp>/card/x.png | size=218 | mtime_ns=1700000006000000000 | review_state=unreviewed | width=8 | height=6 | mime=image/png | camera_make=null | camera_model=null | captured_at=null | unreadable=0 | content_hash=7c6d5405dc1722bf | perceptual_hash=bb3da7f6656da9e2 | media_type=image | duration_ms=null | frame_rate=null | bitrate=null | has_audio=null | video_codec=null | hdr=null | captured_instant=null | frames_unreadable=null | file_kind=null
@@ -378,35 +378,35 @@ path=<tmp>/device/DCIM/Camera/a.png | category=near_duplicate | group_id=#4 | ro
 [signals]
 path=<tmp>/card/x.png | detector_id=first_value | detector_version=1 | category=document | score=0.0764949 | evidence={}
 path=<tmp>/card/x.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.110152 | evidence={"prompt":"a sticker","probability":"0.013","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
+path=<tmp>/card/x.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
 path=<tmp>/card/x.png | detector_id=size | detector_version=3 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=exact_duplicate | detector_version=1 | category=exact_duplicate | score=0 | evidence={"group":"#3","role":"best"}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=first_value | detector_version=1 | category=document | score=0.0764949 | evidence={}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.110152 | evidence={"prompt":"a sticker","probability":"0.013","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
+path=<tmp>/device/DCIM/Camera/a.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
 path=<tmp>/device/DCIM/Camera/a.png | detector_id=size | detector_version=3 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=first_value | detector_version=1 | category=document | score=0.00105953 | evidence={}
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.111122 | evidence={"prompt":"a sticker","probability":"0.014","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0 | evidence={"group":"#5","role":"best","distance":"0","cosine":"1.000"}
+path=<tmp>/device/DCIM/Camera/d.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0 | evidence={"group":"#5","role":"best","distance":"0","cosine":"1.000"}
 path=<tmp>/device/DCIM/Camera/d.png | detector_id=size | detector_version=3 | category=blurry | score=0.54 | evidence={"width":"10","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=first_value | detector_version=1 | category=document | score=0.082597 | evidence={}
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.109794 | evidence={"prompt":"a sticker","probability":"0.012","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/e.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.928617 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.991"}
+path=<tmp>/device/DCIM/Camera/e.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.928617 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.991"}
 path=<tmp>/device/DCIM/Camera/e.png | detector_id=size | detector_version=3 | category=blurry | score=0.36 | evidence={"width":"9","mime":"image\/png"}
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=first_value | detector_version=1 | category=document | score=0.00105953 | evidence={}
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.111122 | evidence={"prompt":"a sticker","probability":"0.014","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=1 | evidence={"group":"#5","role":"inferior","distance":"0","cosine":"1.000"}
+path=<tmp>/device/DCIM/Camera/touched.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=1 | evidence={"group":"#5","role":"inferior","distance":"0","cosine":"1.000"}
 path=<tmp>/device/DCIM/Camera/touched.png | detector_id=size | detector_version=3 | category=blurry | score=0.54 | evidence={"width":"10","mime":"image\/png"}
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=first_value | detector_version=1 | category=document | score=0.082597 | evidence={}
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.109794 | evidence={"prompt":"a sticker","probability":"0.012","messaging_folder":"no","camera_exif":"no"}
-path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.928617 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.991"}
+path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.928617 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.991"}
 path=<tmp>/device/Pictures/Screenshots/Screenshot_1.png | detector_id=size | detector_version=3 | category=blurry | score=0.36 | evidence={"width":"9","mime":"image\/png"}
-path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=1 | evidence={"group":"#5","role":"inferior","distance":"0"}
+path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=1 | evidence={"group":"#5","role":"inferior","distance":"0"}
 path=<tmp>/device/WhatsApp/Media/WhatsApp Stickers/s.png | detector_id=size | detector_version=3 | category=blurry | score=0.54 | evidence={"width":"10","mime":"image\/png"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=exact_duplicate | detector_version=1 | category=exact_duplicate | score=1 | evidence={"group":"#3","role":"inferior"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=first_value | detector_version=1 | category=document | score=0.0764949 | evidence={}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=forwarded | detector_version=3 | category=forwarded | score=0.466091 | evidence={"prompt":"a sticker","probability":"0.013","messaging_folder":"yes","camera_exif":"no"}
-path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=5 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
+path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=near_duplicate | detector_version=6 | category=near_duplicate | score=0.949157 | evidence={"group":"#5","role":"inferior","distance":"30","cosine":"0.994"}
 path=<tmp>/device/WhatsApp/Media/a-copy.png | detector_id=size | detector_version=3 | category=blurry | score=0.18 | evidence={"width":"8","mime":"image\/png"}
 [videos]
 [scan failures]

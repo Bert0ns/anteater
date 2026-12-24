@@ -8,6 +8,7 @@ import android.media.MediaMetadataRetriever
 import io.github.bert0ns.anteater.metadata.UnreadableVideo
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
@@ -74,6 +75,18 @@ class FramesTest {
         for ((timeUs, color) in frames) {
             ShadowMediaMetadataRetriever.addFrame(source, timeUs, Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888).apply { eraseColor(color) })
         }
+    }
+
+    @Test
+    fun `the first frame is the keyframe a video starts on, and none when it starts between two`() {
+        val clip = video(mapOf(0L to Color.RED, 700_000L to Color.BLUE))
+        assertEquals(listOf(Color.RED), readFirstFrame(clip) { it.pixels.distinct() })
+
+        KeyframeExtractor.keyframesUs = listOf(FIRST_FRAME_MAX_MS * 1000L + 1, 700_000L)
+        assertNull(readFirstFrame(clip) { it })
+        // An edit list puts the keyframe before the cut at a negative time.
+        KeyframeExtractor.keyframesUs = listOf(-50_000L, 700_000L)
+        assertThrows(UnreadableVideo::class.java) { readFirstFrame(clip) { it } }
     }
 
     @Test

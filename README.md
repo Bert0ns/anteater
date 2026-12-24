@@ -57,7 +57,7 @@ Exact copies, similar copies and bursts open as groups. The app picks the best c
 The Videos tab of Clean has its own scan button ("Scan videos"), its own counts and its own total. Its first row, "Largest videos", lists every video you have not reviewed, biggest first. Below it are the categories that have a video detector:
 
 - **Exact copies.** Same size and content hash.
-- **Similar copies.** Videos of nearly the same length (within 100 ms) whose five PE-Core frame embeddings match. Every copy in a group matches the one that is kept. It finds the re-encoded copy WhatsApp keeps in `Sent` and keeps the camera original. It has a threshold of its own.
+- **Similar copies.** Videos of nearly the same length (within 100 ms) whose five PE-Core frame embeddings match and that start on the same frame, by its perceptual hash. Every copy in a group matches the one that is kept. It finds the re-encoded copy WhatsApp keeps in `Sent` and keeps the camera original. It has a threshold of its own.
 - **Blurry** and **Too dark or too bright.** The median over the five frames, with thresholds of their own.
 - **Forwarded.** Every video in a messaging app's folder, `Sent` included.
 - **Takes of one moment.** Camera videos that start within five minutes of the previous one's end, split where the frames differ. There is no best take, so nothing is preselected.
