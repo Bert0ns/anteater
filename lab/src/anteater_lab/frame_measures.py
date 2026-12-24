@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 
 from anteater_lab.detectors import blur, exposure, faces
-from anteater_lab.frames import read_frames
+from anteater_lab.frames import read_first_frame
 from anteater_lab.hashing import PHASH_DECODE_SIDE, first_frame_hash
 from anteater_lab.model import FrameMeasures
 
@@ -37,9 +37,9 @@ def measure_frame(image: Image.Image, runtime: faces.ModelRuntime | None = None)
 
 
 def hash_first_frame(path: Path) -> int:
-    """The hash of the frame a video starts with, its keyframe closest to time 0."""
-    [(_, frame)] = read_frames(path, [0])
-    return first_frame_hash(_gray(frame, PHASH_DECODE_SIDE))
+    """The hash of the frame a video starts on, or 0, a flat hash, when it starts on no keyframe."""
+    frame = read_first_frame(path)
+    return 0 if frame is None else first_frame_hash(_gray(frame, PHASH_DECODE_SIDE))
 
 
 def _gray(image: Image.Image, max_side: int) -> np.ndarray:

@@ -291,6 +291,8 @@ def main() -> int:
     android = collect(android_files, ANDROID_ID, ANDROID_VERSION, ANDROID_CONSTANT)
     lab |= prefixed("frames", (LAB / "frames.py").read_text(), LAB_CONSTANT)
     android |= prefixed("frames", (ANDROID / "frames/Frames.kt").read_text(), ANDROID_CONSTANT)
+    lab |= prefixed("hashing", (LAB / "hashing.py").read_text(), LAB_CONSTANT)
+    android |= prefixed("hashing", (ANDROID / "hashing/Hashing.kt").read_text(), ANDROID_CONSTANT)
     lab |= prefixed("sources", (LAB / "sources.py").read_text(), LAB_CONSTANT)
     android |= prefixed(
         "sources", (ANDROID / "sources/MediaSource.kt").read_text(), ANDROID_CONSTANT

@@ -38,5 +38,5 @@ internal fun measureFrame(frame: Argb, runtime: ModelRuntime = faceRuntime): Fra
     )
 }
 
-/** The hash of the frame a video starts with, its keyframe closest to time 0. */
-internal fun hashFirstFrame(file: File): ULong = readFrames(file, listOf(0)) { firstFrameHash(thumbnail(turnedLuminance(it, 1), PHASH_DECODE_SIDE)) }.values.single()
+/** The hash of the frame a video starts on, or 0, a flat hash, when it starts on no keyframe. */
+internal fun hashFirstFrame(file: File): ULong = readFirstFrame(file) { firstFrameHash(thumbnail(turnedLuminance(it, 1), PHASH_DECODE_SIDE)) } ?: 0uL
