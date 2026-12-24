@@ -183,6 +183,8 @@ data class ReviewState(
     val freeNow: FreeNow? = null,
     /** Ids of the groups skipped in the open category. They stay unreviewed and return when it is reopened. */
     val skipped: Set<String> = emptySet(),
+    /** How many pages were applied: the review goes to the top of the next one when it changes. */
+    val pageTurn: Int = 0,
     val loading: Boolean = false,
     val storageMap: List<Folder> = emptyList(),
     val retentionDays: Int = TrashRetention.DEFAULT_DAYS,
@@ -840,7 +842,7 @@ class ReviewViewModel @JvmOverloads constructor(
             return@load state.showing(pageFor(category, state), keepMarksOf = state).copy(favoriteAppeared = true)
         }
         val decision = review.applyPage(state.page, toTrash)
-        state.showing(pageFor(category, state)).copy(lastDecision = decision)
+        state.showing(pageFor(category, state)).copy(lastDecision = decision, pageTurn = state.pageTurn + 1)
     }
 
     /** Leaves the groups [ids] for later without deciding anything: their images stay unreviewed. */

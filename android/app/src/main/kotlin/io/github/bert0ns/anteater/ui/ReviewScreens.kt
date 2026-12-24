@@ -364,6 +364,8 @@ fun CategoryScreen(
     category: Category? = null,
     /** False while the phone is hot or in battery saver: the tiles that would play show the slideshow instead. */
     canPlay: Boolean = true,
+    /** Goes up when a page was applied, so the next one is told apart from the same page read again. */
+    pageTurn: Int = 0,
 ) {
     val videos = mediaType == MediaType.VIDEO
     // Files have no picture: rows and a full size view as in "Largest files".
@@ -429,9 +431,9 @@ fun CategoryScreen(
         }
         // A new grouping reorders the page: start at its top instead of in the middle of it.
         val grid = rememberLazyGridState()
-        LaunchedEffect(reviewOrder) { grid.scrollToItem(0) }
-        // So does the next page, or its first groups, already marked, would sit above the screen (#704). A page that only
-        // lost some groups keeps its place.
+        LaunchedEffect(reviewOrder, pageTurn) { grid.scrollToItem(0) }
+        // So does the next page, or its first groups, already marked, would sit above the screen (#704): the one after an apply,
+        // which can still hold a group of the last, and any page with other groups. One that only lost some keeps its place.
         val groups = page.map { it.id }.toSet()
         var shownGroups by remember { mutableStateOf(groups) }
         LaunchedEffect(groups) {

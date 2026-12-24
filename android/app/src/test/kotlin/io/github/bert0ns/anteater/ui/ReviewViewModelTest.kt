@@ -1065,6 +1065,7 @@ class ReviewViewModelTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(1, trash.moves.size)
+        assertEquals(1, model.state.value.pageTurn) // the screen goes to the top once
         assertEquals(PAGE_SIZE, model.state.value.lastDecision!!.trashed.size)
         assertEquals(listOf("/sdcard/b0.jpg"), paths(model))
         runBlocking { assertEquals(ReviewState.UNREVIEWED, app.index.reviewState("/sdcard/b0.jpg")) }

@@ -562,6 +562,7 @@ private fun AppContent(model: ReviewViewModel) {
                             mediaType = screen.mediaType,
                             category = screen.category,
                             canPlay = rememberCanPlay(screen.mediaType == MediaType.VIDEO),
+                            pageTurn = state.pageTurn,
                         )
                         is Screen.Trash -> TrashScreen(
                             state.trashed,
