@@ -362,9 +362,9 @@ internal fun sef(bytes: Bytes): Sef? {
 
 /**
  * Whether a compressed copy keeps the SEF entry [name] (§9). The capture time, the country code and the shooting mode
- * describe the shot, not its pixels, so they stay at any size. Revert's re-edit data and the Live focus entries (the
- * depth maps, their info and the other camera's image) are tied to the original's pixel grid, so they stay only when
- * the copy has the original's size ([sameSize]). Every other entry is dropped, since it may describe the original's
+ * describe the shot, not its pixels, so they stay at any size. The re-edit data behind Revert and "Copy edits", and the
+ * Live focus entries (the depth maps, their info, the other camera's image and the background effect) are tied to the
+ * original's pixel grid, so they stay only when the copy has the original's size ([sameSize]). Every other entry is dropped, since it may describe the original's
  * pixels or encoding, and a Motion Photo's video is never copied.
  */
 internal fun keepsSefEntry(name: String, sameSize: Boolean): Boolean = name in SEF_ANY_SIZE || (sameSize && SEF_SAME_SIZE.any { name.startsWith(it) })
@@ -372,7 +372,16 @@ internal fun keepsSefEntry(name: String, sameSize: Boolean): Boolean = name in S
 private val SEF_ANY_SIZE = setOf("Image_UTC_Data", "MCC_Data", "Camera_Capture_Mode_Info")
 
 /** Prefixes. `SingeShot_` is Samsung's own spelling of the single camera depth map's name. */
-private val SEF_SAME_SIZE = listOf("PhotoEditor_Re_Edit_Data", "Original_Path_Hash_Key", "DualShot_", "SingleShot_", "SingeShot_")
+private val SEF_SAME_SIZE = listOf(
+    "PhotoEditor_Re_Edit_Data",
+    "Copy_Available_Edit_Info",
+    "Original_Path_Hash_Key",
+    "DualShot_",
+    "SingleShot_",
+    "SingeShot_",
+    "Dual_Relighting_Bokeh_Info",
+    "Single_Relighting_Bokeh_Info",
+)
 
 /**
  * A SEF trailer with the entries of [bytes]' trailer that [keep] picks, each block copied byte for byte and in the
