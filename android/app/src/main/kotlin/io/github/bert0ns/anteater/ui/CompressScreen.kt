@@ -287,7 +287,7 @@ private fun BatchQueue(batches: List<Batch>, state: CompressState, progress: Sca
                         is BatchState.Running, is BatchState.WaitingForScan -> BatchProgress(shown, progress, { actions.onPause(id) }, panel)
                         is BatchState.Queued -> QueuedPanel(shown, { actions.onPause(id) }, panel)
                         is BatchState.Paused -> PausedPanel(shown, { actions.onResume(id) }, { actions.onScheduleResume(id, it) }, { actions.onEnd(id) }, panel)
-                        is BatchState.Scheduled -> ScheduledPanel(shown, { actions.onStartNow(id) }, { actions.onCancelSchedule(id) }, panel)
+                        is BatchState.Scheduled -> ScheduledPanel(shown, batch.mediaType == MediaType.VIDEO && !batteryExempt(), { actions.onStartNow(id) }, { actions.onCancelSchedule(id) }, panel)
                         is BatchState.Finished -> BatchResultPanel(shown.result, shown.favoritesLost, state.retentionDays, state.undoing, { onUndo(shown.result) }, { actions.onDismiss(id) }, panel)
                     }
                 }
@@ -861,23 +861,36 @@ private fun BatchProgress(batch: BatchState, progress: ScanProgress?, onPause: (
     }
 }
 
-/** "Schedule" with the scan's sheet, titled for a compression: the batch, or its resume, starts after the time picked (docs/design.md §9). */
+/**
+ * "Schedule" with the scan's sheet, titled for a compression: the batch, or its resume, starts after the time picked
+ * (docs/design.md §9). Then the system asks for the battery exemption if the app lacks it. The batch is scheduled whatever
+ * the user answers.
+ */
 @Composable
-private fun CompressScheduleButton(onSchedule: (BatchSchedule) -> Unit) = ScheduleButton(
-    stringResource(R.string.compress_schedule_title),
-    stringResource(R.string.compress_schedule_hint),
-    stringResource(R.string.compress_schedule_confirm),
-) { at, charging -> onSchedule(BatchSchedule(at, charging)) }
+private fun CompressScheduleButton(onSchedule: (BatchSchedule) -> Unit) {
+    val context = LocalContext.current
+    val exempt = batteryExempt()
+    val hint = stringResource(R.string.compress_schedule_hint)
+    ScheduleButton(
+        stringResource(R.string.compress_schedule_title),
+        if (exempt) hint else "$hint\n\n${stringResource(R.string.compress_schedule_battery)}",
+        stringResource(R.string.compress_schedule_confirm),
+    ) { at, charging ->
+        onSchedule(BatchSchedule(at, charging))
+        if (!exempt) askBatteryExemption(context)
+    }
+}
 
-/** A batch waiting for its time: when it starts, the files left, the saving so far once a run did some, Start now and Cancel. */
+/** A batch waiting for its time: when it starts, the files left, the saving so far once a run did some, Start now and Cancel. [mayRestart] warns that a video the system stops starts over. */
 @Composable
-private fun ScheduledPanel(batch: BatchState.Scheduled, onStartNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
+private fun ScheduledPanel(batch: BatchState.Scheduled, mayRestart: Boolean, onStartNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
     Column(modifier.readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(if (batch.charging) R.string.compress_scheduled_charging else R.string.compress_scheduled, scheduledTime(batch.at)), style = MaterialTheme.typography.titleMedium)
             val left = batch.total - batch.done
             Text(pluralStringResource(R.plurals.compress_scheduled_left, left, left, batch.total))
+            if (mayRestart) Text(stringResource(R.string.compress_scheduled_battery), style = MaterialTheme.typography.bodyMedium)
             if (batch.done > 0) {
                 LinearProgressIndicator(progress = { batch.done.toFloat() / batch.total }, Modifier.fillMaxWidth())
                 Text(stringResource(R.string.compress_saved, fileSize(batch.savedBytes)))
@@ -1160,7 +1173,7 @@ private fun BatchPreview() {
         BatchProgress(BatchState.Running(3, 12, 412_000_000, paused = true), null, {}, Modifier.heightIn(max = 300.dp))
         QueuedPanel(BatchState.Queued(0, 4, 0), {}, Modifier.heightIn(max = 200.dp))
         PausedPanel(BatchState.Paused(5, 12, 412_000_000), {}, {}, {}, Modifier.heightIn(max = 200.dp))
-        ScheduledPanel(BatchState.Scheduled(LocalTime.of(23, 0), true, 5, 12, 412_000_000), {}, {}, Modifier.heightIn(max = 200.dp))
+        ScheduledPanel(BatchState.Scheduled(LocalTime.of(23, 0), true, 5, 12, 412_000_000), true, {}, {}, Modifier.heightIn(max = 260.dp))
         BatchResultPanel(BatchResult(12, 10, mapOf(Refusal.NOT_SMALLER to 2), 1_300_000_000, emptyList()), 0, 30, false, {}, {}, Modifier.heightIn(max = 300.dp))
     }
 }

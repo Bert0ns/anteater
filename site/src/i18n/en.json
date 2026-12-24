@@ -292,7 +292,8 @@
       "FOREGROUND_SERVICE": "Lets a long scan finish, with a notification showing.",
       "FOREGROUND_SERVICE_DATA_SYNC": "The kind of background work a scan is.",
       "FOREGROUND_SERVICE_MEDIA_PROCESSING": "The same for a batch of compression, on Android 15 and newer.",
-      "POST_NOTIFICATIONS": "Shows the progress of a scan or a compression batch."
+      "POST_NOTIFICATIONS": "Shows the progress of a scan or a compression batch.",
+      "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS": "Keeps the phone from stopping a scheduled compression. Android asks you first, and if you say no the compression is still scheduled."
     },
     "missing": "Not asked for. The app cannot connect to a network.",
     "libraries": "Android libraries the app uses add a few small permissions of their own, such as keeping the phone awake during a scan, starting the daily scan again after a reboot and reading whether the phone is online. None of them lets the app connect.",
@@ -717,7 +718,7 @@
         {
           "id": "compress-schedule",
           "term": "Compress later",
-          "desc": "Schedule, next to the confirm button of the summary and on a paused batch, starts the work after a time you pick, today or tomorrow, once the battery is not low. It can wait for the charger too. Until then the page offers Start now and Cancel."
+          "desc": "Schedule, next to the confirm button of the summary and on a paused batch, starts the work after a time you pick, today or tomorrow, once the battery is not low. It can wait for the charger too. If Anteater is not allowed yet, Android asks whether it can always run in the background, so the phone does not stop the work. You can say no. Until the time comes the page offers Start now and Cancel."
         }
       ]
     },
