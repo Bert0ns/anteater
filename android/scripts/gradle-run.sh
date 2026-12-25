@@ -38,7 +38,6 @@ fi
 
 slots="${ANTEATER_GRADLE_SLOTS:-2}"
 workers="${ANTEATER_GRADLE_WORKERS:-4}"
-forks="${ANTEATER_TEST_FORKS:-2}"
 
 slot=""
 waited=0
@@ -61,5 +60,16 @@ while [[ -z "$slot" ]]; do
     fi
 done
 
+# The UI gallery renders in four parts. Its test JVMs stay under 2 GB, while those of the full suite grow to 3 GB, so
+# only a run of the gallery alone gets four, and only with enough memory left for a build in the other slot.
+forks="${ANTEATER_TEST_FORKS:-}"
+if [[ -z "$forks" ]]; then
+    forks=2
+    if [[ " $*" == *" -PuiGallery"* && "$*" == *UiGallery* ]] && awk '/^MemAvailable/ { exit !($2 >= 14 * 1024 * 1024) }' /proc/meminfo; then forks=4; fi
+fi
+
 cd "$android_dir"
-./gradlew --max-workers="$workers" -PtestForks="$forks" "$@"
+# Each worktree has its own daemon. A shared one belongs to the agent that started it, and ends with that agent's
+# session, in the middle of another worktree's build. It leaves after ten idle minutes, to give back its memory.
+./gradlew --max-workers="$workers" -PtestForks="$forks" \
+    -Dorg.gradle.daemon.registry.base="$android_dir/.gradle/daemon" -Dorg.gradle.daemon.idletimeout=600000 "$@"
