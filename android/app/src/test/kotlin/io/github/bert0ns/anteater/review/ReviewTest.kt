@@ -2149,7 +2149,7 @@ class ReviewTest {
         File(b.path).writeText("new file with same name")
 
         val restored = rev.restoreItems(appTrash.trashed())
-        assertEquals(listOf(a), restored.restored.map { it.original })
+        assertEquals(listOf(a), restored.restored.map { it.item.original })
         assertEquals(listOf(b), restored.failed.map { it.original })
         assertEquals(ReviewState.KEPT, index.reviewState(a.path))
         assertEquals(ReviewState.TRASHED, index.reviewState(b.path))
@@ -2166,10 +2166,59 @@ class ReviewTest {
 
         // Restore a again, then simulate process death (new Review over the same index and trash, no in-memory Undo).
         val secondRestore = rev.restoreItems(listOf(storedA))
-        assertEquals(listOf(a), secondRestore.restored.map { it.original })
+        assertEquals(listOf(a), secondRestore.restored.map { it.item.original })
         val afterRestart = Review(index, appTrash)
         assertTrue(File(a.path).isFile)
         assertEquals(ReviewState.KEPT, index.reviewState(a.path))
         assertEquals(listOf(b), afterRestart.trashed().map { it.original })
+    }
+
+    @Test
+    fun `undoing a restored compressed original restores same-path and PNG-to-WebP index rows`() = runBlocking {
+        val appTrash = AppTrash({ listOf(volume) })
+        val rev = Review(index, appTrash)
+
+        // Same-path JPEG compression.
+        val jpgFile = File(volume, "DCIM/photo.jpg").apply {
+            parentFile!!.mkdirs()
+            writeText("0".repeat(4000))
+        }
+        val jpgOrig = jpgFile.toMediaRef()
+        index.record(jpgOrig)
+        index.setReviewState(jpgOrig.path, ReviewState.KEPT)
+        val jpgCopyFile = copyFileFor(jpgFile, MediaType.IMAGE, "jpg").apply { writeText("1".repeat(1000)) }
+        val jpgSwap = appTrash.replaceWithCopy(jpgOrig, jpgCopyFile) as Swap.Swapped
+        index.record(jpgSwap.copy)
+
+        val jpgItem = appTrash.trashed().single { it.original.path == jpgOrig.path }
+        val jpgRestore = rev.restoreItems(listOf(jpgItem))
+        assertEquals(4000L, index.media(jpgOrig.path)!!.size)
+
+        assertTrue(rev.undoRestore(jpgRestore).isEmpty())
+        assertEquals(1000L, File(jpgOrig.path).length())
+        assertEquals(1000L, index.media(jpgOrig.path)!!.size)
+        assertEquals(ReviewState.KEPT, index.reviewState(jpgOrig.path))
+
+        // Cross-path PNG -> WebP compression.
+        val pngFile = File(volume, "DCIM/shot.png").apply {
+            parentFile!!.mkdirs()
+            writeText("0".repeat(5000))
+        }
+        val pngOrig = pngFile.toMediaRef()
+        index.record(pngOrig)
+        val webpTarget = File(volume, "DCIM/shot.webp")
+        val webpCopyFile = copyFileFor(pngFile, MediaType.IMAGE, "webp").apply { writeText("1".repeat(1200)) }
+        val pngSwap = appTrash.replaceWithCopy(pngOrig, webpCopyFile, webpTarget) as Swap.Swapped
+        index.record(pngSwap.copy)
+        index.setReviewState(pngSwap.copy.path, ReviewState.KEPT)
+
+        val pngItem = appTrash.trashed().single { it.original.path == pngOrig.path }
+        val pngRestore = rev.restoreItems(listOf(pngItem))
+        assertEquals(ReviewState.TRASHED, index.reviewState(webpTarget.path))
+
+        assertTrue(rev.undoRestore(pngRestore).isEmpty())
+        assertTrue(webpTarget.isFile)
+        assertEquals(1200L, index.media(webpTarget.path)!!.size)
+        assertEquals(ReviewState.KEPT, index.reviewState(webpTarget.path))
     }
 }

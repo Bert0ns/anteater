@@ -80,6 +80,15 @@ val TrashedImage.awayFromItsVolume: Boolean
         return !File(original.path).canonicalPath.startsWith(volume.canonicalPath + File.separator)
     }
 
+/** One item restored from the trash, with what the restore displaced or took back so Undo can put it back cleanly. */
+data class RestoredItem(
+    val item: TrashedImage,
+    /** The compressed copy moved to the trash by this restore, or null if none was displaced. */
+    val displacedCopy: TrashedImage? = null,
+    /** The day whose freed-space saving this restore took back, or null if none. */
+    val takenBackOn: LocalDate? = null,
+)
+
 interface Trash {
     /**
      * Moves images to the trash. Returns the item each moved image became: a file gone or changed since its scan stays
@@ -91,10 +100,30 @@ interface Trash {
      * Moves files back to the trash while keeping their original [TrashedImage.trashedAt] and [TrashedImage.seenAt],
      * so undoing a restore does not restart the retention clock (docs/design.md §9).
      */
-    suspend fun moveToTrashKeepingDates(items: List<TrashedImage>): List<TrashedImage> = moveToTrash(items.map { it.original })
+    suspend fun moveToTrashKeepingDates(items: List<TrashedImage>): List<TrashedImage>
 
     /** Moves images back to their original path. Returns the ones restored: an occupied path is never overwritten. */
     suspend fun restore(images: List<MediaRef>): List<MediaRef>
+
+    /**
+     * Restores exact trash [items] (by their file in the trash so twins sharing an original never collide) and records
+     * any compressed copy displaced or saving taken back, for Undo.
+     */
+    suspend fun restoreItems(items: List<TrashedImage>): List<RestoredItem> {
+        val restored = restore(items.map { it.original }).groupingBy { it }.eachCount().toMutableMap()
+        return items.mapNotNull { item ->
+            val left = restored[item.original] ?: 0
+            if (left > 0) {
+                restored[item.original] = left - 1
+                RestoredItem(item)
+            } else {
+                null
+            }
+        }
+    }
+
+    /** Undoes a restore: moves [restored] back to the trash keeping their dates and puts back only copies that restore displaced. */
+    suspend fun undoRestoreItems(restored: List<RestoredItem>): List<TrashedImage> = moveToTrashKeepingDates(restored.map { it.item })
 
     suspend fun trashed(): List<TrashedImage>
 
@@ -175,30 +204,42 @@ class AppTrash(
         moved
     }
 
-    override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>): List<TrashedImage> = io {
-        val flagged = flagged(items.map { it.original }.filter { it.mediaType in PHOTOS_AND_VIDEOS }.map { it.path })
-        val trashedByOriginal = if (items.any { it.compressedCopy != null }) items().associateBy { it.original } else emptyMap()
+    override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>): List<TrashedImage> = undoRestoreItems(items.map { RestoredItem(it) })
+
+    override suspend fun undoRestoreItems(restored: List<RestoredItem>): List<TrashedImage> = io {
+        val flagged = flagged(restored.map { it.item.original }.filter { it.mediaType in PHOTOS_AND_VIDEOS }.map { it.path })
         val touched = mutableListOf<String>()
-        val moved = items.mapNotNull { item ->
+        val recounted = mutableListOf<Freed>()
+        val moved = restored.mapNotNull { entry ->
+            val item = entry.item
             val image = item.original
             val favorite = item.favorite || image.path in flagged
             val folder = move(image, compressedCopy = item.compressedCopy, favorite = favorite, now = item.trashedAt, seenAt = item.seenAt)
                 ?: return@mapNotNull null
             touched += image.path
-            val copy = item.compressedCopy
-            if (copy != null) {
-                // Restoring a compressed original moved its copy into the trash; put the copy back if it is still there.
-                val copyItem = trashedByOriginal[copy]
-                val copyTarget = File(copy.path)
-                if (copyItem != null && !copyTarget.exists() && rootOf(copyTarget)?.canonicalFile == copyItem.file.parentFile?.parentFile?.canonicalFile) {
+            val displaced = entry.displacedCopy
+            if (displaced != null) {
+                // Only put back the copy that this restore itself displaced, never a copy already in the trash before it.
+                val copyTarget = File(displaced.original.path)
+                if (!copyTarget.exists() && rootOf(copyTarget)?.canonicalFile == displaced.file.parentFile?.parentFile?.canonicalFile) {
                     synchronized(deleting) {
-                        if (copyItem.file.isFile) {
+                        if (displaced.file.isFile) {
                             copyTarget.parentFile?.mkdirs()
-                            if (runCatching { mover(copyItem.file, copyTarget) }.isSuccess) {
-                                deleteItem(copyItem.file.parentFile!!)
-                                touched += copy.path
+                            if (runCatching { mover(displaced.file, copyTarget) }.isSuccess) {
+                                deleteItem(displaced.file.parentFile!!)
+                                touched += displaced.original.path
                             }
                         }
+                    }
+                }
+            }
+            val takenBackOn = entry.takenBackOn
+            val copy = item.compressedCopy
+            if (takenBackOn != null && copy != null) {
+                synchronized(deleting) {
+                    if (folder.isDirectory) {
+                        markCounted(folder, takenBackOn)
+                        recounted += Freed(takenBackOn, FreedKind.compressed(image.mediaType), saving(image, copy))
                     }
                 }
             }
@@ -213,6 +254,7 @@ class AppTrash(
             )
         }
         changed(touched.distinct())
+        tell(recounted)
         moved
     }
 
@@ -221,47 +263,74 @@ class AppTrash(
      * deleted. A file at the path that is not that copy is never moved or overwritten, and the original stays.
      */
     override suspend fun restore(images: List<MediaRef>): List<MediaRef> {
-        val (restored, favorites) = io { restoreFiles(images) }
+        val (restored, favorites) = io {
+            val all = items()
+            val byOriginal = all.associateBy { it.original }
+            restoreEntries(images.mapNotNull { byOriginal[it] }, all)
+        }
+        if (favorites.isNotEmpty()) restoredFavorites(favorites)
+        return restored.map { it.item.original }
+    }
+
+    override suspend fun restoreItems(items: List<TrashedImage>): List<RestoredItem> {
+        val (restored, favorites) = io {
+            val all = items()
+            val byFile = all.associateBy { it.file.path }
+            restoreEntries(items.mapNotNull { byFile[it.file.path] }, all)
+        }
         if (favorites.isNotEmpty()) restoredFavorites(favorites)
         return restored
     }
 
-    /** The images put back, and the paths among them that were favourites. */
-    private suspend fun restoreFiles(images: List<MediaRef>): Pair<List<MediaRef>, List<String>> {
-        val byOriginal = items().associateBy { it.original }
+    /** Restores exact trash [entries], returning each [RestoredItem] and the paths among them that were favourites. */
+    private fun restoreEntries(entries: List<TrashedImage>, allItems: List<TrashedImage>): Pair<List<RestoredItem>, List<String>> {
+        val byOriginal = allItems.associateBy { it.original }
         val takenBack = mutableListOf<Freed>()
-        val restored = images.filter { image ->
-            val item = byOriginal[image] ?: return@filter false
+        val restored = entries.mapNotNull { item ->
+            val image = item.original
             val target = File(image.path)
             // Files.move copies across volumes, and a 900 MB video must come back by rename or not at all.
-            if (rootOf(target)?.canonicalFile != item.file.parentFile?.parentFile?.canonicalFile) return@filter false
+            if (rootOf(target)?.canonicalFile != item.file.parentFile?.parentFile?.canonicalFile) return@mapNotNull null
             val copy = item.compressedCopy
             val copyTarget = copy?.let { File(it.path) }
             val copyFavorite = copy != null && copyTarget!!.exists() && flagged(listOf(copy.path)).isNotEmpty()
             synchronized(deleting) {
-                if (!item.file.isFile) return@synchronized false
-                val copyFolder = if (copy != null && copyTarget!!.exists()) move(copy, favorite = copyFavorite) ?: return@synchronized false else null
+                if (!item.file.isFile) return@synchronized null
+                val now = clock.instant()
+                val copyFolder = if (copy != null && copyTarget!!.exists()) move(copy, favorite = copyFavorite, now = now) ?: return@synchronized null else null
                 target.parentFile?.mkdirs()
                 val moved = runCatching { mover(item.file, target) }.isSuccess
                 if (moved) {
                     val countedOn = countedOn(item)
+                    var takenBackOn: LocalDate? = null
                     if (copy != null) {
-                        if (countedOn != null) takenBack += Freed(countedOn, FreedKind.compressed(image.mediaType), -saving(image, copy))
+                        if (countedOn != null) {
+                            takenBack += Freed(countedOn, FreedKind.compressed(image.mediaType), -saving(image, copy))
+                            takenBackOn = countedOn
+                        }
                         // The copy in the trash, sent there now or before, frees nothing: the user has the original again.
                         (copyFolder ?: byOriginal[copy]?.file?.parentFile)?.let {
                             if (it.isDirectory) markCounted(it, day(clock.instant()))
                         }
                     }
                     deleteItem(item.file.parentFile!!)
-                } else if (copyFolder != null && runCatching { mover(File(copyFolder, copyTarget!!.name), copyTarget) }.isSuccess) {
-                    deleteItem(copyFolder)
+                    val displacedCopy = if (copy != null && copyFolder != null) {
+                        TrashedImage(copy, now, File(copyFolder, copyTarget!!.name), now + retention(), now, favorite = copyFavorite)
+                    } else {
+                        null
+                    }
+                    RestoredItem(item, displacedCopy, takenBackOn)
+                } else {
+                    if (copyFolder != null && runCatching { mover(File(copyFolder, copyTarget!!.name), copyTarget) }.isSuccess) {
+                        deleteItem(copyFolder)
+                    }
+                    null
                 }
-                moved
             }
         }
-        changed(restored.flatMap { image -> listOfNotNull(image.path, byOriginal[image]?.compressedCopy?.path) }.distinct())
+        changed(restored.flatMap { entry -> listOfNotNull(entry.item.original.path, entry.item.compressedCopy?.path) }.distinct())
         tell(takenBack)
-        return restored to restored.filter { byOriginal.getValue(it).favorite }.map { it.path }
+        return restored to restored.filter { it.item.favorite }.map { it.item.original.path }
     }
 
     /**
