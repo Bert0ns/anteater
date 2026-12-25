@@ -607,6 +607,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 onOpenSpaceFreed = model::openSpaceFreed,
                                 openDay = state.trashDay,
                                 onOpenDay = model::openTrashDay,
+                                onTouchDay = model::touchTrashDay,
                                 activeTab = state.trashTab,
                                 onSelectTab = model::selectTrashTab,
                                 onClearSelection = model::clearTrashSelection,
@@ -614,6 +615,10 @@ private fun AppContent(model: ReviewViewModel) {
                                 onTogglePanelFolded = model::togglePanelFolded,
                                 onBack = model::back,
                                 snackbar = snackbar,
+                                days = state.trashDays,
+                                expiry = state.trashExpiry,
+                                today = state.trashToday,
+                                onClockChange = model::refreshTrashClock,
                             )
                             Screen.Settings -> SettingsScreen(
                                 modifier = Modifier.readableWidth(),

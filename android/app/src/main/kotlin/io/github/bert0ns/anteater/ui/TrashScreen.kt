@@ -1,7 +1,10 @@
 // The trash grouped by day (docs/design.md §8, §9): what is about to go away, and the way back.
 package io.github.bert0ns.anteater.ui
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.text.format.DateFormat
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
@@ -23,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -38,6 +40,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -61,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -87,18 +91,21 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.files.fileKind
 import io.github.bert0ns.anteater.model.MediaType
@@ -133,6 +140,7 @@ fun TrashScreen(
     onOpenSpaceFreed: (() -> Unit)? = null,
     openDay: LocalDate? = null,
     onOpenDay: (LocalDate?) -> Unit = {},
+    onTouchDay: (LocalDate) -> Unit = onOpenDay,
     activeTab: TrashDayTab = TrashDayTab.ALL,
     onSelectTab: (TrashDayTab) -> Unit = {},
     onClearSelection: () -> Unit = {},
@@ -141,14 +149,36 @@ fun TrashScreen(
     onBack: () -> Unit = {},
     snackbar: SnackbarHostState? = null,
     openFold: Boolean = isOpenFold(),
-    now: Instant = Instant.now(),
+    days: List<TrashDay>? = null,
+    expiry: EarliestExpiry? = null,
+    today: LocalDate? = null,
+    onClockChange: (() -> Unit)? = null,
+    now: Instant? = null,
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
     val context = LocalContext.current
     val locale = LocalLocale.current.platformLocale
-    val today = remember(now, zone) { now.atZone(zone).toLocalDate() }
-    val days = remember(trashed, now, zone) { groupTrashByDay(trashed, now, zone) }
-    val expiry = remember(trashed, zone) { earliestExpiry(trashed, zone) }
+    val clockInstant = remember(now) { now ?: Instant.now() }
+    val resolvedToday = remember(today, clockInstant, zone) { today ?: clockInstant.atZone(zone).toLocalDate() }
+    val resolvedDays = days ?: remember(trashed, clockInstant, zone) { groupTrashByDay(trashed, clockInstant, zone) }
+    val resolvedExpiry = if (days != null) expiry else remember(trashed, zone) { earliestExpiry(trashed, zone) }
+    if (onClockChange != null) {
+        val latestOnClockChange by rememberUpdatedState(onClockChange)
+        DisposableEffect(context) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    latestOnClockChange()
+                }
+            }
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_DATE_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_TIME_CHANGED)
+            }
+            context.registerReceiver(receiver, filter)
+            onDispose { runCatching { context.unregisterReceiver(receiver) } }
+        }
+    }
     var confirmDeleteTargets by remember { mutableStateOf<List<TrashedImage>?>(null) }
     var fullSize by remember { mutableStateOf<TrashedImage?>(null) }
     val audio = rememberAudioPlayback(advance = true)
@@ -163,7 +193,7 @@ fun TrashScreen(
     }
 
     // Empty or loading states.
-    if (days.isEmpty()) {
+    if (resolvedDays.isEmpty()) {
         FoldPageActions(emptyList())
         Column(modifier.fillMaxSize().then(if (!openFold) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)) {
             if (!openFold) {
@@ -197,8 +227,8 @@ fun TrashScreen(
     }
 
     // Movable detail pane so opening, closing or rotating the Fold keeps the active day's grid scroll and full-size viewer.
-    val activeDayForDetail = remember(days, openDay) {
-        days.firstOrNull { it.date == openDay } ?: days.first()
+    val activeDayForDetail = remember(resolvedDays, openDay) {
+        resolvedDays.firstOrNull { it.date == openDay } ?: resolvedDays.first()
     }
     val effectiveTab = remember(activeDayForDetail, activeTab) {
         if (activeTab in activeDayForDetail.availableTabs) activeTab else activeDayForDetail.availableTabs.first()
@@ -213,11 +243,11 @@ fun TrashScreen(
 
     val latestTrashed by rememberUpdatedState(trashed)
     val latestSelected by rememberUpdatedState(selected)
-    val latestOpenDay by rememberUpdatedState(openDay)
-    val latestToday by rememberUpdatedState(today)
+    val latestToday by rememberUpdatedState(resolvedToday)
     val latestLocale by rememberUpdatedState(locale)
     val latestSnackbar by rememberUpdatedState(snackbar)
     val latestOnOpenDay by rememberUpdatedState(onOpenDay)
+    val latestOnTouchDay by rememberUpdatedState(onTouchDay)
     val latestOnSelectTab by rememberUpdatedState(onSelectTab)
     val latestOnSelect by rememberUpdatedState(onSelect)
     val latestOnSelectAll by rememberUpdatedState(onSelectAll)
@@ -243,12 +273,18 @@ fun TrashScreen(
                     audio.stop()
                     latestOnOpenDay(null)
                 },
-                onSelectTab = latestOnSelectTab,
+                onSelectTab = { nextTab ->
+                    if (isFold) latestOnTouchDay(day.date)
+                    latestOnSelectTab(nextTab)
+                },
                 onSelect = { item ->
-                    if (isFold && latestOpenDay == null) latestOnOpenDay(day.date)
+                    if (isFold) latestOnTouchDay(day.date)
                     latestOnSelect(item)
                 },
-                onSelectAll = latestOnSelectAll,
+                onSelectAll = { items, select ->
+                    if (isFold) latestOnTouchDay(day.date)
+                    latestOnSelectAll(items, select)
+                },
                 onClearSelection = latestOnClearSelection,
                 onRestore = { items ->
                     letGo(items)
@@ -260,7 +296,7 @@ fun TrashScreen(
                     fullSize = item
                 },
                 onScrolled = {
-                    if (isFold && latestOpenDay == null) latestOnOpenDay(day.date)
+                    if (isFold) latestOnTouchDay(day.date)
                 },
             )
         }
@@ -292,26 +328,28 @@ fun TrashScreen(
             },
             panelSubheader = { folded, openAlpha ->
                 if (folded) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             totalSize,
                             Modifier.padding(vertical = 12.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.bodyMedium.fontSize),
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(Modifier.padding(horizontal = 4.dp))
                     }
                 } else {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).alpha(openAlpha)) {
-                        if (expiry != null) {
+                        if (resolvedExpiry != null) {
                             Text(
                                 pluralStringResource(
                                     R.plurals.trash_first_deleted,
-                                    expiry.count,
-                                    expiry.count,
-                                    formatDayMonth(expiry.date, today, locale),
+                                    resolvedExpiry.count,
+                                    resolvedExpiry.count,
+                                    formatDayMonth(resolvedExpiry.date, resolvedToday, locale),
                                 ),
                                 Modifier.padding(vertical = 10.dp),
                                 style = MaterialTheme.typography.bodySmall,
@@ -327,10 +365,10 @@ fun TrashScreen(
                     Modifier
                         .fillMaxSize()
                         .padding(vertical = 6.dp)
-                        .semantics { collectionInfo = CollectionInfo(rowCount = days.size, columnCount = 1) },
+                        .semantics { collectionInfo = CollectionInfo(rowCount = resolvedDays.size, columnCount = 1) },
                 ) {
-                    itemsIndexed(days, key = { _, day -> day.date.toString() }) { index, day ->
-                        val title = formatDayTitle(context, day.date, today, locale)
+                    itemsIndexed(resolvedDays, key = { _, day -> day.date.toString() }) { index, day ->
+                        val title = formatDayTitle(context, day.date, resolvedToday, locale)
                         val countText = pluralStringResource(R.plurals.trash_section_files, day.items.size, day.items.size)
                         val sizeText = Formatter.formatShortFileSize(context, day.totalBytes)
                         val daysLeftText = pluralStringResource(R.plurals.trash_tile_days_left, day.daysLeft.toInt(), day.daysLeft)
@@ -392,10 +430,10 @@ fun TrashScreen(
         }
     } else {
         TrashOverview(
-            days = days,
+            days = resolvedDays,
             totalBytes = trashed.sumOf { it.original.size },
-            expiry = expiry,
-            today = today,
+            expiry = resolvedExpiry,
+            today = resolvedToday,
             locale = locale,
             snackbar = snackbar,
             onBack = onBack,
@@ -456,8 +494,11 @@ fun TrashScreen(
             start = start,
             tabItems = currentTabItems,
             selected = selected,
-            now = now,
-            onSelect = onSelect,
+            now = clockInstant,
+            onSelect = { item ->
+                if (openFold) onTouchDay(activeDayForDetail.date)
+                onSelect(item)
+            },
             onClose = { fullSize = null },
         )
     }
@@ -658,8 +699,8 @@ private fun TrashDayBlock(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onOpen)
-                .clearAndSetSemantics {},
+                .clearAndSetSemantics {}
+                .clickable(onClick = onOpen),
             horizontalArrangement = Arrangement.spacedBy(Spacing.tile),
         ) {
             preview.forEachIndexed { index, item ->
@@ -731,7 +772,6 @@ private fun TrashDayPanelThumb(day: TrashDay, folded: Boolean) {
                 Modifier
                     .size(40.dp)
                     .align(Alignment.BottomStart)
-                    .offset(x = 0.dp, y = 0.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(palette.card)
                     .padding(1.dp)
@@ -808,11 +848,38 @@ private fun TrashDayDetail(
     var menuOpen by remember { mutableStateOf(false) }
     val allSelected = tabItems.isNotEmpty() && tabItems.all { it.file.path in selected }
 
+    val overflowMenu: @Composable () -> Unit = {
+        Box {
+            IconButton({ menuOpen = true }) {
+                Icon(Icons.Filled.MoreVert, stringResource(R.string.trash_more_options))
+            }
+            DropdownMenu(menuOpen, { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (allSelected) R.string.deselect_all else R.string.select_all)) },
+                    onClick = {
+                        menuOpen = false
+                        onSelectAll(tabItems, !allSelected)
+                    },
+                )
+                if (selected.isEmpty() && !openFold && tabItems.isNotEmpty()) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.restore, tabItems.size)) },
+                        onClick = {
+                            menuOpen = false
+                            onRestore(tabItems)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         val barWindowInsets = if (openFold) WindowInsets(0, 0, 0, 0) else WindowInsets.statusBars
         if (selected.isNotEmpty()) {
             val selCount = pluralStringResource(R.plurals.trash_section_files, selectedTargets.size, selectedTargets.size)
             val selSize = Formatter.formatShortFileSize(context, selectedTargets.sumOf { it.original.size })
+            val selAnnounced = pluralStringResource(R.plurals.trash_selection_announced, selectedTargets.size, selectedTargets.size, selSize)
             TopAppBar(
                 windowInsets = barWindowInsets,
                 navigationIcon = {
@@ -823,27 +890,16 @@ private fun TrashDayDetail(
                 title = {
                     Text(
                         stringResource(R.string.trash_selection_summary, selCount, selSize),
+                        Modifier.semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            contentDescription = selAnnounced
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                actions = {
-                    Box {
-                        IconButton({ menuOpen = true }) {
-                            Icon(Icons.Filled.MoreVert, stringResource(R.string.trash_more_options))
-                        }
-                        DropdownMenu(menuOpen, { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(if (allSelected) R.string.deselect_all else R.string.select_all)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onSelectAll(tabItems, !allSelected)
-                                },
-                            )
-                        }
-                    }
-                },
+                actions = { overflowMenu() },
             )
         } else {
             TopAppBar(
@@ -861,31 +917,7 @@ private fun TrashDayDetail(
                         Text(daySummary, style = MaterialTheme.typography.bodySmall, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
-                actions = {
-                    Box {
-                        IconButton({ menuOpen = true }) {
-                            Icon(Icons.Filled.MoreVert, stringResource(R.string.trash_more_options))
-                        }
-                        DropdownMenu(menuOpen, { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(if (allSelected) R.string.deselect_all else R.string.select_all)) },
-                                onClick = {
-                                    menuOpen = false
-                                    onSelectAll(tabItems, !allSelected)
-                                },
-                            )
-                            if (!openFold && tabItems.isNotEmpty()) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.restore, tabItems.size)) },
-                                    onClick = {
-                                        menuOpen = false
-                                        onRestore(tabItems)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
+                actions = { overflowMenu() },
             )
         }
 
@@ -1092,13 +1124,13 @@ private fun LazyGridScope.trashMediaTiles(
                     .padding(MarkInset)
                     .clearAndSetSemantics {},
             )
-            // Expand button: 48 dp target inside the tile so tapping it opens full size without toggling selection.
+            // Expand button: 48 dp target inside the tile; clearAndSetSemantics before clickable so TalkBack keeps one stop per tile.
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
                     .size(48.dp)
-                    .clickable(onClick = { onOpenFullSize(item) })
-                    .clearAndSetSemantics {},
+                    .clearAndSetSemantics {}
+                    .clickable(onClick = { onOpenFullSize(item) }),
                 Alignment.BottomEnd,
             ) {
                 Box(
@@ -1191,9 +1223,12 @@ private fun LazyGridScope.trashFileRows(
                 Spacer(Modifier.width(8.dp))
                 SelectedCheck()
             } else {
-                IconButton(
-                    onClick = { onOpenFullSize(item) },
-                    modifier = Modifier.clearAndSetSemantics {},
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clearAndSetSemantics {}
+                        .clickable(onClick = { onOpenFullSize(item) }),
+                    Alignment.Center,
                 ) {
                     Icon(ExpandIcon, null, Modifier.size(20.dp), tint = palette.muted)
                 }

@@ -223,6 +223,11 @@
     <string name="trash_tab_all">Tutto</string>
     <string name="trash_audio_and_files">Audio e file</string>
     <string name="trash_selection_summary">%1$s · %2$s</string>
+    <plurals name="trash_selection_announced">
+        <item quantity="one">%1$d file selezionato, %2$s</item>
+        <item quantity="other">%1$d file selezionati, %2$s</item>
+        <item quantity="many">%1$d di file selezionati, %2$s</item>
+    </plurals>
     <string name="trash_clear_selection">Annulla selezione</string>
     <string name="trash_more_options">Altre opzioni</string>
     <string name="trash_empty_spoken">Svuota il cestino, %1$s</string>

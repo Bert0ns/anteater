@@ -6,7 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -29,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
@@ -486,5 +490,163 @@ class TrashScreenTest {
         compose.onNodeWithText("The trash is empty").assertIsDisplayed()
         compose.onAllNodesWithTag("foldPanel").assertCountEquals(0)
         compose.onAllNodesWithTag("foldBottomBar").assertCountEquals(0)
+    }
+
+    @Test
+    fun `no clickable node in trash overview or open day is unnamed for TalkBack`() {
+        val todayItem = TrashedImage(MediaRef("/sdcard/DCIM/today.jpg", 2_000_000, 0), now, File("/sdcard/.anteater-trash/t/today.jpg"), now + Duration.ofDays(30))
+        var openDay by mutableStateOf<LocalDate?>(null)
+        compose.setContent {
+            AnteaterTheme {
+                TrashScreen(
+                    trashed = listOf(todayItem) + trashed + pdf,
+                    selected = emptySet(),
+                    onSelect = {},
+                    onSelectAll = { _, _ -> },
+                    onRestore = {},
+                    onDelete = {},
+                    openDay = openDay,
+                    onOpenDay = { openDay = it },
+                    openFold = false,
+                    now = now,
+                    zone = zone,
+                )
+            }
+        }
+
+        fun assertAllClickablesNamed(where: String) {
+            for (node in compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()) {
+                val desc = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString("")
+                val text = node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("") { it.text }
+                assertTrue("unnamed clickable node in $where: ${node.config}", desc.isNotBlank() || text.isNotBlank())
+            }
+        }
+
+        assertAllClickablesNamed("overview")
+        openDay = day1Date
+        compose.waitForIdle()
+        assertAllClickablesNamed("open day")
+    }
+
+    @Test
+    fun `selection across tabs of one day shows combined count and size in Delete confirmation and announces total`() {
+        compose.setContent {
+            AnteaterTheme {
+                var selected by remember { mutableStateOf(emptySet<String>()) }
+                var tab by remember { mutableStateOf(TrashDayTab.PHOTOS) }
+                TrashScreen(
+                    trashed = listOf(trashed[0], clip),
+                    selected = selected,
+                    onSelect = { selected = if (it.file.path in selected) selected - it.file.path else selected + it.file.path },
+                    onSelectAll = { _, _ -> },
+                    onRestore = {},
+                    onDelete = {},
+                    openDay = day1Date,
+                    activeTab = tab,
+                    onSelectTab = { tab = it },
+                    openFold = false,
+                    now = now,
+                    zone = zone,
+                )
+            }
+        }
+
+        // Select 1 photo (1 MB), switch to Videos, select 1 video (412 MB).
+        compose.onNodeWithContentDescription("a.jpg", substring = true).performClick()
+        val liveNode = compose.onNodeWithContentDescription("1 file selected", substring = true).fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, liveNode.config.getOrNull(SemanticsProperties.LiveRegion))
+
+        compose.onNodeWithContentDescription("Videos, 1").performClick()
+        compose.onNodeWithContentDescription("clip.mp4", substring = true).performClick()
+
+        // Delete 2 confirmation names both files and their combined size (413 MB).
+        compose.onNodeWithText("Delete 2").performClick()
+        compose.onNodeWithText("Delete 2 files for good?").assertExists()
+        compose.onNodeWithText("This frees 413 MB and cannot be undone.").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `folded panel at font scale 1_5 keeps the unit of the total size visible`() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.5f)
+        compose.setContent {
+            AnteaterTheme {
+                FoldScaffold(destinations = emptyList()) {
+                    TrashScreen(
+                        trashed = listOf(clip),
+                        selected = emptySet(),
+                        onSelect = {},
+                        onSelectAll = { _, _ -> },
+                        onRestore = {},
+                        onDelete = {},
+                        panelFolded = true,
+                        openFold = true,
+                        now = now,
+                        zone = zone,
+                    )
+                }
+            }
+        }
+
+        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        compose.onNodeWithText("412 MB").assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals("folded total must not ellipsize", false, layouts.single().hasVisualOverflow)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `first tap, scroll and tab switch on open Fold when trashDay is null keep selection and tab`() {
+        val photos = (0 until 40).map { i ->
+            TrashedImage(MediaRef("/sdcard/DCIM/P_%02d.jpg".format(i), 1_000_000, 0), day1, File("/sdcard/.anteater-trash/p/$i.jpg"), day1 + Duration.ofDays(30))
+        }
+        val all = photos + clip
+        compose.setContent {
+            AnteaterTheme {
+                var selected by remember { mutableStateOf(emptySet<String>()) }
+                var openDay by remember { mutableStateOf<LocalDate?>(null) }
+                var tab by remember { mutableStateOf(TrashDayTab.ALL) }
+                FoldScaffold(destinations = emptyList()) {
+                    TrashScreen(
+                        trashed = all,
+                        selected = selected,
+                        onSelect = { selected = if (it.file.path in selected) selected - it.file.path else selected + it.file.path },
+                        onSelectAll = { items, select ->
+                            val paths = items.map { it.file.path }.toSet()
+                            selected = if (select) selected + paths else selected - paths
+                        },
+                        onRestore = {},
+                        onDelete = {},
+                        openDay = openDay,
+                        onOpenDay = { day ->
+                            openDay = day
+                            tab = TrashDayTab.ALL
+                            selected = emptySet()
+                        },
+                        onTouchDay = { day -> if (openDay == null) openDay = day },
+                        activeTab = tab,
+                        onSelectTab = { tab = it },
+                        openFold = true,
+                        now = now,
+                        zone = zone,
+                    )
+                }
+            }
+        }
+
+        // Sequence 1: Select all while openDay is null, then tap P_00 to deselect it -> 40 remain selected.
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Select all").performClick()
+        compose.onNodeWithContentDescription("P_00.jpg", substring = true).performClick()
+        compose.onNodeWithText("Delete 40").assertIsDisplayed()
+
+        // Sequence 2: Scroll while selected -> selection stays intact.
+        compose.onNodeWithTag("trashGrid").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Delete 40").assertIsDisplayed()
+
+        // Sequence 3: Switch to Videos tab and tap video -> stays on Videos tab.
+        compose.onNodeWithContentDescription("Videos, 1").performClick()
+        compose.onNodeWithContentDescription("clip.mp4", substring = true).performClick()
+        compose.onNodeWithContentDescription("Videos, 1").assertIsSelected()
     }
 }

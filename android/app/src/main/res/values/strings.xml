@@ -180,6 +180,10 @@
     <string name="trash_tab_all">All</string>
     <string name="trash_audio_and_files">Audio and files</string>
     <string name="trash_selection_summary">%1$s · %2$s</string>
+    <plurals name="trash_selection_announced">
+        <item quantity="one">%1$d file selected, %2$s</item>
+        <item quantity="other">%1$d files selected, %2$s</item>
+    </plurals>
     <string name="trash_clear_selection">Clear selection</string>
     <string name="trash_more_options">More options</string>
     <string name="trash_empty_spoken">Empty the trash, %1$s</string>
