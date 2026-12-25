@@ -334,6 +334,20 @@ private fun Gallery.confirmApply(model: ReviewViewModel) {
     awaitText(str(R.string.undo))
 }
 
+/** A short category of blurry photos and another of screenshots, so one confirmation ends a category. */
+private fun Gallery.endLibrary() {
+    repeat(23) { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.blurred(GalleryPictures.scene(1_000 + it)), 4_200_000L - it * 60_000L, taken(it), world.signal(Category.BLURRY, 0.99f - it * 0.01f)) }
+    repeat(6) { world.picture(SCREENSHOTS, "Screenshot_2026102$it-101500.png", GalleryPictures.screenshot(3_000 + it), 1_900_000L, taken(it), world.signal(Category.SCREENSHOT, 0.9f - it * 0.01f)) }
+    world.commit()
+}
+
+/** Confirms the page, which was the last one, and waits for the Undo snackbar to leave the end page. */
+private fun Gallery.finishCategory(model: ReviewViewModel) {
+    click(applyText(model))
+    awaitModel(model, "the end of the category") { it.state.value.end != null }
+    compose.mainClock.advanceTimeBy(15_000)
+}
+
 /** A camera roll for the Compress page: from a 200 MP shot to ordinary phone photos, and three that were compressed before. */
 private fun Gallery.cameraRoll(): CompressSetup {
     val eligible = JpegInfo(JpegStatus.ELIGIBLE, quality = 92)
@@ -602,6 +616,27 @@ val scenes: List<Scene> = listOf(
         val model = app()
         openCategory(model, R.string.category_blurry)
         confirmApply(model)
+    },
+    Scene("review-end-category", "The end of a category, after its last page", "Read how much went to the trash and until when it stays there, put all of it back with one tap, or go on to the next category.", Variant.review) {
+        endLibrary()
+        val model = app()
+        openCategory(model, R.string.category_blurry)
+        keep(0, 1)
+        finishCategory(model)
+    },
+    Scene("review-end-type", "The end of the photos, after the last category", "Read what each category sent to the trash, put the last one back, go back to Clean or on to the files.", Variant.review) {
+        endLibrary()
+        installers()
+        val model = app()
+        openCategory(model, R.string.category_blurry)
+        finishCategory(model)
+        val next = str(R.string.end_go, str(R.string.category_screenshot))
+        awaitText(next)
+        // Below the fold of a low window.
+        compose.onNodeWithText(next).performScrollTo().performClick()
+        awaitModel(model, "the next category") { it.state.value.end == null && it.state.value.page.isNotEmpty() }
+        compose.mainClock.advanceTimeBy(1_000)
+        finishCategory(model)
     },
     Scene("review-snackbar-free-now", "Review, the snackbar after a page that trashed more than 1 GB", "Read how much went to the trash, free that space now or undo the page. The photos here are made larger than real ones. A page of videos reaches 1 GB much sooner, as videos-largest-snackbar-free-now shows.", Variant.base) {
         bigPage(world)
