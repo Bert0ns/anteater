@@ -35,8 +35,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
 
-/** One choice of a [FilterMenuChip]: its name and how much space it holds. */
-data class FilterOption(val name: String, val size: String)
+/** One choice of a [FilterMenuChip]: its name, and how much space it holds where that is known. */
+data class FilterOption(val name: String, val size: String? = null)
 
 /**
  * A chip that shows the filter in use and opens a menu with the choices and their sizes. The first choice is "all":
@@ -48,7 +48,11 @@ fun FilterMenuChip(options: List<FilterOption>, selected: Int, onSelect: (Int) -
     val on = selected != 0
     val chosen = options[selected]
     val colors = MaterialTheme.colorScheme
-    val description = stringResource(if (on) R.string.filter_description_on else R.string.filter_description, chosen.name, chosen.size)
+    val description = if (chosen.size == null) {
+        stringResource(if (on) R.string.filter_description_plain_on else R.string.filter_description_plain, chosen.name)
+    } else {
+        stringResource(if (on) R.string.filter_description_on else R.string.filter_description, chosen.name, chosen.size)
+    }
     val openLabel = stringResource(R.string.filter_open)
     Box(modifier) {
         AssistChip(
@@ -82,7 +86,7 @@ fun FilterMenuChip(options: List<FilterOption>, selected: Int, onSelect: (Int) -
                         role = Role.RadioButton
                     },
                     leadingIcon = { RadioButton(index == selected, onClick = null) },
-                    trailingIcon = { Text(option.size, color = colors.onSurfaceVariant) },
+                    trailingIcon = option.size?.let { size -> { Text(size, color = colors.onSurfaceVariant) } },
                     onClick = {
                         open = false
                         onSelect(index)

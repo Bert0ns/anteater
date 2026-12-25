@@ -495,25 +495,29 @@ internal fun PageControls(page: Int, total: Int, onPage: (Int) -> Unit, pageSize
  * The sheet that says what is compressed and what is not, in two short lists, behind the control [opener] draws: an
  * info icon beside the count, or a link on an empty page. The HDR line names the phone's case only.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SupportedFormats(hdrSupported: Boolean, opener: @Composable (open: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     opener { open = true }
-    if (open) {
-        ModalBottomSheet({ open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.compress_sheet_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                Text(stringResource(R.string.compress_sheet_supported), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
-                for (line in listOfNotNull(R.string.compress_sheet_jpeg, R.string.compress_sheet_hdr_yes.takeIf { hdrSupported }, R.string.compress_sheet_again)) {
-                    Text("• " + stringResource(line))
-                }
-                Text(stringResource(R.string.compress_sheet_unsupported), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
-                for (line in listOfNotNull(R.string.compress_sheet_motion, R.string.compress_sheet_hdr.takeIf { !hdrSupported }, R.string.compress_sheet_extra, R.string.compress_sheet_other)) {
-                    Text("• " + stringResource(line))
-                }
-                TextButton({ open = false }, Modifier.align(Alignment.End)) { Text(stringResource(R.string.close)) }
+    if (open) SupportedFormatsSheet(hdrSupported) { open = false }
+}
+
+/** The sheet of [SupportedFormats], which Storage opens from its menu too. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SupportedFormatsSheet(hdrSupported: Boolean, onClose: () -> Unit) {
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.compress_sheet_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.compress_sheet_supported), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+            for (line in listOfNotNull(R.string.compress_sheet_jpeg, R.string.compress_sheet_hdr_yes.takeIf { hdrSupported }, R.string.compress_sheet_again)) {
+                Text("• " + stringResource(line))
             }
+            Text(stringResource(R.string.compress_sheet_unsupported), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+            for (line in listOfNotNull(R.string.compress_sheet_motion, R.string.compress_sheet_hdr.takeIf { !hdrSupported }, R.string.compress_sheet_extra, R.string.compress_sheet_other)) {
+                Text("• " + stringResource(line))
+            }
+            TextButton(onClose, Modifier.align(Alignment.End)) { Text(stringResource(R.string.close)) }
         }
     }
 }

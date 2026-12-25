@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.busy
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
@@ -68,25 +69,23 @@ import io.github.bert0ns.anteater.pipeline.DailyScan
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.ranker.GROUP_CATEGORIES
-import io.github.bert0ns.anteater.review.AUDIO_ORDERS
 import io.github.bert0ns.anteater.review.Decision
 import io.github.bert0ns.anteater.sources.isInGallery
 import io.github.bert0ns.anteater.trash.totalBytes
 import io.github.bert0ns.anteater.ui.AllFilesAccess
 import io.github.bert0ns.anteater.ui.AnteaterTheme
 import io.github.bert0ns.anteater.ui.AppSnackbarHost
-import io.github.bert0ns.anteater.ui.AudioScreen
 import io.github.bert0ns.anteater.ui.AudioTab
 import io.github.bert0ns.anteater.ui.CategoryList
 import io.github.bert0ns.anteater.ui.CategoryScreen
 import io.github.bert0ns.anteater.ui.CleanTab
 import io.github.bert0ns.anteater.ui.CleanTabs
 import io.github.bert0ns.anteater.ui.CompressScreen
+import io.github.bert0ns.anteater.ui.CompressTab
 import io.github.bert0ns.anteater.ui.CompressViewModel
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.DiagnosticsScreen
 import io.github.bert0ns.anteater.ui.FavoriteRequestHost
-import io.github.bert0ns.anteater.ui.FilesScreen
 import io.github.bert0ns.anteater.ui.FilesTab
 import io.github.bert0ns.anteater.ui.FoldDestination
 import io.github.bert0ns.anteater.ui.FoldScaffold
@@ -100,17 +99,18 @@ import io.github.bert0ns.anteater.ui.LocalCanFavorite
 import io.github.bert0ns.anteater.ui.LocalFileDetails
 import io.github.bert0ns.anteater.ui.LocalShareThenTrash
 import io.github.bert0ns.anteater.ui.OrganizeDownloadsScreen
-import io.github.bert0ns.anteater.ui.ReviewOrderMenu
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.ScanStatus
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.SettingsScreen
 import io.github.bert0ns.anteater.ui.SharedFavoriteDialog
 import io.github.bert0ns.anteater.ui.SpaceFreedScreen
+import io.github.bert0ns.anteater.ui.StorageActions
 import io.github.bert0ns.anteater.ui.StorageMapScreen
+import io.github.bert0ns.anteater.ui.StorageScreen
+import io.github.bert0ns.anteater.ui.StorageTab
 import io.github.bert0ns.anteater.ui.ThresholdsScreen
 import io.github.bert0ns.anteater.ui.TrashScreen
-import io.github.bert0ns.anteater.ui.VideosScreen
 import io.github.bert0ns.anteater.ui.VideosTab
 import io.github.bert0ns.anteater.ui.WithHaptics
 import io.github.bert0ns.anteater.ui.allFilesAccessSettings
@@ -187,7 +187,7 @@ class MainActivity : ComponentActivity() {
         val screen = model.state.value.screen
         // The tap only brings the app forward over a review page, whose marks, skips and Undo leaving it would drop, and
         // over Home when it asks for Clean, which reading Home again would cost its Undo.
-        if (screen is Screen.Category || screen == Screen.Videos || screen == Screen.Files || screen == Screen.Audio || screen == Screen.Home && destination == Destination.Clean) return
+        if (screen is Screen.Category || screen == Screen.Storage || screen == Screen.Home && destination == Destination.Clean) return
         model.selectDestination(destination)
     }
 
@@ -318,9 +318,13 @@ private fun AppContent(model: ReviewViewModel) {
     LaunchedEffect(progress == null, progress?.step, progress?.kind) {
         val reload = reloads.next(progress?.step, progress?.kind ?: ScanKind.IMAGES)
         if (reload && state.screen == Screen.Home) model.refresh()
+        if (reload && state.screen == Screen.Storage) model.reloadStorage()
         if (state.screen == Screen.Settings) model.reloadSettings() // at each step: the embeddings change their count
         if (reload && state.screen == Screen.Thresholds) model.reloadThresholds()
     }
+    // A batch that starts takes its files out of what can be compressed, and one that ends replaces them.
+    LaunchedEffect(batches.map { it.id to (it.state is BatchState.Finished) }) { if (state.screen == Screen.Storage) model.reloadStorage() }
+    val storage by model.storagePage.state.collectAsStateWithLifecycle()
     val decision = state.lastDecision
     val trashedMessage = decision?.let { appliedMessage(context, it) }
     val undo = stringResource(R.string.undo)
@@ -364,7 +368,7 @@ private fun AppContent(model: ReviewViewModel) {
         model.dismissChangeFailed()
     }
     val favoriteAppeared = state.favoriteAppeared
-    val favoriteAppearedMessage = stringResource(if (state.screen == Screen.Videos || (state.screen as? Screen.Category)?.mediaType == MediaType.VIDEO) R.string.favorite_appeared_videos_snackbar else R.string.favorite_appeared_snackbar)
+    val favoriteAppearedMessage = stringResource(if (state.screen == Screen.Storage && storage.tab == StorageTab.VIDEOS || (state.screen as? Screen.Category)?.mediaType == MediaType.VIDEO) R.string.favorite_appeared_videos_snackbar else R.string.favorite_appeared_snackbar)
     LaunchedEffect(favoriteAppeared) {
         if (!favoriteAppeared) return@LaunchedEffect
         snackbar.showSnackbar(favoriteAppearedMessage, withDismissAction = true, duration = SnackbarDuration.Long)
@@ -415,6 +419,33 @@ private fun AppContent(model: ReviewViewModel) {
     val saveable = rememberSaveableStateHolder()
     val itemColors = destinationColors()
     val openFold = isOpenFold()
+    val storageActions = remember(model, compressModel) {
+        StorageActions(
+            onBack = { model.back() },
+            onFolders = { model.openStorageMap() },
+            onOrganizeDownloads = { model.openOrganizeDownloads() },
+            onTab = model.storagePage::selectTab,
+            onFilter = model.storagePage::setFilter,
+            onSource = model.storagePage::setSource,
+            onKind = model.storagePage::setKind,
+            onOrder = model::setStorageOrder,
+            onPage = model.storagePage::showPage,
+            onToggle = model.storagePage::toggle,
+            onSelectPage = model.storagePage::selectPage,
+            onClearSelection = model.storagePage::clearSelection,
+            onApply = { paths, trash -> model.applyStorage(paths, trash) },
+            // Today's compress page does the rest, until the new one (§8).
+            onCompress = { tab, paths ->
+                compressModel.select(if (tab == StorageTab.VIDEOS) CompressTab.VIDEOS else CompressTab.PHOTOS, paths)
+                model.selectDestination(Destination.Compress)
+            },
+            onExcludeFolder = { model.excludeFolder(it) },
+            onFavorite = model::setFavorite,
+            onOpenQueue = { model.selectDestination(Destination.Compress) },
+            onPause = compressModel.batches::pause,
+            onResume = compressModel.batches::resume,
+        )
+    }
     // Movable so opening or closing the Fold keeps the active page's composition and scroll state.
     val pageContent = remember {
         movableContentOf {
@@ -422,10 +453,10 @@ private fun AppContent(model: ReviewViewModel) {
             val isCompressing = batches.busy
             Scaffold(
                 // The category screen and the trash have their own host, above the action bar.
-                snackbarHost = { if (currentScreen !is Screen.Category && currentScreen != Screen.Videos && currentScreen != Screen.Files && currentScreen != Screen.Audio && currentScreen !is Screen.Trash) AppSnackbarHost(snackbar) },
+                snackbarHost = { if (currentScreen !is Screen.Category && currentScreen != Screen.Storage && currentScreen !is Screen.Trash) AppSnackbarHost(snackbar) },
                 topBar = topBar@{
-                    // A review page and the trash have their own header.
-                    if (currentScreen is Screen.Category || currentScreen is Screen.Trash) return@topBar
+                    // A review page, Storage and the trash have their own header.
+                    if (currentScreen is Screen.Category || currentScreen == Screen.Storage || currentScreen is Screen.Trash) return@topBar
                     TopAppBar(
                         title = {
                             Text(
@@ -434,9 +465,7 @@ private fun AppContent(model: ReviewViewModel) {
                                     Screen.Home -> ""
                                     Screen.Compress -> stringResource(R.string.nav_compress)
                                     is Screen.Category -> ""
-                                    Screen.Videos -> stringResource(R.string.videos_largest)
-                                    Screen.Files -> stringResource(R.string.files_largest)
-                                    Screen.Audio -> stringResource(R.string.audio_largest)
+                                    Screen.Storage -> ""
                                     is Screen.Trash -> stringResource(R.string.trash)
                                     // The bar's own label, which the #322 fix keeps short enough for a font scale of 1.5.
                                     Screen.Settings -> stringResource(R.string.nav_settings)
@@ -463,9 +492,6 @@ private fun AppContent(model: ReviewViewModel) {
                         actions = {
                             if (!currentScreen.coversNavigation) {
                                 IconButton(model::openTrash) { Icon(Icons.Default.Delete, stringResource(R.string.trash)) }
-                            }
-                            if (currentScreen == Screen.Audio) {
-                                ReviewOrderMenu(state.audioOrder, AUDIO_ORDERS, R.string.audio_order_size, model::setAudioOrder)
                             }
                         },
                     )
@@ -502,14 +528,14 @@ private fun AppContent(model: ReviewViewModel) {
                                     CleanTab.AUDIO -> AudioTab(
                                         state.audioSummary,
                                         state.audioIndexed,
-                                        model::openAudio,
+                                        { model.openStorage(StorageTab.AUDIO) },
                                         categories = state.audioCategories,
                                         onOpenCategory = { model.open(it, MediaType.AUDIO) },
                                     )
                                     CleanTab.FILES -> FilesTab(
                                         state.fileSummary,
                                         state.filesIndexed,
-                                        model::openFiles,
+                                        { model.openStorage(StorageTab.FILES) },
                                         categories = state.fileCategories,
                                         onOpenCategory = { model.open(it, MediaType.FILE) },
                                         onOpenOrganizeDownloads = model::openOrganizeDownloads,
@@ -517,7 +543,7 @@ private fun AppContent(model: ReviewViewModel) {
                                     CleanTab.VIDEOS -> VideosTab(
                                         state.videos,
                                         state.videosIndexed,
-                                        model::openVideos,
+                                        { model.openStorage(StorageTab.VIDEOS) },
                                         waiting = state.videosWaiting,
                                         noVideos = state.lastScan?.videosFound == 0,
                                         categories = state.videoCategories,
@@ -526,46 +552,14 @@ private fun AppContent(model: ReviewViewModel) {
                                     )
                                 }
                             }
-                            Screen.Files -> FilesScreen(
-                                state.files,
-                                state.fileSummary,
-                                state.fileKind,
-                                state.filePage,
-                                state.fileSelected,
-                                model::setFileKind,
-                                model::showFilePage,
-                                model::toggleFile,
-                                model::applyFiles,
-                                model::excludeFolder,
-                                Modifier.readableWidth(),
-                                snackbar = snackbar,
-                                loading = state.loading,
-                            )
-                            Screen.Audio -> AudioScreen(
-                                state.audio,
-                                state.audioSummary,
-                                state.audioSource,
-                                state.audioOrder,
-                                state.audioPage,
-                                state.audioSelected,
-                                model::setAudioSource,
-                                model::showAudioPage,
-                                model::toggleAudio,
-                                model::applyAudio,
-                                model::excludeFolder,
-                                Modifier.readableWidth(),
-                                snackbar = snackbar,
-                                loading = state.loading,
-                            )
-                            Screen.Videos -> VideosScreen(
-                                state.videos,
-                                state.videoSelected,
-                                model::toggleVideo,
-                                model::applyVideos,
+                            Screen.Storage -> StorageScreen(
+                                storage,
+                                storageActions,
+                                Modifier.fillMaxSize(),
                                 snackbar = snackbar,
                                 retentionDays = state.retentionDays,
                                 loading = state.loading,
-                                onFavorite = model::setFavorite,
+                                batches = batches,
                                 canPlay = rememberCanPlay(true),
                             )
                             is Screen.Category -> CategoryScreen(
@@ -690,8 +684,12 @@ private fun AppContent(model: ReviewViewModel) {
                             Screen.Compress -> CompressScreen(compressModel, progress)
                         }
                     }
-                    // Each destination keeps its scroll positions while the user is elsewhere.
-                    if (currentScreen.coversNavigation) body() else saveable.SaveableStateProvider(currentScreen.destination.name, body)
+                    // Each destination keeps its scroll positions while the user is elsewhere, and Storage while in "Folders".
+                    when {
+                        currentScreen == Screen.Storage -> saveable.SaveableStateProvider("Storage", body)
+                        currentScreen.coversNavigation -> body()
+                        else -> saveable.SaveableStateProvider(currentScreen.destination.name, body)
+                    }
                 }
             }
         }

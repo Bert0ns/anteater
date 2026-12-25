@@ -245,7 +245,7 @@ private val SortIcon = ImageVector.Builder("Sort", 24.dp, 24.dp, 24f, 24f).apply
     }
 }.build()
 
-private val ReviewOrder.title
+internal val ReviewOrder.title
     get() = when (this) {
         ReviewOrder.OFF -> R.string.review_order_off
         ReviewOrder.DAY -> R.string.review_order_day
