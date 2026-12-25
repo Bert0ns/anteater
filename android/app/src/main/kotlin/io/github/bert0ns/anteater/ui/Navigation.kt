@@ -2,6 +2,12 @@ package io.github.bert0ns.anteater.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteColors
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItemColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
@@ -11,6 +17,31 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
+
+/** The bar, or the rail, on the card color. */
+@Composable
+fun navigationColors(): NavigationSuiteColors = NavigationSuiteDefaults.colors(
+    navigationBarContainerColor = LocalPalette.current.card,
+    navigationRailContainerColor = LocalPalette.current.card,
+)
+
+/** The destination the user is on: its icon in a pill of the primary color, its name in the text color. */
+@Composable
+fun destinationColors(): NavigationSuiteItemColors {
+    val colors = MaterialTheme.colorScheme
+    return NavigationSuiteDefaults.itemColors(
+        navigationBarItemColors = NavigationBarItemDefaults.colors(
+            selectedIconColor = colors.onPrimary,
+            selectedTextColor = colors.onSurface,
+            indicatorColor = colors.primary,
+        ),
+        navigationRailItemColors = NavigationRailItemDefaults.colors(
+            selectedIconColor = colors.onPrimary,
+            selectedTextColor = colors.onSurface,
+            indicatorColor = colors.primary,
+        ),
+    )
+}
 
 @Composable
 fun Destination.label(): String = stringResource(

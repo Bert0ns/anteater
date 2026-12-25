@@ -408,6 +408,7 @@
     <string name="diagnostics_intro">This is the whole report. It has no file names, folders or images, and Anteater does not send it. Read it, then share it with the app you choose.</string>
     <string name="licenses_models">Models</string>
     <string name="licenses_libraries">Libraries</string>
+    <string name="licenses_fonts">Fonts</string>
     <string name="licenses_toggle">Show or hide the license text</string>
     <string name="licenses_shown">License text shown</string>
     <string name="licenses_hidden">License text hidden</string>
@@ -933,4 +934,7 @@
     <string name="compress_video_compare">Original on the left, compressed on the right. Drag the handle to move the line.</string>
     <string name="compress_video_compare_alone">Compressed clip.</string>
     <string name="compress_video_preview_hint">Tap to play or pause. Pinch to zoom, drag to move the video, double tap to see the whole video.</string>
+    <string name="filter_description">Filter: %1$s, %2$s</string>
+    <string name="filter_description_on">Filter: %1$s, %2$s, on</string>
+    <string name="filter_open">open the menu</string>
 </resources>

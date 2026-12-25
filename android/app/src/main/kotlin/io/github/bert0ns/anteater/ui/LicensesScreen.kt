@@ -48,6 +48,7 @@ fun LicensesScreen(
     var expanded by rememberSaveable(stateSaver = setSaver) { mutableStateOf(emptySet<String>()) }
     val models = remember(items) { items.filter { it.kind == NoticeKind.MODEL } }
     val libraries = remember(items) { items.filter { it.kind == NoticeKind.LIBRARY } }
+    val fonts = remember(items) { items.filter { it.kind == NoticeKind.FONT } }
 
     LazyColumn(modifier.fillMaxSize()) {
         if (models.isNotEmpty()) {
@@ -56,7 +57,16 @@ fun LicensesScreen(
                 expanded = if (id in expanded) expanded - id else expanded + id
             }
         }
-        if (models.isNotEmpty() && libraries.isNotEmpty()) {
+        if (models.isNotEmpty() && fonts.isNotEmpty()) {
+            item(key = "divider-fonts") { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+        }
+        if (fonts.isNotEmpty()) {
+            item(key = "section-fonts") { LicenseSectionTitle(R.string.licenses_fonts) }
+            licenseRows(fonts, expanded) { id ->
+                expanded = if (id in expanded) expanded - id else expanded + id
+            }
+        }
+        if ((models.isNotEmpty() || fonts.isNotEmpty()) && libraries.isNotEmpty()) {
             item(key = "divider-libraries") { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         }
         if (libraries.isNotEmpty()) {

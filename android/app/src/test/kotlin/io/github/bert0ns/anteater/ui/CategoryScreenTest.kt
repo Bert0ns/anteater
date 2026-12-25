@@ -895,7 +895,7 @@ class CategoryScreenTest {
     private val favoritePage = images.mapIndexed { i, image -> ReviewGroup(image.path, listOf(ReviewItem(image, suggestTrash = true, isCandidate = true, isFavorite = i < 2))) }
 
     @Test
-    fun `a favourite wears a heart, bottom right when kept and top right when marked, and others wear none`() {
+    fun `a favourite wears a heart at the top left, kept or marked, and others wear none`() {
         compose.setContent { CategoryScreen(favoritePage, 3, setOf(images[1].path), false, {}, { _, _ -> }, {}) }
         compose.waitForIdle()
 
@@ -906,8 +906,9 @@ class CategoryScreenTest {
         val marked = hearts[1].fetchSemanticsNode().boundsInRoot
         val keptTile = tiles[0].fetchSemanticsNode().boundsInRoot
         val markedTile = tiles[1].fetchSemanticsNode().boundsInRoot
-        assertTrue(kept.center.y > keptTile.center.y && kept.center.x > keptTile.center.x)
-        assertTrue(marked.center.y < markedTile.center.y && marked.center.x > markedTile.center.x)
+        // The bin and the check take the top right corner.
+        assertTrue(kept.center.y < keptTile.center.y && kept.center.x < keptTile.center.x)
+        assertTrue(marked.center.y < markedTile.center.y && marked.center.x < markedTile.center.x)
     }
 
     /** The page and the marks as a view model holds them: a heart flips the flag of its image in place, and a tap on the checkbox flips the mark. */

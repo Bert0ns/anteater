@@ -381,7 +381,7 @@ val scenes: List<Scene> = listOf(
         scanRunning("scan", 1_230, 0)
     },
     // Review
-    Scene("review-near-duplicates", "Review of Similar copies, groups with their best copy", "Compare each best copy with its copies, tap a photo to flip its mark, hold one to see it full size, trash the marked ones or skip the page.", Variant.base) {
+    Scene("review-near-duplicates", "Review of Similar copies, groups with their best copy", "Compare each best copy with its copies, tap a photo to flip its mark, hold one to see it full size, trash the marked ones or skip the page.", Variant.full) {
         world.library(pictures = setOf(Category.NEAR_DUPLICATE))
         world.commit()
         val model = app()
@@ -400,6 +400,13 @@ val scenes: List<Scene> = listOf(
         world.commit()
         val model = app()
         openCategory(model, R.string.category_screenshot)
+    },
+    Scene("review-exposure", "Review of Too dark or too bright photos, photos already dark that are dimmed or kept", "Tell the dimmed photos from the kept ones by the bin and the check, and flip a mark.", Variant.full) {
+        world.library(pictures = setOf(Category.BAD_EXPOSURE))
+        world.commit()
+        val model = app()
+        openCategory(model, R.string.category_bad_exposure)
+        keep(0, 2)
     },
     Scene("review-order-menu", "Review with the date order menu open", "Choose how the page is ordered: off, by day, by week, by month or largest first.", Variant.base) {
         world.library(pictures = setOf(Category.BLURRY))
@@ -1066,7 +1073,7 @@ val scenes: List<Scene> = listOf(
         launchMainActivity(allFilesAccess = false)
         awaitText(str(R.string.access_title))
     },
-)
+) + partScenes
 
 /** The label of the snackbar's offer, with the size of the last page as the app writes it in the scene's language. */
 private fun Gallery.freeNowLabel(model: ReviewViewModel) = str(R.string.free_now, Formatter.formatShortFileSize(app, model.state.value.lastDecision!!.trashed.sumOf { it.size }))

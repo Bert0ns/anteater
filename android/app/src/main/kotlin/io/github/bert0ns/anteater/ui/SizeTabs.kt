@@ -1,0 +1,113 @@
+package io.github.bert0ns.anteater.ui
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+
+/**
+ * A tab with the size of its type under the name. [done] puts a check before [detail], for a type with nothing left,
+ * and [spoken] is what a screen reader hears when the two lines alone do not say what the size is.
+ */
+data class SizeTab(val name: String, val detail: String, val done: Boolean = false, val spoken: String? = null)
+
+/**
+ * Tabs of equal width with a line under the selected one. A tab whose text is wider takes what it needs from the
+ * others, and when all of them do not fit, as with a large font in the narrow panel of the open Fold, they scroll.
+ */
+@Composable
+fun SizeTabs(tabs: List<SizeTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.padding(horizontal = Spacing.margin)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val width = constraints.maxWidth
+            Layout(
+                { tabs.forEachIndexed { index, tab -> OneTab(tab, index == selected) { onSelect(index) } } },
+                Modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
+            ) { measurables, _ ->
+                val widths = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+                val needed = widths.sum()
+                val fitted = when {
+                    widths.all { it * widths.size <= width } -> widths.indices.map { (width + it) / widths.size }
+                    needed <= width -> widths.mapIndexed { index, it -> it + (width - needed + index) / widths.size }
+                    else -> widths
+                }
+                val height = measurables.indices.maxOf { measurables[it].minIntrinsicHeight(fitted[it]) }
+                val placeables = measurables.mapIndexed { index, it -> it.measure(Constraints.fixed(fitted[index], height)) }
+                layout(fitted.sum(), height) {
+                    var x = 0
+                    for (placeable in placeables) {
+                        placeable.placeRelative(x, 0)
+                        x += placeable.width
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+    }
+}
+
+@Composable
+private fun OneTab(tab: SizeTab, selected: Boolean, onClick: () -> Unit) {
+    val line = MaterialTheme.colorScheme.onSurface
+    val color = if (selected) line else MaterialTheme.colorScheme.onSurfaceVariant
+    // Tabs that scroll show the selected one, as when a page opens on the tab used last.
+    val intoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) { if (selected) intoView.bringIntoView() }
+    Column(
+        Modifier
+            .testTag("sizeTab")
+            .bringIntoViewRequester(intoView)
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .then(if (tab.spoken != null) Modifier.semantics { contentDescription = tab.spoken } else Modifier)
+            .drawBehind {
+                val thickness = 3.dp.toPx()
+                if (selected) drawRect(line, Offset(0f, size.height - thickness), Size(size.width, thickness))
+            }
+            // At least a target wide, also where a long neighbor leaves no room to share.
+            .sizeIn(minWidth = 48.dp, minHeight = 52.dp)
+            .padding(start = 4.dp, top = 6.dp, end = 4.dp, bottom = 8.dp),
+        Arrangement.Center,
+        Alignment.CenterHorizontally,
+    ) {
+        // With a spoken text of its own, the two lines are not read a second time.
+        val silent = if (tab.spoken != null) Modifier.clearAndSetSemantics {} else Modifier
+        Text(tab.name, silent, color = color, style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
+        Row(silent, verticalAlignment = Alignment.CenterVertically) {
+            if (tab.done) Icon(Icons.Filled.Check, null, Modifier.padding(end = 2.dp).size(16.dp), tint = color)
+            Text(tab.detail, color = color, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
+        }
+    }
+}

@@ -6,7 +6,6 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,8 +54,6 @@ private const val RANGE_DB = 60f
 
 /** How fast a bar shown falls, in heights per second. It rises at once. */
 private const val FALL_PER_SECOND = 2f
-
-private val DARK_PRIMARY = darkColorScheme().primary
 
 private val HANN = FloatArray(SPECTRUM_SAMPLES) { (0.5 - 0.5 * cos(2 * PI * it / (SPECTRUM_SAMPLES - 1))).toFloat() }
 
@@ -224,7 +221,7 @@ internal fun rememberAnimations(): Boolean {
 internal fun AudioPicture(playing: Boolean, spectrum: AudioSpectrum?, speed: Float) {
     if (playing && spectrum != null) {
         // The view is black in either theme, so the bars take the dark theme's primary.
-        Spectrum(spectrum, speed, DARK_PRIMARY)
+        Spectrum(spectrum, speed, DarkPalette.pri)
     } else {
         Icon(painterResource(R.drawable.ic_file_audio), null, Modifier.size(128.dp).testTag("audioIcon"), tint = Color.White)
     }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -27,6 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -52,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -112,9 +115,11 @@ import io.github.bert0ns.anteater.ui.allFilesAccessSettings
 import io.github.bert0ns.anteater.ui.categoryName
 import io.github.bert0ns.anteater.ui.coversNavigation
 import io.github.bert0ns.anteater.ui.destination
+import io.github.bert0ns.anteater.ui.destinationColors
 import io.github.bert0ns.anteater.ui.freeNowBytes
 import io.github.bert0ns.anteater.ui.icon
 import io.github.bert0ns.anteater.ui.label
+import io.github.bert0ns.anteater.ui.navigationColors
 import io.github.bert0ns.anteater.ui.readFileDetails
 import io.github.bert0ns.anteater.ui.readableWidth
 import io.github.bert0ns.anteater.ui.rememberCanPlay
@@ -378,7 +383,9 @@ private fun AppContent(model: ReviewViewModel) {
     BackHandler(state.screen != Screen.Home) { model.back() }
     val screen = state.screen
     val saveable = rememberSaveableStateHolder()
+    val itemColors = destinationColors()
     NavigationSuiteScaffold(
+        navigationSuiteColors = navigationColors(),
         navigationSuiteItems = {
             Destination.entries.forEach { destination ->
                 item(
@@ -386,6 +393,7 @@ private fun AppContent(model: ReviewViewModel) {
                     onClick = { model.selectDestination(destination) },
                     icon = { Icon(destination.icon, contentDescription = null) },
                     label = { Text(destination.label()) },
+                    colors = itemColors,
                 )
             }
         },
@@ -422,9 +430,10 @@ private fun AppContent(model: ReviewViewModel) {
                                 Screen.Licenses -> stringResource(R.string.settings_licenses)
                                 Screen.Diagnostics -> stringResource(R.string.diagnostics)
                             },
-                            // A folder's name is the user's, and can be long.
+                            // A folder's name is the user's, and can be long, and so can a category's: it shrinks before it is cut.
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
                         )
                     },
                     navigationIcon = {

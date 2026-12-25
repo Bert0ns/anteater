@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -46,13 +47,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.materialIcon
 import androidx.compose.material.icons.materialPath
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -63,7 +62,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -239,7 +237,7 @@ private val ReviewOrder.title
  * A video tile that moves, by [motion], plays its clip over its frame or shows its slideshow.
  */
 @Composable
-private fun Tile(item: ReviewItem, marked: Boolean, motion: TileMotion, onTap: () -> Unit, onHold: () -> Unit) {
+private fun Tile(item: ReviewItem, marked: Boolean, grouped: Boolean, motion: TileMotion, onTap: () -> Unit, onHold: () -> Unit) {
     val state = stringResource(
         when {
             marked -> R.string.selected_for_trash
@@ -258,8 +256,7 @@ private fun Tile(item: ReviewItem, marked: Boolean, motion: TileMotion, onTap: (
     val toggle = stringResource(if (marked) R.string.action_keep else R.string.action_trash)
     val open = stringResource(R.string.action_open_full_size)
     Box(
-        Modifier.aspectRatio(1f).padding(2.dp)
-            .border(if (marked) 3.dp else 0.dp, if (marked) markColor else Color.Transparent)
+        Modifier.aspectRatio(1f).padding(Spacing.tile / 2).clip(TileShape)
             .combinedClickable(onClick = onTap, onClickLabel = toggle, onLongClick = onHold, onLongClickLabel = open)
             .semantics {
                 contentDescription = description
@@ -275,34 +272,42 @@ private fun Tile(item: ReviewItem, marked: Boolean, motion: TileMotion, onTap: (
                 )
             },
     ) {
-        if (video) {
-            val file = File(item.image.path)
-            VideoFrame(file, "Review.tile", Modifier.fillMaxSize(), unreadable = item.unreadable)
-            motion.Over(item.image, item.durationMs, Modifier.fillMaxSize())
-            Text(details, Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp).clearAndSetSemantics {}, color = Color.White, style = MaterialTheme.typography.labelSmall)
-        } else {
-            TracedAsyncImage(File(item.image.path), "Review.tile", null, Modifier.fillMaxSize(), tile = true)
+        // A single photo that goes is dimmed. Copies are compared side by side, so they keep their light and get a ring.
+        Box(Modifier.fillMaxSize().dimmed(marked && !grouped)) {
+            if (video) {
+                VideoFrame(File(item.image.path), "Review.tile", Modifier.fillMaxSize(), unreadable = item.unreadable)
+                motion.Over(item.image, item.durationMs, Modifier.fillMaxSize())
+            } else {
+                TracedAsyncImage(File(item.image.path), "Review.tile", null, Modifier.fillMaxSize(), tile = true)
+            }
         }
-        // A kept tile is a plain photo, so a check means "selected" everywhere in the app. A favourite's heart takes
-        // the top right corner when the image is marked, so the trash badge moves left of it.
+        // A thin edge, so a white screenshot does not run into the page.
+        val edge = Modifier.matchParentSize()
+        when {
+            grouped && marked -> Box(edge.ring(markColor))
+            grouped && item.isBest -> Box(edge.ring(LocalPalette.current.keep))
+            else -> Box(edge.border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f), TileShape))
+        }
+        // The bin and the check take the same corner. The best copy has its label and ring instead of a check.
+        val corner = Modifier.align(Alignment.TopEnd).padding(MarkInset)
+        val checked = !marked && !(grouped && item.isBest)
         if (marked) {
-            Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.background(markColor, MaterialTheme.shapes.small))
+            TrashMark(corner)
+        } else if (checked) {
+            KeptMark(corner)
+        }
+        if (item.isBest || item.isFavorite) {
+            // Stops short of the bin or the check, when the tile has one.
+            FlowRow(
+                Modifier.align(Alignment.TopStart).padding(start = MarkInset, top = MarkInset, end = if (marked || checked) 36.dp else MarkInset),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (item.isBest) BestLabel(check = !marked)
                 if (item.isFavorite) FavoriteHeart(description = favorite)
             }
-        } else if (item.isFavorite) {
-            FavoriteHeart(Modifier.align(Alignment.BottomEnd).padding(4.dp), favorite)
         }
-        if (item.isBest) {
-            Text(
-                stringResource(R.string.best_copy),
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
-                // The description already says it is the best copy.
-                // A video's size takes the bottom left corner.
-                modifier = Modifier.align(if (video) Alignment.TopStart else Alignment.BottomStart).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp).clearAndSetSemantics {},
-            )
-        }
+        if (video) PhotoLabel(details, Modifier.align(Alignment.BottomStart).padding(MarkInset).clearAndSetSemantics {})
     }
 }
 
@@ -319,23 +324,6 @@ internal fun movingTiles(category: Category, page: List<ReviewGroup>): List<Move
     Category.TAKES -> page.mapNotNull { group -> group.images.filterNot { it.unreadable }.maxByOrNull { it.durationMs ?: 0 } }
     else -> emptyList()
 }.map { Mover(it.image, it.pixels, it.durationMs, if (category == Category.SHORT_CLIPS || category == Category.TAKES) null else LONG_LOOP_MS) }
-
-/** The badge of a tile selected for an action, in Compress and in the trash. A check means "selected" everywhere. */
-@Composable
-internal fun SelectedCheck(modifier: Modifier = Modifier) {
-    Icon(Icons.Filled.Check, null, modifier.background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small), tint = MaterialTheme.colorScheme.onPrimary)
-}
-
-/** Tells the image is a favourite in the gallery. The dark disc keeps the heart legible on a light photo, and the pink on a dark one. */
-@Composable
-internal fun FavoriteHeart(modifier: Modifier = Modifier, description: String = stringResource(R.string.favorite)) {
-    Icon(
-        Icons.Filled.Favorite,
-        contentDescription = description,
-        tint = Color(0xFFFF6B81),
-        modifier = modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(3.dp).size(18.dp),
-    )
-}
 
 @Composable
 fun CategoryScreen(
@@ -491,7 +479,7 @@ fun CategoryScreen(
                         val reason = item.reasons.firstNotNullOfOrNull(::reasonOf)?.text()
                         FileRow(FileItem(item.image, fileKind(item.image.path)), item.image.path in marked, reason, onTap, onHold = { fullSize = item.image })
                     } else {
-                        Tile(item, item.image.path in marked, motion, onTap, onHold = { fullSize = item.image })
+                        Tile(item, item.image.path in marked, grouped, motion, onTap, onHold = { fullSize = item.image })
                     }
                 }
             }
@@ -499,16 +487,17 @@ fun CategoryScreen(
         AppSnackbarHost(snackbar)
         if (playback != null) AudioMiniPlayer(playback)
         if (images.isNotEmpty()) {
-            Buttons(Modifier.fillMaxWidth().padding(16.dp)) {
-                Button(onClick = { if (favorites > 0) askFavorites = true else apply() }, enabled = !loading) {
-                    Text(stringResource(R.string.apply, toTrash.size, toKeepCount))
-                }
-                OutlinedButton(onClick = {
-                    haptics.performHapticFeedback(Haptic.TICK.type)
-                    playback?.stop()
-                    onSkip(page.map { it.id }.toSet())
-                }) { Text(stringResource(R.string.skip)) }
+            val skip = {
+                haptics.performHapticFeedback(Haptic.TICK.type)
+                playback?.stop()
+                onSkip(page.map { it.id }.toSet())
             }
+            ActionBar(
+                listOf(
+                    PageAction(stringResource(R.string.apply, toTrash.size, toKeepCount), bin = true, enabled = !loading) { if (favorites > 0) askFavorites = true else apply() },
+                    PageAction(stringResource(R.string.skip), ActionStyle.OTHER, onClick = skip),
+                ),
+            )
         }
     }
     // A favourite was marked on purpose, by a tap, but trashing one is never a surprise.
@@ -698,16 +687,19 @@ internal fun FullSizeViewer(
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalFullSizeBar provides bar) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                HorizontalPager(pager, Modifier.fillMaxSize().testTag("fullSize"), key = { paths[it] }) { page ->
-                    CompositionLocalProvider(LocalPageSettled provides (page == pager.currentPage && !pager.isScrollInProgress)) { image(page) }
-                }
-                overlay(pager.currentPage)
-                // A swipe down closes the view too, but nothing shows that.
-                Row(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClose, Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
-                        Icon(Icons.Default.Close, stringResource(R.string.close), tint = Color.White)
+                // The view is black in either theme, so its controls take the dark one's colors.
+                AnteaterTheme(dark = true) {
+                    HorizontalPager(pager, Modifier.fillMaxSize().testTag("fullSize"), key = { paths[it] }) { page ->
+                        CompositionLocalProvider(LocalPageSettled provides (page == pager.currentPage && !pager.isScrollInProgress)) { image(page) }
                     }
-                    if (shareable) paths.getOrNull(pager.currentPage)?.let { ShareButton(it, thenTrash = bar.trashAfterShare) }
+                    overlay(pager.currentPage)
+                    // A swipe down closes the view too, but nothing shows that.
+                    Row(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconButton(onClose, Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
+                            Icon(Icons.Default.Close, stringResource(R.string.close), tint = Color.White)
+                        }
+                        if (shareable) paths.getOrNull(pager.currentPage)?.let { ShareButton(it, thenTrash = bar.trashAfterShare) }
+                    }
                 }
                 if (bar.details) paths.getOrNull(pager.currentPage)?.let { FileDetailsSheet(it, original(pager.currentPage)) { bar.details = false } }
             }
