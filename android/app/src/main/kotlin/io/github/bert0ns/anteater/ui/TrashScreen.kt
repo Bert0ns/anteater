@@ -158,7 +158,7 @@ fun TrashScreen(
 ) {
     val context = LocalContext.current
     val locale = LocalLocale.current.platformLocale
-    val clockInstant = remember(now) { now ?: Instant.now() }
+    val clockInstant = now ?: remember { Instant.now() }
     val resolvedToday = remember(today, clockInstant, zone) { today ?: clockInstant.atZone(zone).toLocalDate() }
     val resolvedDays = days ?: remember(trashed, clockInstant, zone) { groupTrashByDay(trashed, clockInstant, zone) }
     val resolvedExpiry = if (days != null) expiry else remember(trashed, zone) { earliestExpiry(trashed, zone) }

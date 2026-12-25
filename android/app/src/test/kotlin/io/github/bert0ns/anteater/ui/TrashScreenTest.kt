@@ -649,4 +649,32 @@ class TrashScreenTest {
         compose.onNodeWithContentDescription("clip.mp4", substring = true).performClick()
         compose.onNodeWithContentDescription("Videos, 1").assertIsSelected()
     }
+
+    @Test
+    fun `full size view updates days left when the refreshed clock advances`() {
+        var currentNow by mutableStateOf(now)
+        compose.setContent {
+            AnteaterTheme {
+                TrashScreen(
+                    trashed = trashed,
+                    selected = emptySet(),
+                    onSelect = {},
+                    onSelectAll = { _, _ -> },
+                    onRestore = {},
+                    onDelete = {},
+                    openDay = day1Date,
+                    openFold = false,
+                    now = currentNow,
+                    zone = zone,
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("a.jpg", substring = true).performTouchInput { longClick() }
+        compose.onNodeWithText("27 days left").assertExists()
+
+        currentNow = now + Duration.ofDays(2)
+        compose.waitForIdle()
+        compose.onNodeWithText("25 days left").assertExists()
+    }
 }

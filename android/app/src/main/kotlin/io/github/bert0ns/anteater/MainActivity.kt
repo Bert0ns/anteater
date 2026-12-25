@@ -618,6 +618,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 days = state.trashDays,
                                 expiry = state.trashExpiry,
                                 today = state.trashToday,
+                                now = state.trashNow,
                                 onClockChange = model::refreshTrashClock,
                             )
                             Screen.Settings -> SettingsScreen(

@@ -2765,6 +2765,112 @@ class ReviewViewModelTest {
         settle(model) { it.state.value.trashZone == java.time.ZoneId.of("Europe/Rome") }
         assertEquals(listOf(java.time.LocalDate.of(2026, 12, 19)), model.state.value.trashDays.map { it.date })
     }
+
+    @Test
+    fun `undoing a restore while an Exact Duplicates category is open reloads the page so the last copy is not trashed`() {
+        val vol = folder.newFolder("undo-dup")
+        val fileA = File(vol, "DCIM/a.jpg").apply {
+            parentFile!!.mkdirs()
+            writeText("same")
+        }
+        val fileB = File(vol, "DCIM/b.jpg").apply {
+            parentFile!!.mkdirs()
+            writeText("same")
+        }
+        val refA = fileA.toMediaRef()
+        val refB = fileB.toMediaRef()
+        runBlocking {
+            app.index.recordAll(listOf(refA, refB))
+            app.index.setSignals(refA.path, "exact_duplicate", 1, listOf(Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, 0f, mapOf(GROUP_KEY to "g1", ROLE_KEY to Role.BEST.value))))
+            app.index.setSignals(refB.path, "exact_duplicate", 1, listOf(Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, 1f, mapOf(GROUP_KEY to "g1", ROLE_KEY to Role.INFERIOR.value))))
+            app.index.setReviewState(refA.path, ReviewState.TRASHED)
+        }
+        val realTrash = AppTrash({ listOf(vol) })
+        val itemA = runBlocking { realTrash.moveToTrash(listOf(refA)).single() }
+        val model = ReviewViewModel(app, Review(app.index, realTrash))
+        model.openTrash()
+        settle(model) { it.state.value.trashed.size == 1 }
+
+        // Restore A, then open Exact Duplicates while the Undo snackbar is active: A is best, B is marked.
+        model.restoreTrashItems(listOf(itemA))
+        settle(model) { it.state.value.lastRestore != null }
+        val decision = model.state.value.lastRestore!!
+        model.open(Category.EXACT_DUPLICATE)
+        settle(model) { it.state.value.screen == Screen.Category(Category.EXACT_DUPLICATE) && refB.path in it.state.value.marked }
+
+        // Tap Undo: A returns to the trash and the open Duplicates page reloads (group hidden, B no longer marked).
+        model.undoRestore(decision)
+        settle(model) { it.state.value.lastRestore == null }
+        assertTrue(model.state.value.page.isEmpty())
+        assertTrue(model.state.value.marked.isEmpty())
+    }
+
+    @Test
+    fun `after a partial restore a second tap that restores nothing keeps lastRestore for the restored files`() {
+        val vol = folder.newFolder("partial-second-tap")
+        val refs = (0 until 4).map { i ->
+            File(vol, "DCIM/p$i.jpg").apply {
+                parentFile!!.mkdirs()
+                writeText("bytes $i")
+            }.toMediaRef()
+        }
+        runBlocking { app.index.recordAll(refs) }
+        val realTrash = AppTrash({ listOf(vol) })
+        val items = runBlocking { realTrash.moveToTrash(refs) }
+        // Occupy p3's path so restore is partial (3 restored, 1 stays).
+        File(refs[3].path).writeText("blocking file")
+
+        val model = ReviewViewModel(app, Review(app.index, realTrash))
+        model.openTrash()
+        settle(model) { it.state.value.trashed.size == 4 }
+
+        model.restoreTrashItems(items)
+        settle(model) { it.state.value.trashed.size == 1 && it.state.value.lastRestore != null }
+        val firstRestore = model.state.value.lastRestore!!
+        assertEquals(3, firstRestore.restored.size)
+
+        // Second tap retries the 1 stayed file -> restores nothing, must keep firstRestore!
+        model.restoreTrashItems(items)
+        settle(model) { it.state.value.stayedInTrash == listOf(refs[3]) }
+        assertEquals(firstRestore, model.state.value.lastRestore)
+    }
+
+    @Test
+    fun `refreshTrashClock re-reads trashed items and drops files that left the open day on time zone change`() {
+        val earlyUtc = Instant.parse("2026-12-18T22:30:00Z") // Dec 18 in both UTC and Rome
+        val lateUtc = Instant.parse("2026-12-18T23:30:00Z") // Dec 18 in UTC, Dec 19 in Rome
+        val keep = TrashedImage(MediaRef("/sdcard/DCIM/keep.jpg", 1_000, 1L), earlyUtc, File("/trash/keep.jpg"), earlyUtc + Duration.ofDays(30))
+        val shift = TrashedImage(MediaRef("/sdcard/DCIM/shift.jpg", 1_000, 1L), lateUtc, File("/trash/shift.jpg"), lateUtc + Duration.ofDays(30))
+        val purged = TrashedImage(MediaRef("/sdcard/DCIM/purged.jpg", 1_000, 1L), earlyUtc, File("/trash/purged.jpg"), earlyUtc + Duration.ofDays(30))
+        var current = listOf(keep, shift, purged)
+        val dynamicTrash = object : Trash {
+            override suspend fun moveToTrash(images: List<MediaRef>) = emptyList<TrashedImage>()
+            override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>) = emptyList<TrashedImage>()
+            override suspend fun restore(images: List<MediaRef>) = emptyList<MediaRef>()
+            override suspend fun trashed() = current
+            override suspend fun purge(images: List<MediaRef>) = emptyList<MediaRef>()
+            override suspend fun purgeItems(files: Collection<File>) = emptyList<MediaRef>()
+            override suspend fun purgeExpired() = ExpiredPurge.NONE
+        }
+        val model = ReviewViewModel(app, Review(app.index, dynamicTrash))
+        model.openTrash()
+        settle(model) { it.state.value.trashed.size == 3 }
+
+        model.refreshTrashClock(now = lateUtc, zone = java.time.ZoneId.of("UTC"))
+        settle(model) { it.state.value.trashZone == java.time.ZoneId.of("UTC") }
+        val dec18 = java.time.LocalDate.of(2026, 12, 18)
+        model.openTrashDay(dec18)
+        model.selectAll(current, true)
+        settle(model) { it.state.value.selected.size == 3 && it.state.value.trashDay == dec18 }
+
+        // Overnight purge removed `purged`, and switching to Europe/Rome moves `shift` to Dec 19.
+        current = listOf(keep, shift)
+        model.refreshTrashClock(now = lateUtc, zone = java.time.ZoneId.of("Europe/Rome"))
+        settle(model) { it.state.value.trashZone == java.time.ZoneId.of("Europe/Rome") }
+
+        assertEquals(2, model.state.value.trashed.size)
+        assertEquals(setOf(keep.file.path), model.state.value.selected)
+    }
 }
 
 /** Trash items for [this], for a fake trash that moves nothing: a file name per path, in no real folder. */
