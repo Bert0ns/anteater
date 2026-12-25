@@ -64,14 +64,12 @@ import io.github.bert0ns.anteater.compress.busy
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
-import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.pipeline.DailyScan
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.ranker.GROUP_CATEGORIES
 import io.github.bert0ns.anteater.review.AUDIO_ORDERS
 import io.github.bert0ns.anteater.review.Decision
-import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.sources.isInGallery
 import io.github.bert0ns.anteater.trash.totalBytes
 import io.github.bert0ns.anteater.ui.AllFilesAccess
@@ -116,7 +114,6 @@ import io.github.bert0ns.anteater.ui.VideosScreen
 import io.github.bert0ns.anteater.ui.VideosTab
 import io.github.bert0ns.anteater.ui.WithHaptics
 import io.github.bert0ns.anteater.ui.allFilesAccessSettings
-import io.github.bert0ns.anteater.ui.categoryName
 import io.github.bert0ns.anteater.ui.coversNavigation
 import io.github.bert0ns.anteater.ui.destination
 import io.github.bert0ns.anteater.ui.destinationColors
@@ -426,56 +423,52 @@ private fun AppContent(model: ReviewViewModel) {
             Scaffold(
                 // The category screen and the trash have their own host, above the action bar.
                 snackbarHost = { if (currentScreen !is Screen.Category && currentScreen != Screen.Videos && currentScreen != Screen.Files && currentScreen != Screen.Audio && currentScreen !is Screen.Trash) AppSnackbarHost(snackbar) },
-                topBar = {
-                    if (currentScreen !is Screen.Trash) {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    when (currentScreen) {
-                                        // No title: the bar keeps the trash icon and the status bar room, and the summary gets the space (#439).
-                                        Screen.Home -> ""
-                                        Screen.Compress -> stringResource(R.string.nav_compress)
-                                        is Screen.Category -> categoryName(currentScreen.category, currentScreen.mediaType)
-                                        Screen.Videos -> stringResource(R.string.videos_largest)
-                                        Screen.Files -> stringResource(R.string.files_largest)
-                                        Screen.Audio -> stringResource(R.string.audio_largest)
-                                        is Screen.Trash -> stringResource(R.string.trash)
-                                        // The bar's own label, which the #322 fix keeps short enough for a font scale of 1.5.
-                                        Screen.Settings -> stringResource(R.string.nav_settings)
-                                        // Zoomed in, the folder's name, so Back has a visible target.
-                                        Screen.StorageMap -> state.storageMap.takeIf { it.size > 1 }?.last()?.name ?: stringResource(R.string.storage_map)
-                                        is Screen.OrganizeDownloads -> stringResource(R.string.organize_downloads)
-                                        Screen.Thresholds -> stringResource(R.string.settings_thresholds)
-                                        Screen.SpaceFreed -> stringResource(R.string.space_freed)
-                                        Screen.Licenses -> stringResource(R.string.settings_licenses)
-                                        Screen.Diagnostics -> stringResource(R.string.diagnostics)
-                                    },
-                                    // A folder's name is the user's, and can be long, and so can a category's: it shrinks before it is cut.
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
-                                )
-                            },
-                            navigationIcon = {
-                                // The bar leads between destinations, so Back shows only where it goes one step up.
-                                if (currentScreen.coversNavigation) {
-                                    IconButton(model::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                                }
-                            },
-                            actions = {
-                                if (!currentScreen.coversNavigation) {
-                                    IconButton(model::openTrash) { Icon(Icons.Default.Delete, stringResource(R.string.trash)) }
-                                }
-                                // A file category is already largest first, and a file has no capture date to group by.
-                                if (currentScreen is Screen.Category && currentScreen.mediaType in PHOTOS_AND_VIDEOS) {
-                                    ReviewOrderMenu(state.reviewOrder, ReviewOrder.optionsFor(currentScreen.category), onSelect = model::setReviewOrder)
-                                }
-                                if (currentScreen == Screen.Audio) {
-                                    ReviewOrderMenu(state.audioOrder, AUDIO_ORDERS, R.string.audio_order_size, model::setAudioOrder)
-                                }
-                            },
-                        )
-                    }
+                topBar = topBar@{
+                    // A review page and the trash have their own header.
+                    if (currentScreen is Screen.Category || currentScreen is Screen.Trash) return@topBar
+                    TopAppBar(
+                        title = {
+                            Text(
+                                when (currentScreen) {
+                                    // No title: the bar keeps the trash icon and the status bar room, and the summary gets the space (#439).
+                                    Screen.Home -> ""
+                                    Screen.Compress -> stringResource(R.string.nav_compress)
+                                    is Screen.Category -> ""
+                                    Screen.Videos -> stringResource(R.string.videos_largest)
+                                    Screen.Files -> stringResource(R.string.files_largest)
+                                    Screen.Audio -> stringResource(R.string.audio_largest)
+                                    is Screen.Trash -> stringResource(R.string.trash)
+                                    // The bar's own label, which the #322 fix keeps short enough for a font scale of 1.5.
+                                    Screen.Settings -> stringResource(R.string.nav_settings)
+                                    // Zoomed in, the folder's name, so Back has a visible target.
+                                    Screen.StorageMap -> state.storageMap.takeIf { it.size > 1 }?.last()?.name ?: stringResource(R.string.storage_map)
+                                    is Screen.OrganizeDownloads -> stringResource(R.string.organize_downloads)
+                                    Screen.Thresholds -> stringResource(R.string.settings_thresholds)
+                                    Screen.SpaceFreed -> stringResource(R.string.space_freed)
+                                    Screen.Licenses -> stringResource(R.string.settings_licenses)
+                                    Screen.Diagnostics -> stringResource(R.string.diagnostics)
+                                },
+                                // A folder's name is the user's, and can be long, and so can a category's: it shrinks before it is cut.
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
+                            )
+                        },
+                        navigationIcon = {
+                            // The bar leads between destinations, so Back shows only where it goes one step up.
+                            if (currentScreen.coversNavigation) {
+                                IconButton(model::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                            }
+                        },
+                        actions = {
+                            if (!currentScreen.coversNavigation) {
+                                IconButton(model::openTrash) { Icon(Icons.Default.Delete, stringResource(R.string.trash)) }
+                            }
+                            if (currentScreen == Screen.Audio) {
+                                ReviewOrderMenu(state.audioOrder, AUDIO_ORDERS, R.string.audio_order_size, model::setAudioOrder)
+                            }
+                        },
+                    )
                 },
             ) { padding ->
                 Column(Modifier.fillMaxSize().then(if (currentScreen is Screen.Trash) Modifier else Modifier.padding(padding))) {
@@ -577,7 +570,7 @@ private fun AppContent(model: ReviewViewModel) {
                             )
                             is Screen.Category -> CategoryScreen(
                                 state.page,
-                                state.remaining,
+                                state.categoryTotal,
                                 state.marked,
                                 currentScreen.category in GROUP_CATEGORIES,
                                 model::toggle,
@@ -593,6 +586,11 @@ private fun AppContent(model: ReviewViewModel) {
                                 category = currentScreen.category,
                                 canPlay = rememberCanPlay(currentScreen.mediaType == MediaType.VIDEO),
                                 pageTurn = state.pageTurn,
+                                pageNumber = state.pageNumber,
+                                pageCount = state.pageCount,
+                                onBack = model::back,
+                                onReviewOrder = model::setReviewOrder,
+                                onKeepAll = model::keep,
                             )
                             is Screen.Trash -> TrashScreen(
                                 state.trashed,

@@ -71,6 +71,8 @@ fun GalleryWorld.library(pictures: Set<Category> = emptySet(), others: Boolean =
             inferior = (1..copies).map { copy ->
                 picture(CAMERA, cameraName(at.plusSeconds(copy * 2L)), GalleryPictures.scene(scene, shift = copy * 6f), 4_300_000L - copy * 90_000L, at.plusSeconds(copy * 2L)) to 0.97f - group * 0.01f - copy * 0.003f
             }
+            // The second copy of each group is one a chat scaled down.
+            resolutions[inferior.last().first.path] = 1600 to 1200
         } else {
             best = row(CAMERA, cameraName(at.plusMinutes(group + 400L)), 4_500_000L, at)
             inferior = listOf(row(CAMERA, cameraName(at.plusMinutes(group + 400L).plusSeconds(3)), 4_400_000L, at) to 0.7f - (group % 20) * 0.01f)

@@ -41,6 +41,16 @@ data class Variant(val language: String, val dark: Boolean, val device: String, 
         /** The wide set and the dark theme. */
         val full = wide + italianDark
 
+        /** The review pages: the full set, the maintainer's 1.15, the open Fold at every size and a phone on its side. */
+        val review = full + listOf(
+            Variant("it", false, "fold-closed-font115", 411, 960, 1.15f),
+            Variant("it", true, "fold-closed-font115", 411, 960, 1.15f),
+            Variant("it", false, "fold-open-font115", 750, 832, 1.15f),
+            Variant("it", true, "fold-open-font115", 750, 832, 1.15f),
+            Variant("it", false, "fold-open-font15", 750, 832, 1.5f),
+            Variant("it", false, "phone-landscape", 891, 411),
+        )
+
         /** A shared part on its own page: both languages, both themes and the larger text. */
         val parts = base + italianDark + italianLargeText
 

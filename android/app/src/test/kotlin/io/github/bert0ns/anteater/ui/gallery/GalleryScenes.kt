@@ -27,6 +27,7 @@ import io.github.bert0ns.anteater.compress.Refusal
 import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.compress.VideoRefusal
+import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.diagnostics.Crashes
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -71,15 +72,17 @@ private fun Gallery.awaitHome(model: ReviewViewModel) = awaitModel(model, "home"
 
 private fun Gallery.openCategory(model: ReviewViewModel, name: Int) {
     awaitHome(model)
+    // On a phone on its side the row is under the fold of the list.
+    scrollTo(str(name))
     click(str(name))
     awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
     awaitText(applyText(model))
 }
 
-/** The text of the button under the grid: how many images the page trashes and how many candidates it keeps. */
+/** The text of the button under the grid: how many images the page trashes and how many it keeps. */
 private fun Gallery.applyText(model: ReviewViewModel): String {
     val state = model.state.value
-    return str(R.string.apply, state.marked.size, state.page.sumOf { group -> group.images.count { it.suggestTrash && it.image.path !in state.marked } })
+    return str(R.string.apply, state.marked.size, state.page.sumOf { it.images.size } - state.marked.size)
 }
 
 private fun Gallery.goTo(model: ReviewViewModel, destination: Int, ready: (ReviewViewModel) -> Boolean) {
@@ -235,6 +238,84 @@ private fun Gallery.openTrash(model: ReviewViewModel) {
     awaitModel(model, "the trash") { it.state.value.screen is Screen.Trash }
 }
 
+/** Short recordings and voice notes, one of them a `.wma` the player cannot play. */
+private fun Gallery.shortAudio(): List<MediaRef> {
+    val files = listOf(
+        "WhatsApp/Media/WhatsApp Voice Notes/202644" to "PTT-20261104-WA0011.opus",
+        "Recordings" to "Registrazione 12.m4a",
+        "Music" to "Prova microfono.wma",
+        "WhatsApp/Media/WhatsApp Audio" to "AUD-20261020-WA0002.m4a",
+        "WhatsApp/Media/WhatsApp Voice Notes/202642" to "PTT-20261019-WA0003.opus",
+        "Recordings" to "Registrazione 9.m4a",
+    )
+    val refs = files.mapIndexed { index, (folder, name) ->
+        world.audio(folder, name, 900_000L - index * 60_000L, taken(index), world.signal(Category.SHORT_AUDIO, 0.99f - index * 0.01f))
+    }
+    world.commit()
+    runBlocking { refs.forEachIndexed { index, ref -> app.index.setDuration(ref.path, 1_000L + index % 4 * 1_000L) } }
+    return refs
+}
+
+/** Installers of apps the phone has: one of the version installed, one of an older one. */
+private fun Gallery.installers() {
+    val versions = listOf("chat-4.2.apk" to ("5" to "5"), "maps.apk" to ("3" to "9"), "weather-widget.apk" to ("7" to "7"))
+    versions.forEachIndexed { index, (name, installed) ->
+        val signal = world.signal(Category.INSTALLED_APK, 1f, InstalledApkDetector.VERSION_KEY to installed.first, InstalledApkDetector.INSTALLED_VERSION_KEY to installed.second)
+        world.file(DOWNLOAD, name, 84_000_000L - index * 21_000_000L, taken(index), signal)
+    }
+    world.commit()
+}
+
+/** Two groups of identical files, as a document saved twice leaves them. */
+private fun Gallery.fileCopies() {
+    val groups = listOf(
+        "Dispensa fisica.pdf" to listOf("Documents", DOWNLOAD, "WhatsApp/Media/WhatsApp Documents"),
+        "Foto viaggio.zip" to listOf("Documents", DOWNLOAD),
+    )
+    groups.forEachIndexed { group, (name, folders) ->
+        val bytes = 12_000_000L - group * 4_000_000L
+        val refs = folders.map { world.file(it, name, bytes, taken(group)) }
+        world.group("file-copies-$group", Category.EXACT_DUPLICATE, refs.first(), refs.drop(1).map { it to 1f })
+    }
+    world.commit()
+}
+
+/** Two groups of copies of a video, one of three, as a chat leaves them. */
+private fun Gallery.videoCopies() {
+    val lengths = mutableMapOf<String, Long>()
+    listOf(3, 2).forEachIndexed { group, size ->
+        val refs = (0 until size).map { copy ->
+            val folder = if (copy == 0) CAMERA else "WhatsApp/Media/WhatsApp Video"
+            val ref = world.video(folder, "VID_2026101${group}_17123$copy.mp4", 210_000_000L - group * 40_000_000L - copy * 55_000_000L, taken(group))
+            world.show(ref.path, 48_000L + group * 22_000L, GalleryPictures.scene(7_500 + group))
+            lengths[ref.path] = 48_000L + group * 22_000L
+            ref
+        }
+        world.group("video-copies-$group", Category.NEAR_DUPLICATE, refs.first(), refs.drop(1).map { it to 0.95f - group * 0.01f })
+    }
+    world.commit()
+    runBlocking {
+        for ((path, millis) in lengths) app.index.setVideoMetadata(path, VideoMetadata(1920, 1080, millis, 30.0, 8_000_000L, true, "video/avc", false))
+    }
+    app.videoScans.ran = true
+}
+
+/** Opens a category of the Audio or Files tab, [tab]. */
+private fun Gallery.openFileCategory(model: ReviewViewModel, tab: Int, name: Int) {
+    awaitHome(model)
+    click(str(tab))
+    awaitModel(model, "the categories") { model.state.value.run { fileCategories + audioCategories }.any { it.count > 0 } }
+    scrollTo(str(name))
+    click(str(name))
+    awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
+    awaitText(applyText(model))
+}
+
+/** Keeps [file], a row of the page. */
+private fun Gallery.keep(file: MediaRef) {
+    described(File(file.path).nameWithoutExtension + ",")[0].performClick()
+}
+
 /** Keeps the tiles at [positions] of the marked ones, from the first, one after the other. */
 private fun Gallery.keep(vararg positions: Int) {
     for (position in positions) described(str(R.string.selected_for_trash))[position].performClick()
@@ -388,19 +469,64 @@ val scenes: List<Scene> = listOf(
         scanRunning("scan", 1_230, 0)
     },
     // Review
-    Scene("review-near-duplicates", "Review of Similar copies, groups with their best copy", "Compare each best copy with its copies, tap a photo to flip its mark, hold one to see it full size, trash the marked ones or skip the page.", Variant.full) {
+    Scene("review-near-duplicates", "Review of Similar copies, groups with their best copy", "Compare each best copy with its copies, tap a photo to flip its mark, hold one to see it full size, trash the marked ones or skip the page.", Variant.review) {
         world.library(pictures = setOf(Category.NEAR_DUPLICATE))
         world.commit()
         val model = app()
         openCategory(model, R.string.category_near_duplicate)
         keep(1)
     },
-    Scene("review-blurry", "Review of Blurry photos, three kept", "Tap a photo to keep it or mark it for the trash, hold one to see it full size, trash the marked ones or skip the page.", Variant.full) {
+    Scene("review-blurry", "Review of Blurry photos, three kept", "Tap a photo to keep it or mark it for the trash, hold one to see it full size, trash the marked ones or skip the page.", Variant.review) {
         world.library(pictures = setOf(Category.BLURRY))
         world.commit()
         val model = app()
         openCategory(model, R.string.category_blurry)
         keep(2, 5, 8)
+    },
+    Scene("review-short-audio", "Review of Short audio, the second file playing", "Play a file from its row, tap a row to keep it or mark it for the trash, open it full size with the expand mark, then trash the marked ones or skip the page.", Variant.review) {
+        val audio = shortAudio()
+        val model = app()
+        openFileCategory(model, R.string.tab_audio, R.string.category_short_audio)
+        keep(audio[3])
+        compose.onNodeWithTag("play ${File(audio[1].path).name}", useUnmergedTree = true).performClick()
+        await("the mini-player") { described(str(R.string.audio_stop)).fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("review-installed-apks", "Review of Installed APKs", "Tap an installer to keep it or mark it for the trash, open it full size with the expand mark, then trash the marked ones or skip the page.", Variant.full) {
+        installers()
+        val model = app()
+        openFileCategory(model, R.string.tab_files, R.string.category_installed_apk)
+    },
+    Scene("review-identical-files", "Review of identical files, two groups", "Tap a row to keep it or mark it for the trash, keep a whole group with Keep all, open a file full size with the expand mark, then trash the marked ones or skip the page.", Variant.full) {
+        fileCopies()
+        val model = app()
+        openFileCategory(model, R.string.tab_files, R.string.category_exact_duplicate)
+    },
+    Scene("review-second-page", "Review of Blurry photos, the second page, with no hint", "Review it as the first. The i beside the sort menu reads the hint again.", Variant.base) {
+        world.library(pictures = setOf(Category.BLURRY))
+        world.commit()
+        val model = app()
+        openCategory(model, R.string.category_blurry)
+        click(str(R.string.skip))
+        awaitModel(model, "the next page") { it.state.value.pageNumber == 2 && !it.state.value.loading }
+        compose.mainClock.advanceTimeBy(1_000)
+    },
+    Scene("review-info", "Review, the hint read again from the i", "Read why the photos are here and what the marks mean, then close.", Variant.base) {
+        world.library(pictures = setOf(Category.BLURRY))
+        world.commit()
+        val model = app()
+        openCategory(model, R.string.category_blurry)
+        clickDescription(str(R.string.review_info))
+        awaitText(str(R.string.close))
+    },
+    Scene("review-video-copies", "Review of Similar copies of videos", "Compare each best copy with its copies by length and size, keep a whole group, or trash the marked ones.", Variant.full) {
+        videoCopies()
+        val model = app()
+        awaitHome(model)
+        click(str(R.string.tab_videos))
+        scrollTo(str(R.string.category_near_duplicate))
+        click(str(R.string.category_near_duplicate))
+        awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
+        awaitText(applyText(model))
     },
     Scene("review-screenshots", "Review of Screenshots", "Tap a screenshot to keep it or mark it for the trash, hold one to see it full size, trash the marked ones or skip the page.", Variant.base) {
         world.library(pictures = setOf(Category.SCREENSHOT))

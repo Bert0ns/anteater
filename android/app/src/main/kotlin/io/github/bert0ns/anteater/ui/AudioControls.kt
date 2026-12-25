@@ -129,9 +129,9 @@ internal fun AudioRow(
  * It draws nothing when [playback] holds no file.
  */
 @Composable
-internal fun AudioMiniPlayer(playback: AudioPlayback, modifier: Modifier = Modifier, openWith: Boolean = true) {
+internal fun AudioMiniPlayer(playback: AudioPlayback, modifier: Modifier = Modifier, openWith: Boolean = true, color: Color = MaterialTheme.colorScheme.surfaceContainerHighest) {
     val path = playback.current ?: return
-    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    Surface(modifier.fillMaxWidth(), color = color) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(File(path).name, Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.titleSmall)

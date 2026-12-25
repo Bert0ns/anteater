@@ -15,6 +15,7 @@ import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
 import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.SlowMotion
+import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.MediaRef
@@ -26,6 +27,7 @@ import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.pecore.MODEL_ID
 import io.github.bert0ns.anteater.pecore.MODEL_VERSION
 import io.github.bert0ns.anteater.pipeline.DETECTORS
+import io.github.bert0ns.anteater.pipeline.FILE_DETECTORS
 import io.github.bert0ns.anteater.pipeline.GROUP_DETECTORS
 import io.github.bert0ns.anteater.pipeline.IndexWorker
 import io.github.bert0ns.anteater.pipeline.Indexing
@@ -82,11 +84,14 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
     val favorites = mutableSetOf<String>()
 
     private val detectorOf: Map<Category, Pair<String, Int>> =
-        (DETECTORS.mapNotNull { d -> d.category?.let { it to (d.id to d.version) } } + GROUP_DETECTORS.mapNotNull { d -> d.category?.let { it to (d.id to d.version) } }).toMap()
+        ((DETECTORS + FILE_DETECTORS).mapNotNull { d -> d.category?.let { it to (d.id to d.version) } } + GROUP_DETECTORS.mapNotNull { d -> d.category?.let { it to (d.id to d.version) } }).toMap()
 
     /** Signals waiting for [commit], by detector and path. */
     private val pending = mutableMapOf<String, MutableMap<String, MutableList<Signal>>>()
     private val rows = mutableListOf<MediaRef>()
+
+    /** The resolution of each drawn photo, which the review of copies shows. A test may make one smaller. */
+    val resolutions = mutableMapOf<String, Pair<Int, Int>>()
 
     fun review(trash: Trash = this.trash) = Review(
         app.index,
@@ -120,6 +125,7 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
         val file = File(unique(folder, name))
         GalleryPictures.write(file, bitmap, bytes)
         file.setLastModified(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        resolutions[file.path] = 4000 to 3000
         return add(file.toMediaRef(), signals.toList())
     }
 
@@ -133,12 +139,12 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
     }
 
     /** An audio file of [bytes], dated [at]. Its content is zeros: the gallery's players decode nothing. */
-    fun audio(folder: String, name: String, bytes: Long, at: LocalDateTime): MediaRef {
+    fun audio(folder: String, name: String, bytes: Long, at: LocalDateTime, vararg signals: Signal): MediaRef {
         val file = File(unique(folder, name))
         file.parentFile?.mkdirs()
         RandomAccessFile(file, "rw").use { it.setLength(bytes) }
         file.setLastModified(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
-        return add(file.toMediaRef(MediaType.AUDIO), emptyList())
+        return add(file.toMediaRef(MediaType.AUDIO), signals.toList())
     }
 
     /** A plain file of [bytes], dated [at], for trash and file scenes. */
@@ -168,6 +174,15 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
         for (ms in listOf(0L) + stripTimes(durationMs)) ShadowMediaMetadataRetriever.addFrame(path, ms * 1000, frame)
     }
 
+    /** A file of [bytes] that is neither photo, video nor audio. */
+    fun file(folder: String, name: String, bytes: Long, at: LocalDateTime, vararg signals: Signal): MediaRef {
+        val file = File(unique(folder, name))
+        file.parentFile?.mkdirs()
+        RandomAccessFile(file, "rw").use { it.setLength(bytes) }
+        file.setLastModified(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        return add(file.toMediaRef(MediaType.FILE), signals.toList())
+    }
+
     /** A row with no file behind it. */
     fun row(folder: String, name: String, bytes: Long, at: LocalDateTime, vararg signals: Signal) = add(MediaRef(unique(folder, name), bytes, at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() * 1_000_000), signals.toList())
 
@@ -191,9 +206,11 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
      */
     fun commit(scanned: Boolean = true) = runBlocking {
         app.index.recordAll(rows.distinctBy { it.path })
+        for (row in rows) resolutions[row.path]?.let { (width, height) -> app.index.setMetadata(row.path, ImageMetadata(width, height, "image/jpeg")) }
         val every = if (scanned) (DETECTORS.map { it.id } + GROUP_DETECTORS.map { it.id }) else pending.keys
-        for (detector in every) {
-            val version = (DETECTORS.map { it.id to it.version } + GROUP_DETECTORS.map { it.id to it.version }).toMap().getValue(detector)
+        // A file detector runs only where a test gives it a signal: it is not part of what the photos' scan status counts.
+        for (detector in every + pending.keys.filter { it !in every }) {
+            val version = ((DETECTORS + FILE_DETECTORS).map { it.id to it.version } + GROUP_DETECTORS.map { it.id to it.version }).toMap().getValue(detector)
             val signals = pending[detector].orEmpty()
             val all = if (scanned) rows.associate { it.path to signals[it.path].orEmpty() } else signals
             app.index.setSignalsOfMany(detector, version, all)

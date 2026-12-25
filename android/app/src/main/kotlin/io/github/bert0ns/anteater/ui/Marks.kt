@@ -115,10 +115,10 @@ fun BestLabel(modifier: Modifier = Modifier, check: Boolean = true) {
 
 /** Tells the image is a favourite in the gallery, on the ground of a photo label. */
 @Composable
-internal fun FavoriteHeart(modifier: Modifier = Modifier, description: String = stringResource(R.string.favorite)) {
+internal fun FavoriteHeart(modifier: Modifier = Modifier) {
     Icon(
         Icons.Filled.Favorite,
-        contentDescription = description,
+        contentDescription = stringResource(R.string.favorite),
         tint = HeartColor,
         modifier = modifier.clip(MaterialTheme.shapes.small).background(PhotoLabelColor).padding(horizontal = 7.dp, vertical = 3.dp).size(16.dp),
     )

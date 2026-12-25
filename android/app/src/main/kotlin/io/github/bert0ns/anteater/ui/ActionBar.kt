@@ -144,5 +144,8 @@ private fun ActionButton(action: PageAction, modifier: Modifier, withIcon: Boole
     }
 }
 
-/** From this font scale the fixed widths of the Fold's bar give way. */
-private const val LARGE_TEXT = 1.3f
+/**
+ * From this font scale a layout gives way to the text: the Fold's panel and bar destinations widen and its actions give up
+ * their fixed widths, the copies on a phone go two to a row, and a row of audio or files has its size under its name.
+ */
+internal const val LARGE_TEXT = 1.3f

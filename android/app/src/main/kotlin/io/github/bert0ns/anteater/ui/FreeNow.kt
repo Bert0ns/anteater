@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.review.Decision
 import io.github.bert0ns.anteater.trash.TrashedImage
@@ -109,10 +111,13 @@ internal fun AppSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modi
         }
         val colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)
         Snackbar(
+            // The margin a snackbar with no "Free now" has.
+            modifier = Modifier.padding(12.dp),
             action = {
                 Row {
-                    TextButton(visuals::tapFree, colors = colors) { Text(visuals.freeNow) }
+                    // Undo first: it is what a slip needs, and "Free now" cannot be taken back.
                     TextButton(data::performAction, colors = colors) { Text(visuals.undo) }
+                    TextButton(visuals::tapFree, colors = colors) { Text(visuals.freeNow) }
                 }
             },
             dismissAction = { IconButton(data::dismiss) { Icon(Icons.Filled.Close, stringResource(R.string.close)) } },
