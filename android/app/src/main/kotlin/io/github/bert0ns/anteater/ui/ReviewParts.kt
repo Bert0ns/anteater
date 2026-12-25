@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -235,20 +236,21 @@ internal fun CategoryRow(item: ReviewItem, marked: Boolean, playback: AudioPlayb
     val name = File(path).name
     // A screen reader says an audio file's name without its ending, and a file's whole, as the ending says what it is.
     val spokenName = if (playback != null) File(path).nameWithoutExtension else name
-    val folder = File(path).parentFile?.name.orEmpty()
+    // A chat app files voice notes by week, "202644", which says nothing: the folder above names them.
+    val parent = File(path).parentFile
+    val folder = (parent?.takeUnless { it.name.all(Char::isDigit) } ?: parent?.parentFile)?.name.orEmpty()
     val length = item.durationMs?.takeIf { it > 0 }
-    val cannotPlay = playback != null && playback.failed == path
+    val cannotPlay = playback != null && (!canPlayAudio(path) || playback.failed == path)
     val playing = playback != null && playback.loaded == path && playback.playing
     val size = Formatter.formatShortFileSize(LocalContext.current, item.image.size)
-    val detail = listOfNotNull(
-        folder,
-        if (cannotPlay) stringResource(R.string.audio_not_playable) else length?.let(::audioLength),
-        rowReason(item)?.text(),
-    ).joinToString(" · ")
+    // With large text the size would leave the name a few letters.
+    val largeText = LocalDensity.current.fontScale >= REVIEW_LARGE_TEXT
+    val detail = listOfNotNull(folder, if (cannotPlay) stringResource(R.string.audio_not_playable) else length?.let(::audioLength)).joinToString(" · ")
+    val reason = rowReason(item)?.text()
     val state = stringResource(if (marked) R.string.selected_for_trash_other else R.string.kept_other)
     val described = stringResource(
         R.string.tile_description,
-        listOfNotNull(spokenName, length?.let { spokenLength(it) }, size, stringResource(R.string.row_folder, folder), rowReason(item)?.text()).joinToString(", "),
+        listOfNotNull(spokenName, length?.let { spokenLength(it) }, size, stringResource(R.string.row_folder, folder), reason).joinToString(", "),
         state,
     )
     val toggle = stringResource(if (marked) R.string.action_keep else R.string.action_trash)
@@ -303,9 +305,11 @@ internal fun CategoryRow(item: ReviewItem, marked: Boolean, playback: AudioPlayb
         // The row's description says all of it.
         Column(Modifier.weight(1f).padding(start = 4.dp).clearAndSetSemantics {}) {
             Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.MiddleEllipsis)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            if (reason != null) Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (largeText) Text(size, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         }
-        Text(size, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        if (!largeText) Text(size, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         if (marked) TrashMark() else KeptMark()
         Box(Modifier.size(48.dp).clickable(onClick = onOpen).clearAndSetSemantics { testTag = "expand" }, Alignment.Center) {
             Icon(ExpandIcon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

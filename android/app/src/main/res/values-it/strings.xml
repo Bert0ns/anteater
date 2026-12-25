@@ -116,67 +116,83 @@
     <string name="review_page">Pagina %1$d di %2$d</string>
     <plurals name="review_copies">
         <item quantity="one">%d copia</item>
+        <item quantity="many">%d copie</item>
         <item quantity="other">%d copie</item>
     </plurals>
     <plurals name="review_photos">
         <item quantity="one">%d foto</item>
+        <item quantity="many">%d foto</item>
         <item quantity="other">%d foto</item>
     </plurals>
     <plurals name="review_videos">
         <item quantity="one">%d video</item>
+        <item quantity="many">%d video</item>
         <item quantity="other">%d video</item>
     </plurals>
     <plurals name="review_audio">
         <item quantity="one">%d audio</item>
+        <item quantity="many">%d audio</item>
         <item quantity="other">%d audio</item>
     </plurals>
     <plurals name="review_files">
         <item quantity="one">%d file</item>
+        <item quantity="many">%d file</item>
         <item quantity="other">%d file</item>
     </plurals>
     <plurals name="review_groups">
         <item quantity="one">%d gruppo</item>
+        <item quantity="many">%d gruppi</item>
         <item quantity="other">%d gruppi</item>
     </plurals>
     <string name="review_info">Cosa vogliono dire i segni</string>
     <plurals name="group_identical">
         <item quantity="one">%d foto identica</item>
+        <item quantity="many">%d foto identiche</item>
         <item quantity="other">%d foto identiche</item>
     </plurals>
     <plurals name="group_identical_videos">
         <item quantity="one">%d video identico</item>
+        <item quantity="many">%d video identici</item>
         <item quantity="other">%d video identici</item>
     </plurals>
     <plurals name="group_identical_audio">
         <item quantity="one">%d audio identico</item>
+        <item quantity="many">%d audio identici</item>
         <item quantity="other">%d audio identici</item>
     </plurals>
     <plurals name="group_identical_files">
         <item quantity="one">%1$d file identico, %2$s</item>
+        <item quantity="many">%1$d file identici, %2$s l\'uno</item>
         <item quantity="other">%1$d file identici, %2$s l\'uno</item>
     </plurals>
     <plurals name="group_similar">
         <item quantity="one">%d foto simile</item>
+        <item quantity="many">%d foto simili</item>
         <item quantity="other">%d foto simili</item>
     </plurals>
     <plurals name="group_similar_videos">
         <item quantity="one">%d video simile</item>
+        <item quantity="many">%d video simili</item>
         <item quantity="other">%d video simili</item>
     </plurals>
     <plurals name="group_burst">
         <item quantity="one">%d scatto di una raffica</item>
+        <item quantity="many">%d scatti di una raffica</item>
         <item quantity="other">%d scatti di una raffica</item>
     </plurals>
     <plurals name="group_takes">
         <item quantity="one">%d ripresa</item>
+        <item quantity="many">%d riprese</item>
         <item quantity="other">%d riprese</item>
     </plurals>
     <plurals name="group_marked">
         <item quantity="one">%d segnata per il cestino</item>
+        <item quantity="many">%d segnate per il cestino</item>
         <item quantity="other">%d segnate per il cestino</item>
     </plurals>
     <plurals name="group_marked_other">
         <item quantity="one">%d segnato per il cestino</item>
+        <item quantity="many">%d segnati per il cestino</item>
         <item quantity="other">%d segnati per il cestino</item>
     </plurals>
     <string name="keep_all">Tieni tutte</string>
@@ -185,14 +201,17 @@
     <string name="tile_copy">Copia %1$d di %2$d</string>
     <plurals name="spoken_megapixels">
         <item quantity="one">%s megapixel</item>
+        <item quantity="many">%s megapixel</item>
         <item quantity="other">%s megapixel</item>
     </plurals>
     <plurals name="spoken_seconds">
         <item quantity="one">%d secondo</item>
+        <item quantity="many">%d secondi</item>
         <item quantity="other">%d secondi</item>
     </plurals>
     <plurals name="spoken_minutes">
         <item quantity="one">%d minuto</item>
+        <item quantity="many">%d minuti</item>
         <item quantity="other">%d minuti</item>
     </plurals>
     <string name="row_folder">cartella %1$s</string>

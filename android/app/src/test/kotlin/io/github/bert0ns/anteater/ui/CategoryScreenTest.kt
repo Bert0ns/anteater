@@ -945,7 +945,7 @@ class CategoryScreenTest {
 
         compose.onNodeWithContentDescription("chat.apk, 1.0 MB, Download folder, This version is installed. Marked for the trash").assertExists()
         compose.onNodeWithContentDescription("note.tmp, 1.0 MB, Download folder. Kept").assertExists()
-        compose.onNodeWithText("Download · This version is installed", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("This version is installed", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -960,6 +960,21 @@ class CategoryScreenTest {
         val row = compose.onNodeWithContentDescription("Voice 12, 1 minute, 1 second, 800 kB, Recordings folder. Marked for the trash")
 
         assertEquals(listOf("Play audio", "Keep", "Open full size"), customActions(row).map { it.label })
+    }
+
+    @Test
+    fun `a voice note is under its app's folder, not its week, and a format the player lacks says so before any tap`() {
+        fun audio(path: String) = ReviewGroup(path, listOf(ReviewItem(MediaRef(path, 800_000, 0, MediaType.AUDIO), suggestTrash = false, isCandidate = true)))
+        val page = listOf(audio("/sdcard/WhatsApp Voice Notes/202644/note.opus"), audio("/sdcard/Music/test.wma"))
+        compose.setContent {
+            CompositionLocalProvider(LocalPlayerFactory provides Players().factory) {
+                CategoryScreen(page, 2, emptySet(), false, {}, { _, _ -> }, {}, mediaType = MediaType.AUDIO)
+            }
+        }
+
+        compose.onNodeWithText("WhatsApp Voice Notes", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Music · can't play", useUnmergedTree = true).assertExists()
+        assertEquals(listOf("Mark for the trash", "Open full size"), customActions(compose.onNodeWithContentDescription("test, ", substring = true)).map { it.label })
     }
 
     @Test

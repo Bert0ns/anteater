@@ -140,8 +140,8 @@ import kotlin.math.roundToInt
 /** How long a new page ignores taps. */
 private const val PAGE_SETTLE_MILLIS = 500L
 
-/** From this font scale the copies of a group are two to a row. */
-private const val LARGE_TEXT = 1.3f
+/** From this font scale the copies of a group are two to a row, and a row of audio or files has its size under its name. */
+internal const val REVIEW_LARGE_TEXT = 1.3f
 
 private val MIN_TILE = 136.dp
 
@@ -537,7 +537,7 @@ fun CategoryScreen(
     }
     // The grid, with the snackbar over its end and the player under it. [width] is what the grid gets.
     val content: @Composable ColumnScope.(width: Dp, minTile: Dp, hintInGrid: Boolean) -> Unit = { width, minTile, hintInGrid ->
-        val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
+        val largeText = LocalDensity.current.fontScale >= REVIEW_LARGE_TEXT
         val fit = adaptiveColumns(width, minTile)
         // Three cells of a phone cannot be shared by two copies, so groups there have six: two copies take half each.
         val sixths = grouped && !files && fit <= 3

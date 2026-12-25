@@ -227,7 +227,7 @@ class FilesScreenTest {
 
         compose.onNodeWithText("1 file · 3.0 MB").assertExists()
         compose.onNodeWithText("Installers of apps already on the phone. Those with the bin go to the trash, those with the check stay.").assertExists()
-        compose.onNodeWithText("Download · A newer version is installed", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("A newer version is installed", useUnmergedTree = true).assertExists()
         compose.onNodeWithContentDescription("chat.apk, 3.0 MB, Download folder, A newer version is installed. Marked for the trash").assertExists()
         compose.onNodeWithText("Trash 1, keep 0").performClick()
 
