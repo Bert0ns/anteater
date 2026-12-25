@@ -3,6 +3,12 @@
 package io.github.bert0ns.anteater.review
 
 import androidx.tracing.trace
+import io.github.bert0ns.anteater.compress.CompressibleImage
+import io.github.bert0ns.anteater.compress.CompressibleVideo
+import io.github.bert0ns.anteater.compress.CompressionLevel
+import io.github.bert0ns.anteater.compress.FrameRateCap
+import io.github.bert0ns.anteater.compress.HdrTransfer
+import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.showBeforeScan
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
@@ -14,6 +20,7 @@ import io.github.bert0ns.anteater.index.AudioTotal
 import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.index.IndexedAudio
+import io.github.bert0ns.anteater.index.StorageItem
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.IndexedMedia
@@ -315,6 +322,40 @@ class Review(
         val excluded = index.excludedFolders()
         val favorites = favorites()
         index.unreviewedVideos().filterNot { isExcluded(it.ref.path, excluded) }.map { VideoItem(it.ref, it.durationMs, it.unreadable, it.ref.path in favorites, it.pixels) }
+    }
+
+    /**
+     * What Storage lists (docs/design.md §8): every file outside the excluded folders and not in the trash, kept ones included,
+     * largest first, with what compressing each photo or video would save. Files and audio leave out the hidden folders
+     * too (§4). A photo or video a batch still has to do ([held]) can't be compressed a second time.
+     */
+    suspend fun storage(sdk: Int, heicEncoder: Boolean, hdrEncoder: () -> Boolean, held: Set<String>): List<StorageItem> = withContext(Dispatchers.Default) {
+        val excluded = index.excludedFolders()
+        val roots = roots()
+        val shown = shownHidden()
+        val favorites = favorites()
+        val photos = index.compressible(sdk, heicEncoder).associate { it.path to savingOf(it) }
+        val hdr = hdrEncoder()
+        val videos = index.compressibleVideos().orEmpty().associate { it.path to savingOf(it, hdr) }
+        index.storageItems()
+            .filterNot { item -> isExcluded(item.file.path, excluded) || item.file.mediaType !in PHOTOS_AND_VIDEOS && isHidden(item.file.path, roots, shown) }
+            .map { item ->
+                val path = item.file.path
+                item.copy(favorite = path in favorites, saving = if (path in held) 0 else photos[path] ?: videos[path] ?: 0)
+            }
+    }
+
+    /** At "Balanced", or at "Smallest" once compressed at "Balanced": a photo at "Smallest" has no smaller level left (§8). */
+    private fun savingOf(photo: CompressibleImage): Long = when (photo.info.marker?.level) {
+        CompressionLevel.SMALLEST.id -> 0
+        CompressionLevel.BALANCED.id -> photo.saving(CompressionLevel.SMALLEST)
+        else -> photo.saving(CompressionLevel.BALANCED)
+    }
+
+    /** Under the caps the Compress page starts with, and only for a video its batch would take (§9). */
+    private fun savingOf(video: CompressibleVideo, hdrEncoder: Boolean): Long {
+        val taken = video.transfer == HdrTransfer.SDR || video.transfer == HdrTransfer.HLG && hdrEncoder
+        return if (taken && video.listed(ResolutionCap.P1080, FrameRateCap.FPS_60)) video.saving(ResolutionCap.P1080, FrameRateCap.FPS_60) else 0
     }
 
     /**

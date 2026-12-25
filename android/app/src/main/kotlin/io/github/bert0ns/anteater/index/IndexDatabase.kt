@@ -329,6 +329,22 @@ data class StoredVideo(
     val pixels: Long?,
 )
 
+data class StoredStorageItem(
+    val path: String,
+    val size: Long,
+    @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
+    @ColumnInfo(name = "media_type") val mediaType: String,
+    @ColumnInfo(name = "review_state") val reviewState: String,
+    val unreadable: Boolean,
+    @ColumnInfo(name = "duration_ms") val durationMs: Long?,
+    val pixels: Long?,
+    @ColumnInfo(name = "file_kind") val fileKind: String?,
+    val compressed: Boolean,
+    @ColumnInfo(name = "installed_apk") val installedApk: Boolean,
+    val source: String?,
+    val day: String?,
+)
+
 data class StoredMetadata(
     val width: Int,
     val height: Int,
@@ -495,6 +511,9 @@ interface IndexDao {
     /** Raw, since the source rules are SQL built from the folder lists ([io.github.bert0ns.anteater.folders.AUDIO_SOURCE_SQL]). */
     @RawQuery
     suspend fun largestAudio(query: SupportSQLiteQuery): List<StoredAudio>
+
+    @RawQuery
+    suspend fun storageItems(query: SupportSQLiteQuery): List<StoredStorageItem>
 
     @RawQuery
     suspend fun audioTotals(query: SupportSQLiteQuery): List<StoredAudioTotal>

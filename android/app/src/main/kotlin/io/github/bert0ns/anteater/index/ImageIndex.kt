@@ -69,6 +69,26 @@ data class AudioTotal(val folder: String, val source: AudioSource, val count: In
 
 data class IndexedVideo(val ref: MediaRef, val unreadable: Boolean, val durationMs: Long?, val pixels: Long? = null)
 
+/** A file that takes space, as the Storage page lists it (docs/design.md §8): anything indexed and not in the trash. */
+data class StorageItem(
+    val file: MediaRef,
+    val kept: Boolean = false,
+    val unreadable: Boolean = false,
+    val durationMs: Long? = null,
+    val pixels: Long? = null,
+    /** The kind of a [MediaType.FILE]. */
+    val kind: FileKind? = null,
+    /** A photo with the marker: compressed once already. A video gets no marker (§9). */
+    val compressed: Boolean = false,
+    val installedApk: Boolean = false,
+    /** The source and the day of an audio file, by its name or else its modification time. */
+    val source: AudioSource? = null,
+    val day: LocalDate? = null,
+    val favorite: Boolean = false,
+    /** What compressing it would save: 0 when it cannot get smaller. */
+    val saving: Long = 0,
+)
+
 /** Methods taking a path throw [NoSuchElementException] for an image that was never recorded. */
 class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     /** For tests that look at the schema itself. */
@@ -650,6 +670,23 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      */
     suspend fun unreviewedVideos(): List<IndexedVideo> = dao.unreviewedVideos().map { IndexedVideo(MediaRef(it.path, it.size, it.mtimeNs, MediaType.of(it.mediaType)), it.unreadable, it.durationMs, it.pixels) }
 
+    /** Every file that is not in the trash, kept ones included, largest first and then by path. */
+    suspend fun storageItems(): List<StorageItem> = dao.storageItems(storageQuery()).map {
+        val type = MediaType.of(it.mediaType)
+        StorageItem(
+            MediaRef(it.path, it.size, it.mtimeNs, type),
+            kept = it.reviewState == ReviewState.KEPT.value,
+            unreadable = it.unreadable,
+            durationMs = it.durationMs,
+            pixels = it.pixels,
+            kind = if (type == MediaType.FILE) it.fileKind?.let(FileKind::of) ?: FileKind.OTHER else null,
+            compressed = it.compressed,
+            installedApk = it.installedApk,
+            source = it.source?.let(AudioSource::valueOf),
+            day = it.day?.let(LocalDate::parse),
+        )
+    }
+
     /** Up to [limit] unreviewed files of [kind] (any when null) that come after [after] in the order of "Largest files", largest first. */
     suspend fun largestFiles(kind: FileKind?, after: MediaRef?, limit: Int): List<Pair<MediaRef, FileKind>> = dao.largestFiles(kind?.value, after?.size ?: Long.MAX_VALUE, after?.path.orEmpty(), limit).map { MediaRef(it.path, it.size, it.mtimeNs, MediaType.FILE) to (it.fileKind?.let(FileKind::of) ?: FileKind.OTHER) }
 
@@ -929,14 +966,26 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     }
 }
 
+/** The day of an audio file: its voice note name's, or else its modification time's. A name's date counts only when it is a real one: SQLite before 3.46 gives `2026-02-31` back as it is. */
+private val AUDIO_DAY_SQL = "coalesce(CASE WHEN date($VOICE_NOTE_DATE_SQL, '+0 days') = $VOICE_NOTE_DATE_SQL THEN $VOICE_NOTE_DATE_SQL END, " +
+    "date(mtime_ns / 1000000000, 'unixepoch', 'localtime'), '1970-01-01')"
+
+/** The query of [ImageIndex.storageItems]. */
+private fun storageQuery() = SimpleSQLiteQuery(
+    "SELECT path, size, mtime_ns, media_type, review_state, unreadable, duration_ms, width * height AS pixels, file_kind, " +
+        "EXISTS(SELECT 1 FROM jpegs j WHERE j.path = images.path AND j.compressed) AS compressed, " +
+        "EXISTS(SELECT 1 FROM signals s WHERE s.path = images.path AND s.category = '${Category.INSTALLED_APK.value}') AS installed_apk, " +
+        "CASE WHEN media_type = 'audio' THEN $AUDIO_SOURCE_SQL END AS source, " +
+        "CASE WHEN media_type = 'audio' THEN $AUDIO_DAY_SQL END AS day " +
+        "FROM images WHERE review_state != 'trashed' ORDER BY size DESC, path",
+)
+
 /**
  * The query of [ImageIndex.largestAudio]. The size order walks `images_by_size` from the row [after] names, so a far page costs
  * what the first does. A date order computes the period of every row, so it reads all the audio, whichever the page.
  */
 internal fun largestAudioQuery(source: AudioSource?, period: ChronoUnit?, firstDayOfWeek: DayOfWeek, after: IndexedAudio?, limit: Int): SimpleSQLiteQuery {
-    // A name's date counts only when it is a real one: SQLite before 3.46 gives `2026-02-31` back as it is.
-    val day = "coalesce(CASE WHEN date($VOICE_NOTE_DATE_SQL, '+0 days') = $VOICE_NOTE_DATE_SQL THEN $VOICE_NOTE_DATE_SQL END, " +
-        "date(mtime_ns / 1000000000, 'unixepoch', 'localtime'), '1970-01-01')"
+    val day = AUDIO_DAY_SQL
     val bucket = when (period) {
         null -> "''"
         ChronoUnit.DAYS -> day
