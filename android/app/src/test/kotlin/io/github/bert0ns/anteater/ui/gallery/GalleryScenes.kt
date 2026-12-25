@@ -266,6 +266,20 @@ private fun Gallery.installers() {
     world.commit()
 }
 
+/** Two groups of identical files, as a document saved twice leaves them. */
+private fun Gallery.fileCopies() {
+    val groups = listOf(
+        "Dispensa fisica.pdf" to listOf("Documents", DOWNLOAD, "WhatsApp/Media/WhatsApp Documents"),
+        "Foto viaggio.zip" to listOf("Documents", DOWNLOAD),
+    )
+    groups.forEachIndexed { group, (name, folders) ->
+        val bytes = 12_000_000L - group * 4_000_000L
+        val refs = folders.map { world.file(it, name, bytes, taken(group)) }
+        world.group("file-copies-$group", Category.EXACT_DUPLICATE, refs.first(), refs.drop(1).map { it to 1f })
+    }
+    world.commit()
+}
+
 /** Two groups of copies of a video, one of three, as a chat leaves them. */
 private fun Gallery.videoCopies() {
     val lengths = mutableMapOf<String, Long>()
@@ -481,6 +495,11 @@ val scenes: List<Scene> = listOf(
         installers()
         val model = app()
         openFileCategory(model, R.string.tab_files, R.string.category_installed_apk)
+    },
+    Scene("review-identical-files", "Review of identical files, two groups", "Tap a row to keep it or mark it for the trash, keep a whole group with Keep all, open a file full size with the expand mark, then trash the marked ones or skip the page.", Variant.full) {
+        fileCopies()
+        val model = app()
+        openFileCategory(model, R.string.tab_files, R.string.category_exact_duplicate)
     },
     Scene("review-second-page", "Review of Blurry photos, the second page, with no hint", "Review it as the first. The i beside the sort menu reads the hint again.", Variant.base) {
         world.library(pictures = setOf(Category.BLURRY))
