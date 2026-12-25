@@ -22,6 +22,7 @@ import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.Swap
 import io.github.bert0ns.anteater.trash.Trash
+import io.github.bert0ns.anteater.trash.TrashedImage
 import io.github.bert0ns.anteater.trash.copyFileFor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -1049,6 +1050,8 @@ class ReviewTest {
         override suspend fun moveToTrash(images: List<MediaRef>) = real.moveToTrash(images).also { pause() }
 
         override suspend fun restore(images: List<MediaRef>) = real.restore(images).also { pause() }
+
+        override suspend fun restoreItems(items: List<TrashedImage>) = real.restoreItems(items).also { pause() }
 
         private suspend fun pause() {
             started.complete(Unit)

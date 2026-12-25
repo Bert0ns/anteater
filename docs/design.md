@@ -704,6 +704,8 @@ Three destinations at the bottom on the phone and on the closed Fold: Clean, Sto
 - At the end of a type the main button goes back to Clean, and a second one goes to the heaviest type that is ready. Videos never scanned are not offered. If nothing else is ready there is one button.
 - There is nothing to tap where the trash button was, so one tap too many does nothing.
 - Undo of a whole category merges the decisions made since the category was opened into one (everything trashed, kept and failed, and the oldest previous state of each path) and passes it to the same `Review.undo`, so files still come back only through the trash. The list is dropped when the user leaves the end page, and files already restored or deleted for good are left out. If Android closes the app the list is lost, and the way back is Restore in the trash.
+- A file that cannot come back stays in the trash, and the page stays with an Undo for what is left and a button to review what did come back. `Review.undo` restores the very items the decisions trashed, so an equal file trashed at another time stays where it is.
+- The page at the end of a type lists what each of its categories sent to the trash since the app started, and still holds. Nothing about it is stored.
 
 #### Storage
 
