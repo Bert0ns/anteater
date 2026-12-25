@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -354,7 +355,7 @@ fun FoldSplit(
     val effectiveFolded = canFold && folded
     val listPaneTitle = stringResource(R.string.fold_pane_list)
     val detailPaneTitle = stringResource(R.string.fold_pane_detail)
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
         val targetPanelWidth = if (effectiveFolded) PANEL_FOLDED_WIDTH else openWidth
         val targetDetailWidth = (maxWidth - targetPanelWidth).coerceAtLeast(0.dp)
         Row(Modifier.fillMaxSize()) {
@@ -568,6 +569,8 @@ fun FoldPanelRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    subtitleMaxLines: Int = 1,
+    index: Int = -1,
     badge: (@Composable () -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -604,6 +607,7 @@ fun FoldPanelRow(
             .semantics(mergeDescendants = true) {
                 contentDescription = spokenDescription
                 this.selected = selected
+                if (index >= 0) collectionItemInfo = CollectionItemInfo(rowIndex = index, rowSpan = 1, columnIndex = 0, columnSpan = 1)
             }
         val silent = Modifier.clearAndSetSemantics {}
         // Measure the text column at openWidth in both states so row pitch and thumbnail positions never jump on fold.
@@ -620,7 +624,7 @@ fun FoldPanelRow(
                 Column(silent.alpha(if (folded) 0f else openAlpha)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (subtitle != null) {
-                        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.muted, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Box(Modifier.alpha(if (folded) 0f else openAlpha)) {

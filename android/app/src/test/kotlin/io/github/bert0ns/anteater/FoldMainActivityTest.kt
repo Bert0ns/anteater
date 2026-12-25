@@ -23,6 +23,7 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.sources.FakeFavoriteMedia
+import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -218,6 +219,96 @@ class FoldMainActivityTest {
             }
         } finally {
             FakeFavoriteMedia.paths = emptyList()
+        }
+    }
+
+    @Test
+    fun `trash selection, open day, scroll and panel fold setting survive opening, rotating and closing the Fold`() {
+        val dir = folder.newFolder("DCIM", "TrashTest")
+        val day1 = java.time.Instant.now() - java.time.Duration.ofDays(5)
+        val day2 = java.time.Instant.now()
+        val day1Refs = (0 until 48).map { i ->
+            val file = File(dir, "OLD_%02d.jpg".format(i))
+            file.writeBytes(ByteArray(1024) { i.toByte() })
+            MediaRef(file.absolutePath, 1024L, 1_700_000_000_000L + i * 1000L)
+        }
+        val day2Ref = File(dir, "NEW_00.jpg").let {
+            it.writeBytes(ByteArray(1024))
+            MediaRef(it.absolutePath, 1024L, 1_700_000_100_000L)
+        }
+        val items = day1Refs.mapIndexed { i, ref ->
+            val trashFile = File(folder.root, ".anteater-trash/old-$i/${File(ref.path).name}").apply {
+                parentFile!!.mkdirs()
+                writeBytes(ByteArray(1024))
+            }
+            io.github.bert0ns.anteater.trash.TrashedImage(ref, day1, trashFile, day1 + java.time.Duration.ofDays(30))
+        } + io.github.bert0ns.anteater.trash.TrashedImage(
+            day2Ref,
+            day2,
+            File(folder.root, ".anteater-trash/new-0/NEW_00.jpg").apply {
+                parentFile!!.mkdirs()
+                writeBytes(ByteArray(1024))
+            },
+            day2 + java.time.Duration.ofDays(30),
+        )
+        val day1Date = day1.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val activity = controller.get()
+            await("home ready") { !activity.model.state.value.loading }
+
+            // Open Trash and seed its items directly via openTrash + state update through ReviewViewModel.
+            val fakeTrash = object : io.github.bert0ns.anteater.trash.Trash {
+                override suspend fun moveToTrash(images: List<MediaRef>) = emptyList<io.github.bert0ns.anteater.trash.TrashedImage>()
+                override suspend fun restore(images: List<MediaRef>) = emptyList<MediaRef>()
+                override suspend fun trashed() = items
+                override suspend fun purge(images: List<MediaRef>) = emptyList<MediaRef>()
+                override suspend fun purgeItems(files: Collection<File>) = emptyList<MediaRef>()
+                override suspend fun purgeExpired() = io.github.bert0ns.anteater.trash.ExpiredPurge.NONE
+            }
+            val reviewField = ReviewViewModel::class.java.getDeclaredField("review").apply { isAccessible = true }
+            reviewField.set(activity.model, io.github.bert0ns.anteater.review.Review(app.index, fakeTrash))
+
+            activity.model.openTrash()
+            await("trash overview") {
+                activity.model.state.value.screen is Screen.Trash &&
+                    compose.onAllNodesWithText("Today").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Open the older day, select a file, and scroll the grid down.
+            activity.model.openTrashDay(day1Date)
+            await("day grid") { compose.onAllNodesWithTag("trashGrid").fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodesWithContentDescription("OLD_", substring = true)[0].performClick()
+            await("selected") { compose.onAllNodesWithText("Restore 1").fetchSemanticsNodes().isNotEmpty() }
+
+            compose.onNodeWithTag("trashGrid").performTouchInput { swipeUp(startY = height * 0.85f, endY = height * 0.15f, durationMillis = 120) }
+            compose.waitForIdle()
+            val scrollBefore = compose.onNodeWithTag("trashGrid").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
+            assertTrue("trash grid should have scrolled ($scrollBefore)", scrollBefore > 0f)
+
+            // Unfold: open day, selection and scroll stay, and panel toggle persists via PanelSetting.
+            changeSize(controller, 750, 832)
+            assertSame("activity must not recreate on unfold", activity, controller.get())
+            assertEquals(day1Date, activity.model.state.value.trashDay)
+            assertEquals(1, activity.model.state.value.selected.size)
+            compose.onNodeWithTag("foldPanel").assertIsDisplayed()
+            compose.onNodeWithTag("foldToggle").performClick()
+            await("panel folded") { activity.model.state.value.panelFolded && app.panel.folded }
+
+            // Rotate and fold back closed: day, selection and scroll survive.
+            changeSize(controller, 832, 750)
+            assertSame("activity must not recreate on rotate", activity, controller.get())
+            assertEquals(day1Date, activity.model.state.value.trashDay)
+            assertEquals(1, activity.model.state.value.selected.size)
+
+            changeSize(controller, 411, 960)
+            assertSame("activity must not recreate on close", activity, controller.get())
+            assertEquals(day1Date, activity.model.state.value.trashDay)
+            assertEquals(1, activity.model.state.value.selected.size)
+            compose.onNodeWithText("Restore 1").assertIsDisplayed()
+            val scrollAfter = compose.onNodeWithTag("trashGrid").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
+            assertTrue("trash scroll should survive unfold/rotate/close ($scrollAfter)", scrollAfter > 0f)
         }
     }
 }

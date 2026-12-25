@@ -2605,6 +2605,44 @@ class ReviewViewModelTest {
         settle(model) { it.state.value.shownHiddenFolders.isEmpty() && it.state.value.storage?.hiddenFiles == 2 }
         assertEquals(emptySet<String>(), app.hiddenFolders.shown)
     }
+
+    @Test
+    fun `a file that cannot be deleted from the trash stays visible and reports the failure`() {
+        val stuck = TrashedImage(MediaRef("/sdcard/DCIM/stuck.jpg", 500, 1L), Instant.now(), File("/sdcard/.anteater-trash/1/stuck.jpg"), Instant.now() + Duration.ofDays(30))
+        val trash = object : Trash {
+            override suspend fun moveToTrash(images: List<MediaRef>) = emptyList<TrashedImage>()
+            override suspend fun restore(images: List<MediaRef>) = emptyList<MediaRef>()
+            override suspend fun trashed() = listOf(stuck)
+            override suspend fun purge(images: List<MediaRef>) = emptyList<MediaRef>()
+            override suspend fun purgeItems(files: Collection<File>) = emptyList<MediaRef>() // delete failed
+            override suspend fun purgeExpired() = ExpiredPurge.NONE
+        }
+        val model = ReviewViewModel(app, Review(app.index, trash))
+        model.openTrash()
+        settle(model) { it.state.value.trashed == listOf(stuck) }
+        model.select(stuck)
+        settle(model) { stuck.file.path in it.state.value.selected }
+
+        model.deleteFromTrash(setOf(stuck.file.path))
+        settle(model) { it.state.value.deleteFailedCount == 1 }
+
+        assertEquals(listOf(stuck), model.state.value.trashed)
+        assertEquals(setOf(stuck.file.path), model.state.value.selected)
+    }
+
+    @Test
+    fun `panel folded state is remembered across view models via PanelSetting`() {
+        app.panel.folded = false
+        val first = ReviewViewModel(app)
+        settle(first) { !it.state.value.panelFolded }
+
+        first.togglePanelFolded()
+        settle(first) { it.state.value.panelFolded }
+        assertTrue(app.panel.folded)
+
+        val second = ReviewViewModel(app)
+        settle(second) { it.state.value.panelFolded }
+    }
 }
 
 /** Trash items for [this], for a fake trash that moves nothing: a file name per path, in no real folder. */
