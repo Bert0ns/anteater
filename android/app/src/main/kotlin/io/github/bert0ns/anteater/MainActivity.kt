@@ -591,6 +591,11 @@ private fun AppContent(model: ReviewViewModel) {
                                 onBack = model::back,
                                 onReviewOrder = model::setReviewOrder,
                                 onKeepAll = model::keep,
+                                end = state.end,
+                                onUndoCategory = { model.undoCategory(state.pageTurn) },
+                                onNext = { model.openNext(state.pageTurn, it) },
+                                onLeave = model::leaveEnd,
+                                onReviewAgain = model::reviewAgain,
                             )
                             is Screen.Trash -> TrashScreen(
                                 state.trashed,

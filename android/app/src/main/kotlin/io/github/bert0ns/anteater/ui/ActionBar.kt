@@ -100,7 +100,7 @@ private fun RowScope.FoldAction(action: PageAction, index: Int, count: Int, larg
 }
 
 @Composable
-private fun ActionButton(action: PageAction, modifier: Modifier, withIcon: Boolean, padding: PaddingValues) {
+internal fun ActionButton(action: PageAction, modifier: Modifier, withIcon: Boolean, padding: PaddingValues) {
     val content: @Composable RowScope.() -> Unit = {
         if (action.bin) {
             TrashMark(Modifier.alpha(if (action.enabled) 1f else 0.38f))

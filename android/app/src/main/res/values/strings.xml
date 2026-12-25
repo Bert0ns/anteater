@@ -1039,4 +1039,64 @@
     <string name="fold_pane_list">List</string>
     <string name="fold_pane_detail">Details</string>
     <string name="fold_pane_bar">Navigation</string>
+
+    <!-- The page at the end of a category (docs/design.md, section 8). -->
+    <string name="end_title">You\'re done with %1$s</string>
+    <string name="end_title_photos">You\'re done with the photos</string>
+    <string name="end_title_videos">You\'re done with the videos</string>
+    <string name="end_title_audio">You\'re done with the audio</string>
+    <string name="end_title_files">You\'re done with the files</string>
+    <string name="end_nothing">Nothing went to the trash.</string>
+    <string name="end_skipped">Skipped ones come back when you open this category again.</string>
+    <string name="end_undo_type">Undo %1$s, %2$s</string>
+    <string name="end_next">Next</string>
+    <string name="end_go">Go to %1$s</string>
+    <string name="end_back">Back to Clean</string>
+    <string name="end_review_again">Review the category</string>
+    <string name="end_other_photos">Go to the photos, %1$s</string>
+    <string name="end_other_videos">Go to the videos, %1$s</string>
+    <string name="end_other_audio">Go to the audio, %1$s</string>
+    <string name="end_other_files">Go to the files, %1$s</string>
+    <string name="end_until">Everything stays in the trash until %1$s</string>
+    <string name="end_until_vowel">Everything stays in the trash until %1$s</string>
+    <plurals name="end_trashed_photos">
+        <item quantity="one">in the trash, with %d photo.</item>
+        <item quantity="other">in the trash, with %d photos.</item>
+    </plurals>
+    <plurals name="end_trashed_videos">
+        <item quantity="one">in the trash, with %d video.</item>
+        <item quantity="other">in the trash, with %d videos.</item>
+    </plurals>
+    <plurals name="end_trashed_audio">
+        <item quantity="one">in the trash, with %d audio file.</item>
+        <item quantity="other">in the trash, with %d audio files.</item>
+    </plurals>
+    <plurals name="end_trashed_files">
+        <item quantity="one">in the trash, with %d file.</item>
+        <item quantity="other">in the trash, with %d files.</item>
+    </plurals>
+    <plurals name="end_kept_photos">
+        <item quantity="one">You kept %d.</item>
+        <item quantity="other">You kept %d.</item>
+    </plurals>
+    <plurals name="end_kept_other">
+        <item quantity="one">You kept %d.</item>
+        <item quantity="other">You kept %d.</item>
+    </plurals>
+    <plurals name="end_undo_photos">
+        <item quantity="one">Undo and put back %d photo</item>
+        <item quantity="other">Undo and put back the %d photos</item>
+    </plurals>
+    <plurals name="end_undo_videos">
+        <item quantity="one">Undo and put back %d video</item>
+        <item quantity="other">Undo and put back the %d videos</item>
+    </plurals>
+    <plurals name="end_undo_audio">
+        <item quantity="one">Undo and put back %d audio file</item>
+        <item quantity="other">Undo and put back the %d audio files</item>
+    </plurals>
+    <plurals name="end_undo_files">
+        <item quantity="one">Undo and put back %d file</item>
+        <item quantity="other">Undo and put back the %d files</item>
+    </plurals>
 </resources>
