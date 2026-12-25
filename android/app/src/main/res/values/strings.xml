@@ -937,4 +937,11 @@
     <string name="filter_description">Filter: %1$s, %2$s</string>
     <string name="filter_description_on">Filter: %1$s, %2$s, on</string>
     <string name="filter_open">open the menu</string>
+    <string name="fold_panel_collapse">Fold the list</string>
+    <string name="fold_panel_expand">Unfold the list</string>
+    <string name="fold_panel_collapsed">List folded</string>
+    <string name="fold_panel_expanded">List unfolded</string>
+    <string name="fold_pane_list">List</string>
+    <string name="fold_pane_detail">Details</string>
+    <string name="fold_pane_bar">Navigation</string>
 </resources>

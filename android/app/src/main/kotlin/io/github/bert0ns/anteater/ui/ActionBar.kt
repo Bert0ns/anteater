@@ -48,9 +48,16 @@ data class PageAction(
     val onClick: () -> Unit,
 )
 
-/** The actions at the foot of a page: the first takes the room the others leave, and they stack when they do not fit (see [Buttons]). */
+/**
+ * The actions at the foot of a page: the first takes the room the others leave, and they stack when they do not fit (see [Buttons]).
+ * Inside [FoldScaffold] on the open Fold, the actions move to the shared bottom bar instead of drawing inline.
+ */
 @Composable
 fun ActionBar(actions: List<PageAction>, modifier: Modifier = Modifier) {
+    if (LocalFoldBarActions.current != null) {
+        FoldPageActions(actions)
+        return
+    }
     Buttons(modifier.fillMaxWidth().padding(horizontal = Spacing.margin, vertical = Spacing.card)) {
         for (action in actions) ActionButton(action, Modifier.heightIn(min = 56.dp), withIcon = true, PaddingValues(horizontal = 24.dp, vertical = 8.dp))
     }

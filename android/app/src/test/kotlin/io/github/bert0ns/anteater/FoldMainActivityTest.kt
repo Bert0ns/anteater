@@ -1,0 +1,223 @@
+package io.github.bert0ns.anteater
+
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.bert0ns.anteater.model.Category
+import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.sources.FakeFavoriteMedia
+import io.github.bert0ns.anteater.ui.Screen
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Real MainActivity tests for the open Fold bottom bar and state preservation across Fold open/close/rotation. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "en-w411dp-h960dp-xhdpi")
+class FoldMainActivityTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private lateinit var app: AnteaterApp
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance").apply { isAccessible = true }.set(null, null)
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        app.notificationPreferences.permissionRequested = true
+        MainActivity.permissions = object : Permissions by DefaultPermissions {
+            override fun hasAllFilesAccess() = true
+            override fun hasNotificationPermission(context: Context) = true
+        }
+    }
+
+    @After
+    fun tearDown() {
+        MainActivity.resetPermissions()
+    }
+
+    private fun seedBlurry(count: Int): List<MediaRef> {
+        val dir = folder.newFolder("DCIM", "Camera")
+        val refs = (0 until count).map { i ->
+            val file = File(dir, "IMG_202610%02d_120000.jpg".format(i + 1))
+            file.writeBytes(ByteArray(1024) { i.toByte() })
+            MediaRef(file.absolutePath, 2_000_000L + i * 1000L, 1_700_000_000_000L + i * 60_000L)
+        }
+        runBlocking {
+            app.index.recordAll(refs)
+            for ((i, ref) in refs.withIndex()) {
+                app.index.setSignals(ref.path, "blur", 1, listOf(Signal("blur", 1, Category.BLURRY, 0.9f - i * 0.005f)))
+            }
+        }
+        return refs
+    }
+
+    private fun await(what: String, condition: () -> Boolean) {
+        repeat(400) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.waitForIdle()
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("never saw: $what")
+    }
+
+    private fun changeSize(controller: ActivityController<MainActivity>, widthDp: Int, heightDp: Int) {
+        val orientation = if (widthDp > heightDp) Configuration.ORIENTATION_LANDSCAPE else Configuration.ORIENTATION_PORTRAIT
+        RuntimeEnvironment.setQualifiers("en-w${widthDp}dp-h${heightDp}dp-${if (orientation == Configuration.ORIENTATION_LANDSCAPE) "land" else "port"}-xhdpi")
+        val config = Configuration(controller.get().resources.configuration).apply {
+            screenWidthDp = widthDp
+            screenHeightDp = heightDp
+            smallestScreenWidthDp = minOf(widthDp, heightDp)
+            this.orientation = orientation
+        }
+        controller.configurationChange(config)
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.waitForIdle()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `on open Fold, a review page hides destinations in the bottom bar while keeping page actions`() {
+        seedBlurry(6)
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            await("home categories") { compose.onAllNodesWithText("Blurry").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(3, compose.onAllNodesWithTag("foldDestination").fetchSemanticsNodes().size)
+
+            compose.onNodeWithText("Blurry").performClick()
+            await("review page") {
+                controller.get().model.state.value.screen is Screen.Category &&
+                    compose.onAllNodesWithText("Skip").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Destinations stay hidden on coversNavigation pages until #723/#724 preserve per-category state.
+            assertEquals(0, compose.onAllNodesWithTag("foldDestination").fetchSemanticsNodes().size)
+            compose.onNodeWithText("Skip").assertIsDisplayed()
+            compose.onNodeWithText("Trash 6, keep 0").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `opening, rotating and closing the Fold keeps marks, page, scroll and full size viewer`() {
+        seedBlurry(36)
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val activity = controller.get()
+            await("home categories") { compose.onAllNodesWithText("Blurry").fetchSemanticsNodes().isNotEmpty() }
+
+            compose.onNodeWithText("Blurry").performClick()
+            await("review page") {
+                activity.model.state.value.screen is Screen.Category &&
+                    compose.onAllNodesWithText("Trash 36, keep 0").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Change a mark on the closed Fold.
+            compose.onAllNodesWithContentDescription("Marked for the trash", substring = true)[0].performClick()
+            await("mark changed") { compose.onAllNodesWithText("Trash 35, keep 1").fetchSemanticsNodes().isNotEmpty() }
+
+            // Scroll the grid down, then open the full size viewer on a visible photo.
+            compose.onAllNodes(hasScrollAction())[0].performTouchInput { swipeUp(startY = height * 0.85f, endY = height * 0.15f, durationMillis = 120) }
+            compose.waitForIdle()
+            val scrollBefore = compose.onAllNodes(hasScrollAction())[0].fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
+            assertTrue("grid should have scrolled ($scrollBefore)", scrollBefore > 0f)
+
+            compose.onAllNodesWithContentDescription("Marked for the trash", substring = true)[0].performTouchInput { longClick() }
+            await("full size open") { compose.onAllNodesWithTag("fullSize").fetchSemanticsNodes().isNotEmpty() }
+
+            // Unfold (411x960 -> 750x832), rotate (832x750), and fold back (411x960).
+            changeSize(controller, 750, 832)
+            assertSame("activity must not recreate on unfold", activity, controller.get())
+            compose.onNodeWithTag("fullSize").assertIsDisplayed()
+
+            changeSize(controller, 832, 750)
+            assertSame("activity must not recreate on rotate", activity, controller.get())
+            compose.onNodeWithTag("fullSize").assertIsDisplayed()
+
+            changeSize(controller, 411, 960)
+            assertSame("activity must not recreate on close", activity, controller.get())
+            compose.onNodeWithTag("fullSize").assertIsDisplayed()
+
+            // Close full size viewer: page, mark and scrolled position are still there.
+            compose.onAllNodesWithContentDescription("Close")[0].performClick()
+            await("full size closed") { compose.onAllNodesWithTag("fullSize").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithText("Trash 35, keep 1").assertIsDisplayed()
+            val scrollAfter = compose.onAllNodes(hasScrollAction())[0].fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
+            assertTrue("scroll position should survive unfold/rotate/close ($scrollAfter)", scrollAfter > 0f)
+        }
+    }
+
+    @Test
+    fun `favorites confirmation dialog survives opening and closing the Fold`() {
+        val refs = seedBlurry(4)
+        FakeFavoriteMedia.paths = listOf(refs.last().path)
+        Robolectric.setupContentProvider(FakeFavoriteMedia::class.java, MediaStore.AUTHORITY)
+        try {
+            Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+                controller.setup()
+                val activity = controller.get()
+                await("home categories") { compose.onAllNodesWithText("Blurry").fetchSemanticsNodes().isNotEmpty() }
+
+                compose.onNodeWithText("Blurry").performClick()
+                await("review page") {
+                    activity.model.state.value.screen is Screen.Category &&
+                        compose.onAllNodesWithContentDescription("Favourite", substring = true).fetchSemanticsNodes().isNotEmpty()
+                }
+
+                // Mark the favorite and tap Trash to open the confirmation dialog.
+                compose.onAllNodesWithContentDescription("Favourite", substring = true)[0].performClick()
+                await("all 4 marked") { compose.onAllNodesWithText("Trash 4, keep 0").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Trash 4, keep 0").performClick()
+                await("favorites dialog open") { compose.onAllNodesWithText("Move 4 images to the trash?").fetchSemanticsNodes().isNotEmpty() }
+
+                // Unfold and close again: the dialog stays open on the same Activity.
+                changeSize(controller, 750, 832)
+                assertSame("activity must not recreate on unfold", activity, controller.get())
+                compose.onNodeWithText("Move 4 images to the trash?").assertIsDisplayed()
+
+                changeSize(controller, 411, 960)
+                assertSame("activity must not recreate on close", activity, controller.get())
+                compose.onNodeWithText("Move 4 images to the trash?").assertIsDisplayed()
+            }
+        } finally {
+            FakeFavoriteMedia.paths = emptyList()
+        }
+    }
+}

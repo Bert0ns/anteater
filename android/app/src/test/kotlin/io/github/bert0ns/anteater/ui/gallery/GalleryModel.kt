@@ -26,7 +26,11 @@ data class Variant(val language: String, val dark: Boolean, val device: String, 
         val english = phone("en")
         val italianDark = phone("it", dark = true)
         val italianLargeText = phone("it", fontScale = 1.5f, device = "phone-font15")
-        val italianFold = Variant("it", false, "fold", 673, 841)
+
+        /** Measured Fold7 sizes (#714): 750 x 832 dp open, 832 x 750 dp landscape, 411 x 960 dp closed. */
+        val italianFold = Variant("it", false, "fold", 750, 832)
+        val italianFoldClosed = Variant("it", false, "fold-closed", 411, 960)
+        val italianFoldLandscape = Variant("it", false, "fold-landscape", 832, 750)
 
         /** Italian and English on a phone, in the light theme: every scene. */
         val base = listOf(italian, english)
@@ -40,11 +44,15 @@ data class Variant(val language: String, val dark: Boolean, val device: String, 
         /** A shared part on its own page: both languages, both themes and the larger text. */
         val parts = base + italianDark + italianLargeText
 
-        /** The open Fold as the redesign draws it, at 750 by 832 dp: a shared part of its bar. */
+        /** The open Fold at its measured sizes (#714), font scales 1, 1.15 and 1.5, both themes, portrait and landscape. */
         val foldOpen = listOf(
             Variant("it", false, "fold-open", 750, 832),
             Variant("it", true, "fold-open", 750, 832),
+            Variant("it", false, "fold-open-font115", 750, 832, 1.15f),
             Variant("it", false, "fold-open-font15", 750, 832, 1.5f),
+            Variant("it", true, "fold-open-font15", 750, 832, 1.5f),
+            italianFoldLandscape,
+            Variant("it", true, "fold-landscape", 832, 750),
             Variant("en", false, "fold-open", 750, 832),
         )
     }
