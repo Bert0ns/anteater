@@ -120,8 +120,17 @@ android {
             // given as -PuiGallery=<folder> (android/README.md).
             val gallery = providers.gradleProperty("uiGallery")
             if (gallery.isPresent) {
-                it.systemProperty("anteater.gallery.dir", gallery.get().ifBlank { "/tmp/anteater-ui-gallery" })
+                val folder = File(gallery.get().ifBlank { "/tmp/anteater-ui-gallery" })
+                it.systemProperty("anteater.gallery.dir", folder.path)
                 it.outputs.upToDateWhen { false }
+                // A run starts from an empty gallery, so an image of a scene that was removed does not stay. Only the
+                // images an earlier run wrote go, each named by its entry: nothing else in the folder is touched.
+                it.doFirst {
+                    folder.resolve(".meta").listFiles { file -> file.extension == "txt" }?.forEach { entry ->
+                        folder.resolve(entry.nameWithoutExtension).delete()
+                        entry.delete()
+                    }
+                }
             } else {
                 it.exclude("**/UiGallery*")
             }

@@ -58,7 +58,6 @@ import io.github.bert0ns.anteater.ui.Players
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import org.junit.AfterClass
 import org.junit.Assume.assumeTrue
-import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -77,11 +76,13 @@ import java.io.RandomAccessFile
  * Renders every screen and key state of the app to PNG files, for a review of the UI by someone who cannot hold the
  * phone (android/README.md, "UI gallery"). It drives the real [App] with the real view models over a drawn library,
  * so the bar, the top bar, the snackbar and the dialogs are the app's own. It runs only with `-PuiGallery`.
+ *
+ * Gradle runs one class in one JVM, so [UiGallery1] to [UiGallery4] each render a quarter of the images, side by side.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-xhdpi", application = AnteaterApp::class)
-class UiGallery(private val shot: Shot) {
+abstract class UiGallery(private val shot: Shot) {
     private var written = false
 
     /**
@@ -149,37 +150,57 @@ class UiGallery(private val shot: Shot) {
             require(dir.isAbsolute && dir.parentFile != null) { "-PuiGallery needs an absolute folder other than the root, not '$dir'" }
         }
 
-        @JvmStatic
-        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
-        fun shots(): List<Array<Any>> = scenes.flatMap { scene -> scene.variants.map { arrayOf<Any>(Shot(scene, it)) } }
+        /** Every [PARTS]th image from [part], so the scenes that take long are spread over the parts. */
+        fun shots(part: Int): List<Array<Any>> = scenes.flatMap { scene -> scene.variants.map { Shot(scene, it) } }
+            .filterIndexed { index, _ -> index % PARTS == part }
+            .map { arrayOf(it) }
 
-        /**
-         * Starts a run from an empty gallery, so an image of a scene that was removed does not stay. The runner calls
-         * this once for each image, so the folder remembers the start of the JVM it was cleared for.
-         */
-        @BeforeClass
-        @JvmStatic
-        fun clear() {
-            val dir = outputDir ?: return
-            val meta = File(dir, META).also { it.mkdirs() }
-            val run = File(meta, "run")
-            val started = ProcessHandle.current().info().startInstant().toString()
-            if (run.exists() && run.readText() == started) return
-            // Only the images an earlier run wrote, each named by its entry: nothing else in the folder is touched.
-            meta.listFiles { file -> file.extension == "txt" }?.forEach { entry ->
-                File(dir, entry.nameWithoutExtension).delete()
-                entry.delete()
-            }
-            run.writeText(started)
-        }
-
+        /** Runs after each image. The parts share the folder, so the last one to finish writes the index with every entry. */
         @AfterClass
         @JvmStatic
         fun writeIndex() {
             val dir = outputDir?.also { it.mkdirs() } ?: return
-            val entries = File(dir, META).listFiles { file -> file.extension == "txt" }?.sortedBy { it.name }?.map { it.readText() }.orEmpty()
-            File(dir, "index.md").writeText(indexOf(entries))
+            val meta = File(dir, META).also { it.mkdirs() }
+            RandomAccessFile(File(meta, "lock"), "rw").use { lock ->
+                lock.channel.lock()
+                val entries = meta.listFiles { file -> file.extension == "txt" }?.sortedBy { it.name }?.map { it.readText() }.orEmpty()
+                File(dir, "index.md").writeText(indexOf(entries))
+            }
         }
+    }
+}
+
+private const val PARTS = 4
+
+class UiGallery1(shot: Shot) : UiGallery(shot) {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun shots() = shots(0)
+    }
+}
+
+class UiGallery2(shot: Shot) : UiGallery(shot) {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun shots() = shots(1)
+    }
+}
+
+class UiGallery3(shot: Shot) : UiGallery(shot) {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun shots() = shots(2)
+    }
+}
+
+class UiGallery4(shot: Shot) : UiGallery(shot) {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun shots() = shots(3)
     }
 }
 
