@@ -17,7 +17,7 @@ draws them, and this page: what changes, why, which documented decisions it repl
 | In the images | In English | | In the images | In English |
 |---|---|---|---|---|
 | Pulisci | Clean | | Copie simili, Copie identiche | Similar copies, Exact copies |
-| Spazio | **Storage** (new name, proposed) | | Raffiche | Bursts |
+| Spazio | **Storage** (new name) | | Raffiche | Bursts |
 | Cestino | Trash | | Sfocate | Blurry |
 | Opzioni | Settings | | Troppo scure o troppo chiare | Too dark or too bright |
 | Cartelle | Folders (the storage map) | | Documenti e appunti | Documents and notes |
@@ -262,13 +262,14 @@ Nothing is lost. Each row must be true before the old entry points are removed i
 
 ## Build plan
 
-The redesign lives in **its own long branch**, for example `redesign`, made of small issues. Everything ships together as **6.0**.
+The redesign lives in **its own long branch**, `redesign`, made of small issues. Everything ships together as **6.0**.
 
 - Each issue is a pull request **into that branch**. The workflows run on every pull request, whatever its base. A push to the branch alone runs nothing.
 - `main` keeps today's interface. Urgent fixes go there and ship as 5.x.
 - **Merge `main` into the branch** right after every fix or release on `main`, before starting a large step, and at least once a week if it changed. Merge and do not rebase, because the branch is shared. Do it through a pull request, so the checks run.
 - A **database migration** on `main` enters the branch the same day, or both would use the same version number.
-- The rulesets protect `main` only. Consider the same rules for the branch.
+- `redesign` has the same rules as `main`: a pull request with all the checks, no force push, no deletion. Repository admins can bypass them.
+- "Closes #N" works only for pull requests into `main`, so close each issue by hand after its merge.
 - After each step the app in the branch can be used, and every function has a way to reach it.
 - Each step with new text adds English and Italian strings, and updates the UI gallery, Fold sizes included.
 - At the end the branch enters `main` once, with every check passed.
