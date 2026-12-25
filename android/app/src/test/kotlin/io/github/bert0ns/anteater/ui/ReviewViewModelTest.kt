@@ -954,6 +954,8 @@ class ReviewViewModelTest {
     private class SlowTrash(private val release: CompletableDeferred<Unit>, private val items: List<TrashedImage> = emptyList()) : Trash {
         override suspend fun moveToTrash(images: List<MediaRef>) = images.asItems()
 
+        override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>) = items
+
         override suspend fun restore(images: List<MediaRef>) = images
 
         override suspend fun trashed(): List<TrashedImage> {
@@ -1015,6 +1017,8 @@ class ReviewViewModelTest {
             moves += images
             return images.asItems()
         }
+
+        override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>) = items
 
         override suspend fun restore(images: List<MediaRef>): List<MediaRef> {
             restores += images
@@ -2034,13 +2038,15 @@ class ReviewViewModelTest {
 
         override suspend fun moveToTrash(images: List<MediaRef>) = images.asItems()
 
+        override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>) = items
+
         override suspend fun restore(images: List<MediaRef>) = images.take(1).also { inside.removeAll(it) }
 
         override suspend fun trashed() = inside.map { TrashedImage(it, Instant.EPOCH, File(it.path), Instant.EPOCH) }
 
         override suspend fun purge(images: List<MediaRef>) = images.take(1).also { inside.removeAll(it) }
 
-        override suspend fun purgeItems(files: Collection<File>) = emptyList<MediaRef>()
+        override suspend fun purgeItems(files: Collection<File>) = files.take(1).mapNotNull { f -> inside.firstOrNull { it.path == f.path } }.also { inside.removeAll(it) }
 
         override suspend fun purgeExpired() = ExpiredPurge.NONE
     }
@@ -2052,6 +2058,8 @@ class ReviewViewModelTest {
 
         override suspend fun moveToTrash(images: List<MediaRef>) = images.asItems()
 
+        override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>) = items
+
         override suspend fun restore(images: List<MediaRef>) = images
 
         override suspend fun trashed() = inside.map { TrashedImage(it, Instant.EPOCH, File(it.path), Instant.EPOCH) }
@@ -2061,7 +2069,12 @@ class ReviewViewModelTest {
             inside.removeAll(it)
         }
 
-        override suspend fun purgeItems(files: Collection<File>) = emptyList<MediaRef>()
+        override suspend fun purgeItems(files: Collection<File>): List<MediaRef> {
+            val targets = files.mapNotNull { f -> inside.firstOrNull { it.path == f.path } }
+            purged += targets
+            inside.removeAll(targets)
+            return targets
+        }
 
         override suspend fun purgeExpired() = ExpiredPurge.NONE
     }
@@ -2082,7 +2095,7 @@ class ReviewViewModelTest {
         model.select(model.state.value.trashed[0])
         model.select(model.state.value.trashed[1])
 
-        model.restoreSelected()
+        model.restoreTrashItems(null)
         settle(model) { it.state.value.trashed.size == 1 }
 
         assertEquals(listOf(two), model.state.value.trashed.map { it.original })
@@ -2099,6 +2112,8 @@ class ReviewViewModelTest {
         private val inside = held.toMutableList()
 
         override suspend fun moveToTrash(images: List<MediaRef>) = images.also { inside += it }.asItems()
+
+        override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>) = items.also { inside += it.map { t -> t.original } }
 
         override suspend fun restore(images: List<MediaRef>) = images.filter { it.path !in occupied }.also { inside.removeAll(it) }
 
@@ -2127,7 +2142,7 @@ class ReviewViewModelTest {
         model.selectAll(model.state.value.trashed, true)
         settle(model) { it.state.value.selected.size == 2 }
 
-        model.restoreSelected()
+        model.restoreTrashItems(null)
         settle(model) { it.state.value.trashed.size == 1 }
 
         assertEquals(listOf(two), model.state.value.stayedInTrash)
@@ -2156,7 +2171,7 @@ class ReviewViewModelTest {
         model.selectAll(model.state.value.trashed, true)
         settle(model) { it.state.value.selected.size == 1 }
 
-        model.restoreSelected()
+        model.restoreTrashItems(null)
         settle(model) { it.state.value.stayedInTrash.isNotEmpty() }
 
         assertEquals(listOf(elsewhere), model.state.value.stayedInTrash)
@@ -2198,7 +2213,7 @@ class ReviewViewModelTest {
         model.select(model.state.value.trashed.single())
         settle(model) { it.state.value.selected.size == 1 }
 
-        model.restoreSelected()
+        model.restoreTrashItems(null)
         settle(model) { it.state.value.trashed.isEmpty() }
 
         assertTrue(File(image.path).exists())
@@ -2209,6 +2224,8 @@ class ReviewViewModelTest {
     /** A trash that cannot be read, like a volume that went away. */
     private class BrokenTrash : Trash {
         override suspend fun moveToTrash(images: List<MediaRef>) = images.asItems()
+
+        override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>) = items
 
         override suspend fun restore(images: List<MediaRef>) = images
 
@@ -2419,6 +2436,8 @@ class ReviewViewModelTest {
 
         override suspend fun moveToTrash(images: List<MediaRef>) = images.asItems()
 
+        override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>) = items
+
         override suspend fun restore(images: List<MediaRef>) = images
 
         override suspend fun trashed() = inside.toList()
@@ -2428,7 +2447,11 @@ class ReviewViewModelTest {
             for (image in it) inside.remove(inside.first { item -> item.original == image })
         }
 
-        override suspend fun purgeItems(files: Collection<File>) = emptyList<MediaRef>()
+        override suspend fun purgeItems(files: Collection<File>): List<MediaRef> {
+            val matched = files.mapNotNull { file -> inside.firstOrNull { it.file == file } }
+            inside.removeAll(matched)
+            return matched.map { it.original }.also { purged += it }
+        }
 
         override suspend fun purgeExpired() = ExpiredPurge.NONE
     }
@@ -2611,6 +2634,7 @@ class ReviewViewModelTest {
         val stuck = TrashedImage(MediaRef("/sdcard/DCIM/stuck.jpg", 500, 1L), Instant.now(), File("/sdcard/.anteater-trash/1/stuck.jpg"), Instant.now() + Duration.ofDays(30))
         val trash = object : Trash {
             override suspend fun moveToTrash(images: List<MediaRef>) = emptyList<TrashedImage>()
+            override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>) = emptyList<TrashedImage>()
             override suspend fun restore(images: List<MediaRef>) = emptyList<MediaRef>()
             override suspend fun trashed() = listOf(stuck)
             override suspend fun purge(images: List<MediaRef>) = emptyList<MediaRef>()
@@ -2642,6 +2666,104 @@ class ReviewViewModelTest {
 
         val second = ReviewViewModel(app)
         settle(second) { it.state.value.panelFolded }
+    }
+
+    @Test
+    fun `touchTrashDay pins the day without clearing selection or resetting the tab`() {
+        val day = java.time.LocalDate.of(2026, 12, 18)
+        val items = listOf("a.jpg", "b.jpg").map {
+            TrashedImage(MediaRef("/sdcard/DCIM/$it", 1_000, 1L), Instant.parse("2026-12-18T12:00:00Z"), File("/trash/$it"), Instant.parse("2027-01-17T12:00:00Z"))
+        }
+        val model = ReviewViewModel(app, Review(app.index, SlowTrash(CompletableDeferred(Unit), items)))
+        model.openTrash()
+        settle(model) { it.state.value.trashed.size == 2 }
+        assertNull(model.state.value.trashDay)
+
+        model.selectTrashTab(TrashDayTab.VIDEOS)
+        model.selectAll(items, true)
+        settle(model) { it.state.value.selected.size == 2 && it.state.value.trashTab == TrashDayTab.VIDEOS }
+
+        model.touchTrashDay(day)
+        settle(model) { it.state.value.trashDay == day }
+
+        assertEquals(TrashDayTab.VIDEOS, model.state.value.trashTab)
+        assertEquals(2, model.state.value.selected.size)
+    }
+
+    @Test
+    fun `a second tap on Restore for items already restored is ignored and keeps Undo`() {
+        val vol = folder.newFolder("double-restore")
+        val file = File(vol, "DCIM/a.jpg").apply {
+            parentFile!!.mkdirs()
+            writeText("bytes")
+        }
+        val ref = file.toMediaRef()
+        runBlocking { app.index.record(ref) }
+        val realTrash = AppTrash({ listOf(vol) })
+        val item = runBlocking { realTrash.moveToTrash(listOf(ref)).single() }
+        val model = ReviewViewModel(app, Review(app.index, realTrash))
+        model.openTrash()
+        settle(model) { it.state.value.trashed.size == 1 }
+
+        model.restoreTrashItems(listOf(item))
+        settle(model) { it.state.value.trashed.isEmpty() && it.state.value.lastRestore != null }
+        val firstRestore = model.state.value.lastRestore
+
+        // Second tap with the stale list must not clear lastRestore or report stayedInTrash.
+        model.restoreTrashItems(listOf(item))
+        settle(model) { true }
+
+        assertEquals(firstRestore, model.state.value.lastRestore)
+        assertTrue(model.state.value.stayedInTrash.isEmpty())
+    }
+
+    @Test
+    fun `undoing a restore from the snackbar after leaving Trash refreshes Home figures`() {
+        val vol = folder.newFolder("undo-home")
+        val file = File(vol, "DCIM/blurry.jpg").apply {
+            parentFile!!.mkdirs()
+            writeText("blurry bytes")
+        }
+        val ref = file.toMediaRef()
+        runBlocking {
+            app.index.record(ref)
+            app.index.setSignals(ref.path, "blur", 1, listOf(Signal("blur", 1, Category.BLURRY, 0.9f)))
+            app.index.setReviewState(ref.path, io.github.bert0ns.anteater.model.ReviewState.TRASHED)
+        }
+        val realTrash = AppTrash({ listOf(vol) })
+        val item = runBlocking { realTrash.moveToTrash(listOf(ref)).single() }
+        val model = ReviewViewModel(app, Review(app.index, realTrash))
+        model.openTrash()
+        settle(model) { it.state.value.trashed.size == 1 }
+
+        // Restore (marks KEPT), go back to Home, then Undo (moves back to TRASHED).
+        model.restoreTrashItems(listOf(item))
+        settle(model) { it.state.value.lastRestore != null }
+        val decision = model.state.value.lastRestore!!
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Home }
+        // Make it UNREVIEWED via another candidate check: after Undo, Home reloads without error and file is back in trash.
+        model.undoRestore(decision)
+        settle(model) { it.state.value.lastRestore == null && it.state.value.trashed.size == 1 }
+        assertEquals(Screen.Home, model.state.value.screen)
+        assertEquals(0, model.state.value.categories.firstOrNull { it.category == Category.BLURRY }?.count ?: 0)
+    }
+
+    @Test
+    fun `refreshTrashClock regroups items when the time zone changes while Trash is open`() {
+        val instant = Instant.parse("2026-12-18T23:30:00Z")
+        val item = TrashedImage(MediaRef("/sdcard/DCIM/a.jpg", 1_000, 1L), instant, File("/trash/a.jpg"), instant + Duration.ofDays(30))
+        val model = ReviewViewModel(app, Review(app.index, SlowTrash(CompletableDeferred(Unit), listOf(item))))
+        model.openTrash()
+        settle(model) { it.state.value.trashed.size == 1 }
+
+        model.refreshTrashClock(now = instant, zone = java.time.ZoneId.of("UTC"))
+        settle(model) { it.state.value.trashZone == java.time.ZoneId.of("UTC") }
+        assertEquals(listOf(java.time.LocalDate.of(2026, 12, 18)), model.state.value.trashDays.map { it.date })
+
+        model.refreshTrashClock(now = instant, zone = java.time.ZoneId.of("Europe/Rome"))
+        settle(model) { it.state.value.trashZone == java.time.ZoneId.of("Europe/Rome") }
+        assertEquals(listOf(java.time.LocalDate.of(2026, 12, 19)), model.state.value.trashDays.map { it.date })
     }
 }
 

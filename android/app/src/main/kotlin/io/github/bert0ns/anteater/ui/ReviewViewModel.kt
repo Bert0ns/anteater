@@ -58,6 +58,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.WeekFields
@@ -178,6 +179,11 @@ data class ReviewState(
     /** Paths marked for the trash on the current page. */
     val marked: Set<String> = emptySet(),
     val trashed: List<TrashedImage> = emptyList(),
+    /** Trashed items grouped by day in [trashZone], computed off the main thread when the list or day/zone changes. */
+    val trashDays: List<TrashDay> = emptyList(),
+    val trashExpiry: EarliestExpiry? = null,
+    val trashToday: LocalDate = LocalDate.now(),
+    val trashZone: ZoneId = ZoneId.systemDefault(),
     /** Trash items selected on the trash screen, by their file in the trash: an original and its compressed copy share a path. */
     val selected: Set<String> = emptySet(),
     /** The day open in the trash, or null when the user has not opened a day yet. */
@@ -457,6 +463,8 @@ class ReviewViewModel @JvmOverloads constructor(
         val opened = before.copy(
             screen = Screen.Trash(before.screen.destination),
             trashed = emptyList(),
+            trashDays = emptyList(),
+            trashExpiry = null,
             selected = emptySet(),
             trashDay = null,
             trashTab = TrashDayTab.ALL,
@@ -470,7 +478,14 @@ class ReviewViewModel @JvmOverloads constructor(
             throw e
         }
         val freed = readSpaceFreed()
-        opened.copy(trashed = trashed, spaceFreed = freed)
+        opened.withTrashed(trashed).copy(spaceFreed = freed)
+    }
+
+    /** Recomputes day grouping off the main thread when the calendar day or time zone changes while Trash is open. */
+    fun refreshTrashClock(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()) = load { state ->
+        val today = now.atZone(zone).toLocalDate()
+        if (state.trashed.isEmpty() || (today == state.trashToday && zone == state.trashZone)) return@load state
+        state.withTrashed(state.trashed, now, zone)
     }
 
     /** Toggles the open Fold's side panel and remembers the choice across all pages. */
@@ -483,6 +498,11 @@ class ReviewViewModel @JvmOverloads constructor(
     /** Opens [day] in the trash (or closes the day on the phone when null), resetting the tab and clearing selection. */
     fun openTrashDay(day: LocalDate?) = queue { state ->
         if (state.trashDay == day) state else state.copy(trashDay = day, trashTab = TrashDayTab.ALL, selected = emptySet())
+    }
+
+    /** Pins [day] when [ReviewState.trashDay] is still null, keeping the active tab and selection intact. */
+    fun touchTrashDay(day: LocalDate) = queue { state ->
+        if (state.trashDay == null) state.copy(trashDay = day) else state
     }
 
     fun selectTrashTab(tab: TrashDayTab) = queue { it.copy(trashTab = tab) }
@@ -924,7 +944,7 @@ class ReviewViewModel @JvmOverloads constructor(
             Screen.Files -> changed.withFiles()
             Screen.Audio -> changed.withAudio()
             Screen.Home -> changed.withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary()
-            is Screen.Trash -> changed.copy(trashed = review.trashed())
+            is Screen.Trash -> changed.withTrashed(review.trashed())
             else -> changed
         }
     }
@@ -962,12 +982,12 @@ class ReviewViewModel @JvmOverloads constructor(
     fun confirmFreeNow() = load { state ->
         val asked = state.freeNow ?: return@load state
         review.purgeItems(asked.items)
-        state.copy(
+        val updated = state.copy(
             freeNow = null,
             lastDecision = state.lastDecision.takeUnless { it == asked.decision },
-            trashed = if (state.screen is Screen.Trash) review.trashed() else state.trashed,
             selected = state.selected - asked.items.map { it.file.path }.toSet(),
         )
+        if (state.screen is Screen.Trash) updated.withTrashed(review.trashed()) else updated
     }
 
     /** Dismisses [decision], the one the snackbar shows, and only while it is still the last one: a late dismiss must not drop the Undo of the next apply. */
@@ -993,24 +1013,24 @@ class ReviewViewModel @JvmOverloads constructor(
         it.copy(selected = if (select) it.selected + paths else it.selected - paths)
     }
 
-    fun restoreSelected() = restoreTrashItems(null)
-
     /**
      * Restores [items] from the trash (or the current selection when null), recording a [RestoreDecision] so Undo can
-     * put the restored files back into the trash without restarting retention.
+     * put the restored files back into the trash without restarting retention. Ignores a second tap for items already gone.
      */
     fun restoreTrashItems(items: List<TrashedImage>?) = load { state ->
-        val targets = items ?: state.trashed.filter { it.file.path in state.selected }
+        val currentByFile = state.trashed.associateBy { it.file.path }
+        val targets = if (items != null) {
+            items.mapNotNull { currentByFile[it.file.path] }
+        } else {
+            state.trashed.filter { it.file.path in state.selected }
+        }
         if (targets.isEmpty()) return@load state
         val decision = review.restoreItems(targets)
         val stayed = decision.failed.map { it.original }
         val trashed = review.trashed()
         val remainingPaths = trashed.mapTo(HashSet()) { it.file.path }
-        val restoredPaths = decision.restored.mapTo(HashSet()) { it.file.path }
-        val keptDay = state.trashDay?.takeIf { day -> trashed.any { it.trashedAt.atZone(ZoneId.systemDefault()).toLocalDate() == day } }
-        state.copy(
-            trashed = trashed,
-            trashDay = keptDay,
+        val restoredPaths = decision.restored.mapTo(HashSet()) { it.item.file.path }
+        state.withTrashed(trashed).copy(
             selected = (state.selected - restoredPaths) intersect remainingPaths,
             lastRestore = decision.takeIf { it.restored.isNotEmpty() },
             stayedInTrash = stayed,
@@ -1022,11 +1042,17 @@ class ReviewViewModel @JvmOverloads constructor(
     fun undoRestore(decision: RestoreDecision) = load { state ->
         if (state.lastRestore != decision) return@load state
         val failed = review.undoRestore(decision)
-        state.copy(
-            trashed = review.trashed(),
+        val updated = state.withTrashed(review.trashed()).copy(
             lastRestore = null,
             undoRestoreFailedCount = failed.size,
         )
+        when (updated.screen) {
+            Screen.Home -> updated.withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary()
+            Screen.Videos -> updated.withVideos()
+            Screen.Files -> updated.withFiles()
+            Screen.Audio -> updated.recountingAudioPages().withAudio()
+            else -> updated
+        }
     }
 
     fun dismissRestoreUndo(decision: RestoreDecision) = queue { if (it.lastRestore == decision) it.copy(lastRestore = null) else it }
@@ -1036,22 +1062,39 @@ class ReviewViewModel @JvmOverloads constructor(
     fun dismissUndoRestoreFailed() = queue { it.copy(undoRestoreFailedCount = 0) }
 
     /**
-     * Deletes for good the trash items whose files are [files], the ones the user confirmed: the selection, or the whole
-     * trash. A file that could not be deleted stays visible and the user is told.
+     * Deletes for good the exact trash items whose files are [files], the ones the user confirmed: the selection, or the
+     * whole trash. A file that could not be deleted stays visible and the user is told.
      */
     fun deleteFromTrash(files: Set<String>) = load { state ->
         val targets = state.trashed.filter { it.file.path in files }
-        val deleted = review.purge(targets.map { it.original })
-        val failedCount = (targets.size - deleted.size).coerceAtLeast(0)
+        if (targets.isEmpty()) return@load state
+        review.purgeItems(targets)
         val trashed = review.trashed()
         val remainingPaths = trashed.mapTo(HashSet()) { it.file.path }
-        val keptDay = state.trashDay?.takeIf { day -> trashed.any { it.trashedAt.atZone(ZoneId.systemDefault()).toLocalDate() == day } }
-        state.copy(
-            trashed = trashed,
-            trashDay = keptDay,
+        val failedCount = targets.count { it.file.path in remainingPaths }
+        state.withTrashed(trashed).copy(
             selected = state.selected intersect remainingPaths,
             deleteFailedCount = failedCount,
             spaceFreed = readSpaceFreed(),
+        )
+    }
+
+    private suspend fun ReviewState.withTrashed(
+        trashed: List<TrashedImage>,
+        now: Instant = Instant.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): ReviewState = withContext(Dispatchers.Default) {
+        val today = now.atZone(zone).toLocalDate()
+        val days = groupTrashByDay(trashed, now, zone)
+        val expiry = earliestExpiry(trashed, zone)
+        val keptDay = trashDay?.takeIf { day -> days.any { it.date == day } }
+        copy(
+            trashed = trashed,
+            trashDays = days,
+            trashExpiry = expiry,
+            trashToday = today,
+            trashZone = zone,
+            trashDay = keptDay,
         )
     }
 

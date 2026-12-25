@@ -261,6 +261,7 @@ class FoldMainActivityTest {
             // Open Trash and seed its items directly via openTrash + state update through ReviewViewModel.
             val fakeTrash = object : io.github.bert0ns.anteater.trash.Trash {
                 override suspend fun moveToTrash(images: List<MediaRef>) = emptyList<io.github.bert0ns.anteater.trash.TrashedImage>()
+                override suspend fun moveToTrashKeepingDates(items: List<io.github.bert0ns.anteater.trash.TrashedImage>) = emptyList<io.github.bert0ns.anteater.trash.TrashedImage>()
                 override suspend fun restore(images: List<MediaRef>) = emptyList<MediaRef>()
                 override suspend fun trashed() = items
                 override suspend fun purge(images: List<MediaRef>) = emptyList<MediaRef>()
