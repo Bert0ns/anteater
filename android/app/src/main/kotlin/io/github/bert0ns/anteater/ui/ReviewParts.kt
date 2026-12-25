@@ -176,7 +176,8 @@ internal fun LengthLabel(length: String, modifier: Modifier = Modifier) = Row(
  */
 @Composable
 internal fun ExpandMark(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.size(48.dp).clickable(onClick = onClick).clearAndSetSemantics { testTag = "expand" }.padding(MarkInset), Alignment.BottomEnd) {
+    // The clearing comes before the click in the chain, or the click stays as a stop of its own with no name.
+    Box(modifier.size(48.dp).clearAndSetSemantics { testTag = "expand" }.clickable(onClick = onClick).padding(MarkInset), Alignment.BottomEnd) {
         Box(Modifier.size(28.dp).background(ExpandGround, CircleShape), Alignment.Center) {
             Icon(ExpandIcon, null, Modifier.size(16.dp), tint = Color.White)
         }
@@ -244,7 +245,7 @@ internal fun CategoryRow(item: ReviewItem, marked: Boolean, playback: AudioPlayb
     val playing = playback != null && playback.loaded == path && playback.playing
     val size = Formatter.formatShortFileSize(LocalContext.current, item.image.size)
     // With large text the size would leave the name a few letters.
-    val largeText = LocalDensity.current.fontScale >= REVIEW_LARGE_TEXT
+    val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
     val detail = listOfNotNull(folder, if (cannotPlay) stringResource(R.string.audio_not_playable) else length?.let(::audioLength)).joinToString(" · ")
     val reason = rowReason(item)?.text()
     val state = stringResource(if (marked) R.string.selected_for_trash_other else R.string.kept_other)
@@ -311,7 +312,7 @@ internal fun CategoryRow(item: ReviewItem, marked: Boolean, playback: AudioPlayb
         }
         if (!largeText) Text(size, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         if (marked) TrashMark() else KeptMark()
-        Box(Modifier.size(48.dp).clickable(onClick = onOpen).clearAndSetSemantics { testTag = "expand" }, Alignment.Center) {
+        Box(Modifier.size(48.dp).clearAndSetSemantics { testTag = "expand" }.clickable(onClick = onOpen), Alignment.Center) {
             Icon(ExpandIcon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

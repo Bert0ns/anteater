@@ -25,6 +25,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -918,7 +919,6 @@ class CategoryScreenTest {
 
     @Test
     fun `two copies share a row in halves and more in thirds, and large text halves them all`() {
-        fun group(name: String, count: Int) = ReviewGroup(name, (1..count).map { ReviewItem(MediaRef("/sdcard/$name$it.jpg", 1_000_000, 0), suggestTrash = false, isCandidate = true) })
         var fontScale by mutableStateOf(1f)
         compose.setContent {
             val density = LocalDensity.current
@@ -934,6 +934,60 @@ class CategoryScreenTest {
         fontScale = 1.5f
 
         assertEquals(187.5f, width("Copy 1 of 3"), 1f)
+    }
+
+    private fun group(name: String, count: Int) = ReviewGroup(name, (1..count).map { ReviewItem(MediaRef("/sdcard/$name$it.jpg", 1_000_000, 0), suggestTrash = false, isCandidate = true) })
+
+    @Test
+    @Config(qualifiers = "w750dp-h832dp")
+    fun `on the open Fold two copies share a row in halves and more in thirds, at any text size`() {
+        var fontScale by mutableStateOf(1f)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                CategoryScreen(listOf(group("two", 2), group("five", 5)), 7, emptySet(), true, {}, { _, _ -> }, {})
+            }
+        }
+        fun width(name: String) = tile(name).getUnclippedBoundsInRoot().width.value
+
+        for (scale in listOf(1f, 1.5f)) {
+            fontScale = scale
+            // 750 dp less the margins of 16 dp, with 4 dp between tiles.
+            assertEquals(357f, width("Copy 1 of 2"), 1.5f)
+            assertEquals(236.7f, width("Copy 1 of 5"), 1.5f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp")
+    fun `a phone on its side has five tiles to a row`() {
+        val photos = (1..10).map { ReviewGroup("g$it", listOf(ReviewItem(MediaRef("/sdcard/photo$it.jpg", 1_000_000, 0), suggestTrash = false, isCandidate = true))) }
+        compose.setContent { CategoryScreen(photos, 10, emptySet(), false, {}, { _, _ -> }, {}) }
+
+        val tops = (1..6).map { tile("photo$it.jpg").getUnclippedBoundsInRoot().top }
+
+        assertEquals(1, tops.take(5).toSet().size)
+        assertTrue("$tops", tops[5] > tops[0])
+    }
+
+    @Test
+    fun `a screen reader has no stop at the expand mark of a tile or of a row`() {
+        var files by mutableStateOf(false)
+        val apk = ReviewItem(MediaRef("/sdcard/Download/chat.apk", 1_000_000, 0, MediaType.FILE), suggestTrash = true, isCandidate = true)
+        compose.setContent {
+            CategoryScreen(if (files) listOf(ReviewGroup("a", listOf(apk))) else page, 3, emptySet(), false, {}, { _, _ -> }, {}, mediaType = if (files) MediaType.FILE else MediaType.IMAGE)
+        }
+
+        for (isFiles in listOf(false, true)) {
+            files = isFiles
+            compose.waitForIdle()
+            compose.onAllNodes(hasTestTag("expand") and hasClickAction()).assertCountEquals(0)
+            // The tile or the row itself opens full size for it.
+            val name = if (isFiles) "chat.apk" else File(images[0].path).name
+            val node = compose.onNodeWithContentDescription(name, substring = true).fetchSemanticsNode()
+            assertEquals("Open full size", node.config[SemanticsActions.OnLongClick].label)
+            assertTrue(node.config[SemanticsActions.CustomActions].any { it.label == "Open full size" })
+        }
     }
 
     @Test
@@ -1051,7 +1105,7 @@ class CategoryScreenTest {
         compose.setContent { CategoryScreen(favoritePage, 3, setOf(images[1].path), false, {}, { _, _ -> }, {}) }
         compose.waitForIdle()
 
-        val hearts = compose.onAllNodesWithContentDescription("Favourite", useUnmergedTree = true)
+        val hearts = compose.onAllNodesWithTag("heart", useUnmergedTree = true)
         hearts.assertCountEquals(2)
         val tiles = images.map { image -> compose.onNodeWithContentDescription(File(image.path).name, substring = true, useUnmergedTree = false) }
         val kept = hearts[0].fetchSemanticsNode().boundsInRoot
@@ -1180,6 +1234,9 @@ class CategoryScreenTest {
         compose.onNodeWithContentDescription("${File(images[0].path).name}. 1.0 MB. Kept. Favourite").assertExists()
         compose.onNodeWithContentDescription("${File(images[1].path).name}. 1.0 MB. Marked for the trash. Favourite").assertExists()
         compose.onNodeWithContentDescription("${File(images[2].path).name}. 1.0 MB. Kept").assertExists()
+        // Once: a description of the heart's own would be read after the tile's.
+        val tile = compose.onNodeWithContentDescription(File(images[0].path).name, substring = true).fetchSemanticsNode()
+        assertEquals(1, tile.config[SemanticsProperties.ContentDescription].size)
     }
 
     @Test

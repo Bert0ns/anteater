@@ -685,11 +685,11 @@ class ClipLoopsTest {
 
     @Test
     @Config(qualifiers = "w800dp-h1280dp")
-    fun `video copies keep their adaptive columns of at least 136 dp`() {
+    fun `two video copies take half a row each on a wide screen`() {
         show(copies(8), category = Category.EXACT_DUPLICATE)
 
-        // 800 dp less the margins in 5 columns of at least 136 dp. The test screen is at 1 px a dp.
+        // Half of 800 dp less the margins and the space between. The test screen is at 1 px a dp.
         val width = compose.onAllNodesWithContentDescription("Best copy", substring = true)[0].fetchSemanticsNode().boundsInRoot.width
-        assertTrue("$width", width in 148f..153f)
+        assertTrue("$width", width in 380f..384f)
     }
 }

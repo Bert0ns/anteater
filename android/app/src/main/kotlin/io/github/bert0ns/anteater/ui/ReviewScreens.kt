@@ -112,6 +112,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -140,14 +141,11 @@ import kotlin.math.roundToInt
 /** How long a new page ignores taps. */
 private const val PAGE_SETTLE_MILLIS = 500L
 
-/** From this font scale the copies of a group are two to a row, and a row of audio or files has its size under its name. */
-internal const val REVIEW_LARGE_TEXT = 1.3f
-
 private val MIN_TILE = 136.dp
 
 /** Beside the grid of a phone on its side, and the smaller tiles that give that grid five columns. */
 private val SIDE_WIDTH = 316.dp
-private val SIDE_MIN_TILE = 108.dp
+private val SIDE_MIN_TILE = 104.dp
 
 /** The category's name, which agrees with [mediaType] where a language needs it: Italian says "Inoltrate" of photos and "Inoltrati" of videos. */
 @Composable
@@ -350,7 +348,7 @@ private fun Tile(
             ) {
                 if (item.isBest) BestLabel(check = !marked)
                 if (video && length != null) LengthLabel(length)
-                if (item.isFavorite) FavoriteHeart(description = favorite)
+                if (item.isFavorite) FavoriteHeart(Modifier.clearAndSetSemantics { testTag = "heart" })
             }
         }
         // The description says what the labels say.
@@ -537,10 +535,12 @@ fun CategoryScreen(
     }
     // The grid, with the snackbar over its end and the player under it. [width] is what the grid gets.
     val content: @Composable ColumnScope.(width: Dp, minTile: Dp, hintInGrid: Boolean) -> Unit = { width, minTile, hintInGrid ->
-        val largeText = LocalDensity.current.fontScale >= REVIEW_LARGE_TEXT
+        val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
         val fit = adaptiveColumns(width, minTile)
-        // Three cells of a phone cannot be shared by two copies, so groups there have six: two copies take half each.
-        val sixths = grouped && !files && fit <= 3
+        // Groups have six cells on any width: two copies take half each, and more take a third each.
+        val sixths = grouped && !files
+        // A phone's three tiles to a row are too small for a video or for large text, so their groups are halved too.
+        val halves = fit <= 3 && (videos || largeText)
         val columns = when {
             files -> GridCells.Fixed(1)
             videos && category in SINGLE_VIDEO_CATEGORIES -> videoColumns()
@@ -600,7 +600,7 @@ fun CategoryScreen(
                     val copies = group.images.filterNot { it.isBest }
                     val span = when {
                         !sixths -> 1
-                        group.images.size == 2 || videos || largeText -> 3
+                        group.images.size == 2 || halves -> 3
                         else -> 2
                     }
                     items(group.images, key = { it.image.path }, span = { GridItemSpan(span) }) { item ->

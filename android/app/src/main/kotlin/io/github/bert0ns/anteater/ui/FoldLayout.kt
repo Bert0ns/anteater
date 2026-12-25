@@ -100,9 +100,6 @@ val PANEL_OPEN_WIDTH = 300.dp
 val PANEL_OPEN_LARGE_WIDTH = 320.dp
 val PANEL_FOLDED_WIDTH = 72.dp
 
-/** From this font scale the panel widens to 320 dp and the bottom bar destinations to 80 dp. */
-internal const val FOLD_LARGE_TEXT = 1.3f
-
 private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private const val PANEL_MOVE_MS = 300
 private const val PANEL_TEXT_FADE_MS = 100
@@ -122,7 +119,7 @@ fun isOpenFold(): Boolean {
 }
 
 /** Width of the open side panel for [fontScale]: 300 dp normally, 320 dp with large text. */
-fun panelOpenWidth(fontScale: Float): Dp = if (fontScale >= FOLD_LARGE_TEXT) PANEL_OPEN_LARGE_WIDTH else PANEL_OPEN_WIDTH
+fun panelOpenWidth(fontScale: Float): Dp = if (fontScale >= LARGE_TEXT) PANEL_OPEN_LARGE_WIDTH else PANEL_OPEN_WIDTH
 
 /** Target width of the side panel for [folded] and [fontScale]. */
 fun panelTargetWidth(folded: Boolean, fontScale: Float): Dp = if (folded) PANEL_FOLDED_WIDTH else panelOpenWidth(fontScale)
@@ -250,7 +247,7 @@ fun FoldBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val large = density.fontScale >= FOLD_LARGE_TEXT
+    val large = density.fontScale >= LARGE_TEXT
     val itemWidth = if (large) 80.dp else 75.dp
     // Cap destination label growth at 1.5x so adjacent labels never touch above 1.5 font scale.
     val labelSize = with(density) { (12f * minOf(density.fontScale, DESTINATION_MAX_FONT_SCALE)).dp.toSp() }
