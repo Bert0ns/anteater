@@ -61,11 +61,11 @@ while [[ -z "$slot" ]]; do
 done
 
 # The UI gallery renders in four parts. Its test JVMs stay under 2 GB, while those of the full suite grow to 3 GB, so
-# only the gallery gets four, and only with enough memory left for a build in the other slot.
+# only a run of the gallery alone gets four, and only with enough memory left for a build in the other slot.
 forks="${ANTEATER_TEST_FORKS:-}"
 if [[ -z "$forks" ]]; then
     forks=2
-    if [[ " $*" == *" -PuiGallery"* ]] && awk '/^MemAvailable/ { exit !($2 >= 16 * 1024 * 1024) }' /proc/meminfo; then forks=4; fi
+    if [[ " $*" == *" -PuiGallery"* && "$*" == *UiGallery* ]] && awk '/^MemAvailable/ { exit !($2 >= 14 * 1024 * 1024) }' /proc/meminfo; then forks=4; fi
 fi
 
 cd "$android_dir"

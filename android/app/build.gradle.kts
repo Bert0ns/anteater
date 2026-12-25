@@ -121,14 +121,18 @@ android {
             val gallery = providers.gradleProperty("uiGallery")
             if (gallery.isPresent) {
                 val folder = File(gallery.get().ifBlank { "/tmp/anteater-ui-gallery" })
+                require(folder.isAbsolute && folder.parentFile != null) {
+                    "-PuiGallery needs an absolute folder other than the root, not '$folder'"
+                }
                 it.systemProperty("anteater.gallery.dir", folder.path)
                 it.outputs.upToDateWhen { false }
                 // A run starts from an empty gallery, so an image of a scene that was removed does not stay. Only the
-                // images an earlier run wrote go, each named by its entry: nothing else in the folder is touched.
+                // images an earlier run wrote go, each named by its entry, and its index: nothing else in the folder is touched.
                 it.doFirst {
                     folder.resolve(".meta").listFiles { file -> file.extension == "txt" }?.forEach { entry ->
                         folder.resolve(entry.nameWithoutExtension).delete()
                         entry.delete()
+                        folder.resolve("index.md").delete()
                     }
                 }
             } else {

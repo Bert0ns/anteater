@@ -86,7 +86,7 @@ It keeps the debug build's application id and signature, so it installs over a d
 scripts/gradle-run.sh -PuiGallery testDebugUnitTest --tests '*UiGallery*'
 ```
 
-A run renders in four parts side by side when 16 GB of memory are free, takes about eight minutes, and starts by removing the images of the run before. To render only some scenes, name them in the filter: `--tests '*UiGallery*trash-day*'`. Nothing it writes belongs in the repository. Compare two runs by rendering into two folders. A few images always differ: the paths of audio and files hold a random folder name, and files that went into the trash together come in any order. Every scene is a `Scene` in `GalleryScenes.kt`, and a new one needs only its id, its text for `index.md` and the steps that reach it.
+A run renders in four parts side by side when 14 GB of memory are free (`scripts/gradle-run.sh` decides), and takes about eight minutes then, longer with less. It starts by removing the images of the run before. To render only some scenes, name them in the filter: `--tests '*UiGallery*trash-day*'`. Nothing it writes belongs in the repository. Compare two runs by rendering into two folders. A few images always differ: the paths of audio and files hold a random folder name, and files that went into the trash together come in any order. Every scene is a `Scene` in `GalleryScenes.kt`, and a new one needs only its id, its text for `index.md` and the steps that reach it.
 
 A few things come out different from the phone. The test window has no status bar or gesture bar. A dialog is as wide as the screen, where the phone leaves a margin on each side. The paths in the full size view start with a folder in `/tmp`.
 

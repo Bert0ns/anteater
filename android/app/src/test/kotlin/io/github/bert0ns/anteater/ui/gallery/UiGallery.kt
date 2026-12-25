@@ -146,9 +146,7 @@ abstract class UiGallery(private val shot: Shot) {
 
     companion object {
         private const val META = ".meta"
-        private val outputDir = System.getProperty("anteater.gallery.dir")?.let(::File)?.also { dir ->
-            require(dir.isAbsolute && dir.parentFile != null) { "-PuiGallery needs an absolute folder other than the root, not '$dir'" }
-        }
+        private val outputDir = System.getProperty("anteater.gallery.dir")?.let(::File)
 
         /** Every [PARTS]th image from [part], so the scenes that take long are spread over the parts. */
         fun shots(part: Int): List<Array<Any>> = scenes.flatMap { scene -> scene.variants.map { Shot(scene, it) } }
@@ -163,7 +161,8 @@ abstract class UiGallery(private val shot: Shot) {
             val meta = File(dir, META).also { it.mkdirs() }
             RandomAccessFile(File(meta, "lock"), "rw").use { lock ->
                 lock.channel.lock()
-                val entries = meta.listFiles { file -> file.extension == "txt" }?.sortedBy { it.name }?.map { it.readText() }.orEmpty()
+                // Another part may be writing an entry right now. It has no line end yet, and that part writes the index again.
+                val entries = meta.listFiles { file -> file.extension == "txt" }?.sortedBy { it.name }?.map { it.readText() }?.filter { it.endsWith('\n') }.orEmpty()
                 File(dir, "index.md").writeText(indexOf(entries))
             }
         }
