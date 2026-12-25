@@ -5,7 +5,7 @@ Everything in this folder that was not written for it, and what the folder holds
 | Files | What they are |
 |---|---|
 | `README.md`, `SOURCES.md`, `.gitignore` | text written for this folder |
-| `*.py`, `*.sh`, `audit.js`, `screens/v6.css` | the generator, written for this folder. The icon shapes inside `parts.py` and `gen.py` are described below |
+| `*.py`, `*.sh`, `audit.js`, `screens/v6.css` | the generator, written for this folder. The icon shapes inside `parts.py`, `gen.py` and `fold.py` are described below |
 | `img/` | 16 generated photos and the app icon |
 | `screens/fonts/` | two fonts with their licenses |
 | `screens/*.webp` | WebP copies of the PNG files that the generator draws, with the same names. They contain the photos, fonts and icons listed here, and nothing else |
@@ -62,9 +62,9 @@ The packages come from `registry.npmjs.org`. The sha256 of each `.tgz`:
 
 ## Icons
 
-SVG paths inside `parts.py` and `gen.py`.
+SVG paths inside `parts.py`, `gen.py` and `fold.py`.
 
-- Most are Google's Material Icons, Apache License 2.0, recognised by their shape. They **were not compared one by one** with the official files. `move`, used for Organize Downloads, has the shape of `drive_file_move`.
+- Most are Google's Material Icons, Apache License 2.0, recognised by their shape. They **were not compared one by one** with the official files. `move`, used for Organize Downloads, has the shape of `drive_file_move`, and `empty`, used for Empty the trash, the shape of `delete_forever`.
 - The Android robot and the document match `ic_file_apk.xml` and `ic_file_document.xml` in `android/`.
 - `broom`, `compress`, `stop` and `panel` were drawn for these mockups. So were the tongue and the badges, which are plain CSS shapes.
 

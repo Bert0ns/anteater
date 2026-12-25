@@ -1,6 +1,6 @@
 # Anteater redesign for 6.0
 
-This folder is the design reference for the new interface of the Android app, asked for in [#703] and proposed in [#712]. It holds 124 drawn screens, the code that
+This folder is the design reference for the new interface of the Android app, asked for in [#703] and proposed in [#712]. It holds 128 drawn screens, the code that
 draws them, and this page: what changes, why, which documented decisions it replaces, and the order to build it in.
 
 - The images are **drawings, not the app**. Numbers, file names and dates are invented, and the photos are generated ([`SOURCES.md`](SOURCES.md)).
@@ -38,7 +38,7 @@ Three questions, three pages. **Clean**: what can I remove? **Storage**: what ta
 - **Storage is new.** It lists every file from the largest, and is the one place to compress or trash big files ([18](screens/v6-18-spazio-video.webp), [19](screens/v6-19-spazio-selezione.webp)). It replaces the Compress page and the "Largest" lists.
 - **Trash is a destination**, grouped by the day the files were trashed ([29](screens/v6-29-cestino.webp)). Settings opens from a gear.
 - **A category ends on a page** that says what was done, undoes all of it, and offers the next one ([14](screens/v6-14-fine-categoria.webp)).
-- **The open Fold has its own design**: a foldable list on the left, the review page ready on the right ([34](screens/v6-34-fold-pulisci.webp), [90](screens/v6-90-fold-elenco-ridotto.webp)).
+- **The open Fold has its own design**: a foldable list on the left, the review page ready on the right, and one bar at the bottom with the pages and the actions ([34](screens/v6-34-fold-pulisci.webp), [90](screens/v6-90-fold-elenco-ridotto.webp)).
 - **Colours come from the icon**: black, cream and one red.
 
 Checking three categories of photos takes 19 taps on the phone and 17 on the open Fold, against 21 today. 15 of them are the page confirmations, which stay.
@@ -55,7 +55,7 @@ Checking three categories of photos takes 19 taps on the phone and 17 on the ope
 
 ### Navigation
 
-Three destinations at the bottom on the phone and on the closed Fold: Clean, Storage, Trash. Settings opens from the gear in the top bar. On the open Fold all four are in one row at the top.
+Three destinations at the bottom on the phone and on the closed Fold: Clean, Storage, Trash. Settings opens from the gear in the top bar. On the open Fold all four are at the left of [one bar at the bottom](#navigation-on-the-open-fold), with the actions of the page at the right.
 
 ### Clean
 
@@ -67,11 +67,11 @@ Three destinations at the bottom on the phone and on the closed Fold: Clean, Sto
 
 ### Scan
 
-- The date and the icon at the top of Clean belong to the open tab: the video scan in Videos, the other scan in the other three. A running scan shows in every tab ([04](screens/v6-04-pulisci-scansione.webp)).
+- The date and the icon belong to the open tab. They are at the top of Clean on the phone, and at the foot of the list on the open Fold: the video scan in Videos, the other scan in the other three. A running scan shows in every tab ([04](screens/v6-04-pulisci-scansione.webp)).
 - The icon starts the scan and becomes "stop" while it runs. The date opens the scan sheet ([05](screens/v6-05-scansione-pannello.webp)), which schedules both scans or cancels a scheduled one ([63](screens/v6-63-scansione-programmata.webp)).
 - "Scansione giornaliera" (daily scan) opens its own page, with today's two switches for images and videos ([123](screens/v6-123-scansione-giornaliera.webp)). With both off, the night only deletes what expired in the trash.
 - After the permission, the first scan starts by itself ([01](screens/v6-01-prima-apertura.webp), [02](screens/v6-02-prima-scansione.webp)). A type whose step has not run shows "…" and not "0 MB".
-- The scan line shaped like the tongue of an anteater is used only on the first opening and in the header during a scan. Everywhere else, the standard Material bar.
+- The scan line shaped like the tongue of an anteater is used only on the first opening and beside the scan icon while it runs. Everywhere else, the standard Material bar.
 
 ### Review pages
 
@@ -136,13 +136,15 @@ Drawn at 750 by 832 dp, and 411 by 960 dp closed. These come from the published 
 ### List and detail
 
 - **Clean** ([34](screens/v6-34-fold-pulisci.webp), [90](screens/v6-90-fold-elenco-ridotto.webp)): the panel holds the total, the types and the categories. The detail is the real review page. There is no Start and no back arrow. The heaviest category is selected at the start.
-- **The panel** is 300 dp open, 72 dp folded, and 320 dp open with large text. The icon, the thumbnails and the rows (60 dp) are in the same place in both states, so the same spot folds and unfolds it. The state is remembered, one value for all pages.
+- **The panel** is 300 dp open, 72 dp folded, and 320 dp open with large text. The icon, the thumbnails and the rows (60 dp) are in the same place in both states, so the same spot folds and unfolds it. The state is remembered, one value for all pages. It starts under the status bar, and its foot stays in place while the list scrolls.
 - **Folded**, the types become one cell with the name and the size, which opens a menu ([114](screens/v6-114-fold-menu-tipo.webp)). The selected thumbnail has the same bar and background as the open row. A long press shows the name.
+- **The scan** is at the foot of the panel in Clean: the button in the column of the thumbnails, then the date, which opens the sheet ([34](screens/v6-34-fold-pulisci.webp), [103](screens/v6-103-fold-scansione.webp)). While it runs: the line, the stage, the time left and "stop" ([89](screens/v6-89-fold-scansione-in-corso.webp), [134](screens/v6-134-fold-prima-scansione.webp)).
+  Folded, only the button stays, in the same place. While a scan runs it is "stop" inside a ring that fills, with the minutes left ([133](screens/v6-133-fold-scansione-ridotto.webp)). The sheet is then reached from the last row of the type menu ([114](screens/v6-114-fold-menu-tipo.webp)) or with a long press on the button.
 - **Rows** say where the user is: "Pagina 2 di 3 · 334 MB", or a check and "205 nel cestino" ([115](screens/v6-115-fold-elenco-in-corso.webp)). A finished row stays in its place and opens its end page, with Undo.
 - Marks and page are kept for each category while the user moves around. "Cestina" applies only to the page on screen.
-- **Trash** has the days in the panel ([37](screens/v6-37-fold-cestino.webp), [119](screens/v6-119-fold-cestino-ridotto.webp)). When it is empty there is no panel ([127](screens/v6-127-fold-cestino-vuoto.webp)). **Settings** has its entries ([102](screens/v6-102-fold-opzioni.webp), [120](screens/v6-120-fold-opzioni-ridotto.webp)), and each one needs a page, also "Feedback tattile", which on the phone is only a switch.
+- **Trash** has the days in the panel, and "Svuota il cestino" (empty the trash) at its foot ([37](screens/v6-37-fold-cestino.webp), [119](screens/v6-119-fold-cestino-ridotto.webp)). It always asks, and it is off while files are selected, so it cannot be taken for "Elimina 3". When the trash is empty there is no panel ([127](screens/v6-127-fold-cestino-vuoto.webp)). **Settings** has its entries ([102](screens/v6-102-fold-opzioni.webp), [120](screens/v6-120-fold-opzioni-ridotto.webp)), and each one needs a page, also "Feedback tattile", which on the phone is only a switch.
 - **Folders** ([101](screens/v6-101-fold-cartelle.webp)) does not fold, because every icon would be the same. A back arrow takes the place of the panel icon.
-- **Storage** has no list and detail, so no panel ([97](screens/v6-97-fold-spazio.webp)). Photos are in four columns of 176 dp, audio in two columns read across ([98](screens/v6-98-fold-spazio-audio.webp)).
+- **Storage** has no list and detail, so no panel ([97](screens/v6-97-fold-spazio.webp)). "Cartelle" is at the right of the first line. While files are selected, that line becomes ×, the total and the menu ([36](screens/v6-36-fold-spazio-selezione.webp)). Photos are in four columns of 176 dp, audio in two columns read across ([98](screens/v6-98-fold-spazio-audio.webp)).
 
 ### Columns
 
@@ -154,17 +156,41 @@ Drawn at 750 by 832 dp, and 411 by 960 dp closed. These come from the published 
 Use an adaptive minimum of about 136 dp and one spacing of 4 dp, with no gutter at the crease. Groups: two copies in two columns, otherwise three. With large text the panel is 20 dp wider, so lower the minimum by the same
 share or fix three columns while the panel is open.
 
-### Navigation
+### Navigation on the open Fold
 
-- The four destinations are in one row at the top, 56 dp high. At the bottom there is only "Cestina", about 640 dp away, so one cannot be hit for the other.
-- Not chosen: a bottom bar would put two bars one above the other. A rail beside the panel would make two columns of icons and take 80 dp from the photos.
-- **Weak point:** the top is harder to reach with the thumbs, and it is not where Material puts navigation at this width. It is accepted because changing page is rare, while "Cestina" is used on every page. If the test in step 2 fails, try the four icons at the foot of the panel.
-- At the right of the row: the scan in Clean, Folders in Storage, Empty in Trash. With large text the icons go and the names stay ([87](screens/v6-87-fold-testo15-pulisci.webp), [92](screens/v6-92-fold-testo15-ridotto.webp)).
-- While files are selected, the row gives way to ×, the total and the menu ([36](screens/v6-36-fold-spazio-selezione.webp)).
+There is no row at the top. **One bar at the bottom**, 93 dp high with the gesture area, holds everything:
+
+- **At the left the four destinations**, icon over name as on the phone, 75 dp each. Together they are as wide as the open panel. They never move: not when the list folds, not from page to page, not while files are selected.
+- **At the right the actions of the page**, also in the same place with the list open or folded:
+
+| Page | Actions |
+|---|---|
+| Review pages | "Cestina 45, tieni 3" and "Salta" ([112](screens/v6-112-fold-sfocate.webp), [91](screens/v6-91-fold-sfocate-ridotto.webp)) |
+| Storage, files selected | "Comprimi 2 di 3" and "Cestina 3" ([36](screens/v6-36-fold-spazio-selezione.webp)) |
+| Compress | "Comprimi 3 foto" and "Programma" ([99](screens/v6-99-fold-comprimi-foto.webp), [100](screens/v6-100-fold-comprimi-video.webp)) |
+| Trash | "Ripristina 41" ([119](screens/v6-119-fold-cestino-ridotto.webp)), or "Ripristina 3" and "Elimina 3" with files selected ([37](screens/v6-37-fold-cestino.webp)) |
+| Storage, Folders, Settings, videos never scanned, nothing to clean, empty trash | None. The right side stays empty ([97](screens/v6-97-fold-spazio.webp), [101](screens/v6-101-fold-cartelle.webp), [102](screens/v6-102-fold-opzioni.webp), [116](screens/v6-116-fold-video-da-scansionare.webp), [105](screens/v6-105-fold-niente-da-pulire.webp), [127](screens/v6-127-fold-cestino-vuoto.webp)) |
+| End of a category or of a type | None. Where "Cestina" was there is nothing to tap, and Undo is in the middle of the page ([58](screens/v6-58-fold-fine-categoria.webp), [96](screens/v6-96-fold-fine-foto.webp)) |
+
+- Full size, the comparison and the first opening have no destinations ([94](screens/v6-94-fold-schermo-intero.webp), [35](screens/v6-35-fold-confronto.webp), [104](screens/v6-104-fold-prima-apertura.webp)).
+- The player and the snackbar float above the bar, the snackbar on top ([121](screens/v6-121-fold-audio.webp), [122](screens/v6-122-fold-annulla.webp), [136](screens/v6-136-fold-audio-annulla.webp)). They never cover an action.
+- **"Cestina" is now near the destinations**, and this is accepted: 82 dp from "Opzioni" and about 160 dp from "Cestino". A wrong tap on a destination loses nothing, because marks and page are kept. A wrong tap on "Cestina" has its Undo.
+- With two wide actions the first one is closer to "Opzioni": 18 dp for "Comprimi" ([36](screens/v6-36-fold-spazio-selezione.webp), [99](screens/v6-99-fold-comprimi-foto.webp)), 56 for "Ripristina" ([37](screens/v6-37-fold-cestino.webp)). It is always the harmless one. "Cestina 3" and "Elimina 3" are at the far right.
+- After a confirmation or an Undo, ignore taps on the bar and on the photos until the new page is drawn (about 500 ms). A double tap then confirms one page and not two.
+- Pages with actions gain about 60 dp of height for the photos. The others stay about the same.
+- Not chosen: a row at the top, which is far from the thumbs. Two bars one above the other. A rail beside the panel, which makes two columns of icons and takes 80 dp from the photos.
+
+**With large text** destinations and actions still fit in 750 dp at 1.5 ([87](screens/v6-87-fold-testo15-pulisci.webp), [92](screens/v6-92-fold-testo15-ridotto.webp), [135](screens/v6-135-fold-testo15-selezione.webp)). What gives way, in this order:
+
+1. The icons inside the action buttons, except the red bin of "Cestina", and the fixed widths of the buttons.
+2. The height. The destinations become 80 dp wide, as wide together as the panel, and the bar grows upwards by 4 to 6 dp.
+3. Above 1.5 (tried, not drawn): the text of an action goes on two lines and the bar grows more. The names of the destinations stop growing at the 1.5 size, or they would touch each other.
+
+Targets never go under 48 dp, and TalkBack always reads the full names.
 
 ### Movement of the panel
 
-- The width goes from 300 to 72 dp in about 300 ms, with the emphasized easing ([113](screens/v6-113-fold-transizione.webp)). The names fade out in the first 100 ms, and fade in during the last 100 ms when opening.
+- The width goes from 300 to 72 dp in about 300 ms, with the emphasized easing ([113](screens/v6-113-fold-transizione.webp)). The names fade out in the first 100 ms, and fade in during the last 100 ms when opening. The panel icon, the thumbnails, the scan button and the whole bar stay still.
 - The number of columns changes once, at the start. Photos slide to their new place and their size follows the width. The first visible photo stays in the first row.
 - With reduced motion, or if it stutters with 48 photos, use a cross fade of 150 ms.
 
@@ -181,7 +207,7 @@ The first pull request changes `docs/design.md` and says why.
 
 | Where | What no longer holds | Why |
 |---|---|---|
-| `docs/design.md` §8 | The bar with Clean, Compress and Settings. The rail on the unfolded Fold. The trash as an icon in every top bar | The app now handles videos, audio and files too. Settings is rarely opened, and took a third of the bar |
+| `docs/design.md` §8 | The bar with Clean, Compress and Settings. The rail on the unfolded Fold. The trash as an icon in every top bar | The app now handles videos, audio and files too. Settings is rarely opened, and took a third of the bar. On the unfolded Fold one bar at the bottom holds destinations and actions, near the thumbs, and leaves the width to the photos |
 | `docs/design.md` §8 | Categories in a fixed order, and empty ones listed | The heaviest first is where the space is. A row with nothing to do is noise |
 | `docs/design.md` §8 | "Largest videos", "Largest files" and "Largest audio" in Clean. The Compress page with its tabs | The same video is in two lists today, with two selections. Both become Storage |
 | `docs/design.md` §8 | The button does not count the best copies | "Cestina 31, tieni 15" adds up to what is on screen |
@@ -190,7 +216,7 @@ The first pull request changes `docs/design.md` and says why.
 | [#321] | A red border and a badge on every marked photo | With 45 red borders on a page nobody looks at the photos. The badge stays, the border goes in single photo grids |
 | [#321] | The checkbox and the folder button at full size | The checkbox is the point farthest from the thumb |
 | [#321] | The dark theme keeps the baseline palette | The new colours come from the icon |
-| [#329] | A1, the stop button in the scan block | The scan is in the top bar |
+| [#329] | A1, the stop button in the scan block | The scan is one icon with its date: in the top bar on the phone, at the foot of the list on the open Fold |
 | [#329] | A5, the hint about gestures stays for good | The expand icon makes the gesture visible |
 | [#329] | A8, the unfolded Fold keeps its layouts | The open Fold gets its own design |
 | [#329] | B1 and B2: a kept tile has no check badge, and a marked tile is not dimmed | In a review grid the green check now means "kept" and dimmed means "goes away". In Storage, where nothing is marked, a black check (white in the dark theme) still means "selected" |
@@ -205,11 +231,11 @@ Nothing is lost. Each row must be true before the old entry points are removed i
 
 | Today | In the new design |
 |---|---|
-| Scan now (photos, audio, files) | Clean, the icon at the top in Photos, Audio and Files |
+| Scan now (photos, audio, files) | Clean, the icon at the top in Photos, Audio and Files. On the open Fold, at the foot of the list |
 | Scan videos | Clean, the same icon in Videos, or the scan sheet |
-| Schedule a scan, or cancel it | The scan sheet: tap the date at the top |
+| Schedule a scan, or cancel it | The scan sheet: tap the date. With the list folded, the type menu or a long press on the scan button |
 | Daily scan, with a switch for images and one for videos | The scan sheet and Settings open the same page |
-| Stop a scan | The icon at the top, or the scan sheet |
+| Stop a scan | The same icon, which becomes "stop", or the scan sheet |
 | Categories | Clean, in the tab of their type |
 | "N videos not analyzed yet" | Clean, Videos, under the total |
 | Largest videos, audio and files | Storage: it is the main list |
@@ -227,7 +253,7 @@ Nothing is lost. Each row must be true before the old entry points are removed i
 | Battery warning for a scheduled compression | The queue, and when scheduling |
 | Play an audio, speed, filters, order | Storage, Audio. The player is also in the categories |
 | Storage map and its list | Storage, Folders |
-| Trash: restore, delete, empty, tabs by type | Trash. The tabs are inside the day, stickers apart from photos |
+| Trash: restore, delete, empty, tabs by type | Trash. The tabs are inside the day, stickers apart from photos. On the open Fold, Empty is at the foot of the list |
 | Days in the trash | Settings |
 | Thresholds, excluded folders, hidden app folders | Settings, suggestions |
 | Space freed, Anteater's data | Settings, storage |
@@ -250,17 +276,17 @@ The redesign lives in **its own long branch**, for example `redesign`, made of s
 | | Step | What | Try on the phone | Size |
 |---|---|---|---|---|
 | 1 | Decisions | Record this design in `docs/design.md` and close the replaced decisions listed above | | small |
-| 2 | Measures of the Fold | Real size open and closed, display zoom, position of the crease. Add `androidx.window`, which is not in the version catalog. A test page with the row at the top and "Cestina" at the bottom | Can the top row be reached? Is "Cestina" under the thumb? | small |
-| 3 | Theme and shared parts | Colours, fonts, corners, tabs with sizes, action bar, red and green marks | Photos that are already dark, dimmed and with the red mark | medium |
-| 4 | Base for the Fold | The foldable list with the detail, the adaptive columns, the gallery at 750 by 832, 832 by 750 and 411 by 960. Not the new navigation yet. It comes before the pages, so each one is built for closed and open | Is the movement smooth with 48 photos? | large |
+| 2 | Measures of the Fold | Real size open and closed, display zoom, position of the crease. Add `androidx.window`, which is not in the version catalog. A test page with the real bar: four destinations at the left, "Cestina" and "Salta" at the right, and the foot of the panel | Do both thumbs reach their half of the bar? How often is "Opzioni" or "Cestino" tapped by mistake for "Cestina", and the other way round? Is the foot of the list too close to the bar? | small |
+| 3 | Theme and shared parts | Colours, fonts, corners, tabs with sizes, action bar (also as the right half of the bar of the open Fold), red and green marks | Photos that are already dark, dimmed and with the red mark | medium |
+| 4 | Base for the Fold | The foldable list with the detail and its foot, the bar with room for the actions, the adaptive columns, the gallery at 750 by 832, 832 by 750 and 411 by 960. Until step 12 the bar holds today's destinations. It comes before the pages, so each one is built for closed and open | Is the movement smooth with 48 photos? | large |
 | 5 | Review pages | Grids, similar copies, audio and files, the hint and "i". Reached from today's categories | Open and close in the middle of a page: do the place and the marks stay? | large |
 | 6 | Full size and comparison | Keep or Trash at the bottom, the strip, "Vedi la migliore", two copies side by side when open | How two copies with different crops line up. Try it before writing the page | large |
 | 7 | End of a category, and Undo | Undo of a whole category joins the confirmations made, always through the trash | | medium |
 | 8 | Storage | The new page, with filters, selection, audio, Folders and Organize Downloads in Files. Until step 12 it is reached from the "Largest" rows of Clean | Scrolling with many videos | large |
 | 9 | Compress | Comparison, levels, the queue in Storage, battery warning, second compression. The old Compress destination **stays** until step 12 | A scheduled compression, with the screen off | medium |
 | 10 | Trash by day | Days, tabs with stickers, selection, Undo after a restore, which must keep the old date | | medium |
-| 11 | Clean by type | Four tabs, the scan at the top and its sheet, waiting videos. When open, list and category together. The bar at the bottom is still today's | A real cleanup, closed and open | large |
-| 12 | New navigation and Settings | Three destinations when closed, the row at the top when open, Settings in four groups with Organize Downloads here too, the daily scan page with its two switches. Only this step removes the old Compress destination and the "Largest" rows | Every row of [Where every function goes](#where-every-function-of-today-goes) | large |
+| 11 | Clean by type | Four tabs, the scan at the top and its sheet, waiting videos. When open, list and category together, with the scan at the foot of the list. The destinations are still today's | A real cleanup, closed and open | large |
+| 12 | New navigation and Settings | Three destinations when closed, four in the bar when open, Settings in four groups with Organize Downloads here too, the daily scan page with its two switches. Only this step removes the old Compress destination and the "Largest" rows | Every row of [Where every function goes](#where-every-function-of-today-goes) | large |
 | 13 | First opening and empty pages | Permission, first scan, nothing to clean, the tongue | A fresh installation | small |
 | 14 | Finish and release | TalkBack, text at 1.5 and 2, dark theme, Fold half open. Then the branch enters `main`, with the site images, the release notes and version 6.0 | TalkBack and the whole path, on a phone with many photos | medium |
 
@@ -284,13 +310,14 @@ Undo of one page stays as it is. **Undo of a restore** does not exist: `restoreS
 ### Pages
 
 - Page sizes stay as they are in every layout: 48 images, 50 audio or files, 16 videos where tiles move, 15 groups of video copies. Never derive them from the number of columns, or the page and the count on the button would change when the Fold opens.
-- In Storage a page of videos holds 16, as "Largest videos" does today. The open Fold drawing with a selection ([36](screens/v6-36-fold-spazio-selezione.webp)) shows 20 tiles, only to fill the screen.
+- In Storage a page of videos holds 16, as "Largest videos" does today.
 
 ### Fold
 
 - 750 dp is a Medium width (600 to 839), so do not wait for Expanded. Suggested rule: panel and detail from 700 dp of width and 600 dp of height. Phones in landscape stay out, because they are too low.
 - The panel is a plain `Row` with an animated width. `ListDetailPaneScaffold` shows or hides a pane and has no narrow strip.
-- `NavigationSuiteScaffold` has no row at the top. Use it when closed, and draw the row by hand when open.
+- `NavigationSuiteScaffold` cannot put the actions of a page beside the destinations. Use it when closed. When open, draw one bar by hand, once, outside the pages: each page only gives its actions. This is what keeps the bar still.
+- The bar draws behind the gesture area and adds its inset. The panel, the player and the snackbar end above it.
 - Keep the marks, page, selection, open sheet and playback in the `ViewModel`, by file and not by position.
 - Save the index of the first visible photo, not an offset in pixels.
 - `FoldingFeature` is only needed for the half open posture, which is not drawn.
@@ -319,12 +346,16 @@ One stop for each tile, row or header, unless the table says otherwise. Both lan
 | Panel icon, open Fold | "Riduci l'elenco, pulsante" "Espandi l'elenco, pulsante". After a tap: "Elenco ridotto" or "Elenco espanso" | "Fold the list, button" "Unfold the list, button". After a tap: "List folded" or "List unfolded" | |
 | Category in the panel, open or folded | "Sfocate, 128 foto, 522 MB, selezionata, 2 di 9." "Pagina 2 di 3, restano 334 MB." "Finita, 117 foto nel cestino." | "Blurry, 128 photos, 522 MB, selected, 2 of 9." "Page 2 of 3, 334 MB left." "Done, 117 photos in the trash." The same when folded, where the name is not on screen | |
 | Type cell, panel folded | "Tipo: Foto, 2,8 GB. Pulsante, apre un menu" | "Type: Photos, 2.8 GB. Button, opens a menu" | |
+| Scan button, open Fold | "Scansiona foto, audio e file, pulsante". While it runs: "Ferma la scansione, fase 3 di 5, circa 11 minuti, pulsante" | "Scan photos, audio and files, button". While it runs: "Stop the scan, stage 3 of 5, about 11 minutes, button" | Open the scan sheet |
+| Date of the scan, open Fold | "Ultima scansione: oggi, 03:12. Pulsante, apre il pannello della scansione" | "Last scan: today, 03:12. Button, opens the scan sheet" | |
+| Empty, at the foot of Trash | "Svuota il cestino, 3,7 GB, pulsante". With files selected: "non attivo" | "Empty the trash, 3.7 GB, button". With files selected: "disabled" | |
+| Destination in the bar | "Pulisci, scheda, 1 di 4, selezionata" | "Clean, tab, 1 of 4, selected" | |
 | Day in the panel of Trash | "18 dicembre, 64 file, 410 MB, 24 giorni rimasti, selezionato" | "18 December, 64 files, 410 MB, 24 days left, selected" | |
 | Two copies side by side | "Migliore, 12 megapixel, 4,1 MB, cartella Camera" | "Best, 12 megapixels, 4.1 MB, Camera folder". Then heart, menu and switch. The right half follows in the same order | Share is in each menu |
 
 - **Order in a grid:** back, title with the page, "i", sort, hint (first page only), tiles by row, "Cestina 45, tieni 3", "Salta".
 - **Order at full size:** close, position, heart, share, menu, photo, reason and facts, strip, switch.
-- **Order on the open Fold:** the top row, the panel (icon, total, types, categories), then the detail as on the phone. Give each one a pane title, so the user can jump between them. Tapping a category moves the focus to the title of the detail.
+- **Order on the open Fold:** the panel (icon, total, types, categories, scan or Empty), the detail as on the phone, the player, then the actions, and the destinations last. Panel, detail and bar have a pane title each, so the user can jump between them. Tapping a category moves the focus to the title of the detail.
 - Not read, because the text already says it: the bin, the green check, the expand icon, the ring, the storage bar, the bars in the folder list, the stacked thumbnails.
 - A double tap on a tile changes its mark, a double tap and hold opens it, as today.
 - After "Cestina", the focus goes to the title of the next page or of the end page.
@@ -334,11 +365,13 @@ One stop for each tile, row or header, unless the table says otherwise. Both lan
 
 **Spacing:** 16 dp margins, 4 dp between tiles, 8 dp between cards. **Targets:** at least 48 by 48 dp.
 
-**Corners:** 12 dp for tiles, menus and snackbars, 20 for cards, 24 for the panel, 28 for sheets and dialogs, 8 for chips and labels. Buttons are pills.
+**Corners:** 12 dp for tiles, menus and snackbars, 20 for cards, 28 for sheets and dialogs, 8 for chips and labels. Buttons are pills.
 
 **Text:** Roboto at 12, 14 and 16 sp. Bricolage Grotesque, the font of the site, for titles (22), sheets and large numbers (22, 30 and 50, and 28 for the total in the panel).
 
-**Heights:** 64 dp top bar, 56 dp main buttons and top row of the open Fold, 48 dp small buttons, 60 dp rows of the panel. "Cestina" is 248 dp wide and "Salta" 96 on the open Fold, at the bottom right.
+**Heights:** 64 dp top bar, 56 dp main buttons, 48 dp small buttons, 60 dp rows of the panel, 55 dp foot of the panel (69 during a scan).
+
+**Bar of the open Fold:** 93 dp high, 24 of them for the gesture area. Destinations 75 dp wide and 60 high (80 wide with large text). "Cestina" is 248 dp wide and "Salta" 96, with 8 dp between them and 16 at the edge.
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
@@ -383,26 +416,26 @@ tap more, and that is accepted.
 
 ## What was checked
 
-`build.sh` measures these in the rendered pages, on all 124 screens. They hold for the drawings, not for the app.
+`build.sh` measures these in the rendered pages, on all 128 screens. They hold for the drawings, not for the app.
 
-- **Targets:** 3,241 targets, none under 48 by 48 dp, and no two overlap. The expand target sits inside its tile on purpose.
+- **Targets:** 3,455 targets, none under 48 by 48 dp, and no two overlap. The expand target sits inside its tile on purpose.
 - **Contrast:** the lowest text is 5.52 (limit 4.5), the lowest border or mark 3.49 (limit 3). Text over photos is computed on a white photo and on a black one. Disabled controls are not counted.
 - **Text:** none cut and none overlapping, at normal size and at 1.5.
 - **Grids:** the gap between photos is 4 dp everywhere, also across the crease.
 - **Numbers:** the totals on different screens agree.
-- **Crease:** on [87](screens/v6-87-fold-testo15-pulisci.webp), [92](screens/v6-92-fold-testo15-ridotto.webp), [58](screens/v6-58-fold-fine-categoria.webp) and [96](screens/v6-96-fold-fine-foto.webp) the text of one wide button crosses the middle of the screen. Accepted, because the screen is flat.
+- **Crease:** on [58](screens/v6-58-fold-fine-categoria.webp), [96](screens/v6-96-fold-fine-foto.webp) and [36](screens/v6-36-fold-spazio-selezione.webp) the text of one wide button crosses the middle of the screen. Accepted, because the screen is flat.
 
 ## Still to be tested on the phone
 
 - The real size in dp of the Fold, open and closed, and the position of the crease.
-- Whether the thumbs reach the row at the top, and whether "Cestina" is comfortable.
+- The bar of the open Fold: whether both thumbs reach it, and how often "Cestina" and the destinations are taken one for the other.
 - The movement of the panel with 48 photos, and opening and closing in the middle of a page.
 - Two copies side by side. Copies with a different crop will not line up.
 - Photos that are already dark, dimmed and with the red mark.
 - Scrolling Storage with thousands of videos.
 - How long "risparmi circa 3,8 GB" takes to compute with many files selected.
 - A scheduled compression with the screen off.
-- TalkBack, on every page. Text at 2.
+- TalkBack, on every page. Text at 2, above all in the bar of the open Fold.
 - A phone with few resources, and a fresh installation.
 
 **Not drawn:** the Fold half open, split screen, thresholds on the phone, scan status, Anteater's data, the time picker, the compression queue on the open Fold, file categories on the open Fold (same rows as [121](screens/v6-121-fold-audio.webp)), an audio
@@ -572,19 +605,23 @@ Tap an image to see it whole. Light theme unless the caption says dark. Photos a
 </tr>
 <tr><td valign="top" width="286"><a href="screens/v6-91-fold-sfocate-ridotto.webp"><img src="screens/v6-91-fold-sfocate-ridotto.webp" width="270" alt="Blurry, list folded: 4 columns"></a><br><sub><b>91</b> Blurry, list folded: 4 columns</sub></td>
 <td valign="top" width="286"><a href="screens/v6-113-fold-transizione.webp"><img src="screens/v6-113-fold-transizione.webp" width="270" alt="Halfway through the movement"></a><br><sub><b>113</b> Halfway through the movement</sub></td>
-<td valign="top" width="286"><a href="screens/v6-114-fold-menu-tipo.webp"><img src="screens/v6-114-fold-menu-tipo.webp" width="270" alt="List folded: choosing the type"></a><br><sub><b>114</b> List folded: choosing the type</sub></td>
+<td valign="top" width="286"><a href="screens/v6-114-fold-menu-tipo.webp"><img src="screens/v6-114-fold-menu-tipo.webp" width="270" alt="List folded: choosing the type, with the scan as last row"></a><br><sub><b>114</b> List folded: choosing the type, with the scan as last row</sub></td>
 </tr>
 <tr><td valign="top" width="286"><a href="screens/v6-115-fold-elenco-in-corso.webp"><img src="screens/v6-115-fold-elenco-in-corso.webp" width="270" alt="One category done, one started, one open"></a><br><sub><b>115</b> One category done, one started, one open</sub></td>
-<td valign="top" width="286"><a href="screens/v6-122-fold-annulla.webp"><img src="screens/v6-122-fold-annulla.webp" width="270" alt="After a page, with Undo"></a><br><sub><b>122</b> After a page, with Undo</sub></td>
+<td valign="top" width="286"><a href="screens/v6-122-fold-annulla.webp"><img src="screens/v6-122-fold-annulla.webp" width="270" alt="After a page: Undo above the bar"></a><br><sub><b>122</b> After a page: Undo above the bar</sub></td>
 <td valign="top" width="286"><a href="screens/v6-58-fold-fine-categoria.webp"><img src="screens/v6-58-fold-fine-categoria.webp" width="270" alt="End of a category"></a><br><sub><b>58</b> End of a category</sub></td>
 </tr>
 <tr><td valign="top" width="286"><a href="screens/v6-96-fold-fine-foto.webp"><img src="screens/v6-96-fold-fine-foto.webp" width="270" alt="End of the photos, dark"></a><br><sub><b>96</b> End of the photos, dark</sub></td>
 <td valign="top" width="286"><a href="screens/v6-86-fold-pulisci-video.webp"><img src="screens/v6-86-fold-pulisci-video.webp" width="270" alt="Videos, dark"></a><br><sub><b>86</b> Videos, dark</sub></td>
 <td valign="top" width="286"><a href="screens/v6-116-fold-video-da-scansionare.webp"><img src="screens/v6-116-fold-video-da-scansionare.webp" width="270" alt="Videos never scanned"></a><br><sub><b>116</b> Videos never scanned</sub></td>
 </tr>
-<tr><td valign="top" width="286"><a href="screens/v6-121-fold-audio.webp"><img src="screens/v6-121-fold-audio.webp" width="270" alt="Audio, with the player"></a><br><sub><b>121</b> Audio, with the player</sub></td>
+<tr><td valign="top" width="286"><a href="screens/v6-121-fold-audio.webp"><img src="screens/v6-121-fold-audio.webp" width="270" alt="Audio, with the player above the bar"></a><br><sub><b>121</b> Audio, with the player above the bar</sub></td>
+<td valign="top" width="286"><a href="screens/v6-136-fold-audio-annulla.webp"><img src="screens/v6-136-fold-audio-annulla.webp" width="270" alt="Undo and player, one above the other"></a><br><sub><b>136</b> Undo and player, one above the other</sub></td>
 <td valign="top" width="286"><a href="screens/v6-105-fold-niente-da-pulire.webp"><img src="screens/v6-105-fold-niente-da-pulire.webp" width="270" alt="Nothing left among the photos"></a><br><sub><b>105</b> Nothing left among the photos</sub></td>
-<td valign="top" width="286"><a href="screens/v6-89-fold-scansione-in-corso.webp"><img src="screens/v6-89-fold-scansione-in-corso.webp" width="270" alt="A scan running, dark"></a><br><sub><b>89</b> A scan running, dark</sub></td>
+</tr>
+<tr><td valign="top" width="286"><a href="screens/v6-89-fold-scansione-in-corso.webp"><img src="screens/v6-89-fold-scansione-in-corso.webp" width="270" alt="A scan running, at the foot of the list, dark"></a><br><sub><b>89</b> A scan running, at the foot of the list, dark</sub></td>
+<td valign="top" width="286"><a href="screens/v6-133-fold-scansione-ridotto.webp"><img src="screens/v6-133-fold-scansione-ridotto.webp" width="270" alt="The same with the list folded: ring and minutes"></a><br><sub><b>133</b> The same with the list folded: ring and minutes</sub></td>
+<td valign="top" width="286"><a href="screens/v6-134-fold-prima-scansione.webp"><img src="screens/v6-134-fold-prima-scansione.webp" width="270" alt="First scan: categories arrive while it runs"></a><br><sub><b>134</b> First scan: categories arrive while it runs</sub></td>
 </tr>
 <tr><td valign="top" width="286"><a href="screens/v6-103-fold-scansione.webp"><img src="screens/v6-103-fold-scansione.webp" width="270" alt="The scan sheet"></a><br><sub><b>103</b> The scan sheet</sub></td>
 <td valign="top" width="286"><a href="screens/v6-104-fold-prima-apertura.webp"><img src="screens/v6-104-fold-prima-apertura.webp" width="270" alt="First opening"></a><br><sub><b>104</b> First opening</sub></td>
@@ -603,7 +640,7 @@ Tap an image to see it whole. Light theme unless the caption says dark. Photos a
 
 <table>
 <tr><td valign="top" width="286"><a href="screens/v6-97-fold-spazio.webp"><img src="screens/v6-97-fold-spazio.webp" width="270" alt="Photos, 4 columns"></a><br><sub><b>97</b> Photos, 4 columns</sub></td>
-<td valign="top" width="286"><a href="screens/v6-36-fold-spazio-selezione.webp"><img src="screens/v6-36-fold-spazio-selezione.webp" width="270" alt="Three videos selected, dark"></a><br><sub><b>36</b> Three videos selected, dark</sub></td>
+<td valign="top" width="286"><a href="screens/v6-36-fold-spazio-selezione.webp"><img src="screens/v6-36-fold-spazio-selezione.webp" width="270" alt="Three videos selected: both actions in the bar, dark"></a><br><sub><b>36</b> Three videos selected: both actions in the bar, dark</sub></td>
 <td valign="top" width="286"><a href="screens/v6-98-fold-spazio-audio.webp"><img src="screens/v6-98-fold-spazio-audio.webp" width="270" alt="Audio, two columns"></a><br><sub><b>98</b> Audio, two columns</sub></td>
 </tr>
 <tr><td valign="top" width="286"><a href="screens/v6-129-fold-spazio-file.webp"><img src="screens/v6-129-fold-spazio-file.webp" width="270" alt="Files, with Organize Downloads beside the menu"></a><br><sub><b>129</b> Files, with Organize Downloads beside the menu</sub></td>
@@ -617,7 +654,7 @@ Tap an image to see it whole. Light theme unless the caption says dark. Photos a
 ### Open Fold: Trash and Settings
 
 <table>
-<tr><td valign="top" width="286"><a href="screens/v6-37-fold-cestino.webp"><img src="screens/v6-37-fold-cestino.webp" width="270" alt="Trash, list of the days, dark"></a><br><sub><b>37</b> Trash, list of the days, dark</sub></td>
+<tr><td valign="top" width="286"><a href="screens/v6-37-fold-cestino.webp"><img src="screens/v6-37-fold-cestino.webp" width="270" alt="Trash, three files selected. Empty is at the foot of the list, off for now, dark"></a><br><sub><b>37</b> Trash, three files selected. Empty is at the foot of the list, off for now, dark</sub></td>
 <td valign="top" width="286"><a href="screens/v6-119-fold-cestino-ridotto.webp"><img src="screens/v6-119-fold-cestino-ridotto.webp" width="270" alt="Trash, list folded"></a><br><sub><b>119</b> Trash, list folded</sub></td>
 <td valign="top" width="286"><a href="screens/v6-127-fold-cestino-vuoto.webp"><img src="screens/v6-127-fold-cestino-vuoto.webp" width="270" alt="Empty trash"></a><br><sub><b>127</b> Empty trash</sub></td>
 </tr>
@@ -635,7 +672,9 @@ Tap an image to see it whole. Light theme unless the caption says dark. Photos a
 </tr>
 <tr><td valign="top" width="286"><a href="screens/v6-87-fold-testo15-pulisci.webp"><img src="screens/v6-87-fold-testo15-pulisci.webp" width="270" alt="Text at 1.5, list open"></a><br><sub><b>87</b> Text at 1.5, list open</sub></td>
 <td valign="top" width="286"><a href="screens/v6-92-fold-testo15-ridotto.webp"><img src="screens/v6-92-fold-testo15-ridotto.webp" width="270" alt="Text at 1.5, list folded, dark"></a><br><sub><b>92</b> Text at 1.5, list folded, dark</sub></td>
-<td valign="top" width="286"><a href="screens/v6-132-fold-testo15-spazio-file.webp"><img src="screens/v6-132-fold-testo15-spazio-file.webp" width="270" alt="Text at 1.5, Files, dark"></a><br><sub><b>132</b> Text at 1.5, Files, dark</sub></td>
+<td valign="top" width="286"><a href="screens/v6-135-fold-testo15-selezione.webp"><img src="screens/v6-135-fold-testo15-selezione.webp" width="270" alt="Text at 1.5, a selection: destinations and two actions"></a><br><sub><b>135</b> Text at 1.5, a selection: destinations and two actions</sub></td>
+</tr>
+<tr><td valign="top" width="286"><a href="screens/v6-132-fold-testo15-spazio-file.webp"><img src="screens/v6-132-fold-testo15-spazio-file.webp" width="270" alt="Text at 1.5, Files, dark"></a><br><sub><b>132</b> Text at 1.5, Files, dark</sub></td>
 </tr>
 </table>
 
