@@ -77,6 +77,10 @@ class LicensesScreenTest {
         assertTrue(yunet.licenseText.contains("Shiqi Yu"))
         assertTrue(yunet.licenseText.contains("Permission is hereby granted"))
 
+        val bricolage = byId.getValue("bricolage-grotesque")
+        assertEquals(NoticeKind.FONT, bricolage.kind)
+        assertTrue(bricolage.licenseText.contains("SIL OPEN FONT LICENSE Version 1.1"))
+
         val expectedLibraries = listOf(
             "androidx.activity:activity-compose",
             "androidx.compose.material3:material3",

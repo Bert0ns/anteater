@@ -131,7 +131,7 @@ internal fun AudioRow(
 @Composable
 internal fun AudioMiniPlayer(playback: AudioPlayback, modifier: Modifier = Modifier, openWith: Boolean = true) {
     val path = playback.current ?: return
-    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 2.dp) {
+    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(File(path).name, Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = MaterialTheme.typography.titleSmall)

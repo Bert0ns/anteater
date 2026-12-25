@@ -3,9 +3,9 @@ package io.github.bert0ns.anteater.ui
 import android.content.Context
 import org.json.JSONObject
 
-enum class NoticeKind { MODEL, LIBRARY }
+enum class NoticeKind { MODEL, LIBRARY, FONT }
 
-/** One third-party model or library notice loaded from the bundled `licenses.json` asset. */
+/** One third-party model, library or font notice loaded from the bundled `licenses.json` asset. */
 data class LicenseNotice(
     val id: String,
     val name: String,
@@ -46,6 +46,7 @@ internal object Licenses {
                 kind = when (obj.getString("kind")) {
                     "model" -> NoticeKind.MODEL
                     "library" -> NoticeKind.LIBRARY
+                    "font" -> NoticeKind.FONT
                     else -> error("Unknown notice kind ${obj.getString("kind")}")
                 },
                 licenseName = licenseName,

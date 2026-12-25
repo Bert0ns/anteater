@@ -459,6 +459,7 @@
     <string name="diagnostics_intro">Questo è il rapporto completo. Non contiene nomi di file, cartelle o immagini, e Anteater non lo invia. Leggilo, poi condividilo con l\'app che scegli.</string>
     <string name="licenses_models">Modelli</string>
     <string name="licenses_libraries">Librerie</string>
+    <string name="licenses_fonts">Caratteri</string>
     <string name="licenses_toggle">Mostra o nascondi il testo della licenza</string>
     <string name="licenses_shown">Testo della licenza mostrato</string>
     <string name="licenses_hidden">Testo della licenza nascosto</string>
@@ -1042,4 +1043,7 @@
     <string name="compress_video_compare">Originale a sinistra, compresso a destra. Trascina la maniglia per spostare la linea.</string>
     <string name="compress_video_compare_alone">Estratto compresso.</string>
     <string name="compress_video_preview_hint">Tocca per riprodurre o mettere in pausa. Pizzica per ingrandire, trascina per spostare il video, tocca due volte per vedere tutto il video.</string>
+    <string name="filter_description">Filtro: %1$s, %2$s</string>
+    <string name="filter_description_on">Filtro: %1$s, %2$s, attivo</string>
+    <string name="filter_open">aprire il menu</string>
 </resources>

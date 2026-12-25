@@ -36,6 +36,17 @@ data class Variant(val language: String, val dark: Boolean, val device: String, 
 
         /** The wide set and the dark theme. */
         val full = wide + italianDark
+
+        /** A shared part on its own page: both languages, both themes and the larger text. */
+        val parts = base + italianDark + italianLargeText
+
+        /** The open Fold as the redesign draws it, at 750 by 832 dp: a shared part of its bar. */
+        val foldOpen = listOf(
+            Variant("it", false, "fold-open", 750, 832),
+            Variant("it", true, "fold-open", 750, 832),
+            Variant("it", false, "fold-open-font15", 750, 832, 1.5f),
+            Variant("en", false, "fold-open", 750, 832),
+        )
     }
 }
 
