@@ -606,7 +606,8 @@ class Review(
             val before = decision.previous[it.path] ?: PreviousReview(ReviewState.UNREVIEWED, emptySet(), emptySet())
             index.restoreReviewState(it.path, before.state, before.kept, before.detectors)
         }
-        decision.trashed - restored.toSet()
+        // One for one: of two equal files, one can come back and the other stay.
+        decision.trashed.toMutableList().also { stayed -> restored.forEach(stayed::remove) }
     }
 
     /**

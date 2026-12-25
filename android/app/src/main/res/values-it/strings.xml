@@ -1172,7 +1172,8 @@
     <string name="end_title_audio">Hai finito con gli audio</string>
     <string name="end_title_files">Hai finito con i file</string>
     <string name="end_nothing">Niente è finito nel cestino.</string>
-    <string name="end_skipped">Quelli saltati tornano quando riapri questa categoria.</string>
+    <string name="end_skipped_photos">Quelle saltate tornano quando riapri questa categoria.</string>
+    <string name="end_skipped_other">Quelli saltati tornano quando riapri questa categoria.</string>
     <string name="end_undo_type">Annulla %1$s, %2$s</string>
     <string name="end_next">Prossima</string>
     <string name="end_go">Vai a %1$s</string>

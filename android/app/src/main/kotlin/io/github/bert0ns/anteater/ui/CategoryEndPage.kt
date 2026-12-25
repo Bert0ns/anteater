@@ -66,14 +66,14 @@ private val PAGE_WIDTH = 480.dp
 private val BUTTON_PADDING = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
 
 /** The strings that change with the type of the files. */
-private class TypeTexts(val count: Int, val trashed: Int, val kept: Int, val undo: Int, val done: Int, val other: Int)
+private class TypeTexts(val count: Int, val trashed: Int, val kept: Int, val skipped: Int, val undo: Int, val done: Int, val other: Int)
 
 private val MediaType.texts
     get() = when (this) {
-        MediaType.IMAGE -> TypeTexts(R.plurals.review_photos, R.plurals.end_trashed_photos, R.plurals.end_kept_photos, R.plurals.end_undo_photos, R.string.end_title_photos, R.string.end_other_photos)
-        MediaType.VIDEO -> TypeTexts(R.plurals.review_videos, R.plurals.end_trashed_videos, R.plurals.end_kept_other, R.plurals.end_undo_videos, R.string.end_title_videos, R.string.end_other_videos)
-        MediaType.AUDIO -> TypeTexts(R.plurals.review_audio, R.plurals.end_trashed_audio, R.plurals.end_kept_other, R.plurals.end_undo_audio, R.string.end_title_audio, R.string.end_other_audio)
-        MediaType.FILE -> TypeTexts(R.plurals.review_files, R.plurals.end_trashed_files, R.plurals.end_kept_other, R.plurals.end_undo_files, R.string.end_title_files, R.string.end_other_files)
+        MediaType.IMAGE -> TypeTexts(R.plurals.review_photos, R.plurals.end_trashed_photos, R.plurals.end_kept_photos, R.string.end_skipped_photos, R.plurals.end_undo_photos, R.string.end_title_photos, R.string.end_other_photos)
+        MediaType.VIDEO -> TypeTexts(R.plurals.review_videos, R.plurals.end_trashed_videos, R.plurals.end_kept_other, R.string.end_skipped_other, R.plurals.end_undo_videos, R.string.end_title_videos, R.string.end_other_videos)
+        MediaType.AUDIO -> TypeTexts(R.plurals.review_audio, R.plurals.end_trashed_audio, R.plurals.end_kept_other, R.string.end_skipped_other, R.plurals.end_undo_audio, R.string.end_title_audio, R.string.end_other_audio)
+        MediaType.FILE -> TypeTexts(R.plurals.review_files, R.plurals.end_trashed_files, R.plurals.end_kept_other, R.string.end_skipped_other, R.plurals.end_undo_files, R.string.end_title_files, R.string.end_other_files)
     }
 
 /**
@@ -145,7 +145,7 @@ internal fun CategoryEndPage(
                             val sentence = listOfNotNull(
                                 if (count > 0) pluralStringResource(texts.trashed, count, count) else stringResource(R.string.end_nothing),
                                 end.kept.takeIf { it > 0 && end.typeDone == null }?.let { pluralStringResource(texts.kept, it, it) },
-                                stringResource(R.string.end_skipped).takeIf { end.left > 0 && !toReview },
+                                stringResource(texts.skipped).takeIf { end.left > 0 && !toReview },
                             ).joinToString(" ")
                             Text(sentence, style = MaterialTheme.typography.bodyLarge)
                             val done = end.typeDone

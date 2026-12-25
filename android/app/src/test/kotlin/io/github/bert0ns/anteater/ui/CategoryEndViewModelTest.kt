@@ -236,19 +236,61 @@ class CategoryEndViewModelTest {
     }
 
     @Test
-    fun `a double tap on the undo of the category acts once`() {
-        blurry("a.jpg")
+    fun `a second tap on the undo of the category does nothing, even with files left to bring back`() {
+        val a = blurry("a.jpg")
+        blurry("b.jpg")
         open()
         apply()
         settle { state().end != null }
+        File(a.path).writeText("taken")
+        val turn = state().pageTurn
+        undoCategory() // a stays in the trash, and the page stays
+        File(a.path).delete()
+
+        model.undoCategory(turn) // the second tap, made on the page that went
+        settle { true }
+
+        assertEquals(setOf(a.path), inTrash())
+        assertEquals(turn + 1, state().pageTurn)
+    }
+
+    @Test
+    fun `a skip that ends the category is a new page`() {
+        blurry("a.jpg")
+        open()
         val turn = state().pageTurn
 
-        model.undoCategory(turn)
-        model.undoCategory(turn)
-        settle { state().pageTurn != turn }
-        shadowOf(Looper.getMainLooper()).idle()
+        model.skip(state().page.mapTo(HashSet()) { it.id })
+        settle { state().end != null }
 
-        assertEquals(turn + 1, state().pageTurn)
+        assertEquals(turn + 1, state().pageTurn) // so the title takes focus and taps wait
+    }
+
+    @Test
+    fun `files restored in the trash and put back there still count at the end of the type`() {
+        blurry("a.jpg")
+        blurry("b.jpg")
+        flagged("c.png", Category.SCREENSHOT, bytes = 20)
+        open()
+        apply()
+        settle { state().end != null }
+        model.leaveEnd(CleanTab.PHOTOS)
+        settle { state().screen == Screen.Home }
+        model.openTrash()
+        settle { state().trashed.size == 2 }
+        model.restoreTrashItems(state().trashed)
+        settle { state().lastRestore != null }
+        model.undoRestore(state().lastRestore!!)
+        settle { state().lastRestore == null }
+        assertEquals(2, inTrash().size)
+        model.back()
+        settle { state().screen == Screen.Home }
+
+        open(Category.SCREENSHOT)
+        apply()
+        settle { state().end != null }
+
+        assertEquals(listOf(Category.BLURRY to 20L, Category.SCREENSHOT to 20L), state().end!!.typeDone!!.map { it.category to it.bytes }.sortedBy { it.first })
     }
 
     @Test
@@ -316,15 +358,17 @@ class CategoryEndViewModelTest {
     fun `going to the next category starts a visit of its own`() {
         blurry("a.jpg")
         val screenshot = flagged("b.png", Category.SCREENSHOT)
+        flagged("c.jpg", Category.DOCUMENT)
         open()
         apply()
         settle { state().end != null }
         val turn = state().pageTurn
 
         model.openNext(turn, Category.SCREENSHOT)
-        model.openNext(turn, Category.SCREENSHOT) // a double tap
+        model.openNext(turn, Category.DOCUMENT) // a second tap, on the card that was there
         settle { paths() == listOf(screenshot.path) }
 
+        assertEquals(Category.SCREENSHOT, (state().screen as Screen.Category).category)
         assertEquals(turn + 1, state().pageTurn) // so the new page ignores taps at first
         assertNull(state().end)
         assertNull(state().lastDecision)

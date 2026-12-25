@@ -1047,7 +1047,8 @@
     <string name="end_title_audio">You\'re done with the audio</string>
     <string name="end_title_files">You\'re done with the files</string>
     <string name="end_nothing">Nothing went to the trash.</string>
-    <string name="end_skipped">Skipped ones come back when you open this category again.</string>
+    <string name="end_skipped_photos">Skipped ones come back when you open this category again.</string>
+    <string name="end_skipped_other">Skipped ones come back when you open this category again.</string>
     <string name="end_undo_type">Undo %1$s, %2$s</string>
     <string name="end_next">Next</string>
     <string name="end_go">Go to %1$s</string>

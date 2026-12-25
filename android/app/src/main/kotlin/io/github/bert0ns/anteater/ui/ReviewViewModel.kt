@@ -1006,7 +1006,9 @@ class ReviewViewModel @JvmOverloads constructor(
     fun skip(ids: Set<String>) = load { state ->
         val category = (state.screen as? Screen.Category)?.category ?: return@load state
         val skipped = state.skipped + ids
-        state.showing(pageFor(category, state, skipped)).copy(skipped = skipped, pagesDone = state.pagesDone + 1)
+        val next = state.showing(pageFor(category, state, skipped))
+        // A skip that ends the category leads to a new page too: taps wait and its title takes focus.
+        next.copy(skipped = skipped, pagesDone = state.pagesDone + 1, pageTurn = if (next.page.isEmpty()) state.pageTurn + 1 else state.pageTurn)
     }
 
     /** The user is back from sharing [image] with "Move to trash after sharing" on. A favourite asks first (D6). */
@@ -1232,16 +1234,18 @@ class ReviewViewModel @JvmOverloads constructor(
             }
             NextCategory(summary, samples)
         }
-        val typeDone = if (next != null || categoryLeft > 0) {
+        val done = if (next != null || categoryLeft > 0) {
             null
         } else {
+            // By original and date, not by file: restored in the Trash page and put back by that restore's Undo, a file is in a new item.
+            val inTrash = review.trashed().associateBy { it.original to it.trashedAt }
             trashedByCategory.filterKeys { it.mediaType == mediaType }
-                .mapNotNull { (category, items) ->
-                    val left = review.stillTrashed(items)
-                    if (left.isEmpty()) null else CategorySummary(category.category, left.size, bytes = left.sumOf { it.original.size })
-                }
-                .sortedByDescending { it.bytes }
+                .mapValues { (_, items) -> items.mapNotNull { inTrash[it.original to it.trashedAt] }.distinct() }
+                .filterValues { it.isNotEmpty() }
         }
+        val typeDone = done
+            ?.map { (category, items) -> CategorySummary(category.category, items.size, bytes = items.sumOf { it.original.size }) }
+            ?.sortedByDescending { it.bytes }
         val other = if (next != null) {
             null
         } else {
@@ -1255,7 +1259,7 @@ class ReviewViewModel @JvmOverloads constructor(
                 }
                 .maxByOrNull { it.bytes }
         }
-        val counted = if (typeDone == null) trashed else review.stillTrashed(trashedByCategory.filterKeys { it.mediaType == mediaType }.values.flatten())
+        val counted = done?.values?.flatten() ?: trashed
         return CategoryEnd(trashed, kept, categoryLeft, next, typeDone, other, counted.minOfOrNull { it.purgeAt })
     }
 
