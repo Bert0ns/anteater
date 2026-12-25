@@ -1179,4 +1179,49 @@ class AppTrashTest {
         assertTrue(inTrash.exists())
         assertEquals(image, File(image.path).toMediaRef())
     }
+
+    @Test
+    fun `undoing a restore keeps the old trash date so retention does not restart`() = test {
+        val originalTrashedAt = clock.now
+        val image = photo("DCIM/Camera/a.jpg")
+        val trashedItem = moveToTrash(listOf(image)).single()
+
+        // 20 days later, restore the file, then undo the restore.
+        clock.now = originalTrashedAt + Duration.ofDays(20)
+        assertEquals(listOf(image), restore(listOf(image)))
+        assertTrue(trashed().isEmpty())
+
+        val reTrashed = moveToTrashKeepingDates(listOf(trashedItem)).single()
+        assertEquals(originalTrashedAt, reTrashed.trashedAt)
+        assertEquals(originalTrashedAt, reTrashed.seenAt)
+        assertEquals(originalTrashedAt + retention, reTrashed.purgeAt)
+
+        // Read back from disk: dates and expiry are persisted.
+        val stored = trashed().single()
+        assertEquals(originalTrashedAt, stored.trashedAt)
+        assertEquals(originalTrashedAt, stored.seenAt)
+        assertEquals(originalTrashedAt + retention, stored.purgeAt)
+
+        // 10 days later (30 days after the original trash date, only 10 after Undo), expiry purges it.
+        clock.now = originalTrashedAt + Duration.ofDays(30)
+        assertEquals(listOf(image), purgeExpired().purged)
+        assertTrue(trashed().isEmpty())
+    }
+
+    @Test
+    fun `undoing a restore refuses a different file that replaced the restored file at the same path`() = test {
+        val originalTrashedAt = clock.now
+        val image = photo("DCIM/Camera/a.jpg", "original bytes")
+        val trashedItem = moveToTrash(listOf(image)).single()
+
+        clock.now = originalTrashedAt + Duration.ofDays(5)
+        assertEquals(listOf(image), restore(listOf(image)))
+
+        // Another file with the same name replaces it before Undo.
+        val file = File(image.path)
+        file.writeText("brand new file content")
+        assertTrue(moveToTrashKeepingDates(listOf(trashedItem)).isEmpty())
+        assertEquals("brand new file content", file.readText())
+        assertTrue(trashed().isEmpty())
+    }
 }

@@ -87,6 +87,12 @@ interface Trash {
      */
     suspend fun moveToTrash(images: List<MediaRef>): List<TrashedImage>
 
+    /**
+     * Moves files back to the trash while keeping their original [TrashedImage.trashedAt] and [TrashedImage.seenAt],
+     * so undoing a restore does not restart the retention clock (docs/design.md §9).
+     */
+    suspend fun moveToTrashKeepingDates(items: List<TrashedImage>): List<TrashedImage> = moveToTrash(items.map { it.original })
+
     /** Moves images back to their original path. Returns the ones restored: an occupied path is never overwritten. */
     suspend fun restore(images: List<MediaRef>): List<MediaRef>
 
@@ -166,6 +172,47 @@ class AppTrash(
             move(image, favorite = favorite, now = now)?.let { TrashedImage(image, now, File(it, File(image.path).name), now + retention(), now, favorite = favorite) }
         }
         changed(moved.map { it.original.path })
+        moved
+    }
+
+    override suspend fun moveToTrashKeepingDates(items: List<TrashedImage>): List<TrashedImage> = io {
+        val flagged = flagged(items.map { it.original }.filter { it.mediaType in PHOTOS_AND_VIDEOS }.map { it.path })
+        val trashedByOriginal = if (items.any { it.compressedCopy != null }) items().associateBy { it.original } else emptyMap()
+        val touched = mutableListOf<String>()
+        val moved = items.mapNotNull { item ->
+            val image = item.original
+            val favorite = item.favorite || image.path in flagged
+            val folder = move(image, compressedCopy = item.compressedCopy, favorite = favorite, now = item.trashedAt, seenAt = item.seenAt)
+                ?: return@mapNotNull null
+            touched += image.path
+            val copy = item.compressedCopy
+            if (copy != null) {
+                // Restoring a compressed original moved its copy into the trash; put the copy back if it is still there.
+                val copyItem = trashedByOriginal[copy]
+                val copyTarget = File(copy.path)
+                if (copyItem != null && !copyTarget.exists() && rootOf(copyTarget)?.canonicalFile == copyItem.file.parentFile?.parentFile?.canonicalFile) {
+                    synchronized(deleting) {
+                        if (copyItem.file.isFile) {
+                            copyTarget.parentFile?.mkdirs()
+                            if (runCatching { mover(copyItem.file, copyTarget) }.isSuccess) {
+                                deleteItem(copyItem.file.parentFile!!)
+                                touched += copy.path
+                            }
+                        }
+                    }
+                }
+            }
+            TrashedImage(
+                image,
+                item.trashedAt,
+                File(folder, File(image.path).name),
+                maxOf(item.trashedAt, item.seenAt) + retention(),
+                item.seenAt,
+                copy,
+                favorite,
+            )
+        }
+        changed(touched.distinct())
         moved
     }
 
@@ -372,7 +419,13 @@ class AppTrash(
     }
 
     /** Returns the item folder the file went to, or null if it stayed where it was. */
-    private fun move(image: MediaRef, compressedCopy: MediaRef? = null, favorite: Boolean = false, now: Instant = clock.instant()): File? {
+    private fun move(
+        image: MediaRef,
+        compressedCopy: MediaRef? = null,
+        favorite: Boolean = false,
+        now: Instant = clock.instant(),
+        seenAt: Instant = now,
+    ): File? {
         val file = File(image.path)
         if (isOwnName(file.name)) return null
         if (!file.isFile || runCatching { file.toMediaRef(image.mediaType) }.getOrNull() != image) return null
@@ -381,7 +434,7 @@ class AppTrash(
         try {
             if (!folder.mkdirs()) return null
             File(root, ".nomedia").createNewFile()
-            recordWriter(folder, image, now, now, compressedCopy, favorite)
+            recordWriter(folder, image, now, seenAt, compressedCopy, favorite)
             if (file.renameTo(File(folder, file.name))) return folder
         } catch (_: IOException) {
         }

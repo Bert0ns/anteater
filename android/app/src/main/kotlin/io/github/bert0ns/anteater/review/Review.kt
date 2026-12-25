@@ -167,6 +167,16 @@ data class Page(val groups: List<ReviewGroup>, val remaining: Int)
 data class PreviousReview(val state: ReviewState, val kept: Set<SignalIdentity>, val detectors: Set<String>)
 
 /**
+ * What restoring from the trash did, so Undo can put the restored files back into the trash with their old dates
+ * without restarting retention (docs/design.md §9).
+ */
+data class RestoreDecision(
+    val restored: List<TrashedImage>,
+    val failed: List<TrashedImage>,
+    val previous: Map<String, PreviousReview> = emptyMap(),
+)
+
+/**
  * What applying a page did, so it can be undone. [previous] holds what each image in [kept] had before, and [items] the
  * trash items the page made, which name exactly what "Free now" may delete (docs/design.md §9). [afterShare]: no page, but
  * one file trashed after a share ([Review.trashShared]), whose [previous] entry is the trashed file's.
@@ -631,17 +641,75 @@ class Review(
         restored
     }
 
+    /**
+     * Restores [items] from the trash and records what came back so [undoRestore] can put them back with their old
+     * trash dates (docs/design.md §9). Items whose original path is occupied stay in the trash and appear in
+     * [RestoreDecision.failed].
+     */
+    suspend fun restoreItems(items: List<TrashedImage>): RestoreDecision = withContext(NonCancellable) {
+        val previous = items.mapNotNull { item ->
+            val path = item.original.path
+            runCatching {
+                path to PreviousReview(index.reviewState(path), index.keptSignals(path), index.keptDetectors(path))
+            }.getOrNull()
+        }.toMap()
+        val restoredRefs = restore(items.map { it.original }).groupingBy { it }.eachCount().toMutableMap()
+        val restored = mutableListOf<TrashedImage>()
+        val failed = mutableListOf<TrashedImage>()
+        for (item in items) {
+            val left = restoredRefs[item.original] ?: 0
+            if (left > 0) {
+                restoredRefs[item.original] = left - 1
+                restored += item
+            } else {
+                failed += item
+            }
+        }
+        RestoreDecision(restored, failed, previous)
+    }
+
+    /**
+     * Undoes a restore by moving [RestoreDecision.restored] back to the trash while keeping their original trash dates
+     * and restoring their previous index state. Returns any items that could not be moved back (for example because the
+     * file was modified or replaced at its original path).
+     */
+    suspend fun undoRestore(decision: RestoreDecision): List<TrashedImage> = withContext(NonCancellable) {
+        if (decision.restored.isEmpty()) return@withContext emptyList()
+        val moved = trash.moveToTrashKeepingDates(decision.restored)
+        val movedCounts = moved.groupingBy { it.original }.eachCount().toMutableMap()
+        val failed = mutableListOf<TrashedImage>()
+        for (item in decision.restored) {
+            val left = movedCounts[item.original] ?: 0
+            if (left > 0) {
+                movedCounts[item.original] = left - 1
+                val before = decision.previous[item.original.path]
+                if (before != null) {
+                    index.restoreReviewState(item.original.path, before.state, before.kept, before.detectors)
+                } else {
+                    index.setReviewState(item.original.path, ReviewState.TRASHED)
+                }
+            } else {
+                failed += item
+            }
+        }
+        failed
+    }
+
     /** Which of [items] are still in the trash: a restore or a delete may have taken some since. */
     suspend fun stillTrashed(items: List<TrashedImage>): List<TrashedImage> = withContext(Dispatchers.IO) { items.filter { it.file.isFile } }
 
-    /** Deletes exactly [items] from the trash for good, never another item with an equal original, and forgets their rows as [purge] does. */
-    suspend fun purgeItems(items: List<TrashedImage>) {
-        index.forgetTrashed(trash.unheldPaths(trash.purgeItems(items.map { it.file })))
+    /** Deletes exactly [items] from the trash for good, never another item with an equal original, and forgets their rows as [purge] does. Returns the originals deleted. */
+    suspend fun purgeItems(items: List<TrashedImage>): List<MediaRef> {
+        val deleted = trash.purgeItems(items.map { it.file })
+        index.forgetTrashed(trash.unheldPaths(deleted))
+        return deleted
     }
 
-    /** Deletes images from the trash for good, and from the index with them. An image the trash could not delete keeps its row, and so does a new file now at its path. */
-    suspend fun purge(images: List<MediaRef>) {
-        index.forgetTrashed(trash.unheldPaths(trash.purge(images)))
+    /** Deletes images from the trash for good, and from the index with them. An image the trash could not delete keeps its row, and so does a new file now at its path. Returns the ones deleted. */
+    suspend fun purge(images: List<MediaRef>): List<MediaRef> {
+        val deleted = trash.purge(images)
+        index.forgetTrashed(trash.unheldPaths(deleted))
+        return deleted
     }
 
     /**
