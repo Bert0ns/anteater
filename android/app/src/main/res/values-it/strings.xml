@@ -1046,4 +1046,11 @@
     <string name="filter_description">Filtro: %1$s, %2$s</string>
     <string name="filter_description_on">Filtro: %1$s, %2$s, attivo</string>
     <string name="filter_open">aprire il menu</string>
+    <string name="fold_panel_collapse">Riduci l\'elenco</string>
+    <string name="fold_panel_expand">Espandi l\'elenco</string>
+    <string name="fold_panel_collapsed">Elenco ridotto</string>
+    <string name="fold_panel_expanded">Elenco espanso</string>
+    <string name="fold_pane_list">Elenco</string>
+    <string name="fold_pane_detail">Dettagli</string>
+    <string name="fold_pane_bar">Navigazione</string>
 </resources>
