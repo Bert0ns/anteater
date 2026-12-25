@@ -87,6 +87,8 @@ data class RestoredItem(
     val displacedCopy: TrashedImage? = null,
     /** The day whose freed-space saving this restore took back, or null if none. */
     val takenBackOn: LocalDate? = null,
+    /** An already-trashed copy folder that this restore marked `space-counted`, so Undo removes that mark. */
+    val markedCopyFolder: File? = null,
 )
 
 interface Trash {
@@ -243,6 +245,14 @@ class AppTrash(
                     }
                 }
             }
+            val markedCopyFolder = entry.markedCopyFolder
+            if (markedCopyFolder != null) {
+                synchronized(deleting) {
+                    if (markedCopyFolder.isDirectory && markedCopyFolder.canonicalFile.parentFile?.name == TRASH_FOLDER) {
+                        runCatching { File(markedCopyFolder, COUNTED).delete() }
+                    }
+                }
+            }
             TrashedImage(
                 image,
                 item.trashedAt,
@@ -286,7 +296,8 @@ class AppTrash(
     private fun restoreEntries(entries: List<TrashedImage>, allItems: List<TrashedImage>): Pair<List<RestoredItem>, List<String>> {
         val byOriginal = allItems.associateBy { it.original }
         val takenBack = mutableListOf<Freed>()
-        val restored = entries.mapNotNull { item ->
+        // Restore compression originals before their trashed copies so a day's Restore keeps the original and leaves a same-path copy in the trash.
+        val restored = entries.sortedByDescending { it.compressedCopy != null }.mapNotNull { item ->
             val image = item.original
             val target = File(image.path)
             // Files.move copies across volumes, and a 900 MB video must come back by rename or not at all.
@@ -303,14 +314,20 @@ class AppTrash(
                 if (moved) {
                     val countedOn = countedOn(item)
                     var takenBackOn: LocalDate? = null
+                    var markedCopyFolder: File? = null
                     if (copy != null) {
                         if (countedOn != null) {
                             takenBack += Freed(countedOn, FreedKind.compressed(image.mediaType), -saving(image, copy))
                             takenBackOn = countedOn
                         }
                         // The copy in the trash, sent there now or before, frees nothing: the user has the original again.
-                        (copyFolder ?: byOriginal[copy]?.file?.parentFile)?.let {
-                            if (it.isDirectory) markCounted(it, day(clock.instant()))
+                        if (copyFolder != null && copyFolder.isDirectory) {
+                            markCounted(copyFolder, day(clock.instant()))
+                        } else {
+                            byOriginal[copy]?.file?.parentFile?.takeIf { it.isDirectory && !File(it, COUNTED).isFile }?.let {
+                                markCounted(it, day(clock.instant()))
+                                markedCopyFolder = it
+                            }
                         }
                     }
                     deleteItem(item.file.parentFile!!)
@@ -319,7 +336,7 @@ class AppTrash(
                     } else {
                         null
                     }
-                    RestoredItem(item, displacedCopy, takenBackOn)
+                    RestoredItem(item, displacedCopy, takenBackOn, markedCopyFolder)
                 } else {
                     if (copyFolder != null && runCatching { mover(File(copyFolder, copyTarget!!.name), copyTarget) }.isSuccess) {
                         deleteItem(copyFolder)
