@@ -32,6 +32,7 @@ import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.FileItem
 import io.github.bert0ns.anteater.review.Overview
 import io.github.bert0ns.anteater.review.Page
+import io.github.bert0ns.anteater.review.RestoreDecision
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewOrder
@@ -57,6 +58,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.WeekFields
 
 private const val TAG = "review"
@@ -175,8 +179,26 @@ data class ReviewState(
     /** Paths marked for the trash on the current page. */
     val marked: Set<String> = emptySet(),
     val trashed: List<TrashedImage> = emptyList(),
+    /** Trashed items grouped by day in [trashZone], computed off the main thread when the list or day/zone changes. */
+    val trashDays: List<TrashDay> = emptyList(),
+    val trashExpiry: EarliestExpiry? = null,
+    val trashNow: Instant = Instant.now(),
+    val trashToday: LocalDate = LocalDate.now(),
+    val trashZone: ZoneId = ZoneId.systemDefault(),
     /** Trash items selected on the trash screen, by their file in the trash: an original and its compressed copy share a path. */
     val selected: Set<String> = emptySet(),
+    /** The day open in the trash, or null when the user has not opened a day yet. */
+    val trashDay: LocalDate? = null,
+    /** The active type tab inside the open day of the trash. */
+    val trashTab: TrashDayTab = TrashDayTab.ALL,
+    /** The last restore from the trash, until the user undoes it or the snackbar goes. */
+    val lastRestore: RestoreDecision? = null,
+    /** How many files failed to delete for good from the trash, until the snackbar goes. */
+    val deleteFailedCount: Int = 0,
+    /** How many restored files could not be moved back to the trash on Undo, until the snackbar goes. */
+    val undoRestoreFailedCount: Int = 0,
+    /** Whether the open Fold's side panel is folded to its 72 dp strip; shared across all pages. */
+    val panelFolded: Boolean = false,
     /** The last applied page, until the user undoes it or moves on. */
     val lastDecision: Decision? = null,
     /** The "Free now" dialog of [lastDecision], with the trash items of that page still in the trash, while it asks. */
@@ -291,6 +313,7 @@ class ReviewViewModel @JvmOverloads constructor(
                     imagesAtNight = app.imageScans.atNight,
                     videosAtNight = app.videoScans.atNight,
                     cleanTab = app.cleanTab.tab,
+                    panelFolded = app.panel.folded,
                     shownHiddenFolders = app.hiddenFolders.shown,
                 )
             }
@@ -438,7 +461,16 @@ class ReviewViewModel @JvmOverloads constructor(
      * A read that fails puts back the screen the user was on, as any failed change leaves it.
      */
     fun openTrash() = load { before ->
-        val opened = before.copy(screen = Screen.Trash(before.screen.destination), trashed = emptyList(), selected = emptySet())
+        val opened = before.copy(
+            screen = Screen.Trash(before.screen.destination),
+            trashed = emptyList(),
+            trashDays = emptyList(),
+            trashExpiry = null,
+            selected = emptySet(),
+            trashDay = null,
+            trashTab = TrashDayTab.ALL,
+            lastRestore = null,
+        )
         mutableState.value = opened.copy(loading = true)
         val trashed = try {
             traceSuspend("Trash.list") { review.trashed() }
@@ -446,8 +478,48 @@ class ReviewViewModel @JvmOverloads constructor(
             if (e !is CancellationException) mutableState.value = before.copy(loading = true)
             throw e
         }
-        opened.copy(trashed = trashed)
+        val freed = readSpaceFreed()
+        opened.withTrashed(trashed).copy(spaceFreed = freed)
     }
+
+    /** Re-reads the trash and recomputes day grouping off the main thread when the calendar day or time zone changes. */
+    fun refreshTrashClock(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()) = load { state ->
+        val today = now.atZone(zone).toLocalDate()
+        if (today == state.trashToday && zone == state.trashZone) return@load state
+        val trashed = review.trashed()
+        val remainingPaths = trashed.mapTo(HashSet()) { it.file.path }
+        val updated = state.withTrashed(trashed, now, zone)
+        val keptSelection = if (state.trashDay != null) {
+            val openDayPaths = updated.trashDay?.let { day ->
+                updated.trashDays.firstOrNull { it.date == day }?.items?.mapTo(HashSet()) { it.file.path }
+            }.orEmpty()
+            state.selected intersect openDayPaths
+        } else {
+            state.selected intersect remainingPaths
+        }
+        updated.copy(selected = keptSelection)
+    }
+
+    /** Toggles the open Fold's side panel and remembers the choice across all pages. */
+    fun togglePanelFolded() = queue { state ->
+        val next = !state.panelFolded
+        app.panel.folded = next
+        state.copy(panelFolded = next)
+    }
+
+    /** Opens [day] in the trash (or closes the day on the phone when null), resetting the tab and clearing selection. */
+    fun openTrashDay(day: LocalDate?) = queue { state ->
+        if (state.trashDay == day) state else state.copy(trashDay = day, trashTab = TrashDayTab.ALL, selected = emptySet())
+    }
+
+    /** Pins [day] when [ReviewState.trashDay] is still null, keeping the active tab and selection intact. */
+    fun touchTrashDay(day: LocalDate) = queue { state ->
+        if (state.trashDay == null) state.copy(trashDay = day) else state
+    }
+
+    fun selectTrashTab(tab: TrashDayTab) = queue { it.copy(trashTab = tab) }
+
+    fun clearTrashSelection() = queue { it.copy(selected = emptySet()) }
 
     /** Only the embeddings go: the next scan computes them again. */
     fun deleteEmbeddings() {
@@ -884,7 +956,7 @@ class ReviewViewModel @JvmOverloads constructor(
             Screen.Files -> changed.withFiles()
             Screen.Audio -> changed.withAudio()
             Screen.Home -> changed.withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary()
-            is Screen.Trash -> changed.copy(trashed = review.trashed())
+            is Screen.Trash -> changed.withTrashed(review.trashed())
             else -> changed
         }
     }
@@ -922,12 +994,12 @@ class ReviewViewModel @JvmOverloads constructor(
     fun confirmFreeNow() = load { state ->
         val asked = state.freeNow ?: return@load state
         review.purgeItems(asked.items)
-        state.copy(
+        val updated = state.copy(
             freeNow = null,
             lastDecision = state.lastDecision.takeUnless { it == asked.decision },
-            trashed = if (state.screen is Screen.Trash) review.trashed() else state.trashed,
             selected = state.selected - asked.items.map { it.file.path }.toSet(),
         )
+        if (state.screen is Screen.Trash) updated.withTrashed(review.trashed()) else updated
     }
 
     /** Dismisses [decision], the one the snackbar shows, and only while it is still the last one: a late dismiss must not drop the Undo of the next apply. */
@@ -953,21 +1025,84 @@ class ReviewViewModel @JvmOverloads constructor(
         it.copy(selected = if (select) it.selected + paths else it.selected - paths)
     }
 
-    fun restoreSelected() = load { state ->
-        val items = state.trashed.filter { it.file.path in state.selected }
-        val asked = items.map { it.original }
-        val stayed = asked - review.restore(asked).toSet()
+    /**
+     * Restores [items] from the trash (or the current selection when null), recording a [RestoreDecision] so Undo can
+     * put the restored files back into the trash without restarting retention. Ignores a second tap for items already gone.
+     */
+    fun restoreTrashItems(items: List<TrashedImage>?) = load { state ->
+        val currentByFile = state.trashed.associateBy { it.file.path }
+        val targets = if (items != null) {
+            items.mapNotNull { currentByFile[it.file.path] }
+        } else {
+            state.trashed.filter { it.file.path in state.selected }
+        }
+        if (targets.isEmpty()) return@load state
+        val decision = review.restoreItems(targets)
+        val stayed = decision.failed.map { it.original }
         val trashed = review.trashed()
-        state.copy(trashed = trashed, selected = trashed.filter { it.original in stayed }.map { it.file.path }.toSet(), stayedInTrash = stayed, stayedElsewhere = elsewhere(items, stayed))
+        val remainingPaths = trashed.mapTo(HashSet()) { it.file.path }
+        val restoredPaths = decision.restored.mapTo(HashSet()) { it.item.file.path }
+        state.withTrashed(trashed).copy(
+            selected = (state.selected - restoredPaths) intersect remainingPaths,
+            lastRestore = decision.takeIf { it.restored.isNotEmpty() } ?: state.lastRestore,
+            stayedInTrash = stayed,
+            stayedElsewhere = elsewhere(targets, stayed),
+        )
     }
 
+    /** Undoes [decision], moving the restored files back to the trash with their original trash dates. */
+    fun undoRestore(decision: RestoreDecision) = load { state ->
+        if (state.lastRestore != decision) return@load state
+        val failed = review.undoRestore(decision)
+        val updated = state.withTrashed(review.trashed()).copy(
+            lastRestore = null,
+            undoRestoreFailedCount = failed.size,
+        )
+        updated.afterShareChange()
+    }
+
+    fun dismissRestoreUndo(decision: RestoreDecision) = queue { if (it.lastRestore == decision) it.copy(lastRestore = null) else it }
+
+    fun dismissDeleteFailed() = queue { it.copy(deleteFailedCount = 0) }
+
+    fun dismissUndoRestoreFailed() = queue { it.copy(undoRestoreFailedCount = 0) }
+
     /**
-     * Deletes for good the trash items whose files are [files], the ones the user confirmed: the selection, or the whole
-     * trash. The trash deletes one item for each, and the others stay, even one with the same original path.
+     * Deletes for good the exact trash items whose files are [files], the ones the user confirmed: the selection, or the
+     * whole trash. A file that could not be deleted stays visible and the user is told.
      */
     fun deleteFromTrash(files: Set<String>) = load { state ->
-        review.purge(state.trashed.filter { it.file.path in files }.map { it.original })
-        state.copy(trashed = review.trashed(), selected = state.selected - files)
+        val targets = state.trashed.filter { it.file.path in files }
+        if (targets.isEmpty()) return@load state
+        review.purgeItems(targets)
+        val trashed = review.trashed()
+        val remainingPaths = trashed.mapTo(HashSet()) { it.file.path }
+        val failedCount = targets.count { it.file.path in remainingPaths }
+        state.withTrashed(trashed).copy(
+            selected = state.selected intersect remainingPaths,
+            deleteFailedCount = failedCount,
+            spaceFreed = readSpaceFreed(),
+        )
+    }
+
+    private suspend fun ReviewState.withTrashed(
+        trashed: List<TrashedImage>,
+        now: Instant = Instant.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): ReviewState = withContext(Dispatchers.Default) {
+        val today = now.atZone(zone).toLocalDate()
+        val days = groupTrashByDay(trashed, now, zone)
+        val expiry = earliestExpiry(trashed, zone)
+        val keptDay = trashDay?.takeIf { day -> days.any { it.date == day } }
+        copy(
+            trashed = trashed,
+            trashDays = days,
+            trashExpiry = expiry,
+            trashNow = now,
+            trashToday = today,
+            trashZone = zone,
+            trashDay = keptDay,
+        )
     }
 
     /** The one way to read a page, so none forgets the skipped groups or the review order of the open category. */

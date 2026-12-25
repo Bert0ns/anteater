@@ -212,14 +212,21 @@ private fun Gallery.openAudio(model: ReviewViewModel) {
     awaitText("Live at the Roundhouse.wav")
 }
 
-/** The trash with the audio of [audioLibrary] in it, on its Audio tab. */
+/** The trash with the audio of [audioLibrary] in it, open on its day. */
 private fun Gallery.openTrashedAudio() {
     val audio = audioLibrary()
-    world.trashed(audio) { 1L + it * 3 }
+    world.trashed(audio) { 0L }
     val model = app(world.model())
     openTrash(model)
     awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+    openFirstTrashDay(model)
     awaitText("Live at the Roundhouse.wav")
+}
+
+private fun Gallery.openFirstTrashDay(model: ReviewViewModel) {
+    val day = model.state.value.trashed.first().trashedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    model.openTrashDay(day)
+    awaitModel(model, "the day") { it.state.value.trashDay == day }
 }
 
 private fun Gallery.openTrash(model: ReviewViewModel) {
@@ -724,11 +731,12 @@ val scenes: List<Scene> = listOf(
         compose.onNodeWithText("Live at the Roundhouse.wav").performTouchInput { longClick() }
         awaitTag("fullSize")
     },
-    Scene("trash-empty", "Trash, empty", "Read that the trash is empty and go back.", Variant.base) {
+    Scene("trash-empty", "Trash, empty", "Read that the trash is empty, how long files stay, and how much space was freed so far.", Variant.base + Variant.italianFold) {
         world.commit(scanned = false)
+        app.spaceFreed.add(listOf(Freed(LocalDate.now(), io.github.bert0ns.anteater.trash.FreedKind.DELETED_VIDEOS, 41_000_000_000L)))
         val model = app()
         openTrash(model)
-        awaitText(str(R.string.trash_empty))
+        awaitText(str(R.string.trash_empty_title))
     },
     Scene("trash-loading", "Trash, opened while a big trash is still being read", "Wait under the progress bar for the photos to appear, or go back.", Variant.base) {
         world.commit(scanned = false)
@@ -740,23 +748,50 @@ val scenes: List<Scene> = listOf(
         clickDescription(str(R.string.trash))
         await("the trash, still reading") { model.state.value.screen is Screen.Trash && model.state.value.loading }
     },
-    Scene("trash-items", "Trash with photos, videos, screenshots and stickers, nothing selected", "Select photos or videos to bring them back, select all, hold one to see it full size, read how much space the trash still takes, empty the trash, or go back. The days left count down to the automatic deletion, and a video shows its length and size.", Variant.full) {
+    Scene("trash-items", "Trash grouped by day, nothing selected", "See how much space the trash still takes, when the first files expire, restore a whole day in one tap, open a day, or empty the trash. On the open Fold the days sit in the left panel with Empty the trash at its foot.", Variant.full + Variant.italianFoldClosed + Variant.foldOpen) {
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
     },
-    Scene("trash-selected", "Trash with three photos selected", "Restore the selected photos to their folders, delete only those for good, or select more.", Variant.base) {
+    Scene("trash-day", "Trash, one day open with tabs for photos, stickers, audio and files", "Switch between types inside a day with stickers apart from photos, play trashed audio, or select single files.", Variant.full + Variant.italianFoldClosed) {
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
-        for (position in listOf(0, 2, 5)) described("IMG_")[position].performClick()
+        val days = model.state.value.trashed.map { it.trashedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.distinct().sortedDescending()
+        model.openTrashDay(days[1])
+        awaitModel(model, "the second day") { it.state.value.trashDay == days[1] }
+    },
+    Scene("trash-selected", "Trash, one day with three files selected", "Restore the selected files, delete only those for good, or clear the selection. On the open Fold, Empty the trash at the foot of the panel is disabled while files are selected.", Variant.base + Variant.italianDark + Variant.foldOpen) {
+        val model = app(trashed(this))
+        openTrash(model)
+        awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        openFirstTrashDay(model)
+        for (position in listOf(0, 1, 2)) described("IMG_")[position].performClick()
         awaitText(str(R.string.restore, 3))
+    },
+    Scene("trash-fold-folded", "Trash on the open Fold with the day panel folded", "See the days as thumbnails with days left in the narrow strip, widen the grid, and restore from the bottom bar.", Variant.foldOpen) {
+        val model = app(trashed(this))
+        openTrash(model)
+        awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        compose.onNodeWithTag("foldToggle").performClick()
+        awaitModel(model, "panel folded") { it.state.value.panelFolded }
+    },
+    Scene("trash-restored-undo", "Trash, Undo snackbar right after restoring files", "Undo the restore to move the files back into the trash with their original trash dates.", Variant.base) {
+        val model = app(trashed(this))
+        openTrash(model)
+        awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        val days = model.state.value.trashed.map { it.trashedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.distinct().sortedDescending()
+        model.openTrashDay(days[1])
+        awaitModel(model, "the second day") { it.state.value.trashDay == days[1] }
+        for (position in listOf(0, 1)) described("IMG_")[position].performClick()
+        click(str(R.string.restore, 2))
+        awaitText(str(R.string.undo))
     },
     Scene("trash-empty-confirm", "Trash, the confirmation before emptying it", "Read how much space deleting frees and that it is permanent, then delete everything or cancel.", Variant.base) {
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
-        click(str(R.string.empty_trash))
+        click(str(R.string.trash_empty_action))
         val count = model.state.value.trashed.size
         awaitText(plural(R.plurals.delete_files_title, count, count))
     },
@@ -764,6 +799,7 @@ val scenes: List<Scene> = listOf(
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        openFirstTrashDay(model)
         described("IMG_")[0].performTouchInput { longClick() }
         awaitTag("fullSize")
     },
@@ -771,6 +807,7 @@ val scenes: List<Scene> = listOf(
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        openFirstTrashDay(model)
         openTrashedVideos()
         described("VID_")[0].performTouchInput { longClick() }
         awaitTag("fullSize")
@@ -779,13 +816,15 @@ val scenes: List<Scene> = listOf(
         val model = app(trashed(this, unreadable = setOf(1)))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        openFirstTrashDay(model)
         openTrashedVideos()
         awaitText(str(R.string.video_unreadable))
     },
-    Scene("trash-videos", "Trash, the Videos tab", "Read each video's length, size and days left on its frame, select videos to bring them back or to delete them for good, or hold one to see it full size.", Variant.base) {
+    Scene("trash-videos", "Trash, the Videos tab inside a day", "Read each video's length and size on its frame, select videos to bring them back or to delete them for good, or hold one to see it full size.", Variant.base) {
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        openFirstTrashDay(model)
         openTrashedVideos()
     },
     // Compress
@@ -1079,7 +1118,7 @@ val scenes: List<Scene> = listOf(
 private fun Gallery.freeNowLabel(model: ReviewViewModel) = str(R.string.free_now, Formatter.formatShortFileSize(app, model.state.value.lastDecision!!.trashed.sumOf { it.size }))
 
 private fun Gallery.openTrashedVideos() {
-    click(str(R.string.tab_videos))
+    described(str(R.string.tab_videos))[0].performClick()
     await("the videos") { described("VID_").fetchSemanticsNodes().isNotEmpty() }
     settle()
 }
@@ -1091,17 +1130,28 @@ private fun bigPage(world: GalleryWorld) {
 }
 
 /**
- * Photos, videos, screenshots and stickers in the trash, trashed between one and 25 days ago, with the app on the empty
- * home. The three videos have a frame and a length from Robolectric's retriever ([GalleryWorld.showVideos]), except
- * those at the positions in [unreadable].
+ * Photos, videos, screenshots, stickers, audio and files in the trash grouped across three days (today, 6 days ago, and
+ * 22 days ago), with the app on the empty home.
  */
 private fun trashed(gallery: Gallery, unreadable: Set<Int> = emptySet()): ReviewViewModel = with(gallery) {
-    val photos = (0 until 12).map { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.scene(5_000 + it), 3_500_000L + it * 90_000L, taken(it)) }
-    val videos = (0 until 3).map { world.video(CAMERA, "VID_20261020_18${it}500.mp4", 180_000_000L + it * 230_000_000L, taken(it)) }
-    val shots = (0 until 3).map { world.picture(SCREENSHOTS, "Screenshot_2026102$it-1${it}2030.png", GalleryPictures.screenshot(5_100 + it), 1_800_000L, taken(it)) }
-    val stickers = (0 until 4).map { world.picture(STICKERS, "${500_000 + it}-$it.webp", GalleryPictures.sticker(5_200 + it), 120_000L, taken(it)) }
+    val todayPhotos = (0 until 8).map { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.scene(5_000 + it), 3_500_000L + it * 90_000L, taken(it)) }
+    val todayVideos = (0 until 3).map { world.video(CAMERA, "VID_20261020_18${it}500.mp4", 180_000_000L + it * 230_000_000L, taken(it)) }
+    val todayShots = (0 until 3).map { world.picture(SCREENSHOTS, "Screenshot_2026102$it-1${it}2030.png", GalleryPictures.screenshot(5_100 + it), 1_800_000L, taken(it)) }
+    val midPhotos = (8 until 12).map { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.scene(5_000 + it), 2_400_000L + it * 60_000L, taken(it)) }
+    val midStickers = (0 until 4).map { world.picture(STICKERS, "${500_000 + it}-$it.webp", GalleryPictures.sticker(5_200 + it), 120_000L, taken(it)) }
+    val midAudio = listOf(
+        world.audio("Recordings", "Intervista vecchia.m4a", 36_000_000L, taken(2)),
+        world.audio("WhatsApp/Media/WhatsApp Audio", "AUD-20261002-WA0001.m4a", 4_000_000L, taken(3)),
+    )
+    val midFiles = listOf(
+        world.file("Download", "Vecchi appunti.zip", 148_000_000L, taken(4)),
+        world.file("Download", "gioco.apk", 61_000_000L, taken(5)),
+    )
+    val oldPhotos = (12 until 16).map { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.scene(5_000 + it), 4_100_000L, taken(it)) }
     world.commit(scanned = false)
-    world.trashed(photos + videos + shots + stickers) { 1L + it * 2 }
+    world.trashed(todayPhotos + todayVideos + todayShots) { 0L }
+    world.trashed(midPhotos + midStickers + midAudio + midFiles) { 6L }
+    world.trashed(oldPhotos) { 22L }
     world.showVideos(unreadable) { GalleryPictures.scene(5_300 + it) }
     return world.model()
 }

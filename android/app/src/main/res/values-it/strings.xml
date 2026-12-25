@@ -197,44 +197,69 @@
         <item quantity="many">Libera %2$s. Si eliminano solo i %1$d di file appena spostati nel cestino, e non si potranno ripristinare.</item>
     </plurals>
     <string name="undo">Annulla</string>
-    <string name="trash_empty">Il cestino è vuoto.</string>
+    <string name="trash_empty_title">Il cestino è vuoto</string>
+    <plurals name="trash_empty_body">
+        <item quantity="one">Quello che cestini resta qui per %d giorno, poi si elimina da solo.</item>
+        <item quantity="other">Quello che cestini resta qui per %d giorni, poi si elimina da solo.</item>
+        <item quantity="many">Quello che cestini resta qui per %d di giorni, poi si elimina da solo.</item>
+    </plurals>
+    <string name="trash_freed_so_far">liberati finora</string>
+    <string name="trash_still_takes_up">Occupa ancora</string>
+    <string name="trash_empty_action">Svuota</string>
+    <plurals name="trash_first_deleted">
+        <item quantity="one">Il primo file si elimina il %2$s.</item>
+        <item quantity="other">I primi %1$d file si eliminano il %2$s.</item>
+        <item quantity="many">I primi %1$d di file si eliminano il %2$s.</item>
+    </plurals>
+    <string name="trash_day_today">Oggi</string>
+    <string name="trash_day_yesterday">Ieri</string>
+    <string name="trash_day_summary">%1$s, %2$s. %3$s</string>
+    <string name="trash_day_panel_summary">%1$s · %2$s\n%3$s</string>
+    <string name="trash_day_spoken">%1$s, %2$s, %3$s, %4$s</string>
+    <string name="trash_day_short_days">%1$d g</string>
+    <string name="trash_trashed_on_today">Cestinati oggi, %1$s</string>
+    <string name="trash_trashed_on_yesterday">Cestinati ieri, %1$s</string>
+    <string name="trash_trashed_on_date">Cestinati %1$s, %2$s</string>
+    <string name="trash_tab_all">Tutto</string>
+    <string name="trash_audio_and_files">Audio e file</string>
+    <string name="trash_selection_summary">%1$s · %2$s</string>
+    <plurals name="trash_selection_announced">
+        <item quantity="one">%1$d file selezionato, %2$s</item>
+        <item quantity="other">%1$d file selezionati, %2$s</item>
+        <item quantity="many">%1$d di file selezionati, %2$s</item>
+    </plurals>
+    <string name="trash_clear_selection">Annulla selezione</string>
+    <string name="trash_more_options">Altre opzioni</string>
+    <string name="trash_empty_spoken">Svuota il cestino, %1$s</string>
+    <plurals name="trash_restored_snackbar">
+        <item quantity="one">%d file ripristinato</item>
+        <item quantity="other">%d file ripristinati</item>
+        <item quantity="many">%d di file ripristinati</item>
+    </plurals>
+    <plurals name="trash_delete_failed_snackbar">
+        <item quantity="one">Non è stato possibile eliminare %d file</item>
+        <item quantity="other">Non è stato possibile eliminare %d file</item>
+        <item quantity="many">Non è stato possibile eliminare %d di file</item>
+    </plurals>
+    <plurals name="trash_undo_restore_failed_snackbar">
+        <item quantity="one">Non è stato possibile rimettere %d file nel cestino</item>
+        <item quantity="other">Non è stato possibile rimettere %d file nel cestino</item>
+        <item quantity="many">Non è stato possibile rimettere %d di file nel cestino</item>
+    </plurals>
     <string name="tab_stickers">Sticker</string>
-    <string name="trash_empty_photos">Nessuna foto nel cestino.</string>
-    <string name="trash_empty_videos">Nessun video nel cestino.</string>
-    <string name="trash_empty_audio">Nessun audio nel cestino.</string>
-    <string name="trash_empty_files">Nessun file nel cestino.</string>
-    <string name="trash_empty_stickers">Nessuno sticker nel cestino.</string>
-    <string name="trash_hint">Tocca per selezionare, tieni premuto per vedere a schermo intero.</string>
-    <string name="days_left">%1$d gg</string>
     <plurals name="trash_tile_days_left">
         <item quantity="one">%d giorno rimasto</item>
         <item quantity="other">%d giorni rimasti</item>
         <item quantity="many">%d di giorni rimasti</item>
     </plurals>
     <string name="restore">Ripristina %1$d</string>
-    <string name="trash_holds">Il cestino occupa ancora %1$s.</string>
     <string name="empty_trash">Svuota il cestino</string>
     <string name="select_all">Seleziona tutto</string>
     <string name="deselect_all">Deseleziona tutto</string>
-    <plurals name="trash_section_images">
-        <item quantity="one">%d immagine</item>
-        <item quantity="other">%d immagini</item>
-        <item quantity="many">%d di immagini</item>
-    </plurals>
-    <plurals name="trash_section_videos">
-        <item quantity="one">%d video</item>
-        <item quantity="other">%d video</item>
-        <item quantity="many">%d di video</item>
-    </plurals>
     <plurals name="trash_section_files">
         <item quantity="one">%d file</item>
         <item quantity="other">%d file</item>
         <item quantity="many">%d di file</item>
-    </plurals>
-    <plurals name="trash_section_stickers">
-        <item quantity="one">%d sticker di WhatsApp</item>
-        <item quantity="other">%d sticker di WhatsApp</item>
-        <item quantity="many">%d di sticker di WhatsApp</item>
     </plurals>
     <plurals name="empty_trash_title">
         <item quantity="one">Eliminare %d immagine definitivamente?</item>

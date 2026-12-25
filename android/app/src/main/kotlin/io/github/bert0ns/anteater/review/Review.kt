@@ -39,6 +39,7 @@ import io.github.bert0ns.anteater.ranker.Ranker
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 import io.github.bert0ns.anteater.tracing.traceSuspend
+import io.github.bert0ns.anteater.trash.RestoredItem
 import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.trash.TrashedImage
 import io.github.bert0ns.anteater.trash.unheldPaths
@@ -165,6 +166,16 @@ data class Page(val groups: List<ReviewGroup>, val remaining: Int)
 
 /** What an image in [Decision.kept] had before: its review state, and the signals and detectors it was kept with. */
 data class PreviousReview(val state: ReviewState, val kept: Set<SignalIdentity>, val detectors: Set<String>)
+
+/**
+ * What restoring from the trash did, so Undo can put the restored files back into the trash with their old dates
+ * without restarting retention (docs/design.md §9).
+ */
+data class RestoreDecision(
+    val restored: List<RestoredItem>,
+    val failed: List<TrashedImage>,
+    val previous: Map<String, PreviousReview> = emptyMap(),
+)
 
 /**
  * What applying a page did, so it can be undone. [previous] holds what each image in [kept] had before, and [items] the
@@ -631,17 +642,105 @@ class Review(
         restored
     }
 
+    /**
+     * Restores exact trash [items] and records what came back so [undoRestore] can put them back with their old
+     * trash dates (docs/design.md §9). Items whose original path is occupied stay in the trash and appear in
+     * [RestoreDecision.failed].
+     */
+    suspend fun restoreItems(items: List<TrashedImage>): RestoreDecision = withContext(NonCancellable) {
+        val paths = items.flatMap { listOfNotNull(it.original.path, it.compressedCopy?.path) }.distinct()
+        val previous = paths.mapNotNull { path ->
+            runCatching {
+                path to PreviousReview(index.reviewState(path), index.keptSignals(path), index.keptDetectors(path))
+            }.getOrNull()
+        }.toMap()
+        val restored = trash.restoreItems(items)
+        restored.forEach { entry ->
+            val original = entry.item.original
+            val copy = entry.item.compressedCopy?.takeIf { it.path != original.path }
+            if (copy != null && entry.displacedCopy != null) {
+                runCatching { index.setReviewState(copy.path, ReviewState.TRASHED) }
+            }
+            val fresh = index.record(original)
+            if (fresh && original.mediaType in PHOTOS_AND_VIDEOS) runCatching { showBeforeScan(index, original.path) }
+            val state = previous[original.path]?.state ?: copy?.let { previous[it.path]?.state }
+            if (fresh && state != null && state != ReviewState.TRASHED) {
+                if (previous[original.path] == null) index.setReviewState(original.path, state)
+                return@forEach
+            }
+            index.setReviewState(original.path, if (fresh) ReviewState.UNREVIEWED else ReviewState.KEPT)
+        }
+        val restoredFiles = restored.mapTo(HashSet()) { it.item.file.path }
+        val failed = items.filter { it.file.path !in restoredFiles }
+        RestoreDecision(restored, failed, previous)
+    }
+
+    /**
+     * Undoes a restore by moving [RestoreDecision.restored] back to the trash while keeping their original trash dates,
+     * putting back only copies displaced by that restore, and restoring index rows to their previous state.
+     */
+    suspend fun undoRestore(decision: RestoreDecision): List<TrashedImage> = withContext(NonCancellable) {
+        if (decision.restored.isEmpty()) return@withContext emptyList()
+        val moved = trash.undoRestoreItems(decision.restored)
+        val movedCounts = moved.groupingBy { it.original }.eachCount().toMutableMap()
+        val failed = mutableListOf<TrashedImage>()
+        for (entry in decision.restored) {
+            val original = entry.item.original
+            val left = movedCounts[original] ?: 0
+            if (left > 0) {
+                movedCounts[original] = left - 1
+                val displaced = entry.displacedCopy?.original
+                if (displaced != null && displaced.path == original.path) {
+                    // Same-path compression copy is back on disk: record its size/mtime and restore its previous state.
+                    index.record(displaced)
+                    if (displaced.mediaType in PHOTOS_AND_VIDEOS) runCatching { showBeforeScan(index, displaced.path) }
+                    val before = decision.previous[displaced.path]
+                    if (before != null) {
+                        index.restoreReviewState(displaced.path, before.state, before.kept, before.detectors)
+                    } else {
+                        index.setReviewState(displaced.path, ReviewState.UNREVIEWED)
+                    }
+                } else {
+                    val before = decision.previous[original.path]
+                    if (before != null) {
+                        index.restoreReviewState(original.path, before.state, before.kept, before.detectors)
+                    } else {
+                        index.setReviewState(original.path, ReviewState.TRASHED)
+                    }
+                    if (displaced != null) {
+                        // Cross-path compression copy (e.g. PNG -> WebP) is back on disk: restore its row and state.
+                        index.record(displaced)
+                        if (displaced.mediaType in PHOTOS_AND_VIDEOS) runCatching { showBeforeScan(index, displaced.path) }
+                        val copyBefore = decision.previous[displaced.path]
+                        if (copyBefore != null) {
+                            index.restoreReviewState(displaced.path, copyBefore.state, copyBefore.kept, copyBefore.detectors)
+                        } else {
+                            index.setReviewState(displaced.path, ReviewState.UNREVIEWED)
+                        }
+                    }
+                }
+            } else {
+                failed += entry.item
+            }
+        }
+        failed
+    }
+
     /** Which of [items] are still in the trash: a restore or a delete may have taken some since. */
     suspend fun stillTrashed(items: List<TrashedImage>): List<TrashedImage> = withContext(Dispatchers.IO) { items.filter { it.file.isFile } }
 
-    /** Deletes exactly [items] from the trash for good, never another item with an equal original, and forgets their rows as [purge] does. */
-    suspend fun purgeItems(items: List<TrashedImage>) {
-        index.forgetTrashed(trash.unheldPaths(trash.purgeItems(items.map { it.file })))
+    /** Deletes exactly [items] from the trash for good, never another item with an equal original, and forgets their rows as [purge] does. Returns the originals deleted. */
+    suspend fun purgeItems(items: List<TrashedImage>): List<MediaRef> {
+        val deleted = trash.purgeItems(items.map { it.file })
+        index.forgetTrashed(trash.unheldPaths(deleted))
+        return deleted
     }
 
-    /** Deletes images from the trash for good, and from the index with them. An image the trash could not delete keeps its row, and so does a new file now at its path. */
-    suspend fun purge(images: List<MediaRef>) {
-        index.forgetTrashed(trash.unheldPaths(trash.purge(images)))
+    /** Deletes images from the trash for good, and from the index with them. An image the trash could not delete keeps its row, and so does a new file now at its path. Returns the ones deleted. */
+    suspend fun purge(images: List<MediaRef>): List<MediaRef> {
+        val deleted = trash.purge(images)
+        index.forgetTrashed(trash.unheldPaths(deleted))
+        return deleted
     }
 
     /**

@@ -44,6 +44,7 @@ data class PageAction(
     val bin: Boolean = false,
     val icon: ImageVector? = null,
     val enabled: Boolean = true,
+    val destructive: Boolean = false,
     val foldWidth: Dp = Dp.Unspecified,
     val onClick: () -> Unit,
 )
@@ -123,7 +124,7 @@ private fun ActionButton(action: PageAction, modifier: Modifier, withIcon: Boole
             modifier,
             action.enabled,
             // Material's own color here is the muted one.
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (action.destructive) palette.redtext else MaterialTheme.colorScheme.onSurface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             contentPadding = padding,
             content = content,

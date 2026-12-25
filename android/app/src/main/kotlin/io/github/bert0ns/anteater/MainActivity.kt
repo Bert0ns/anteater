@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -384,6 +385,34 @@ private fun AppContent(model: ReviewViewModel) {
             model.dismissExclusion(exclusion)
         }
     }
+    val restore = state.lastRestore
+    val restoredMessage = restore?.let {
+        pluralStringResource(R.plurals.trash_restored_snackbar, it.restored.size, it.restored.size)
+    }
+    LaunchedEffect(restore) {
+        if (restore == null || restoredMessage == null) return@LaunchedEffect
+        val result = snackbar.showSnackbar(restoredMessage, undo, withDismissAction = true, duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) {
+            haptics.performHapticFeedback(Haptic.TICK.type)
+            model.undoRestore(restore)
+        } else {
+            model.dismissRestoreUndo(restore)
+        }
+    }
+    val deleteFailed = state.deleteFailedCount
+    val deleteFailedMessage = if (deleteFailed > 0) pluralStringResource(R.plurals.trash_delete_failed_snackbar, deleteFailed, deleteFailed) else null
+    LaunchedEffect(deleteFailed) {
+        if (deleteFailedMessage == null) return@LaunchedEffect
+        snackbar.showSnackbar(deleteFailedMessage, withDismissAction = true, duration = SnackbarDuration.Long)
+        model.dismissDeleteFailed()
+    }
+    val undoRestoreFailed = state.undoRestoreFailedCount
+    val undoRestoreFailedMessage = if (undoRestoreFailed > 0) pluralStringResource(R.plurals.trash_undo_restore_failed_snackbar, undoRestoreFailed, undoRestoreFailed) else null
+    LaunchedEffect(undoRestoreFailed) {
+        if (undoRestoreFailedMessage == null) return@LaunchedEffect
+        snackbar.showSnackbar(undoRestoreFailedMessage, withDismissAction = true, duration = SnackbarDuration.Long)
+        model.dismissUndoRestoreFailed()
+    }
     BackHandler(state.screen != Screen.Home) { model.back() }
     val screen = state.screen
     val saveable = rememberSaveableStateHolder()
@@ -395,59 +424,61 @@ private fun AppContent(model: ReviewViewModel) {
             val currentScreen = state.screen
             val isCompressing = batches.busy
             Scaffold(
-                // The category screen has its own host, above the trash button.
-                snackbarHost = { if (currentScreen !is Screen.Category && currentScreen != Screen.Videos && currentScreen != Screen.Files && currentScreen != Screen.Audio) AppSnackbarHost(snackbar) },
+                // The category screen and the trash have their own host, above the action bar.
+                snackbarHost = { if (currentScreen !is Screen.Category && currentScreen != Screen.Videos && currentScreen != Screen.Files && currentScreen != Screen.Audio && currentScreen !is Screen.Trash) AppSnackbarHost(snackbar) },
                 topBar = {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                when (currentScreen) {
-                                    // No title: the bar keeps the trash icon and the status bar room, and the summary gets the space (#439).
-                                    Screen.Home -> ""
-                                    Screen.Compress -> stringResource(R.string.nav_compress)
-                                    is Screen.Category -> categoryName(currentScreen.category, currentScreen.mediaType)
-                                    Screen.Videos -> stringResource(R.string.videos_largest)
-                                    Screen.Files -> stringResource(R.string.files_largest)
-                                    Screen.Audio -> stringResource(R.string.audio_largest)
-                                    is Screen.Trash -> stringResource(R.string.trash)
-                                    // The bar's own label, which the #322 fix keeps short enough for a font scale of 1.5.
-                                    Screen.Settings -> stringResource(R.string.nav_settings)
-                                    // Zoomed in, the folder's name, so Back has a visible target.
-                                    Screen.StorageMap -> state.storageMap.takeIf { it.size > 1 }?.last()?.name ?: stringResource(R.string.storage_map)
-                                    is Screen.OrganizeDownloads -> stringResource(R.string.organize_downloads)
-                                    Screen.Thresholds -> stringResource(R.string.settings_thresholds)
-                                    Screen.SpaceFreed -> stringResource(R.string.space_freed)
-                                    Screen.Licenses -> stringResource(R.string.settings_licenses)
-                                    Screen.Diagnostics -> stringResource(R.string.diagnostics)
-                                },
-                                // A folder's name is the user's, and can be long, and so can a category's: it shrinks before it is cut.
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
-                            )
-                        },
-                        navigationIcon = {
-                            // The bar leads between destinations, so Back shows only where it goes one step up.
-                            if (currentScreen.coversNavigation) {
-                                IconButton(model::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                            }
-                        },
-                        actions = {
-                            if (!currentScreen.coversNavigation) {
-                                IconButton(model::openTrash) { Icon(Icons.Default.Delete, stringResource(R.string.trash)) }
-                            }
-                            // A file category is already largest first, and a file has no capture date to group by.
-                            if (currentScreen is Screen.Category && currentScreen.mediaType in PHOTOS_AND_VIDEOS) {
-                                ReviewOrderMenu(state.reviewOrder, ReviewOrder.optionsFor(currentScreen.category), onSelect = model::setReviewOrder)
-                            }
-                            if (currentScreen == Screen.Audio) {
-                                ReviewOrderMenu(state.audioOrder, AUDIO_ORDERS, R.string.audio_order_size, model::setAudioOrder)
-                            }
-                        },
-                    )
+                    if (currentScreen !is Screen.Trash) {
+                        TopAppBar(
+                            title = {
+                                Text(
+                                    when (currentScreen) {
+                                        // No title: the bar keeps the trash icon and the status bar room, and the summary gets the space (#439).
+                                        Screen.Home -> ""
+                                        Screen.Compress -> stringResource(R.string.nav_compress)
+                                        is Screen.Category -> categoryName(currentScreen.category, currentScreen.mediaType)
+                                        Screen.Videos -> stringResource(R.string.videos_largest)
+                                        Screen.Files -> stringResource(R.string.files_largest)
+                                        Screen.Audio -> stringResource(R.string.audio_largest)
+                                        is Screen.Trash -> stringResource(R.string.trash)
+                                        // The bar's own label, which the #322 fix keeps short enough for a font scale of 1.5.
+                                        Screen.Settings -> stringResource(R.string.nav_settings)
+                                        // Zoomed in, the folder's name, so Back has a visible target.
+                                        Screen.StorageMap -> state.storageMap.takeIf { it.size > 1 }?.last()?.name ?: stringResource(R.string.storage_map)
+                                        is Screen.OrganizeDownloads -> stringResource(R.string.organize_downloads)
+                                        Screen.Thresholds -> stringResource(R.string.settings_thresholds)
+                                        Screen.SpaceFreed -> stringResource(R.string.space_freed)
+                                        Screen.Licenses -> stringResource(R.string.settings_licenses)
+                                        Screen.Diagnostics -> stringResource(R.string.diagnostics)
+                                    },
+                                    // A folder's name is the user's, and can be long, and so can a category's: it shrinks before it is cut.
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
+                                )
+                            },
+                            navigationIcon = {
+                                // The bar leads between destinations, so Back shows only where it goes one step up.
+                                if (currentScreen.coversNavigation) {
+                                    IconButton(model::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                                }
+                            },
+                            actions = {
+                                if (!currentScreen.coversNavigation) {
+                                    IconButton(model::openTrash) { Icon(Icons.Default.Delete, stringResource(R.string.trash)) }
+                                }
+                                // A file category is already largest first, and a file has no capture date to group by.
+                                if (currentScreen is Screen.Category && currentScreen.mediaType in PHOTOS_AND_VIDEOS) {
+                                    ReviewOrderMenu(state.reviewOrder, ReviewOrder.optionsFor(currentScreen.category), onSelect = model::setReviewOrder)
+                                }
+                                if (currentScreen == Screen.Audio) {
+                                    ReviewOrderMenu(state.audioOrder, AUDIO_ORDERS, R.string.audio_order_size, model::setAudioOrder)
+                                }
+                            },
+                        )
+                    }
                 },
             ) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding)) {
+                Column(Modifier.fillMaxSize().then(if (currentScreen is Screen.Trash) Modifier else Modifier.padding(padding))) {
                     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     val body: @Composable () -> Unit = {
                         when (currentScreen) {
@@ -568,9 +599,27 @@ private fun AppContent(model: ReviewViewModel) {
                                 state.selected,
                                 model::select,
                                 model::selectAll,
-                                model::restoreSelected,
+                                model::restoreTrashItems,
                                 model::deleteFromTrash,
                                 loading = state.loading,
+                                retentionDays = state.retentionDays,
+                                spaceFreedBytes = state.spaceFreed?.totalBytes(),
+                                onOpenSpaceFreed = model::openSpaceFreed,
+                                openDay = state.trashDay,
+                                onOpenDay = model::openTrashDay,
+                                onTouchDay = model::touchTrashDay,
+                                activeTab = state.trashTab,
+                                onSelectTab = model::selectTrashTab,
+                                onClearSelection = model::clearTrashSelection,
+                                panelFolded = state.panelFolded,
+                                onTogglePanelFolded = model::togglePanelFolded,
+                                onBack = model::back,
+                                snackbar = snackbar,
+                                days = state.trashDays,
+                                expiry = state.trashExpiry,
+                                today = state.trashToday,
+                                now = state.trashNow,
+                                onClockChange = model::refreshTrashClock,
                             )
                             Screen.Settings -> SettingsScreen(
                                 modifier = Modifier.readableWidth(),

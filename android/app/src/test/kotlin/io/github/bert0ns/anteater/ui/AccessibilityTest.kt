@@ -5,6 +5,10 @@ import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -198,7 +202,7 @@ class AccessibilityTest {
     fun `the trash has targets of 48 dp`() {
         val at = Instant.now() - Duration.ofDays(3)
         val trashed = listOf(TrashedImage(images[0], at, File("/sdcard/.anteater-trash/x/img1.jpg"), at + Duration.ofDays(30)))
-        compose.setContent { TrashScreen(trashed, emptySet(), {}, { _, _ -> }, {}, {}) }
+        compose.setContent { AnteaterTheme { TrashScreen(trashed, emptySet(), {}, { _, _ -> }, {}, {}, openFold = false) } }
 
         assertTouchTargets("trash")
     }
@@ -276,9 +280,14 @@ class AccessibilityTest {
     fun `the trash still works at twice the font size`() {
         RuntimeEnvironment.setFontScale(2f)
         val at = Instant.now() - Duration.ofDays(3)
+        val day = at.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
         val trashed = listOf(TrashedImage(images[0], at, File("/sdcard/.anteater-trash/x/img1.jpg"), at + Duration.ofDays(30)))
         var restored = 0
-        compose.setContent { TrashScreen(trashed, trashed.map { it.file.path }.toSet(), {}, { _, _ -> }, { restored++ }, {}) }
+        compose.setContent {
+            AnteaterTheme {
+                TrashScreen(trashed, trashed.map { it.file.path }.toSet(), {}, { _, _ -> }, { restored++ }, {}, openDay = day, openFold = false)
+            }
+        }
 
         // Both buttons stay on the screen, and nothing is hidden.
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
@@ -331,19 +340,31 @@ class AccessibilityTest {
     fun `the tabs of the trash scroll into reach at twice the font size, whole and with targets of 48 dp`() {
         RuntimeEnvironment.setFontScale(2f)
         val at = Instant.now() - Duration.ofDays(3)
-        val trashed = listOf(TrashedImage(images[0], at, File("/sdcard/.anteater-trash/x/img1.jpg"), at + Duration.ofDays(30)))
-        compose.setContent { TrashScreen(trashed, emptySet(), {}, { _, _ -> }, {}, {}) }
+        val day = at.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val trashed = listOf(
+            TrashedImage(images[0], at, File("/sdcard/.anteater-trash/x/img1.jpg"), at + Duration.ofDays(30)),
+            TrashedImage(MediaRef("/sdcard/DCIM/v.mp4", 1000, 0, MediaType.VIDEO), at, File("/sdcard/.anteater-trash/x/v.mp4"), at + Duration.ofDays(30)),
+            TrashedImage(MediaRef("/sdcard/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Stickers/s.webp", 100, 0), at, File("/sdcard/.anteater-trash/x/s.webp"), at + Duration.ofDays(30)),
+            TrashedImage(MediaRef("/sdcard/Music/a.mp3", 1000, 0, MediaType.AUDIO), at, File("/sdcard/.anteater-trash/x/a.mp3"), at + Duration.ofDays(30)),
+            TrashedImage(MediaRef("/sdcard/Download/f.pdf", 1000, 0, MediaType.FILE), at, File("/sdcard/.anteater-trash/x/f.pdf"), at + Duration.ofDays(30)),
+        )
+        compose.setContent {
+            AnteaterTheme {
+                var tab by remember { mutableStateOf(TrashDayTab.ALL) }
+                TrashScreen(trashed, emptySet(), {}, { _, _ -> }, {}, {}, openDay = day, activeTab = tab, onSelectTab = { tab = it }, openFold = false)
+            }
+        }
 
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        for (tab in listOf("Photos", "Videos", "Audio", "Files", "Stickers")) {
-            val node = compose.onNodeWithText(tab).performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+        for (label in listOf("All, 5", "Photos, 1", "Videos, 1", "Stickers, 1", "Audio, 1", "Files, 1")) {
+            val node = compose.onNodeWithContentDescription(label).performScrollTo().assertIsDisplayed().fetchSemanticsNode()
             val bounds = node.boundsInRoot
-            assertTrue("$tab inside the screen: $bounds", bounds.left >= screen.left && bounds.right <= screen.right)
-            assertEquals("$tab is not cut", node.size.width.toFloat(), bounds.width, 1f)
+            assertTrue("$label inside the screen: $bounds", bounds.left >= screen.left && bounds.right <= screen.right)
+            assertEquals("$label is not cut", node.size.width.toFloat(), bounds.width, 1f)
         }
         assertTouchTargets("trash tabs, at twice the font size")
-        compose.onNodeWithText("Stickers").performClick()
-        compose.onNodeWithText("No stickers in the trash.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Stickers, 1").performClick()
+        compose.onNodeWithContentDescription("s.webp", substring = true).assertIsDisplayed()
     }
 
     @Test
