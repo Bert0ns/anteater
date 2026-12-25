@@ -17,11 +17,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,7 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -394,12 +391,10 @@ private fun AppContent(model: ReviewViewModel) {
     val openFold = isOpenFold()
     // Movable so opening or closing the Fold keeps the active page's composition and scroll state.
     val pageContent = remember {
-        movableContentOf<Boolean> { isOpen ->
+        movableContentOf {
             val currentScreen = state.screen
             val isCompressing = batches.busy
             Scaffold(
-                // On the open Fold, FoldBottomBar handles the navigation bar inset outside the pages.
-                contentWindowInsets = if (isOpen) WindowInsets.statusBars else ScaffoldDefaults.contentWindowInsets,
                 // The category screen has its own host, above the trash button.
                 snackbarHost = { if (currentScreen !is Screen.Category && currentScreen != Screen.Videos && currentScreen != Screen.Files && currentScreen != Screen.Audio) AppSnackbarHost(snackbar) },
                 topBar = {
@@ -651,16 +646,21 @@ private fun AppContent(model: ReviewViewModel) {
     }
     if (openFold) {
         FoldScaffold(
-            destinations = Destination.entries.map { destination ->
-                FoldDestination(
-                    label = destination.label(),
-                    icon = destination.icon,
-                    selected = destination == screen.destination,
-                    onClick = { model.selectDestination(destination) },
-                )
+            // Hide destinations on coversNavigation pages until #723/#724 preserve per-category state.
+            destinations = if (screen.coversNavigation) {
+                emptyList()
+            } else {
+                Destination.entries.map { destination ->
+                    FoldDestination(
+                        label = destination.label(),
+                        icon = destination.icon,
+                        selected = destination == screen.destination,
+                        onClick = { model.selectDestination(destination) },
+                    )
+                }
             },
         ) {
-            pageContent(true)
+            pageContent()
         }
     } else {
         NavigationSuiteScaffold(
@@ -683,7 +683,7 @@ private fun AppContent(model: ReviewViewModel) {
                 NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
             },
         ) {
-            pageContent(false)
+            pageContent()
         }
     }
 }

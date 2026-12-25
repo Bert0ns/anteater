@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,6 +64,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -86,6 +88,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
@@ -143,6 +146,9 @@ fun adaptiveColumns(
  * change their column count once at the start of the movement rather than mid-animation.
  */
 val LocalDetailTargetWidth = compositionLocalOf { Dp.Unspecified }
+
+/** Open width of the enclosing [FoldSplit] panel, used to keep row heights identical when folded. */
+internal val LocalPanelOpenWidth = compositionLocalOf { PANEL_OPEN_WIDTH }
 
 /** Adaptive [GridCells] with no gutter at the crease, using [LocalDetailTargetWidth] inside [FoldSplit]. */
 @Composable
@@ -215,11 +221,17 @@ fun FoldScaffold(
     content: @Composable () -> Unit,
 ) {
     val barActions = remember { FoldBarActions() }
+    val showBar = destinations.isNotEmpty() || barActions.actions.isNotEmpty()
     CompositionLocalProvider(LocalFoldBarActions provides barActions) {
         Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-                FoldBottomBar(destinations, barActions.actions)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .then(if (showBar) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier),
+                ) { content() }
+                if (showBar) FoldBottomBar(destinations, barActions.actions)
             }
         }
     }
@@ -263,6 +275,7 @@ fun FoldBottomBar(
                     Modifier
                         .selectableGroup()
                         .semantics {
+                            isTraversalGroup = true
                             traversalIndex = 1f
                             collectionInfo = CollectionInfo(rowCount = 1, columnCount = destinations.size)
                         },
@@ -308,7 +321,10 @@ fun FoldBottomBar(
                 }
                 FoldActions(
                     actions,
-                    Modifier.weight(1f).semantics { traversalIndex = 0f },
+                    Modifier.weight(1f).semantics {
+                        isTraversalGroup = true
+                        traversalIndex = 0f
+                    },
                 )
             }
         }
@@ -342,66 +358,25 @@ fun FoldSplit(
         val targetPanelWidth = if (effectiveFolded) PANEL_FOLDED_WIDTH else openWidth
         val targetDetailWidth = (maxWidth - targetPanelWidth).coerceAtLeast(0.dp)
         Row(Modifier.fillMaxSize()) {
-            if (reducedMotion) {
-                Surface(
-                    Modifier
-                        .width(targetPanelWidth)
-                        .fillMaxHeight()
-                        .testTag("foldPanel")
-                        .semantics { paneTitle = listPaneTitle },
-                    color = LocalPalette.current.card,
-                ) {
-                    Crossfade(
-                        targetState = effectiveFolded,
-                        animationSpec = tween(PANEL_REDUCED_MOTION_MS),
-                        label = "foldPanelCrossfade",
-                    ) { isFolded ->
-                        PanelBody(
-                            folded = isFolded,
-                            openAlpha = if (isFolded) 0f else 1f,
-                            canFold = canFold,
-                            onToggleFold = onToggleFold,
-                            navigationIcon = navigationIcon,
-                            panelHeader = panelHeader,
-                            panelSubheader = panelSubheader,
-                            panelRows = panelRows,
-                            panelFoot = panelFoot,
-                        )
-                    }
-                }
-            } else {
-                val transition = updateTransition(targetState = effectiveFolded, label = "foldPanel")
-                val panelWidth by transition.animateDp(
-                    transitionSpec = { tween(PANEL_MOVE_MS, easing = EmphasizedEasing) },
-                    label = "panelWidth",
-                ) { if (it) PANEL_FOLDED_WIDTH else openWidth }
-                val openAlpha by transition.animateFloat(
-                    transitionSpec = {
-                        if (targetState) {
-                            tween(PANEL_TEXT_FADE_MS, delayMillis = 0)
-                        } else {
-                            tween(PANEL_TEXT_FADE_MS, delayMillis = PANEL_MOVE_MS - PANEL_TEXT_FADE_MS)
-                        }
-                    },
-                    label = "openAlpha",
-                ) { if (it) 0f else 1f }
-                val settledFolded = effectiveFolded && panelWidth == PANEL_FOLDED_WIDTH
-                val innerWidth = if (settledFolded) PANEL_FOLDED_WIDTH else openWidth
-                Surface(
-                    Modifier
-                        .width(panelWidth)
-                        .fillMaxHeight()
-                        .clipToBounds()
-                        .testTag("foldPanel")
-                        .semantics { paneTitle = listPaneTitle },
-                    color = LocalPalette.current.card,
-                ) {
-                    // Align TopStart so requiredWidth never centers the inner column while the panel shrinks.
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-                        Box(Modifier.requiredWidth(innerWidth).fillMaxHeight()) {
+            CompositionLocalProvider(LocalPanelOpenWidth provides openWidth) {
+                if (reducedMotion) {
+                    Surface(
+                        Modifier
+                            .width(targetPanelWidth)
+                            .fillMaxHeight()
+                            .testTag("foldPanel")
+                            .semantics { paneTitle = listPaneTitle },
+                        color = LocalPalette.current.card,
+                    ) {
+                        Crossfade(
+                            targetState = effectiveFolded,
+                            animationSpec = tween(PANEL_REDUCED_MOTION_MS),
+                            label = "foldPanelCrossfade",
+                        ) { isFolded ->
                             PanelBody(
-                                folded = settledFolded,
-                                openAlpha = openAlpha,
+                                folded = isFolded,
+                                openAlpha = if (isFolded) 0f else 1f,
+                                openWidth = openWidth,
                                 canFold = canFold,
                                 onToggleFold = onToggleFold,
                                 navigationIcon = navigationIcon,
@@ -410,6 +385,51 @@ fun FoldSplit(
                                 panelRows = panelRows,
                                 panelFoot = panelFoot,
                             )
+                        }
+                    }
+                } else {
+                    val transition = updateTransition(targetState = effectiveFolded, label = "foldPanel")
+                    val panelWidth by transition.animateDp(
+                        transitionSpec = { tween(PANEL_MOVE_MS, easing = EmphasizedEasing) },
+                        label = "panelWidth",
+                    ) { if (it) PANEL_FOLDED_WIDTH else openWidth }
+                    val openAlpha by transition.animateFloat(
+                        transitionSpec = {
+                            if (targetState) {
+                                tween(PANEL_TEXT_FADE_MS, delayMillis = 0)
+                            } else {
+                                tween(PANEL_TEXT_FADE_MS, delayMillis = PANEL_MOVE_MS - PANEL_TEXT_FADE_MS)
+                            }
+                        },
+                        label = "openAlpha",
+                    ) { if (it) 0f else 1f }
+                    val settledFolded = effectiveFolded && panelWidth == PANEL_FOLDED_WIDTH
+                    val innerWidth = if (settledFolded) PANEL_FOLDED_WIDTH else openWidth
+                    Surface(
+                        Modifier
+                            .width(panelWidth)
+                            .fillMaxHeight()
+                            .clipToBounds()
+                            .testTag("foldPanel")
+                            .semantics { paneTitle = listPaneTitle },
+                        color = LocalPalette.current.card,
+                    ) {
+                        // Align TopStart so requiredWidth never centers the inner column while the panel shrinks.
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                            Box(Modifier.requiredWidth(innerWidth).fillMaxHeight()) {
+                                PanelBody(
+                                    folded = settledFolded,
+                                    openAlpha = openAlpha,
+                                    openWidth = openWidth,
+                                    canFold = canFold,
+                                    onToggleFold = onToggleFold,
+                                    navigationIcon = navigationIcon,
+                                    panelHeader = panelHeader,
+                                    panelSubheader = panelSubheader,
+                                    panelRows = panelRows,
+                                    panelFoot = panelFoot,
+                                )
+                            }
                         }
                     }
                 }
@@ -433,6 +453,7 @@ fun FoldSplit(
 private fun PanelBody(
     folded: Boolean,
     openAlpha: Float,
+    openWidth: Dp,
     canFold: Boolean,
     onToggleFold: () -> Unit,
     navigationIcon: (@Composable () -> Unit)?,
@@ -442,39 +463,82 @@ private fun PanelBody(
     panelFoot: (@Composable (folded: Boolean, openAlpha: Float) -> Unit)?,
 ) {
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 68.dp)
-                .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (canFold) {
-                val actionLabel = stringResource(if (folded) R.string.fold_panel_expand else R.string.fold_panel_collapse)
-                val stateLabel = stringResource(if (folded) R.string.fold_panel_collapsed else R.string.fold_panel_expanded)
-                IconButton(
-                    onClick = onToggleFold,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("foldToggle")
-                        .semantics {
-                            stateDescription = stateLabel
-                            liveRegion = LiveRegionMode.Polite
-                        },
-                ) {
-                    Icon(PanelIcon, contentDescription = actionLabel)
+        // Measure the header at openWidth in both states so the toggle icon stays at the exact same (left, top).
+        Layout(
+            content = {
+                Box(Modifier.size(48.dp), Alignment.Center) {
+                    if (canFold) {
+                        val actionLabel = stringResource(if (folded) R.string.fold_panel_expand else R.string.fold_panel_collapse)
+                        val stateLabel = stringResource(if (folded) R.string.fold_panel_collapsed else R.string.fold_panel_expanded)
+                        IconButton(
+                            onClick = onToggleFold,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("foldToggle")
+                                .semantics {
+                                    stateDescription = stateLabel
+                                    liveRegion = LiveRegionMode.Polite
+                                },
+                        ) {
+                            Icon(PanelIcon, contentDescription = actionLabel)
+                        }
+                    } else if (navigationIcon != null) {
+                        navigationIcon()
+                    }
                 }
-            } else if (navigationIcon != null) {
-                Box(Modifier.size(48.dp), Alignment.Center) { navigationIcon() }
-            }
-            if (!folded) {
-                Box(Modifier.weight(1f).padding(start = 12.dp).alpha(openAlpha)) {
+                Box(
+                    Modifier
+                        .alpha(if (folded) 0f else openAlpha)
+                        .then(if (folded) Modifier.clearAndSetSemantics {} else Modifier),
+                ) {
                     panelHeader(openAlpha)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { measurables, constraints ->
+            val padStart = 12.dp.roundToPx()
+            val padTop = 8.dp.roundToPx()
+            val padEnd = 12.dp.roundToPx()
+            val padBottom = 4.dp.roundToPx()
+            val gap = 12.dp.roundToPx()
+            val minHeight = 68.dp.roundToPx()
+            val icon = measurables[0].measure(Constraints.fixed(48.dp.roundToPx(), 48.dp.roundToPx()))
+            val headerMaxWidth = (openWidth.roundToPx() - padStart - icon.width - gap - padEnd).coerceAtLeast(0)
+            val header = measurables[1].measure(Constraints(maxWidth = headerMaxWidth))
+            val contentHeight = maxOf(icon.height, header.height)
+            val totalHeight = maxOf(minHeight, contentHeight + padTop + padBottom)
+            val innerHeight = totalHeight - padTop - padBottom
+            layout(constraints.maxWidth, totalHeight) {
+                icon.placeRelative(padStart, padTop + (innerHeight - icon.height) / 2)
+                if (!folded) {
+                    header.placeRelative(padStart + icon.width + gap, padTop + (innerHeight - header.height) / 2)
                 }
             }
         }
         if (panelSubheader != null) {
-            panelSubheader(folded, openAlpha)
+            // Measure both open and folded subheaders so the list below starts at the exact same y in both states.
+            Layout(
+                content = {
+                    Box(if (folded) Modifier.clearAndSetSemantics {} else Modifier) {
+                        panelSubheader(false, openAlpha)
+                    }
+                    Box(if (!folded) Modifier.clearAndSetSemantics {} else Modifier) {
+                        panelSubheader(true, 0f)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { measurables, constraints ->
+                val openPlaceable = measurables[0].measure(Constraints.fixedWidth(openWidth.roundToPx()))
+                val foldedPlaceable = measurables[1].measure(Constraints.fixedWidth(PANEL_FOLDED_WIDTH.roundToPx()))
+                val totalHeight = maxOf(openPlaceable.height, foldedPlaceable.height)
+                layout(constraints.maxWidth, totalHeight) {
+                    if (folded) {
+                        foldedPlaceable.placeRelative(0, totalHeight - foldedPlaceable.height)
+                    } else {
+                        openPlaceable.placeRelative(0, totalHeight - openPlaceable.height)
+                    }
+                }
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             panelRows(folded, openAlpha)
@@ -509,6 +573,7 @@ fun FoldPanelRow(
 ) {
     val palette = LocalPalette.current
     val indicatorColor = palette.pri
+    val openWidth = LocalPanelOpenWidth.current
     Box(
         modifier
             .fillMaxWidth()
@@ -540,32 +605,48 @@ fun FoldPanelRow(
                 contentDescription = spokenDescription
                 this.selected = selected
             }
-            .heightIn(min = 60.dp)
-            .padding(6.dp)
-        Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).testTag("foldRowLeading"), Alignment.Center) {
-                CompositionLocalProvider(LocalContentColor provides if (selected) palette.text else palette.muted) {
-                    leading()
-                }
-                if (folded && badge != null) {
-                    Box(Modifier.align(Alignment.TopEnd)) { badge() }
-                }
-            }
-            if (!folded) {
-                val silent = Modifier.clearAndSetSemantics {}
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp)
-                        .alpha(openAlpha),
-                ) {
-                    Text(title, silent, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (subtitle != null) {
-                        Text(subtitle, silent, style = MaterialTheme.typography.bodyMedium, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val silent = Modifier.clearAndSetSemantics {}
+        // Measure the text column at openWidth in both states so row pitch and thumbnail positions never jump on fold.
+        Layout(
+            content = {
+                Box(Modifier.size(48.dp).testTag("foldRowLeading"), Alignment.Center) {
+                    CompositionLocalProvider(LocalContentColor provides if (selected) palette.text else palette.muted) {
+                        leading()
+                    }
+                    if (folded && badge != null) {
+                        Box(Modifier.align(Alignment.TopEnd)) { badge() }
                     }
                 }
-                if (badge != null) {
-                    Box(Modifier.padding(start = 8.dp).alpha(openAlpha)) { badge() }
+                Column(silent.alpha(if (folded) 0f else openAlpha)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (subtitle != null) {
+                        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Box(Modifier.alpha(if (folded) 0f else openAlpha)) {
+                    if (badge != null) badge()
+                }
+            },
+            modifier = rowModifier,
+        ) { measurables, constraints ->
+            val pad = 6.dp.roundToPx()
+            val gap = 12.dp.roundToPx()
+            val badgeGap = 8.dp.roundToPx()
+            val minHeight = 60.dp.roundToPx()
+            val leadingPlaceable = measurables[0].measure(Constraints.fixed(48.dp.roundToPx(), 48.dp.roundToPx()))
+            val badgePlaceable = measurables[2].measure(Constraints())
+            val badgeReserve = if (badgePlaceable.width > 0) badgePlaceable.width + badgeGap else 0
+            val openInnerWidth = openWidth.roundToPx() - pad * 4 // 6 dp outer + 6 dp inner on both sides
+            val textMaxWidth = (openInnerWidth - leadingPlaceable.width - gap - badgeReserve).coerceAtLeast(0)
+            val textPlaceable = measurables[1].measure(Constraints(maxWidth = textMaxWidth))
+            val totalHeight = maxOf(minHeight, maxOf(leadingPlaceable.height, textPlaceable.height, badgePlaceable.height) + pad * 2)
+            layout(constraints.maxWidth, totalHeight) {
+                leadingPlaceable.placeRelative(pad, (totalHeight - leadingPlaceable.height) / 2)
+                if (!folded) {
+                    textPlaceable.placeRelative(pad + leadingPlaceable.width + gap, (totalHeight - textPlaceable.height) / 2)
+                    if (badgePlaceable.width > 0) {
+                        badgePlaceable.placeRelative(constraints.maxWidth - pad - badgePlaceable.width, (totalHeight - badgePlaceable.height) / 2)
+                    }
                 }
             }
         }
