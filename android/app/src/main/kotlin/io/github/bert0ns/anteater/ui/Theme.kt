@@ -148,6 +148,10 @@ internal fun Palette.colorScheme(): ColorScheme = lightColorScheme(
     surfaceContainerHighest = card,
 )
 
+// Built once: a new scheme at each recomposition would recompose everything that reads it.
+private val LightColors = LightPalette.colorScheme()
+private val DarkColors = DarkPalette.colorScheme()
+
 val LocalPalette = staticCompositionLocalOf { LightPalette }
 
 /** Margins of a page, the gap between tiles and between cards. */
@@ -196,7 +200,7 @@ private val AnteaterTypography = Typography().run {
 fun AnteaterTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val palette = if (dark) DarkPalette else LightPalette
     CompositionLocalProvider(LocalPalette provides palette) {
-        MaterialTheme(colorScheme = palette.colorScheme(), shapes = AnteaterShapes, typography = AnteaterTypography, content = content)
+        MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, shapes = AnteaterShapes, typography = AnteaterTypography, content = content)
     }
 }
 

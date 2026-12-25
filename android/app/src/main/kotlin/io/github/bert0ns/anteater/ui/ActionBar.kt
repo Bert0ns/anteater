@@ -1,9 +1,7 @@
 package io.github.bert0ns.anteater.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,9 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -28,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -101,17 +95,17 @@ private fun RowScope.FoldAction(action: PageAction, index: Int, count: Int, larg
 private fun ActionButton(action: PageAction, modifier: Modifier, withIcon: Boolean, padding: PaddingValues) {
     val content: @Composable RowScope.() -> Unit = {
         if (action.bin) {
-            Box(Modifier.alpha(if (action.enabled) 1f else 0.38f).size(26.dp).background(LocalPalette.current.red, CircleShape), Alignment.Center) {
-                Icon(Icons.Filled.Delete, null, Modifier.size(16.dp), tint = Color.White)
-            }
+            TrashMark(Modifier.alpha(if (action.enabled) 1f else 0.38f))
             Spacer(Modifier.width(10.dp))
         }
         if (withIcon && action.icon != null) {
             Icon(action.icon, null, Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
         }
-        Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (action.detail != null) Alignment.Start else Alignment.CenterHorizontally) {
-            Text(action.text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        // Two lines start together, one alone is centered.
+        val detailed = action.detail != null
+        Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (detailed) Alignment.Start else Alignment.CenterHorizontally) {
+            Text(action.text, style = MaterialTheme.typography.titleMedium, textAlign = if (detailed) TextAlign.Start else TextAlign.Center)
             if (action.detail != null) Text(action.detail, style = MaterialTheme.typography.bodySmall)
         }
     }

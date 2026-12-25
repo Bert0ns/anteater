@@ -57,6 +57,9 @@ fun LicensesScreen(
                 expanded = if (id in expanded) expanded - id else expanded + id
             }
         }
+        if (models.isNotEmpty() && fonts.isNotEmpty()) {
+            item(key = "divider-fonts") { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+        }
         if (fonts.isNotEmpty()) {
             item(key = "section-fonts") { LicenseSectionTitle(R.string.licenses_fonts) }
             licenseRows(fonts, expanded) { id ->

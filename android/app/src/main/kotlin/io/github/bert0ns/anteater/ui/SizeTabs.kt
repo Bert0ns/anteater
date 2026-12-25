@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -96,7 +96,8 @@ private fun OneTab(tab: SizeTab, selected: Boolean, onClick: () -> Unit) {
                 val thickness = 3.dp.toPx()
                 if (selected) drawRect(line, Offset(0f, size.height - thickness), Size(size.width, thickness))
             }
-            .heightIn(min = 52.dp)
+            // At least a target wide, also where a long neighbor leaves no room to share.
+            .sizeIn(minWidth = 48.dp, minHeight = 52.dp)
             .padding(start = 4.dp, top = 6.dp, end = 4.dp, bottom = 8.dp),
         Arrangement.Center,
         Alignment.CenterHorizontally,

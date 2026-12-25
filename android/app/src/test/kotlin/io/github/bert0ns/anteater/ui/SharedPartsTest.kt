@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -18,10 +19,13 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -89,6 +93,22 @@ class SharedPartsTest {
         compose.onNodeWithText("Files").assertIsDisplayed()
     }
 
+    // The narrow panel of the open Fold, with a long label beside a short one. Touch bounds are padded to 48 dp by
+    // Compose, so this reads the laid out width.
+    private val panelTabs = listOf(SizeTab("Foto", "2,8 GB"), SizeTab("Video", "da scansionare"), SizeTab("Audio", "a posto", done = true), SizeTab("File", "9 GB"))
+
+    private fun assertTabsAtLeast48(fontScale: Float) {
+        show(fontScale) { SizeTabs(panelTabs, 0, {}, Modifier.width(300.dp)) }
+        val widths = tabWidths()
+        assertTrue("$widths", widths.all { it >= 47.5.dp })
+    }
+
+    @Test
+    fun `a short tab beside a long one is still 48 dp wide`() = assertTabsAtLeast48(1f)
+
+    @Test
+    fun `a short tab beside a long one is still 48 dp wide at font scale 1,15`() = assertTabsAtLeast48(1.15f)
+
     @Test
     fun `a tab with a spoken text says that and not its two lines`() {
         show { SizeTabs(listOf(SizeTab("Photos", "2.8 GB", spoken = "Photos, 2.8 GB to free")), 0, {}) }
@@ -135,6 +155,70 @@ class SharedPartsTest {
         assertTrue(other.right.asDp <= 430.dp)
         assertTargets()
     }
+
+    private fun boundsOf(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
+
+    @Test
+    fun `with large text the action bar stacks its actions at full width`() {
+        show(fontScale = 1.5f) { ActionBar(actions(), Modifier.width(360.dp)) }
+        val main = boundsOf("Trash 45, keep 3")
+        val other = boundsOf("Skip")
+        assertTrue("$main $other", main.bottom <= other.top)
+        assertEquals(360f - 32f, main.width.asDp.value, 1f)
+        assertEquals(360f - 32f, other.width.asDp.value, 1f)
+        assertTargets()
+    }
+
+    // The pairs of two wide buttons in the drawings, with their labels and widths.
+    private val wide = mapOf(
+        "selection" to listOf(
+            PageAction("Comprimi 2 di 3", ActionStyle.KEEP, detail = "risparmi circa 3,8 GB") {},
+            PageAction("Cestina 3", ActionStyle.DELETE, detail = "6,3 GB", bin = true, foldWidth = 160.dp) {},
+        ),
+        "trash" to listOf(
+            PageAction("Ripristina 41", foldWidth = 210.dp) {},
+            PageAction("Elimina 41", ActionStyle.OTHER, foldWidth = 160.dp) {},
+        ),
+        "compress" to listOf(
+            PageAction("Comprimi 3 foto") {},
+            PageAction("Programma", ActionStyle.OTHER, foldWidth = 160.dp) {},
+        ),
+    )
+
+    /** Every pair stays side by side inside the right half of the bar, with no text cut and no button squeezed. */
+    private fun assertWidePairsFit(fontScale: Float) {
+        var pair by mutableStateOf("selection")
+        show(fontScale) { FoldActions(wide.getValue(pair), Modifier.width(450.dp)) }
+        for ((name, actions) in wide) {
+            pair = name
+            compose.waitForIdle()
+            val (first, second) = actions.map { boundsOf(it.text) }
+            val sizes = "$name at $fontScale: ${first.width.asDp} and ${second.width.asDp}"
+            assertTrue(sizes, first.right <= second.left)
+            assertTrue(sizes, first.left >= 0f && second.right.asDp <= 450.5.dp)
+            assertTrue(sizes, first.width.asDp >= 140.dp && second.width.asDp >= 96.dp)
+            for (text in actions.flatMap { listOfNotNull(it.text, it.detail) }) assertNotCut(text)
+            assertTargets()
+        }
+    }
+
+    private fun assertNotCut(text: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        // Not hasVisualOverflow: the layout read here keeps the width offered to the text, not the one it took.
+        val layout = layouts.single()
+        val cut = (0 until layout.lineCount).any { layout.isLineEllipsized(it) || layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1 }
+        assertFalse("$text is cut", cut || layout.didOverflowHeight)
+    }
+
+    @Test
+    fun `in the Fold's bar two wide actions fit at font scale 1,15`() = assertWidePairsFit(1.15f)
+
+    @Test
+    fun `in the Fold's bar two wide actions fit at font scale 1,3`() = assertWidePairsFit(1.3f)
+
+    @Test
+    fun `in the Fold's bar two wide actions fit at font scale 1,5`() = assertWidePairsFit(1.5f)
 
     private val options = listOf(FilterOption("All", "3 GB"), FilterOption("Voice notes", "1.1 GB"))
 
