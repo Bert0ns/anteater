@@ -134,7 +134,10 @@ data class ReviewItem(
     val unreadable: Boolean = false,
     /** A video's length from the index, so its full size view needs no retriever for it. */
     val durationMs: Long? = null,
-    /** A video's width times its height from the index, which says whether its tile loops the file or a preview (docs/design.md §8). */
+    /**
+     * Width times height from the index, for a copy's megapixels. For a video it also says whether its tile loops the
+     * file or a preview (docs/design.md §8).
+     */
     val pixels: Long? = null,
 )
 
@@ -161,8 +164,11 @@ data class CategorySummary(val category: Category, val count: Int, val hasDetect
 /** The home screen: every category, and the size of all the candidates together, each image counted once. */
 data class Overview(val categories: List<CategorySummary>, val freeableBytes: Long)
 
-/** The groups shown now, and how many candidates the category has left in all, these included and the skipped ones not. */
-data class Page(val groups: List<ReviewGroup>, val remaining: Int)
+/**
+ * The groups shown now, and how many candidates the category has left, these included: [remaining] leaves the skipped
+ * ones out and [total] counts them. [pagesAfter] is how many pages follow this one.
+ */
+data class Page(val groups: List<ReviewGroup>, val remaining: Int, val total: Int = remaining, val pagesAfter: Int = 0)
 
 /** What an image in [Decision.kept] had before: its review state, and the signals and detectors it was kept with. */
 data class PreviousReview(val state: ReviewState, val kept: Set<SignalIdentity>, val detectors: Set<String>)
@@ -526,18 +532,23 @@ class Review(
                 )
                 .let { all -> if (order == ReviewOrder.SIZE) all.sortedByDescending { group -> group.images.filter { it.isCandidate }.sumOf { it.image.size } } else all }
                 .partition { it.id in skipped }
-            val page = mutableListOf<ReviewGroup>()
+            // Every page is laid out, to know how many follow the first.
+            val pages = mutableListOf<MutableList<ReviewGroup>>()
             var size = 0
             val groupLimit = videoGroupsPerPage(category, mediaType)
             val rows = if (mediaType !in PHOTOS_AND_VIDEOS) FILE_PAGE_SIZE else PAGE_SIZE
             for (group in groups) {
-                val full = if (groupLimit != null) page.size >= groupLimit else size + group.images.size > rows
-                if (page.isNotEmpty() && full) break
-                page += group
-                size += group.images.size
+                val last = pages.lastOrNull()
+                if (last == null || if (groupLimit != null) last.size >= groupLimit else size + group.images.size > rows) {
+                    pages += mutableListOf(group)
+                    size = group.images.size
+                } else {
+                    last += group
+                    size += group.images.size
+                }
             }
             val skippedCandidates = hidden.sumOf { group -> group.images.count { it.isCandidate } }
-            Page(page, candidates.size - skippedCandidates)
+            Page(pages.firstOrNull().orEmpty(), candidates.size - skippedCandidates, candidates.size, (pages.size - 1).coerceAtLeast(0))
         }
     }
 

@@ -176,6 +176,15 @@ data class ReviewState(
     val page: List<ReviewGroup> = emptyList(),
     /** Candidates the open category has left, the page included. */
     val remaining: Int = 0,
+    /** The same with the skipped ones. */
+    val categoryLeft: Int = 0,
+    /** How many pages follow the one on screen. */
+    val pagesAfter: Int = 0,
+    /** Pages applied or skipped since the category was opened. */
+    val pagesDone: Int = 0,
+    /** Candidates the applied pages took out of the category since it was opened, and what the last one took, for its Undo. */
+    val handled: Int = 0,
+    val lastHandled: Int = 0,
     /** Paths marked for the trash on the current page. */
     val marked: Set<String> = emptySet(),
     val trashed: List<TrashedImage> = emptyList(),
@@ -205,7 +214,7 @@ data class ReviewState(
     val freeNow: FreeNow? = null,
     /** Ids of the groups skipped in the open category. They stay unreviewed and return when it is reopened. */
     val skipped: Set<String> = emptySet(),
-    /** How many pages were applied: the review goes to the top of the next one when it changes. */
+    /** How many pages were applied or undone: the review goes to the top of the next one when it changes. */
     val pageTurn: Int = 0,
     val loading: Boolean = false,
     val storageMap: List<Folder> = emptyList(),
@@ -263,6 +272,13 @@ data class ReviewState(
     val diagnostics: String = "",
 ) {
     val audioPage: Int get() = audioStarts.size
+
+    /** The number of the review page on screen, from 1, out of [pageCount]. */
+    val pageNumber: Int get() = pagesDone + 1
+    val pageCount: Int get() = pageNumber + pagesAfter
+
+    /** What the category held when it was opened, or holds now: the figure of the review header. */
+    val categoryTotal: Int get() = handled + categoryLeft
 }
 
 class ReviewViewModel @JvmOverloads constructor(
@@ -344,7 +360,7 @@ class ReviewViewModel @JvmOverloads constructor(
 
     fun open(category: Category, mediaType: MediaType = MediaType.IMAGE) = load {
         val grouping = app.reviewOrder[category]
-        it.copy(screen = Screen.Category(category, mediaType), lastDecision = null, lastExclusion = null, skipped = emptySet(), reviewOrder = grouping)
+        it.copy(screen = Screen.Category(category, mediaType), lastDecision = null, lastExclusion = null, skipped = emptySet(), reviewOrder = grouping, pagesDone = 0, handled = 0, lastHandled = 0)
             .showing(pageFor(category, it, skipped = emptySet(), grouping = grouping, mediaType = mediaType))
     }
 
@@ -871,6 +887,9 @@ class ReviewViewModel @JvmOverloads constructor(
         it.copy(marked = if (image.path in it.marked) it.marked - image.path else it.marked + image.path)
     }
 
+    /** Takes the marks off [paths], a whole group kept at once. Unlike [toggle], asking twice changes nothing more. */
+    fun keep(paths: Set<String>) = queue { it.copy(marked = it.marked - paths) }
+
     /**
      * Makes [image], a photo or a video, a gallery favourite, or takes the mark off, once the user agreed to the system dialog.
      * One marked for the trash on a page, or selected on "Largest videos", is left alone, as the screen offers no heart for it:
@@ -914,14 +933,23 @@ class ReviewViewModel @JvmOverloads constructor(
             return@load state.showing(pageFor(category, state), keepMarksOf = state).copy(favoriteAppeared = true)
         }
         val decision = review.applyPage(state.page, toTrash)
-        state.showing(pageFor(category, state)).copy(lastDecision = decision, pageTurn = state.pageTurn + 1)
+        val next = state.showing(pageFor(category, state))
+        // What left the category. A page whose files all stayed where they were is still the same page.
+        val left = (state.categoryLeft - next.categoryLeft).coerceAtLeast(0)
+        next.copy(
+            lastDecision = decision,
+            pageTurn = state.pageTurn + 1,
+            pagesDone = state.pagesDone + if (left > 0) 1 else 0,
+            handled = state.handled + left,
+            lastHandled = left,
+        )
     }
 
     /** Leaves the groups [ids] for later without deciding anything: their images stay unreviewed. */
     fun skip(ids: Set<String>) = load { state ->
         val category = (state.screen as? Screen.Category)?.category ?: return@load state
         val skipped = state.skipped + ids
-        state.showing(pageFor(category, state, skipped)).copy(skipped = skipped)
+        state.showing(pageFor(category, state, skipped)).copy(skipped = skipped, pagesDone = state.pagesDone + 1)
     }
 
     /** The user is back from sharing [image] with "Move to trash after sharing" on. A favourite asks first (D6). */
@@ -972,7 +1000,12 @@ class ReviewViewModel @JvmOverloads constructor(
         if (state.screen == Screen.Files) return@load undone.withFiles()
         if (state.screen == Screen.Audio) return@load undone.recountingAudioPages().withAudio()
         val category = (state.screen as? Screen.Category)?.category ?: return@load undone
-        undone.showing(pageFor(category, state))
+        undone.showing(pageFor(category, state)).copy(
+            pageTurn = state.pageTurn + 1,
+            pagesDone = state.pagesDone - if (state.lastHandled > 0) 1 else 0,
+            handled = state.handled - state.lastHandled,
+            lastHandled = 0,
+        )
     }
 
     /**
@@ -1123,7 +1156,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val marked = page.groups.flatMap { it.images }
             .filter { if (keepMarksOf != null && it.image.path in before) it.image.path in keepMarksOf.marked else it.suggestTrash && !it.isFavorite }
             .map { it.image.path }.toSet()
-        return copy(page = page.groups, remaining = page.remaining, marked = marked)
+        return copy(page = page.groups, remaining = page.remaining, categoryLeft = page.total, pagesAfter = page.pagesAfter, marked = marked)
     }
 
     /** A change that needs no loading, in the same line as [load]: it never lands between a load's read and its write. */

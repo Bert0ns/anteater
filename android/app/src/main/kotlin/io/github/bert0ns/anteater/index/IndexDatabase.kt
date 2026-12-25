@@ -367,7 +367,7 @@ data class StoredState(
     @ColumnInfo(name = "media_type") val mediaType: String,
     val unreadable: Boolean,
     @ColumnInfo(name = "duration_ms") val durationMs: Long?,
-    /** A video's width times its height, null for an image and until the video steps have read them. */
+    /** Its width times its height, null until a scan step has read them. */
     val pixels: Long?,
 )
 
@@ -825,14 +825,14 @@ interface IndexDao {
 
     @Query(
         """SELECT path, size, mtime_ns, review_state, media_type, unreadable, duration_ms,
-           CASE WHEN media_type = 'video' THEN width * height END AS pixels FROM images ORDER BY path""",
+           width * height AS pixels FROM images ORDER BY path""",
     )
     suspend fun states(): List<StoredState>
 
     /** [states] of the photos and videos, blocking, as [allSignals]. */
     @Query(
         """SELECT path, size, mtime_ns, review_state, media_type, unreadable, duration_ms,
-           CASE WHEN media_type = 'video' THEN width * height END AS pixels FROM images
+           width * height AS pixels FROM images
            WHERE media_type IN ('image', 'video') ORDER BY path""",
     )
     fun statesNow(): List<StoredState>

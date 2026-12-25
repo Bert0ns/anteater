@@ -259,6 +259,20 @@ class ReviewTest {
     }
 
     @Test
+    fun `a page says how many pages follow it, and counts the skipped candidates in the total only`() = test {
+        repeat(PAGE_SIZE * 2 + 1) { image("img$it.jpg", blurry(0.9f)) }
+
+        val first = page(Category.BLURRY)
+        val second = page(Category.BLURRY, skipped = first.groups.map { it.id }.toSet())
+
+        assertEquals(2, first.pagesAfter)
+        assertEquals(PAGE_SIZE * 2 + 1, first.total)
+        assertEquals(1, second.pagesAfter)
+        assertEquals(PAGE_SIZE + 1, second.remaining)
+        assertEquals(PAGE_SIZE * 2 + 1, second.total)
+    }
+
+    @Test
     fun `sorting by size lists the largest first, drops nothing, and breaks a tie by confidence`() = test {
         val small = image("a.jpg", blurry(0.9f)) // 5 bytes
         val large = image("long/path/c.jpg", blurry(0.5f)) // 15
@@ -639,7 +653,7 @@ class ReviewTest {
 
         assertEquals(listOf(visibleBest, visibleCopy), shown(first))
         assertEquals(1, first.remaining)
-        assertEquals(Page(emptyList(), 0), page(Category.EXACT_DUPLICATE, skipped = setOf("v")))
+        assertEquals(Page(emptyList(), 0, total = 1), page(Category.EXACT_DUPLICATE, skipped = setOf("v")))
         assertEquals(1, overview().categories.first { it.category == Category.EXACT_DUPLICATE }.count)
     }
 

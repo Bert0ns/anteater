@@ -133,6 +133,50 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `the page number counts the pages applied or skipped, and an undo goes back to the page it undoes`() {
+        twoPages(more = PAGE_SIZE + 1)
+        val model = ReviewViewModel(app, Review(app.index, RecordingTrash()))
+        model.open(Category.BLURRY)
+        settle(model) { paths(it).size == PAGE_SIZE }
+        val all = PAGE_SIZE * 2 + 1
+        fun position() = model.state.value.run { listOf(pageNumber, pageCount, categoryTotal) }
+        assertEquals(listOf(1, 3, all), position())
+
+        applyShown(model)
+        settle(model) { it.state.value.lastDecision != null }
+        assertEquals(listOf(2, 3, all), position())
+        val turn = model.state.value.pageTurn
+
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { it.state.value.lastDecision == null }
+        assertEquals(listOf(1, 3, all), position())
+        assertEquals(turn + 1, model.state.value.pageTurn) // the page that comes back opens at its top
+
+        model.skip(shownIds(model))
+        settle(model) { it.state.value.skipped.isNotEmpty() && !it.state.value.loading }
+        assertEquals(listOf(2, 3, all), position())
+
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Home }
+        model.open(Category.BLURRY)
+        settle(model) { paths(it).size == PAGE_SIZE }
+        assertEquals(listOf(1, 3, all), position())
+    }
+
+    @Test
+    fun `keeping a group takes the marks off its photos and leaves the others, however often it is asked`() {
+        blurry("/sdcard/a.jpg", 0.9f)
+        blurry("/sdcard/b.jpg", 0.8f)
+        val model = ReviewViewModel(app)
+        model.open(Category.BLURRY)
+        settle(model) { it.state.value.marked.size == 2 }
+
+        model.keep(setOf("/sdcard/a.jpg"))
+        model.keep(setOf("/sdcard/a.jpg"))
+        settle(model) { it.state.value.marked == setOf("/sdcard/b.jpg") }
+    }
+
+    @Test
     fun `applying or undoing after a skip keeps the skipped images out`() {
         repeat(PAGE_SIZE) { blurry("/sdcard/a$it.jpg", 0.9f) }
         blurry("/sdcard/b.jpg", 0.5f)
