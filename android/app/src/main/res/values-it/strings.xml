@@ -110,22 +110,114 @@
         <item quantity="other">%d immagini</item>
         <item quantity="many">%d di immagini</item>
     </plurals>
-    <plurals name="page_more">
-        <item quantity="one">%1$d di %2$d immagine</item>
-        <item quantity="other">%1$d di %2$d immagini</item>
-        <item quantity="many">%1$d di %2$d di immagini</item>
-    </plurals>
-    <plurals name="page_last">
-        <item quantity="one">L\'ultima immagine</item>
-        <item quantity="other">Le ultime %2$d immagini</item>
-        <item quantity="many">Le ultime %2$d di immagini</item>
-    </plurals>
     <string name="back">Indietro</string>
     <string name="trash">Cestino</string>
-    <string name="review_hint">Le immagini segnate vanno nel cestino.</string>
-    <string name="review_hint_gestures">Toccane una per tenerla, tienila premuta per vederla a schermo intero.</string>
-    <string name="review_hint_unmarked">Nessuna immagine è segnata in anticipo. Tocca un\'immagine per segnarla per il cestino, tienila premuta per vederla a schermo intero.</string>
     <string name="review_done">Non ci sono altre immagini da controllare. Quelle saltate tornano quando riapri questa categoria.</string>
+    <string name="review_page">Pagina %1$d di %2$d</string>
+    <plurals name="review_copies">
+        <item quantity="one">%d copia</item>
+        <item quantity="other">%d copie</item>
+    </plurals>
+    <plurals name="review_photos">
+        <item quantity="one">%d foto</item>
+        <item quantity="other">%d foto</item>
+    </plurals>
+    <plurals name="review_videos">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d video</item>
+    </plurals>
+    <plurals name="review_audio">
+        <item quantity="one">%d audio</item>
+        <item quantity="other">%d audio</item>
+    </plurals>
+    <plurals name="review_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d file</item>
+    </plurals>
+    <plurals name="review_groups">
+        <item quantity="one">%d gruppo</item>
+        <item quantity="other">%d gruppi</item>
+    </plurals>
+    <string name="review_info">Cosa vogliono dire i segni</string>
+    <plurals name="group_identical">
+        <item quantity="one">%d foto identica</item>
+        <item quantity="other">%d foto identiche</item>
+    </plurals>
+    <plurals name="group_identical_videos">
+        <item quantity="one">%d video identico</item>
+        <item quantity="other">%d video identici</item>
+    </plurals>
+    <plurals name="group_identical_audio">
+        <item quantity="one">%d audio identico</item>
+        <item quantity="other">%d audio identici</item>
+    </plurals>
+    <plurals name="group_identical_files">
+        <item quantity="one">%1$d file identico, %2$s</item>
+        <item quantity="other">%1$d file identici, %2$s l\'uno</item>
+    </plurals>
+    <plurals name="group_similar">
+        <item quantity="one">%d foto simile</item>
+        <item quantity="other">%d foto simili</item>
+    </plurals>
+    <plurals name="group_similar_videos">
+        <item quantity="one">%d video simile</item>
+        <item quantity="other">%d video simili</item>
+    </plurals>
+    <plurals name="group_burst">
+        <item quantity="one">%d scatto di una raffica</item>
+        <item quantity="other">%d scatti di una raffica</item>
+    </plurals>
+    <plurals name="group_takes">
+        <item quantity="one">%d ripresa</item>
+        <item quantity="other">%d riprese</item>
+    </plurals>
+    <plurals name="group_marked">
+        <item quantity="one">%d segnata per il cestino</item>
+        <item quantity="other">%d segnate per il cestino</item>
+    </plurals>
+    <plurals name="group_marked_other">
+        <item quantity="one">%d segnato per il cestino</item>
+        <item quantity="other">%d segnati per il cestino</item>
+    </plurals>
+    <string name="keep_all">Tieni tutte</string>
+    <string name="keep_all_other">Tieni tutti</string>
+    <string name="tile_best_copy">Copia migliore</string>
+    <string name="tile_copy">Copia %1$d di %2$d</string>
+    <plurals name="spoken_megapixels">
+        <item quantity="one">%s megapixel</item>
+        <item quantity="other">%s megapixel</item>
+    </plurals>
+    <plurals name="spoken_seconds">
+        <item quantity="one">%d secondo</item>
+        <item quantity="other">%d secondi</item>
+    </plurals>
+    <plurals name="spoken_minutes">
+        <item quantity="one">%d minuto</item>
+        <item quantity="other">%d minuti</item>
+    </plurals>
+    <string name="row_folder">cartella %1$s</string>
+    <string name="audio_not_playable">non riproducibile</string>
+    <string name="selected_for_trash_other">Segnato per il cestino</string>
+    <string name="kept_other">Tenuto</string>
+    <string name="hint_exact_duplicate">Sono copie identiche.</string>
+    <string name="hint_near_duplicate">Sono quasi uguali.</string>
+    <string name="hint_burst">Scattate una dopo l\'altra.</string>
+    <string name="hint_blurry">Il soggetto non è a fuoco.</string>
+    <string name="hint_bad_exposure">Troppo scure, troppo chiare o quasi senza contrasto.</string>
+    <string name="hint_bad_exposure_videos">Troppo scuri, troppo chiari o quasi senza contrasto.</string>
+    <string name="hint_screenshot">Sono catture dello schermo.</string>
+    <string name="hint_document">Foto di documenti, lavagne e appunti.</string>
+    <string name="hint_forwarded">Sembrano ricevute da un\'app di messaggi.</string>
+    <string name="hint_forwarded_videos">Sembrano ricevuti da un\'app di messaggi.</string>
+    <string name="hint_sticker">Stanno nelle cartelle degli sticker.</string>
+    <string name="hint_takes">Più riprese dello stesso momento.</string>
+    <string name="hint_short_clips">Sono video molto brevi.</string>
+    <string name="hint_empty_temporary">File vuoti, temporanei o incompleti.</string>
+    <string name="hint_short_audio">Durano pochi secondi.</string>
+    <string name="hint_installed_apk">Programmi di installazione di app che hai già.</string>
+    <string name="hint_marks">Vanno via quelle con il cestino, restano quelle con la spunta.</string>
+    <string name="hint_marks_other">Vanno via quelli con il cestino, restano quelli con la spunta.</string>
+    <string name="hint_nothing_marked">Non c\'è niente di segnato: tocca ciò che va nel cestino.</string>
     <string name="best_copy">Migliore</string>
     <string name="apply">Cestina %1$d, tieni %2$d</string>
     <string name="skip">Salta</string>
@@ -344,31 +436,7 @@
     <string name="file_kind_other">Altro</string>
     <!-- A category of the Videos tab, and its review page (docs/design.md §8). -->
     <string name="videos_category_needs_scan">Richiede Scansiona i video</string>
-    <plurals name="page_more_videos">
-        <item quantity="one">%1$d di %2$d video</item>
-        <item quantity="other">%1$d di %2$d video</item>
-        <item quantity="many">%1$d di %2$d di video</item>
-    </plurals>
-    <plurals name="page_last_videos">
-        <item quantity="one">L\'ultimo video</item>
-        <item quantity="other">Gli ultimi %2$d video</item>
-        <item quantity="many">Gli ultimi %2$d di video</item>
-    </plurals>
-    <string name="review_hint_videos">I video segnati vanno nel cestino.</string>
-    <string name="review_hint_unmarked_videos">Nessun video è segnato in anticipo. Tocca un video per segnarlo per il cestino, tienilo premuto per vederlo a schermo intero.</string>
     <string name="review_done_videos">Non ci sono altri video da controllare. Quelli saltati tornano quando riapri questa categoria.</string>
-    <plurals name="page_more_files">
-        <item quantity="one">%1$d di %2$d file</item>
-        <item quantity="other">%1$d di %2$d file</item>
-        <item quantity="many">%1$d di %2$d di file</item>
-    </plurals>
-    <plurals name="page_last_files">
-        <item quantity="one">L\'ultimo file</item>
-        <item quantity="other">Gli ultimi %2$d file</item>
-        <item quantity="many">Gli ultimi %2$d di file</item>
-    </plurals>
-    <string name="review_hint_files">I file segnati vanno nel cestino. Toccane uno per tenerlo, tienilo premuto per vederlo a schermo intero.</string>
-    <string name="review_hint_unmarked_files">Nessun file è segnato in anticipo. Tocca un file per segnarlo per il cestino, tienilo premuto per vederlo a schermo intero.</string>
     <string name="review_done_files">Non ci sono altri file da rivedere. Quelli saltati tornano quando riapri questa categoria.</string>
     <string name="videos_hint">Tocca un video per selezionarlo, tienilo premuto per vederlo a schermo intero. Nessun video è selezionato in anticipo.</string>
     <plurals name="videos_trash">
@@ -418,7 +486,6 @@
     <string name="delete_selected">Elimina %1$d</string>
     <string name="selected_for_trash">Segnata per il cestino</string>
     <string name="kept">Tenuta</string>
-    <string name="kept_best_copy">Copia migliore, tenuta</string>
     <string name="action_keep">Tieni</string>
     <string name="action_trash">Segna per il cestino</string>
     <string name="action_open_full_size">Apri a schermo intero</string>

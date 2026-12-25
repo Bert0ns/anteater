@@ -221,7 +221,7 @@ class AccessibilityTest {
         assertTrue("$skip right of $trash", skip.left >= trash.right)
         assertTrue("$skip inside the screen", skip.right <= screen.right)
         // The hint and the images are there, and the trash button still works.
-        compose.onNodeWithText("Marked images go to the trash", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Those with the bin go to the trash", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("img1.jpg", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Trash 3, keep 0").performClick()
         assertEquals(1, applied)

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -224,10 +225,10 @@ class FilesScreenTest {
             CategoryScreen(page, 1, marked, false, { marked = if (it.path in marked) marked - it.path else marked + it.path }, { toTrash, _ -> trashed = toTrash }, {}, mediaType = MediaType.FILE, category = Category.INSTALLED_APK)
         }
 
-        compose.onNodeWithText("The last file").assertExists()
-        compose.onNodeWithText("Marked files go to the trash. Tap one to keep it, hold it to see it full size.").assertExists()
-        compose.onNodeWithText("Download\nA newer version is installed").assertExists()
-        compose.onNodeWithText("chat.apk").assertIsOn()
+        compose.onNodeWithText("1 file · 3.0 MB").assertExists()
+        compose.onNodeWithText("Installers of apps already on the phone. Those with the bin go to the trash, those with the check stay.").assertExists()
+        compose.onNodeWithText("Download · A newer version is installed", useUnmergedTree = true).assertExists()
+        compose.onNodeWithContentDescription("chat.apk, 3.0 MB, Download folder, A newer version is installed. Marked for the trash").assertExists()
         compose.onNodeWithText("Trash 1, keep 0").performClick()
 
         assertEquals(setOf(apk.path), trashed)
@@ -250,9 +251,8 @@ class FilesScreenTest {
             CategoryScreen(listOf(group), 1, marked, true, { marked = if (it.path in marked) marked - it.path else marked + it.path }, { _, _ -> }, {}, mediaType = MediaType.FILE, category = Category.EXACT_DUPLICATE)
         }
 
-        compose.onNodeWithText("report.pdf").assertIsOff()
-        compose.onNodeWithText("report copy.pdf").assertIsOn()
-        compose.onNodeWithText("report.pdf").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("report copy.pdf, 2.0 MB, Download folder. Marked for the trash").assertExists()
+        compose.onNodeWithContentDescription("report.pdf, 2.0 MB, Documents folder. Kept").performTouchInput { longClick() }
 
         compose.onNodeWithText("Open with").assertExists()
         compose.onNodeWithText("Selected").assertIsOff()
@@ -266,7 +266,7 @@ class FilesScreenTest {
         }
 
         compose.onNodeWithText("The best copy is in a hidden app folder").assertExists()
-        compose.onNodeWithText("Nothing is marked for you. Tap a file to mark it for the trash, hold it to see it full size.").assertExists()
+        compose.onNodeWithText("Nothing is marked: tap what should go to the trash.").assertExists()
     }
 
     @Test
@@ -280,7 +280,7 @@ class FilesScreenTest {
             CategoryScreen(page, 1, marked, false, { marked = if (it.path in marked) marked - it.path else marked + it.path }, { _, _ -> }, {}, onExcludeFolder = { excluded += it }, mediaType = MediaType.FILE, category = Category.INSTALLED_APK)
         }
 
-        compose.onNodeWithText("chat.apk").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("chat.apk", substring = true).performTouchInput { longClick() }
 
         compose.onNodeWithText("Its app is installed").assertExists()
         compose.onNodeWithText("Open with").assertDoesNotExist() // an APK

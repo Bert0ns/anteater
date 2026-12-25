@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -31,6 +33,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,8 +48,11 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.up
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -73,7 +79,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36]) // Compose tests reach InputManager.getInstance, which SDK 37 removed
+// A phone's width: on a narrower one the middle of a tile is within the 48 dp of its expand mark.
+@Config(sdk = [36], qualifiers = "w411dp-h891dp") // Compose tests reach InputManager.getInstance, which SDK 37 removed
 class CategoryScreenTest {
     @get:Rule
     val compose = createComposeRule()
@@ -110,10 +117,12 @@ class CategoryScreenTest {
             }
         }
 
-        compose.onNodeWithText("The last video").assertExists()
-        compose.onNodeWithText("Marked videos go to the trash.", substring = true).assertExists()
-        compose.onNodeWithContentDescription("clip.mp4. 800 MB. Best copy, kept", substring = true).assertExists()
-        compose.onNodeWithContentDescription("800 MB. Marked for the trash", substring = true).assertExists()
+        compose.onNodeWithText("1 copy in 1 group · 800 MB").assertExists()
+        compose.onNodeWithText("1 identical video").assertDoesNotExist()
+        compose.onNodeWithText("2 identical videos").assertExists()
+        compose.onNodeWithText("Those with the bin go to the trash, those with the check stay.").assertExists()
+        compose.onNodeWithContentDescription("Best copy, 800 MB. Kept").assertExists()
+        compose.onNodeWithContentDescription("Copy 1 of 1, 800 MB. Marked for the trash").assertExists()
     }
 
     @Test
@@ -133,7 +142,7 @@ class CategoryScreenTest {
         assertEquals(listOf(clips[1].path), players.made.single().paths)
         assertTrue(players.made.single().playing)
         compose.onNodeWithContentDescription("Close").performClick()
-        compose.onNodeWithText("Trash 1, keep 0").performClick()
+        compose.onNodeWithText("Trash 1, keep 1").performClick()
 
         assertEquals(setOf(clips[1].path) to setOf(clips[0].path), confirmed)
     }
@@ -165,7 +174,7 @@ class CategoryScreenTest {
             }
         }
 
-        compose.onNodeWithText("Trash 1, keep 0").performClick()
+        compose.onNodeWithText("Trash 1, keep 1").performClick()
 
         compose.onNodeWithText("Move 1 video to the trash?").assertExists()
         compose.onNodeWithText("image", substring = true).assertDoesNotExist()
@@ -184,7 +193,7 @@ class CategoryScreenTest {
             }
         }
 
-        tile("clip.mp4").performTouchInput { longClick() } // the best copy, kept
+        tile("Best copy").performTouchInput { longClick() } // the best copy, kept
         compose.onNodeWithContentDescription("Add to favourites").assertIsEnabled().performClick()
         compose.onNodeWithContentDescription("Remove from favourites").assertExists()
         compose.onNodeWithTag("fullSize").performTouchInput { swipeLeft() } // the copy, marked for the trash
@@ -266,10 +275,10 @@ class CategoryScreenTest {
             var marked by remember { mutableStateOf(images.map { it.path }.toSet()) }
             CategoryScreen(page, 100, marked, grouped = false, onToggle = { image ->
                 marked = if (image.path in marked) marked - image.path else marked + image.path
-            }, onApply = { _, _ -> applied++ }, onSkip = {})
+            }, onApply = { _, _ -> applied++ }, onSkip = {}, pageCount = 34)
         }
 
-        compose.onNodeWithText("3 of 100 images").assertExists()
+        compose.onNodeWithText("Page 1 of 34 · 100 photos").assertExists()
         compose.onNodeWithText("Trash 3, keep 0").assertExists()
         tile("img1.jpg").performClick()
         assertEquals(0, applied)
@@ -485,13 +494,13 @@ class CategoryScreenTest {
             }, { _, _ -> }, {})
         }
 
-        openFullSize("img1.jpg")
+        openFullSize("Best copy")
         toggle().assertIsOff()
         compose.onNodeWithTag("fullSize").performTouchInput { swipeLeft() }
         toggle().assertIsOn()
         compose.onNodeWithContentDescription("Close").performClick()
-        tile("img2.jpg").performClick()
-        openFullSize("img2.jpg")
+        tile("Copy 1 of 1").performClick()
+        openFullSize("Copy 1 of 1")
         toggle().assertIsOff()
     }
 
@@ -535,7 +544,7 @@ class CategoryScreenTest {
         openFullSize("img1.jpg")
         toggle().performClick()
         compose.onNodeWithContentDescription("Close").performClick()
-        compose.onNodeWithContentDescription("img1.jpg. Kept").assertExists()
+        compose.onNodeWithContentDescription("img1.jpg. 1.0 MB. Kept").assertExists()
         compose.onNodeWithText("Trash 2, keep 1").performClick()
 
         assertEquals(setOf(images[1].path, images[2].path) to setOf(images[0].path), confirmed)
@@ -831,30 +840,158 @@ class CategoryScreenTest {
     }
 
     @Test
-    fun `the last page says so on one short line`() {
-        compose.setContent { CategoryScreen(page, 3, images.map { it.path }.toSet(), false, {}, { _, _ -> }, {}) }
-
-        compose.onNodeWithText("The last 3 images").assertExists()
-    }
-
-    @Test
-    fun `the hint says what a mark means and how to tap and hold, for good`() {
+    fun `a single page says what it holds and the space it takes, with no progress bar`() {
         compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}) }
 
-        openFullSize("img1.jpg")
-        compose.onNodeWithContentDescription("Close").performClick()
-
-        compose.onNodeWithText("Marked images go to the trash. Tap one to keep it, hold it to see it full size.").assertExists()
+        compose.onNodeWithText("3 photos · 3.0 MB").assertExists()
+        compose.onNodeWithTag("page-progress").assertDoesNotExist()
     }
 
     @Test
-    fun `on a group page keep counts only candidates, as the header does`() {
-        val best = ReviewItem(images[0], suggestTrash = false, isCandidate = false, isBest = true)
-        val group = ReviewGroup("g", listOf(best, ReviewItem(images[1], suggestTrash = true, isCandidate = true), ReviewItem(images[2], suggestTrash = true, isCandidate = true)))
-        compose.setContent { CategoryScreen(listOf(group), 2, setOf(images[1].path), grouped = true, {}, { _, _ -> }, {}) }
+    fun `one of several pages says its number and the candidates of the category, over a progress bar`() {
+        compose.setContent { CategoryScreen(page, 100, emptySet(), false, {}, { _, _ -> }, {}, category = Category.BLURRY, pageNumber = 2, pageCount = 3) }
 
-        compose.onNodeWithText("The last 2 images").assertExists()
-        compose.onNodeWithText("Trash 1, keep 1").assertExists()
+        compose.onNodeWithText("Blurry").assertExists()
+        compose.onNodeWithText("Page 2 of 3 · 100 photos").assertExists()
+        compose.onNodeWithTag("page-progress").assertExists()
+    }
+
+    @Test
+    fun `the hint is on the first page, and the i reads it again on any page`() {
+        val hint = "The subject is out of focus. Those with the bin go to the trash, those with the check stay."
+        var number by mutableStateOf(1)
+        compose.setContent { CategoryScreen(page, 100, emptySet(), false, {}, { _, _ -> }, {}, category = Category.BLURRY, pageNumber = number, pageCount = 3) }
+        compose.onNodeWithText(hint).assertExists()
+
+        number = 2
+        compose.onNodeWithText(hint).assertDoesNotExist()
+        compose.onNodeWithContentDescription("What the marks mean").performClick()
+
+        compose.onNodeWithText(hint).assertExists()
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithText(hint).assertDoesNotExist()
+    }
+
+    @Test
+    fun `back and the sort menu are in the header`() {
+        var back = 0
+        val picked = mutableListOf<ReviewOrder>()
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, {}, { _, _ -> }, {}, category = Category.BLURRY, onBack = { back++ }, onReviewOrder = { picked += it }) }
+
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithContentDescription("Group by date or sort by size").performClick()
+        compose.onNodeWithText("By week").performClick()
+
+        assertEquals(1, back)
+        assertEquals(listOf(ReviewOrder.WEEK), picked)
+    }
+
+    @Test
+    fun `keep all takes the marks off its group, and is off once nothing is marked`() {
+        val group = ReviewGroup("g", images.mapIndexed { i, image -> ReviewItem(image, suggestTrash = i > 0, isCandidate = i > 0, isBest = i == 0) })
+        compose.setContent {
+            var marked by remember { mutableStateOf(setOf(images[1].path, images[2].path)) }
+            CategoryScreen(listOf(group), 2, marked, true, {}, { _, _ -> }, {}, category = Category.NEAR_DUPLICATE, onKeepAll = { marked = marked - it })
+        }
+        val header = compose.onNodeWithText("3 similar photos").fetchSemanticsNode().config
+        assertTrue(SemanticsProperties.Heading in header)
+        assertEquals("2 marked for the trash", header[SemanticsProperties.StateDescription])
+        compose.onNodeWithText("Trash 2, keep 1").assertExists()
+
+        compose.onNodeWithContentDescription("Keep all, 3 similar photos").performClick()
+
+        compose.onNodeWithText("Trash 0, keep 3").assertExists()
+        compose.onNodeWithContentDescription("Keep all, 3 similar photos").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `the expand mark opens full size and leaves the mark as it is`() {
+        var toggled = 0
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, { toggled++ }, { _, _ -> }, {}) }
+
+        compose.onAllNodesWithTag("expand", useUnmergedTree = true)[1].performClick()
+
+        compose.onNodeWithTag("fullSize").assertExists()
+        compose.onNodeWithText("Album2").assertExists()
+        assertEquals(0, toggled)
+    }
+
+    @Test
+    fun `two copies share a row in halves and more in thirds, and large text halves them all`() {
+        fun group(name: String, count: Int) = ReviewGroup(name, (1..count).map { ReviewItem(MediaRef("/sdcard/$name$it.jpg", 1_000_000, 0), suggestTrash = false, isCandidate = true) })
+        var fontScale by mutableStateOf(1f)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                CategoryScreen(listOf(group("two", 2), group("three", 3)), 5, emptySet(), true, {}, { _, _ -> }, {})
+            }
+        }
+        fun width(name: String) = tile(name).getUnclippedBoundsInRoot().width.value
+        // 411 dp less the margins of 16 dp, with 4 dp between tiles.
+        assertEquals(187.5f, width("Copy 1 of 2"), 1f)
+        assertEquals(123.7f, width("Copy 1 of 3"), 1f)
+
+        fontScale = 1.5f
+
+        assertEquals(187.5f, width("Copy 1 of 3"), 1f)
+    }
+
+    @Test
+    fun `an installer says its app has the version installed, and other files only their folder`() {
+        fun item(name: String, signal: Signal) = ReviewItem(MediaRef("/sdcard/Download/$name", 1_000_000, 0, MediaType.FILE), suggestTrash = true, isCandidate = true, reasons = listOf(signal))
+        val apk = item("chat.apk", Signal("apk", 1, Category.INSTALLED_APK, 1f, mapOf(InstalledApkDetector.VERSION_KEY to "2", InstalledApkDetector.INSTALLED_VERSION_KEY to "2")))
+        val empty = item("note.tmp", Signal("empty", 1, Category.EMPTY_TEMPORARY, 1f))
+        compose.setContent { CategoryScreen(listOf(ReviewGroup("a", listOf(apk)), ReviewGroup("b", listOf(empty))), 2, setOf(apk.image.path), false, {}, { _, _ -> }, {}, mediaType = MediaType.FILE) }
+
+        compose.onNodeWithContentDescription("chat.apk, 1.0 MB, Download folder, This version is installed. Marked for the trash").assertExists()
+        compose.onNodeWithContentDescription("note.tmp, 1.0 MB, Download folder. Kept").assertExists()
+        compose.onNodeWithText("Download · This version is installed", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `an audio row is one stop that says its length in words, with play as an action`() {
+        val audio = ReviewItem(MediaRef("/sdcard/Recordings/Voice 12.m4a", 800_000, 0, MediaType.AUDIO), suggestTrash = true, isCandidate = true, durationMs = 61_000)
+        compose.setContent {
+            CompositionLocalProvider(LocalPlayerFactory provides Players().factory) {
+                CategoryScreen(listOf(ReviewGroup("a", listOf(audio))), 1, setOf(audio.image.path), false, {}, { _, _ -> }, {}, mediaType = MediaType.AUDIO)
+            }
+        }
+
+        val row = compose.onNodeWithContentDescription("Voice 12, 1 minute, 1 second, 800 kB, Recordings folder. Marked for the trash")
+
+        assertEquals(listOf("Play audio", "Keep", "Open full size"), customActions(row).map { it.label })
+    }
+
+    @Test
+    fun `a new page ignores taps for half a second`() {
+        var turn by mutableStateOf(0)
+        var toggled = 0
+        var applied = 0
+        compose.setContent { CategoryScreen(page, 3, emptySet(), false, { toggled++ }, { _, _ -> applied++ }, {}, pageTurn = turn) }
+        compose.mainClock.autoAdvance = false
+
+        turn = 1
+        compose.mainClock.advanceTimeBy(100)
+        tile("img1.jpg").performClick()
+        compose.onNodeWithText("Trash 0, keep 3").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        assertEquals(0, toggled + applied)
+
+        compose.mainClock.advanceTimeBy(500)
+        tile("img1.jpg").performClick()
+        compose.onNodeWithText("Trash 0, keep 3").performClick()
+        assertEquals(1, toggled)
+        assertEquals(1, applied)
+    }
+
+    @Test
+    fun `keep counts everything on the page, the best copy too`() {
+        val best = ReviewItem(images[0], suggestTrash = false, isCandidate = false, isBest = true)
+        val group = ReviewGroup("g", listOf(best) + images.drop(1).map { ReviewItem(it, suggestTrash = true, isCandidate = true) })
+        compose.setContent { CategoryScreen(listOf(group), 2, setOf(images[1].path), true, {}, { _, _ -> }, {}) }
+
+        compose.onNodeWithText("2 copies in 1 group · 2.0 MB").assertExists()
+        compose.onNodeWithText("Trash 1, keep 2").assertExists()
     }
 
     private fun take(clip: MediaRef) = ReviewItem(clip, suggestTrash = false, isCandidate = true, reasons = listOf(Signal("takes", 1, Category.TAKES, 1f, mapOf(ROLE_KEY to Role.TAKE.value, "takes" to "3"))))
@@ -864,14 +1001,14 @@ class CategoryScreenTest {
         val takes = ReviewGroup("t", (clips + MediaRef("/sdcard/DCIM/Camera/third.mp4", 1_000, 0, MediaType.VIDEO)).map(::take))
         compose.setContent {
             CompositionLocalProvider(LocalPlayerFactory provides Players().factory) {
-                CategoryScreen(listOf(takes), 3, emptySet(), grouped = true, onToggle = {}, onApply = { _, _ -> }, onSkip = {}, mediaType = MediaType.VIDEO)
+                CategoryScreen(listOf(takes), 3, emptySet(), grouped = true, onToggle = {}, onApply = { _, _ -> }, onSkip = {}, mediaType = MediaType.VIDEO, category = Category.TAKES)
             }
         }
 
-        compose.onNodeWithText("The last 3 videos").assertExists()
+        compose.onNodeWithText("3 videos in 1 group · ", substring = true).assertExists()
         compose.onNodeWithText("Trash 0, keep 3").assertExists()
-        compose.onNodeWithText("Nothing is marked for you. Tap a video to mark it for the trash, hold it to see it full size.").assertExists()
-        compose.onNodeWithText("Tap one to keep it", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Nothing is marked: tap what should go to the trash.", substring = true).assertExists()
+        compose.onNodeWithText("Those with the bin", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -879,9 +1016,9 @@ class CategoryScreenTest {
         val group = ReviewGroup("g", images.take(2).map { ReviewItem(it, suggestTrash = false, isCandidate = true) }, hasTrashedBestCopy = true)
         compose.setContent { CategoryScreen(listOf(group), 2, setOf(images[0].path), grouped = true, {}, { _, _ -> }, {}) }
 
-        compose.onNodeWithText("The last 2 images").assertExists()
+        compose.onNodeWithText("2 copies in 1 group · ", substring = true).assertExists()
         compose.onNodeWithText("Trash 1, keep 1").assertExists()
-        compose.onNodeWithText("Nothing is marked for you.", substring = true).assertExists()
+        compose.onNodeWithText("Nothing is marked", substring = true).assertExists()
     }
 
     @Test
@@ -1025,9 +1162,9 @@ class CategoryScreenTest {
     fun `a screen reader hears that a tile is a favourite`() {
         compose.setContent { CategoryScreen(favoritePage, 3, setOf(images[1].path), false, {}, { _, _ -> }, {}) }
 
-        compose.onNodeWithContentDescription("${File(images[0].path).name}. Kept. Favourite").assertExists()
-        compose.onNodeWithContentDescription("${File(images[1].path).name}. Marked for the trash. Favourite").assertExists()
-        compose.onNodeWithContentDescription("${File(images[2].path).name}. Kept").assertExists()
+        compose.onNodeWithContentDescription("${File(images[0].path).name}. 1.0 MB. Kept. Favourite").assertExists()
+        compose.onNodeWithContentDescription("${File(images[1].path).name}. 1.0 MB. Marked for the trash. Favourite").assertExists()
+        compose.onNodeWithContentDescription("${File(images[2].path).name}. 1.0 MB. Kept").assertExists()
     }
 
     @Test
@@ -1172,11 +1309,16 @@ class CategoryScreenTest {
         val reasoned = ReviewItem(images[0], suggestTrash = true, isCandidate = true, reasons = listOf(dark, blurry))
         val best = ReviewItem(images[1], suggestTrash = false, isCandidate = false, isBest = true, reasons = listOf(Signal("exact", 1, Category.EXACT_DUPLICATE, 1f, mapOf(ROLE_KEY to Role.BEST.value))))
         val group = ReviewGroup("g", listOf(reasoned, best, ReviewItem(images[2], suggestTrash = true, isCandidate = true)))
-        compose.setContent { CategoryScreen(listOf(group), 3, setOf(images[0].path), true, {}, { _, _ -> }, {}) }
+        var grouped by mutableStateOf(false)
+        compose.setContent { CategoryScreen(listOf(group), 3, setOf(images[0].path), grouped, {}, { _, _ -> }, {}) }
 
-        compose.onNodeWithContentDescription("Too dark. Marked for the trash").assertExists()
-        compose.onNodeWithContentDescription("Best copy: the others are identical to it. Best copy, kept").assertExists()
-        compose.onNodeWithContentDescription("img3.jpg. Kept").assertExists()
+        compose.onNodeWithContentDescription("Too dark. 1.0 MB. Marked for the trash").assertExists()
+        compose.onNodeWithContentDescription("img3.jpg. 1.0 MB. Kept").assertExists()
+
+        // A copy is told apart from the others of its group instead.
+        grouped = true
+        compose.onNodeWithContentDescription("Copy 1 of 2, 1.0 MB. Marked for the trash").assertExists()
+        compose.onNodeWithContentDescription("Best copy, 1.0 MB. Kept").assertExists()
     }
 
     @Test
@@ -1195,9 +1337,9 @@ class CategoryScreenTest {
         togglingScreen(page, setOf(images[0].path))
 
         perform(tile("img1.jpg"), "Keep")
-        compose.onNodeWithContentDescription("img1.jpg. Kept").assertExists()
+        compose.onNodeWithContentDescription("img1.jpg. 1.0 MB. Kept").assertExists()
         perform(tile("img1.jpg"), "Mark for the trash")
-        compose.onNodeWithContentDescription("img1.jpg. Marked for the trash").assertExists()
+        compose.onNodeWithContentDescription("img1.jpg. 1.0 MB. Marked for the trash").assertExists()
         compose.onNodeWithText("Trash 1, keep 2").assertExists()
     }
 

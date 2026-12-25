@@ -111,8 +111,9 @@ internal fun AppSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modi
         Snackbar(
             action = {
                 Row {
-                    TextButton(visuals::tapFree, colors = colors) { Text(visuals.freeNow) }
+                    // Undo first: it is what a slip needs, and "Free now" cannot be taken back.
                     TextButton(data::performAction, colors = colors) { Text(visuals.undo) }
+                    TextButton(visuals::tapFree, colors = colors) { Text(visuals.freeNow) }
                 }
             },
             dismissAction = { IconButton(data::dismiss) { Icon(Icons.Filled.Close, stringResource(R.string.close)) } },

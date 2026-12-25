@@ -15,11 +15,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -196,10 +198,10 @@ class AudioScreenTest {
             }
         }
         val player by lazy { players.made.single() }
-        val copyRow = hasText("PTT-20260105-WA0002.opus") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+        val copyRow = hasContentDescription("PTT-20260105-WA0002,", substring = true)
 
-        compose.onNode(copyRow).assertIsOn()
-        compose.onNodeWithContentDescription("Play PTT-20260105-WA0002.opus").performClick()
+        compose.onNode(copyRow and hasContentDescription("Marked for the trash", substring = true)).assertExists()
+        compose.onNodeWithTag("play PTT-20260105-WA0002.opus", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         assertEquals(listOf(copy.path), player.paths)
         compose.onNodeWithContentDescription("Stop playing").assertExists()
@@ -211,8 +213,8 @@ class AudioScreenTest {
         compose.onNodeWithText("Open with").assertExists()
         compose.onNodeWithContentDescription("Close").performClick()
 
-        compose.onNodeWithContentDescription("Play PTT-20260105-WA0002.opus").performClick()
-        compose.onNodeWithText("Trash 1, keep 0").performClick()
+        compose.onNodeWithTag("play PTT-20260105-WA0002.opus", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("Trash 1, keep 1").performClick()
         compose.waitForIdle()
         assertEquals(setOf(copy.path), trashed)
         assertEquals(emptyList<String>(), player.paths)

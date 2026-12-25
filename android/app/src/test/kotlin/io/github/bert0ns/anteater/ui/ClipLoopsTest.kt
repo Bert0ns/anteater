@@ -328,12 +328,12 @@ class ClipLoopsTest {
     fun `the tiles that play keep their places when the grid settles, ahead of tiles higher up`() {
         show(page(clips(16)))
         val grid = compose.onNode(hasScrollAction())
-        grid.performScrollToIndex(4) // the third row, clips 5 and 6, at the top
+        grid.performScrollToIndex(5) // the third row, clips 5 and 6, at the top: the hint is the first item
         settle()
         val lower = running.toList()
         assertPlays(listOf("/sdcard/DCIM/Camera/clip5.mp4", "/sdcard/DCIM/Camera/clip6.mp4"), lower)
 
-        grid.performScrollToIndex(2) // up by a row: clips 3 and 4 come on screen above them
+        grid.performScrollToIndex(3) // up by a row: clips 3 and 4 come on screen above them
         settle()
 
         assertEquals(lower, running)
@@ -499,6 +499,7 @@ class ClipLoopsTest {
     fun `in similar copies the best copy of each group moves, the first two play their first 10 seconds and the copies keep their frame`() = bestCopiesMove(Category.NEAR_DUPLICATE)
 
     @Test
+    @Config(qualifiers = "w320dp-h1200dp") // two copies to a row: the third group is further down
     fun `in takes the longest take of each group moves`() {
         fun take(group: Int, n: Int, length: Long) = ReviewItem(MediaRef("/sdcard/DCIM/Camera/take$group-$n.mp4", 2_000_000, 0, MediaType.VIDEO), suggestTrash = false, isCandidate = true, durationMs = length, pixels = FULL_HD)
         val takes = (1..4).map { ReviewGroup("t$it", listOf(take(it, 1, 2_000), take(it, 2, 9_000), take(it, 3, 5_000))) }
@@ -684,11 +685,11 @@ class ClipLoopsTest {
 
     @Test
     @Config(qualifiers = "w800dp-h1280dp")
-    fun `video copies keep their columns of at least 110 dp`() {
+    fun `video copies keep their adaptive columns of at least 136 dp`() {
         show(copies(8), category = Category.EXACT_DUPLICATE)
 
-        // 800 dp in 7 columns of at least 110 dp, where 4 columns would be 200 dp wide. The test screen is at 1 px a dp.
-        val width = compose.onNodeWithContentDescription("best1.mp4", substring = true).fetchSemanticsNode().boundsInRoot.width
-        assertTrue("$width", width in 110f..120f)
+        // 800 dp less the margins in 5 columns of at least 136 dp. The test screen is at 1 px a dp.
+        val width = compose.onAllNodesWithContentDescription("Best copy", substring = true)[0].fetchSemanticsNode().boundsInRoot.width
+        assertTrue("$width", width in 148f..153f)
     }
 }

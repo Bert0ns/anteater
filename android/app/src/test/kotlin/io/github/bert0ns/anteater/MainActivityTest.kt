@@ -4,10 +4,14 @@ import android.Manifest
 import android.content.Context
 import android.os.Looper
 import android.provider.Settings
+import android.text.format.Formatter
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -15,6 +19,7 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.ReviewState
 import io.github.bert0ns.anteater.ui.ReviewViewModel
@@ -27,11 +32,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
@@ -208,6 +215,66 @@ class MainActivityTest {
 
             assertEquals(Screen.Settings, recreated.state.value.screen)
         }
+    }
+
+    /** A review of more blurry photos than one page, open on a phone's screen, with its first photo kept. */
+    private fun reviewWithAMark(act: (ActivityController<MainActivity>, ReviewViewModel) -> Unit) {
+        RuntimeEnvironment.setQualifiers("w412dp-h915dp")
+        runBlocking {
+            for (i in 1..PAGE_SIZE + 2) {
+                // Sizes apart, so a screen reader tells one photo from another.
+                val photo = MediaRef("/sdcard/blurry$i.jpg", i * 1_000L, 1L)
+                app.index.record(photo)
+                app.index.setSignals(photo.path, "blur", 1, listOf(Signal("blur", 1, Category.BLURRY, 0.9f)))
+            }
+        }
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val model = controller.get().model
+            model.open(Category.BLURRY)
+            settle(model) { it.page.isNotEmpty() }
+            model.toggle(model.state.value.page.first().images.first().image)
+            settle(model) { it.marked.size == PAGE_SIZE - 1 }
+            compose.waitForIdle()
+            act(controller, model)
+        }
+    }
+
+    /** The Fold opens, then turns, then closes. */
+    private fun foldAndTurn(controller: ActivityController<MainActivity>, after: () -> Unit) {
+        for (qualifiers in listOf("w748dp-h832dp", "w832dp-h748dp", "w412dp-h915dp")) {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            controller.configurationChange()
+            controller.visible()
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.waitForIdle()
+            after()
+        }
+    }
+
+    @Test
+    fun `the marks and the page of a review stay as the Fold opens, turns and closes`() = reviewWithAMark { controller, _ ->
+        val before = controller.get().model.state.value
+
+        foldAndTurn(controller) {
+            val after = controller.get().model
+            settle(after)
+            assertEquals(before.marked, after.state.value.marked)
+            assertEquals(before.page, after.state.value.page)
+            compose.onNodeWithText("Trash ${PAGE_SIZE - 1}, keep 1").assertExists()
+            compose.onNodeWithText("Page 1 of 2 · ${PAGE_SIZE + 2} photos").assertExists()
+        }
+    }
+
+    @Test
+    @Ignore("The activity is recreated until it handles configuration changes itself (#729). Run it after that lands.")
+    fun `the scroll of a review stays as the Fold opens, turns and closes`() = reviewWithAMark { controller, model ->
+        val photo = model.state.value.page[30].images.first().image
+        val described = hasContentDescription(". ${Formatter.formatShortFileSize(app, photo.size)}. ", substring = true)
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(31)
+        compose.onNode(described).assertIsDisplayed()
+
+        foldAndTurn(controller) { compose.onNode(described).assertIsDisplayed() }
     }
 
     private fun tapped(destination: Destination) = shadowOf(MainActivity.opening(app, destination)).savedIntent

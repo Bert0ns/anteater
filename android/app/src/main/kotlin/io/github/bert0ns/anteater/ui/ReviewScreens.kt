@@ -19,18 +19,22 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -41,8 +45,10 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
@@ -72,6 +78,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -92,6 +99,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -106,6 +114,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -117,14 +126,28 @@ import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.review.CategorySummary
-import io.github.bert0ns.anteater.review.FileItem
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
 import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.review.SINGLE_VIDEO_CATEGORIES
 import io.github.bert0ns.anteater.trash.TrashRetention
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import java.io.File
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** How long a new page ignores taps. */
+private const val PAGE_SETTLE_MILLIS = 500L
+
+/** From this font scale the copies of a group are two to a row. */
+private const val LARGE_TEXT = 1.3f
+
+private val MIN_TILE = 136.dp
+
+/** Beside the grid of a phone on its side, and the smaller tiles that give that grid five columns. */
+private val SIDE_WIDTH = 316.dp
+private val SIDE_MIN_TILE = 108.dp
 
 /** The category's name, which agrees with [mediaType] where a language needs it: Italian says "Inoltrate" of photos and "Inoltrati" of videos. */
 @Composable
@@ -232,31 +255,53 @@ private val ReviewOrder.title
     }
 
 /**
- * A thumbnail that is marked for the trash or kept. Tap toggles, a long press shows it full size.
- * A screen reader hears why the image is here and how it is marked, and gets both as actions too.
- * A video tile that moves, by [motion], plays its clip over its frame or shows its slideshow.
+ * A thumbnail that is marked for the trash or kept. Tap toggles; the expand mark and a long press show it full size.
+ * A screen reader hears why the image is here, or which copy of its group it is, and how it is marked, and gets both
+ * gestures as actions too. A video tile that moves, by [motion], plays its clip over its frame or shows its slideshow.
  */
 @Composable
-private fun Tile(item: ReviewItem, marked: Boolean, grouped: Boolean, motion: TileMotion, onTap: () -> Unit, onHold: () -> Unit) {
+private fun Tile(
+    item: ReviewItem,
+    marked: Boolean,
+    grouped: Boolean,
+    /** Its number among the copies of its group that are not the best one, and how many they are, from 1. */
+    copy: Pair<Int, Int>,
+    motion: TileMotion,
+    onTap: () -> Unit,
+    onHold: () -> Unit,
+) {
+    val video = item.image.mediaType == MediaType.VIDEO
     val state = stringResource(
         when {
-            marked -> R.string.selected_for_trash
-            item.isBest -> R.string.kept_best_copy
-            else -> R.string.kept
+            marked -> if (video) R.string.selected_for_trash_other else R.string.selected_for_trash
+            else -> if (video) R.string.kept_other else R.string.kept
         },
     )
-    val why = item.reasons.firstNotNullOfOrNull(::reasonOf)?.text() ?: File(item.image.path).name
-    val video = item.image.mediaType == MediaType.VIDEO
-    // A video's tile shows its length and size, so takes of one moment compare at a glance, and the description says them too.
-    val details = lengthAndSize(item.image.size, item.durationMs?.let(::formatLength))
-    val described = stringResource(R.string.tile_description, if (video) stringResource(R.string.tile_description, File(item.image.path).name, details) else why, state)
+    val size = Formatter.formatShortFileSize(LocalContext.current, item.image.size)
+    val length = item.durationMs?.let(::formatLength)
+    val locale = LocalConfiguration.current.locales[0]
+    // A copy compares by its resolution. The index has it for every photo a scan has read since it was kept.
+    val megapixels = item.pixels?.takeIf { grouped && !video }?.let { megapixelsText(it, locale) }
+    val spokenMegapixels = megapixels?.let { pluralStringResource(R.plurals.spoken_megapixels, if (it == "1") 1 else 2, it) }
+    val what = when {
+        !grouped && video -> stringResource(R.string.tile_description, File(item.image.path).name, lengthAndSize(item.image.size, length))
+        !grouped -> stringResource(R.string.tile_description, item.reasons.firstNotNullOfOrNull(::reasonOf)?.text() ?: File(item.image.path).name, size)
+        else -> listOfNotNull(
+            if (item.isBest) stringResource(R.string.tile_best_copy) else stringResource(R.string.tile_copy, copy.first, copy.second),
+            spokenMegapixels,
+            length.takeIf { video },
+            size,
+        ).joinToString(", ")
+    }
+    val described = stringResource(R.string.tile_description, what, state)
     // The tile's own description hides the heart's from a screen reader, so it says it too.
     val favorite = stringResource(if (video) R.string.favorite_video else R.string.favorite)
     val description = if (item.isFavorite) stringResource(R.string.tile_description, described, favorite) else described
     val toggle = stringResource(if (marked) R.string.action_keep else R.string.action_trash)
     val open = stringResource(R.string.action_open_full_size)
     Box(
-        Modifier.aspectRatio(1f).padding(Spacing.tile / 2).clip(TileShape)
+        // Copies of a video are wider than tall, as most videos are, so two of them fit a phone's width.
+        Modifier.aspectRatio(if (grouped && video) 4f / 3 else 1f).clip(TileShape)
             .combinedClickable(onClick = onTap, onClickLabel = toggle, onLongClick = onHold, onLongClickLabel = open)
             .semantics {
                 contentDescription = description
@@ -296,7 +341,7 @@ private fun Tile(item: ReviewItem, marked: Boolean, grouped: Boolean, motion: Ti
         } else if (checked) {
             KeptMark(corner)
         }
-        if (item.isBest || item.isFavorite) {
+        if (item.isBest || item.isFavorite || (video && length != null)) {
             // Stops short of the bin or the check, when the tile has one.
             FlowRow(
                 Modifier.align(Alignment.TopStart).padding(start = MarkInset, top = MarkInset, end = if (marked || checked) 36.dp else MarkInset),
@@ -304,11 +349,23 @@ private fun Tile(item: ReviewItem, marked: Boolean, grouped: Boolean, motion: Ti
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 if (item.isBest) BestLabel(check = !marked)
+                if (video && length != null) LengthLabel(length)
                 if (item.isFavorite) FavoriteHeart(description = favorite)
             }
         }
-        if (video) PhotoLabel(details, Modifier.align(Alignment.BottomStart).padding(MarkInset).clearAndSetSemantics {})
+        // The description says what the labels say.
+        val label = if (video) size else size.takeIf { grouped }?.let { listOfNotNull(megapixels?.let { "$it MP" }, it).joinToString("\n") }
+        if (label != null) {
+            PhotoLabel(label, Modifier.align(Alignment.BottomStart).padding(MarkInset).padding(end = 34.dp).clearAndSetSemantics {})
+        }
+        ExpandMark(onHold, Modifier.align(Alignment.BottomEnd))
     }
+}
+
+/** A resolution in megapixels, "12", or "0.3" under one. */
+private fun megapixelsText(pixels: Long, locale: Locale): String {
+    val megapixels = pixels / 1_000_000.0
+    return if (megapixels >= 1) megapixels.roundToInt().toString() else String.format(locale, "%.1f", megapixels)
 }
 
 /**
@@ -328,7 +385,8 @@ internal fun movingTiles(category: Category, page: List<ReviewGroup>): List<Move
 @Composable
 fun CategoryScreen(
     page: List<ReviewGroup>,
-    remaining: Int,
+    /** Candidates of the category, for the header. */
+    total: Int,
     marked: Set<String>,
     grouped: Boolean,
     onToggle: (MediaRef) -> Unit,
@@ -337,7 +395,7 @@ fun CategoryScreen(
     /** Gets the ids of the groups on screen, so a skip is of what the user saw. */
     onSkip: (Set<String>) -> Unit,
     modifier: Modifier = Modifier,
-    /** Shown right above the button, which a snackbar at the bottom of the screen would cover. */
+    /** Shown over the bottom of the grid, so it never covers the buttons. */
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     onExcludeFolder: (MediaRef) -> Unit = {},
     /** Makes the image a gallery favourite, or takes the mark off, from the full size view. */
@@ -348,12 +406,18 @@ fun CategoryScreen(
     loading: Boolean = false,
     /** What the page holds: the texts say "images" or "videos". */
     mediaType: MediaType = MediaType.IMAGE,
-    /** The category on screen, which says which video tiles move (#457). */
+    /** The category on screen, which gives the title and the hint and says which video tiles move (#457). */
     category: Category? = null,
     /** False while the phone is hot or in battery saver: the tiles that would play show the slideshow instead. */
     canPlay: Boolean = true,
-    /** Goes up when a page was applied, so the next one is told apart from the same page read again. */
+    /** Goes up when a page was applied or undone, so the next one is told apart from the same page read again. */
     pageTurn: Int = 0,
+    pageNumber: Int = 1,
+    pageCount: Int = 1,
+    onBack: () -> Unit = {},
+    onReviewOrder: (ReviewOrder) -> Unit = {},
+    /** Takes the marks off the photos of a group. */
+    onKeepAll: (Set<String>) -> Unit = {},
 ) {
     val videos = mediaType == MediaType.VIDEO
     // Files have no picture: rows and a full size view as in "Largest files".
@@ -363,6 +427,7 @@ fun CategoryScreen(
     val locale = LocalConfiguration.current.locales[0]
     val haptics = LocalHapticFeedback.current
     var askFavorites by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf(false) }
     var fullSize by remember { mutableStateOf<MediaRef?>(null) }
     // The video tiles' loops, whose players the full size view waits for.
     val loops = remember { LoopPlayers() }
@@ -373,8 +438,14 @@ fun CategoryScreen(
     }
     val toTrash = images.filter { it.image.path in marked }
     val favorites = toTrash.count { it.isFavorite }
-    // Candidates only, as the header counts: a group's best copy is there for comparison, and nobody chose to keep it.
-    val toKeepCount = if (grouped) images.count { it.isCandidate && it.image.path !in marked } else images.size - toTrash.size
+    // A second tap meant for the page that just went must not act on the one that took its place.
+    var settledTurn by remember { mutableIntStateOf(pageTurn) }
+    val settled = pageTurn == settledTurn
+    LaunchedEffect(pageTurn) {
+        if (pageTurn == settledTurn) return@LaunchedEffect
+        delay(PAGE_SETTLE_MILLIS)
+        settledTurn = pageTurn
+    }
     // The button with its counts, the 30 day trash and the Undo snackbar are the confirmation (D6). Only a favourite asks first.
     val apply = {
         haptics.performHapticFeedback((if (toTrash.isEmpty()) Haptic.KEEP else Haptic.TRASH).type)
@@ -383,122 +454,214 @@ fun CategoryScreen(
         playback?.stop()
         onApply(trashPaths, images.map { it.image.path }.toSet() - trashPaths)
     }
-    Column(modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            if (images.isNotEmpty()) {
-                // Candidates only: a group shows its best copy too, for comparison.
-                val shown = images.count { it.isCandidate }
-                val more = remaining > shown
-                val position = when {
-                    files -> if (more) R.plurals.page_more_files else R.plurals.page_last_files
-                    videos -> if (more) R.plurals.page_more_videos else R.plurals.page_last_videos
-                    else -> if (more) R.plurals.page_more else R.plurals.page_last
-                }
-                Text(pluralStringResource(position, remaining, shown, remaining), style = MaterialTheme.typography.titleSmall)
-            }
-            if (images.isEmpty()) {
-                val done = when {
-                    files -> R.string.review_done_files
-                    videos -> R.string.review_done_videos
-                    else -> R.string.review_done
-                }
-                Text(stringResource(done), style = MaterialTheme.typography.bodySmall)
-            } else if (images.none { it.suggestTrash && !it.isFavorite }) {
-                // Takes, or a group whose best copy is in the trash or a sticker: a tap marks, so "tap to keep" would be wrong.
-                val hint = when {
-                    files -> R.string.review_hint_unmarked_files
-                    videos -> R.string.review_hint_unmarked_videos
-                    else -> R.string.review_hint_unmarked
-                }
-                Text(stringResource(hint), style = MaterialTheme.typography.bodySmall)
-            } else if (files) {
-                Text(stringResource(R.string.review_hint_files), style = MaterialTheme.typography.bodySmall)
-            } else {
-                Text(stringResource(if (videos) R.string.review_hint_videos else R.string.review_hint) + " " + stringResource(R.string.review_hint_gestures), style = MaterialTheme.typography.bodySmall)
-            }
+    // Candidates only: a group shows its best copy too, for comparison.
+    val candidates = images.filter { it.isCandidate }
+    val subtitle = if (images.isEmpty()) {
+        null
+    } else {
+        val noun = when {
+            // The shots of a burst and the takes of a moment are not copies of one another.
+            grouped && category != Category.BURST && category != Category.TAKES -> R.plurals.review_copies
+            mediaType == MediaType.AUDIO -> R.plurals.review_audio
+            files -> R.plurals.review_files
+            videos -> R.plurals.review_videos
+            else -> R.plurals.review_photos
         }
-        // A new grouping reorders the page: start at its top instead of in the middle of it.
-        val grid = rememberLazyGridState()
-        LaunchedEffect(reviewOrder, pageTurn) { grid.scrollToItem(0) }
-        // So does the next page, or its first groups, already marked, would sit above the screen (#704): the one after an apply,
-        // which can still hold a group of the last, and any page with other groups. One that only lost some keeps its place.
-        val groups = page.map { it.id }.toSet()
-        var shownGroups by remember { mutableStateOf(groups) }
-        LaunchedEffect(groups) {
-            if (groups.none { it in shownGroups }) grid.scrollToItem(0)
-            shownGroups = groups
+        val size = Formatter.formatShortFileSize(LocalContext.current, candidates.sumOf { it.image.size })
+        when {
+            pageCount > 1 -> stringResource(R.string.scan_joined, stringResource(R.string.review_page, pageNumber, pageCount), pluralStringResource(noun, total, total))
+            grouped -> stringResource(
+                R.string.scan_joined,
+                stringResource(R.string.review_in_groups, pluralStringResource(noun, candidates.size, candidates.size), pluralStringResource(R.plurals.review_groups, page.size, page.size)),
+                size,
+            )
+            else -> stringResource(R.string.scan_joined, pluralStringResource(noun, candidates.size, candidates.size), size)
         }
-        val movers = remember(page, category, videos) { if (videos && category != null) movingTiles(category, page) else emptyList() }
-        val motion = rememberTileMotion(grid, movers, fullSize != null, canPlay, loops)
-        val columns = when {
-            files -> GridCells.Fixed(1)
-            videos && category in SINGLE_VIDEO_CATEGORIES -> videoColumns()
-            else -> GridCells.Adaptive(110.dp)
-        }
-        LazyVerticalGrid(columns, Modifier.weight(1f), grid) {
-            for ((position, group) in page.withIndex()) {
-                if (group.date != null && group.date != page.getOrNull(position - 1)?.date) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "date-${group.id}") {
-                        Text(
-                            reviewOrder.label(group.date, locale),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            // At the text margin of the header above, not at the edge of the tiles.
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-                if (grouped) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "header-${group.id}") {
-                        Column {
-                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                            if (group.hasExcludedCopy) {
-                                Text(stringResource(R.string.excluded_copy), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
-                            }
-                            if (group.hasTrashedBestCopy) {
-                                Text(stringResource(R.string.trashed_best_copy), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
-                            }
-                            if (group.hasHiddenBestCopy) {
-                                Text(stringResource(R.string.hidden_best_copy), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
-                            }
-                        }
-                    }
-                }
-                items(group.images, key = { it.image.path }) { item ->
-                    val onTap = {
-                        haptics.performHapticFeedback(Haptic.TICK.type)
-                        onToggle(item.image)
-                    }
-                    if (playback != null) {
-                        val reason = item.reasons.firstNotNullOfOrNull(::reasonOf)?.text()
-                        AudioRow(item.image, item.durationMs, item.image.path in marked, playback, reason, onToggle = onTap) {
-                            playback.stop()
-                            fullSize = item.image
-                        }
-                    } else if (files) {
-                        val reason = item.reasons.firstNotNullOfOrNull(::reasonOf)?.text()
-                        FileRow(FileItem(item.image, fileKind(item.image.path)), item.image.path in marked, reason, onTap, onHold = { fullSize = item.image })
-                    } else {
-                        Tile(item, item.image.path in marked, grouped, motion, onTap, onHold = { fullSize = item.image })
-                    }
-                }
-            }
-        }
-        AppSnackbarHost(snackbar)
-        if (playback != null) AudioMiniPlayer(playback)
+    }
+    // Takes, or a group whose best copy is in the trash or a sticker, have nothing marked: a tap marks.
+    val hint = reviewHint(category, mediaType, nothingMarked = images.none { it.suggestTrash && !it.isFavorite })
+    // A new grouping reorders the page: start at its top instead of in the middle of it.
+    val grid = rememberLazyGridState()
+    LaunchedEffect(reviewOrder, pageTurn) { grid.scrollToItem(0) }
+    // So does the next page, or its first groups, already marked, would sit above the screen (#704): the one after an apply,
+    // which can still hold a group of the last, and any page with other groups. One that only lost some keeps its place.
+    val groups = page.map { it.id }.toSet()
+    var shownGroups by remember { mutableStateOf(groups) }
+    LaunchedEffect(groups) {
+        if (groups.none { it in shownGroups }) grid.scrollToItem(0)
+        shownGroups = groups
+    }
+    val movers = remember(page, category, videos) { if (videos && category != null) movingTiles(category, page) else emptyList() }
+    val motion = rememberTileMotion(grid, movers, fullSize != null, canPlay, loops)
+
+    val header: @Composable () -> Unit = {
+        ReviewHeader(
+            title = category?.let { categoryName(it, mediaType) },
+            subtitle = subtitle,
+            pageNumber = pageNumber,
+            pageCount = if (images.isEmpty()) 1 else pageCount,
+            pageTurn = pageTurn,
+            onBack = onBack,
+            onInfo = if (images.isEmpty()) null else ({ info = true }),
+            sortMenu = {
+                // A file category is already largest first, and a file has no capture date to group by.
+                if (!files && category != null) ReviewOrderMenu(reviewOrder, ReviewOrder.optionsFor(category), onSelect = onReviewOrder)
+            },
+        )
+    }
+    val hintText: @Composable (Modifier) -> Unit = { textModifier ->
+        Text(hint, textModifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    // The line of text at the edges of the rows, which have no margin of their own.
+    val textMargin = if (files) Modifier.padding(horizontal = Spacing.margin) else Modifier
+    val actions: @Composable () -> Unit = {
         if (images.isNotEmpty()) {
             val skip = {
-                haptics.performHapticFeedback(Haptic.TICK.type)
-                playback?.stop()
-                onSkip(page.map { it.id }.toSet())
+                if (settled) {
+                    haptics.performHapticFeedback(Haptic.TICK.type)
+                    playback?.stop()
+                    onSkip(groups)
+                }
             }
             ActionBar(
                 listOf(
-                    PageAction(stringResource(R.string.apply, toTrash.size, toKeepCount), bin = true, enabled = !loading) { if (favorites > 0) askFavorites = true else apply() },
+                    PageAction(stringResource(R.string.apply, toTrash.size, images.size - toTrash.size), bin = true, enabled = !loading) {
+                        if (settled) {
+                            if (favorites > 0) askFavorites = true else apply()
+                        }
+                    },
                     PageAction(stringResource(R.string.skip), ActionStyle.OTHER, onClick = skip),
                 ),
             )
         }
+    }
+    // The grid, with the snackbar over its end and the player under it. [width] is what the grid gets.
+    val content: @Composable ColumnScope.(width: Dp, minTile: Dp, hintInGrid: Boolean) -> Unit = { width, minTile, hintInGrid ->
+        val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
+        val fit = adaptiveColumns(width, minTile)
+        // Three cells of a phone cannot be shared by two copies, so groups there have six: two copies take half each.
+        val sixths = grouped && !files && fit <= 3
+        val columns = when {
+            files -> GridCells.Fixed(1)
+            videos && category in SINGLE_VIDEO_CATEGORIES -> videoColumns()
+            sixths -> GridCells.Fixed(6)
+            else -> GridCells.Fixed(fit)
+        }
+        val gap = if (files) 0.dp else Spacing.tile
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyVerticalGrid(
+                columns,
+                Modifier.fillMaxSize(),
+                grid,
+                contentPadding = PaddingValues(horizontal = if (files) 0.dp else Spacing.margin),
+                verticalArrangement = Arrangement.spacedBy(gap),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                if (images.isEmpty()) {
+                    val done = when {
+                        files -> R.string.review_done_files
+                        videos -> R.string.review_done_videos
+                        else -> R.string.review_done
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "done") {
+                        Text(stringResource(done), textMargin, style = MaterialTheme.typography.bodyMedium)
+                    }
+                } else if (hintInGrid && pageNumber == 1) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "hint") { hintText(textMargin) }
+                }
+                for ((position, group) in page.withIndex()) {
+                    if (group.date != null && group.date != page.getOrNull(position - 1)?.date) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "date-${group.id}") {
+                            Text(
+                                reviewOrder.label(group.date, locale),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = textMargin.padding(vertical = 8.dp),
+                            )
+                        }
+                    }
+                    if (grouped) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "header-${group.id}") {
+                            Column(textMargin.padding(top = 8.dp)) {
+                                val note: @Composable (Int) -> Unit = { Text(stringResource(it), style = MaterialTheme.typography.labelSmall) }
+                                if (group.hasExcludedCopy) note(R.string.excluded_copy)
+                                if (group.hasTrashedBestCopy) note(R.string.trashed_best_copy)
+                                if (group.hasHiddenBestCopy) note(R.string.hidden_best_copy)
+                                val paths = group.images.map { it.image.path }.toSet()
+                                GroupHeader(group, category, mediaType, markedCount = paths.count { it in marked }) {
+                                    if (settled) {
+                                        haptics.performHapticFeedback(Haptic.TICK.type)
+                                        onKeepAll(paths)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val copies = group.images.filterNot { it.isBest }
+                    val span = when {
+                        !sixths -> 1
+                        group.images.size == 2 || videos || largeText -> 3
+                        else -> 2
+                    }
+                    items(group.images, key = { it.image.path }, span = { GridItemSpan(span) }) { item ->
+                        val onTap = {
+                            if (settled) {
+                                haptics.performHapticFeedback(Haptic.TICK.type)
+                                onToggle(item.image)
+                            }
+                        }
+                        val onOpen = {
+                            if (settled) {
+                                playback?.stop()
+                                fullSize = item.image
+                            }
+                        }
+                        if (files) {
+                            CategoryRow(item, item.image.path in marked, playback, onTap, onOpen)
+                        } else {
+                            val copy = copies.indexOf(item) + 1 to copies.size
+                            Tile(item, item.image.path in marked, grouped, copy, motion, onTap, onOpen)
+                        }
+                    }
+                }
+            }
+            AppSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
+        if (playback != null) {
+            AudioMiniPlayer(playback, Modifier.padding(horizontal = Spacing.margin, vertical = Spacing.card).clip(MaterialTheme.shapes.medium), color = LocalPalette.current.card)
+        }
+    }
+
+    val detailWidth = LocalDetailTargetWidth.current
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // A phone on its side is too low for a header over the grid: what is around the grid goes beside it.
+        if (maxWidth >= 600.dp && maxHeight < 480.dp) {
+            val gridWidth = maxWidth - SIDE_WIDTH
+            Row {
+                Column(Modifier.width(SIDE_WIDTH).fillMaxHeight()) {
+                    header()
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.margin)) {
+                        if (images.isNotEmpty() && pageNumber == 1) hintText(Modifier)
+                    }
+                    actions()
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()) { content(gridWidth, SIDE_MIN_TILE, false) }
+            }
+        } else {
+            val gridWidth = if (detailWidth != Dp.Unspecified) detailWidth else maxWidth
+            Column {
+                header()
+                content(gridWidth, MIN_TILE, true)
+                actions()
+            }
+        }
+    }
+    if (info && images.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { info = false },
+            text = { Text(hint) },
+            confirmButton = { TextButton({ info = false }) { Text(stringResource(R.string.close)) } },
+        )
     }
     // A favourite was marked on purpose, by a tap, but trashing one is never a surprise.
     if (askFavorites && favorites > 0) {
