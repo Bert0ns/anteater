@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Looper
 import android.provider.MediaStore
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -22,6 +24,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.sources.FakeFavoriteMedia
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
@@ -182,6 +185,35 @@ class FoldMainActivityTest {
             compose.onNodeWithText("Trash 35, keep 1").assertIsDisplayed()
             val scrollAfter = compose.onAllNodes(hasScrollAction())[0].fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
             assertTrue("scroll position should survive unfold/rotate/close ($scrollAfter)", scrollAfter > 0f)
+        }
+    }
+
+    @Test
+    fun `a later review page and its marks stay as the Fold opens, turns and closes and the phone turns`() {
+        seedBlurry(PAGE_SIZE + 30)
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val model = controller.get().model
+            await("home categories") { compose.onAllNodesWithText("Blurry").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Blurry").performClick()
+            await("first page") { compose.onAllNodesWithText("Trash $PAGE_SIZE, keep 0").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Skip").performClick()
+            await("second page") { compose.onAllNodesWithText("Trash 30, keep 0").fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodesWithContentDescription("Marked for the trash", substring = true)[0].performClick()
+            await("mark changed") { compose.onAllNodesWithText("Trash 29, keep 1").fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodes(hasScrollAction())[0].performTouchInput { swipeUp(startY = height * 0.85f, endY = height * 0.15f, durationMillis = 120) }
+            compose.waitForIdle()
+            val marked = model.state.value.marked
+
+            // The last but one is a phone on its side, where the header and the buttons stand beside the grid.
+            for ((width, height) in listOf(750 to 832, 832 to 750, 411 to 960, 960 to 411, 411 to 960)) {
+                changeSize(controller, width, height)
+                assertEquals(marked, model.state.value.marked)
+                compose.onNodeWithText("Page 2 of 2 · ${PAGE_SIZE + 30} photos").assertIsDisplayed()
+                compose.onNodeWithText("Trash 29, keep 1").assertIsDisplayed()
+                val scroll = compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) }
+                assertTrue("the grid keeps its place at $width x $height", scroll.any { it.value() > 0f })
+            }
         }
     }
 

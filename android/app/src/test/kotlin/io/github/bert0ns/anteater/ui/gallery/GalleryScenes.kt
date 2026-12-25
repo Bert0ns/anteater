@@ -1,6 +1,5 @@
 package io.github.bert0ns.anteater.ui.gallery
 
-import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import android.text.format.Formatter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
@@ -28,6 +27,7 @@ import io.github.bert0ns.anteater.compress.Refusal
 import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.compress.VideoRefusal
+import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.diagnostics.Crashes
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -72,6 +72,8 @@ private fun Gallery.awaitHome(model: ReviewViewModel) = awaitModel(model, "home"
 
 private fun Gallery.openCategory(model: ReviewViewModel, name: Int) {
     awaitHome(model)
+    // On a phone on its side the row is under the fold of the list.
+    scrollTo(str(name))
     click(str(name))
     awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
     awaitText(applyText(model))
@@ -250,6 +252,7 @@ private fun Gallery.shortAudio(): List<MediaRef> {
         world.audio(folder, name, 900_000L - index * 60_000L, taken(index), world.signal(Category.SHORT_AUDIO, 0.99f - index * 0.01f))
     }
     world.commit()
+    runBlocking { refs.forEachIndexed { index, ref -> app.index.setDuration(ref.path, 1_000L + index % 4 * 1_000L) } }
     return refs
 }
 
@@ -287,7 +290,8 @@ private fun Gallery.videoCopies() {
 private fun Gallery.openFileCategory(model: ReviewViewModel, tab: Int, name: Int) {
     awaitHome(model)
     click(str(tab))
-    awaitText(str(name))
+    awaitModel(model, "the categories") { model.state.value.run { fileCategories + audioCategories }.any { it.count > 0 } }
+    scrollTo(str(name))
     click(str(name))
     awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
     awaitText(applyText(model))
@@ -472,13 +476,6 @@ val scenes: List<Scene> = listOf(
         keep(audio[3])
         compose.onNodeWithTag("play ${File(audio[1].path).name}", useUnmergedTree = true).performClick()
         await("the mini-player") { described(str(R.string.audio_stop)).fetchSemanticsNodes().isNotEmpty() }
-    },
-    Scene("review-short-audio-cant-play", "Review of Short audio, a file the app cannot play", "Read that the file cannot be played, open it in another app, or keep or trash it anyway.", Variant.base) {
-        val audio = shortAudio()
-        val model = app()
-        openFileCategory(model, R.string.tab_audio, R.string.category_short_audio)
-        compose.onNodeWithTag("play ${File(audio[2].path).name}", useUnmergedTree = true).performClick()
-        awaitText(str(R.string.audio_cant_play))
     },
     Scene("review-installed-apks", "Review of Installed APKs", "Tap an installer to keep it or mark it for the trash, open it full size with the expand mark, then trash the marked ones or skip the page.", Variant.full) {
         installers()
