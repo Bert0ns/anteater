@@ -126,7 +126,7 @@ import java.time.LocalTime
 import kotlin.math.roundToInt
 
 @Composable
-private fun CompressionLevel.title() = stringResource(
+internal fun CompressionLevel.title() = stringResource(
     when (this) {
         CompressionLevel.HIGH -> R.string.compress_level_high
         CompressionLevel.BALANCED -> R.string.compress_level_balanced
@@ -136,7 +136,7 @@ private fun CompressionLevel.title() = stringResource(
 
 /** "JPEG 90, full resolution": the numbers come from the level, so the text cannot drift from what is done. */
 @Composable
-private fun CompressionLevel.detail(): String {
+internal fun CompressionLevel.detail(): String {
     val limit = maxPixels ?: return stringResource(R.string.compress_level_detail_full, quality)
     return stringResource(R.string.compress_level_detail_limit, quality, (limit / 1_000_000).toInt())
 }
@@ -661,10 +661,10 @@ private fun CompressTile(
 
 /** The resolution cap's name: "1080p", or "Original" for no cap. */
 @Composable
-private fun ResolutionCap.title() = shortSide?.let { stringResource(R.string.compress_resolution_p, it) } ?: stringResource(R.string.compress_resolution_original)
+internal fun ResolutionCap.title() = shortSide?.let { stringResource(R.string.compress_resolution_p, it) } ?: stringResource(R.string.compress_resolution_original)
 
 @Composable
-private fun FrameRateCap.title() = stringResource(R.string.compress_frame_rate_fps, fps)
+internal fun FrameRateCap.title() = stringResource(R.string.compress_frame_rate_fps, fps)
 
 /**
  * The Videos tab: the two caps, and the videos worth compressing under them, largest first, in the tiles and the full size
@@ -797,14 +797,7 @@ private fun VideoSummaryDialog(state: CompressState, busy: Boolean, actions: Vid
                     Text(stringResource(R.string.compress_video_summary_caps), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(R.string.compress_video_summary_time), style = MaterialTheme.typography.bodyMedium)
                     if (hdr > 0) Text(pluralStringResource(R.plurals.compress_video_hdr_kept, hdr, hdr), style = MaterialTheme.typography.bodyMedium)
-                    if (skips.total > 0) {
-                        Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(pluralStringResource(R.plurals.compress_video_skipped_title, skips.total, skips.total), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-                            if (skips.pq > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_pq, skips.pq, skips.pq), style = MaterialTheme.typography.bodyMedium)
-                            if (skips.noHdrEncoder > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_no_hdr_encoder, skips.noHdrEncoder, skips.noHdrEncoder), style = MaterialTheme.typography.bodyMedium)
-                            if (skips.belowMargin > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_below_margin, skips.belowMargin, skips.belowMargin), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
+                    if (skips.total > 0) VideoSkipped(skips)
                     VideoLossWarning(slowMotion, state.retentionDays)
                 }
                 Buttons(Modifier.readableWidth().padding(16.dp)) {
@@ -821,9 +814,20 @@ private fun VideoSummaryDialog(state: CompressState, busy: Boolean, actions: Vid
     }
 }
 
+/** The videos of the selection a batch leaves as they are, and why (§9). */
+@Composable
+internal fun VideoSkipped(skips: VideoSkips) {
+    Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(pluralStringResource(R.plurals.compress_video_skipped_title, skips.total, skips.total), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+        if (skips.pq > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_pq, skips.pq, skips.pq), style = MaterialTheme.typography.bodyMedium)
+        if (skips.noHdrEncoder > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_no_hdr_encoder, skips.noHdrEncoder, skips.noHdrEncoder), style = MaterialTheme.typography.bodyMedium)
+        if (skips.belowMargin > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_below_margin, skips.belowMargin, skips.belowMargin), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
 /** What a video's copy loses (§9): red with a warning only when a slow motion video is among them, as the photos' box is for their real losses. */
 @Composable
-private fun VideoLossWarning(slowMotion: Int, retentionDays: Int) {
+internal fun VideoLossWarning(slowMotion: Int, retentionDays: Int) {
     val color = if (slowMotion == 0) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error
     Column(Modifier.fillMaxWidth().border(1.dp, color, MaterialTheme.shapes.medium).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -865,20 +869,28 @@ private fun BatchProgress(batch: BatchState, progress: ScanProgress?, onPause: (
     }
 }
 
+@Composable
+private fun CompressScheduleButton(onSchedule: (BatchSchedule) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    TextButton({ open = true }) { Text(stringResource(R.string.scan_schedule)) }
+    if (open) CompressScheduleSheet({ open = false }, onSchedule)
+}
+
 /**
- * "Schedule" with the scan's sheet, titled for a compression: the batch, or its resume, starts after the time picked
+ * The scan's sheet of "Schedule", titled for a compression: the batch, or its resume, starts after the time picked
  * (docs/design.md §9). Then the system asks for the battery exemption if the app lacks it. The batch is scheduled whatever
  * the user answers.
  */
 @Composable
-private fun CompressScheduleButton(onSchedule: (BatchSchedule) -> Unit) {
+internal fun CompressScheduleSheet(onClose: () -> Unit, onSchedule: (BatchSchedule) -> Unit) {
     val context = LocalContext.current
     val exempt = batteryExempt()
     val hint = stringResource(R.string.compress_schedule_hint)
-    ScheduleButton(
+    ScheduleSheet(
         stringResource(R.string.compress_schedule_title),
         if (exempt) hint else "$hint\n\n${stringResource(R.string.compress_schedule_battery)}",
         stringResource(R.string.compress_schedule_confirm),
+        onClose = onClose,
     ) { at, charging ->
         onSchedule(BatchSchedule(at, charging))
         if (!exempt) askBatteryExemption(context)
@@ -1033,7 +1045,7 @@ private fun SummaryDialog(summary: Summary, state: CompressState, busy: Boolean,
 
 /** Why the previews do not come while a batch runs or waits: they are made once the queue stops (#580). */
 @Composable
-private fun PreviewsWait() = Text(stringResource(R.string.compress_previews_wait), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+internal fun PreviewsWait() = Text(stringResource(R.string.compress_previews_wait), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 
 /** The original and a real compression of it at the chosen level, under one draggable line, for each photo the summary compares. */
 @Composable
@@ -1096,7 +1108,7 @@ internal fun zoomLabel(zoom: Zoom) = stringResource(R.string.compress_zoom, (zoo
  * neutral, and red with a warning only when a loss is listed.
  */
 @Composable
-private fun LossWarning(state: CompressState, counts: LossCounts) {
+internal fun LossWarning(state: CompressState, counts: LossCounts) {
     val losses = listOf(
         counts.reEdit to R.plurals.compress_loss_re_edit,
         counts.depthMap to R.plurals.compress_loss_depth_map,

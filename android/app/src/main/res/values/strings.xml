@@ -1167,4 +1167,35 @@
     <string name="storage_queue_pause">Pause the compression</string>
     <string name="storage_queue_resume">Resume the compression</string>
     <string name="favorite_off_selected_photo">Unavailable while the photo is selected. Deselect it first.</string>
+
+    <!-- Compress on Storage: the compare page and the queue. -->
+    <string name="compare_hint_photos">Drag the line to compare. Pinch to zoom.</string>
+    <string name="compare_hint_videos">Three seconds of each video, before and after. Pinch to zoom.</string>
+    <string name="compare_hint_fold_photos">The zoom is the same on both photos.</string>
+    <string name="compare_hint_fold_videos">Three seconds of each video, before and after.</string>
+    <string name="compare_compressed_photo">Compressed</string>
+    <string name="compare_compressed_video">Compressed</string>
+    <string name="compare_photo_facts">%1$s \u00B7 %2$d MP</string>
+    <string name="compare_video_facts">%1$s \u00B7 %2$dp \u00B7 %3$d fps</string>
+    <string name="compare_video_facts_about">about %1$s \u00B7 %2$dp \u00B7 %3$d fps</string>
+    <string name="compare_sizes">%1$s \u2192 %2$s</string>
+    <string name="compare_sizes_description">%1$s now, about %2$s compressed</string>
+    <string name="compare_saving_limit">Saves about %1$s. Up to %2$d MP.</string>
+    <string name="compare_saving_full">Saves about %1$s. Full resolution.</string>
+    <string name="compare_saving_videos">Saves about %1$s. It is an estimate, from each video\'s bitrate.</string>
+    <string name="compare_resolution_max">Resolution, at most</string>
+    <string name="compare_frame_rate_max">Frame rate, at most</string>
+    <string name="compare_frame_rate_max_short">Frames, at most</string>
+    <plurals name="compare_photos_stay">
+        <item quantity="one">%d photo stays as it is</item>
+        <item quantity="other">%d photos stay as they are</item>
+    </plurals>
+    <plurals name="compare_photos_stay_compressed">
+        <item quantity="one">%d was already compressed at this level or a smaller one</item>
+        <item quantity="other">%d were already compressed at this level or a smaller one</item>
+    </plurals>
+    <plurals name="compare_photos_stay_no_saving">
+        <item quantity="one">%d would not get smaller</item>
+        <item quantity="other">%d would not get smaller</item>
+    </plurals>
 </resources>
