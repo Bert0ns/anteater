@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -91,15 +92,35 @@ class CategoryScreenTest {
     private val page = images.map { ReviewGroup(it.path, listOf(ReviewItem(it, suggestTrash = true, isCandidate = true))) }
 
     @Test
-    fun `category list shows candidate count and opens on tap`() {
+    fun `Clean screen shows candidate count and opens on tap`() {
         var opened: Category? = null
         val categories = listOf(CategorySummary(Category.BLURRY, 3, hasDetector = true, bytes = 3_000_000))
         compose.setContent {
-            CategoryList(categories = categories, freeableBytes = 0, onOpen = { opened = it })
+            AnteaterTheme {
+                CleanScreen(
+                    state = ReviewState(cleanLoaded = true, categories = categories, freeableBytes = 3_000_000),
+                    progress = null,
+                    heat = null,
+                    compressing = false,
+                    scheduled = emptyList(),
+                    daily = null,
+                    openFold = false,
+                    onSelectTab = {},
+                    onOpenCategory = { cat, _ -> opened = cat },
+                    onScanImages = {},
+                    onScanVideos = {},
+                    onStopScan = {},
+                    onScheduleScan = { _, _, _ -> },
+                    onCancelSchedule = {},
+                    onToggleDaily = {},
+                    onChangeDaily = { _, _ -> },
+                    onOpenTrash = {},
+                    onTogglePanelFolded = {},
+                )
+            }
         }
 
-        compose.onNodeWithText("Blurry").assertExists()
-        compose.onNodeWithText("3 images · 3.0 MB").assertExists()
+        compose.onNodeWithText("Blurry").assertTextContains("3 photos").assertTextContains("3.0 MB")
         compose.onNodeWithText("Blurry").assertIsEnabled().performClick()
         assertEquals(Category.BLURRY, opened)
     }
@@ -209,63 +230,114 @@ class CategoryScreenTest {
     }
 
     @Test
-    fun `category list has no trash row`() {
+    fun `Clean screen has no trash summary row before cleaning`() {
         compose.setContent {
-            CategoryList(categories = listOf(CategorySummary(Category.BLURRY, 3, hasDetector = true)), freeableBytes = 0, onOpen = {})
+            AnteaterTheme {
+                CleanScreen(
+                    state = ReviewState(
+                        cleanLoaded = true,
+                        categories = listOf(CategorySummary(Category.BLURRY, 3, hasDetector = true, bytes = 3_000_000)),
+                        freeableBytes = 3_000_000,
+                    ),
+                    progress = null,
+                    heat = null,
+                    compressing = false,
+                    scheduled = emptyList(),
+                    daily = null,
+                    openFold = false,
+                    onSelectTab = {},
+                    onOpenCategory = { _, _ -> },
+                    onScanImages = {},
+                    onScanVideos = {},
+                    onStopScan = {},
+                    onScheduleScan = { _, _, _ -> },
+                    onCancelSchedule = {},
+                    onToggleDaily = {},
+                    onChangeDaily = { _, _ -> },
+                    onOpenTrash = {},
+                    onTogglePanelFolded = {},
+                )
+            }
         }
 
-        compose.onNodeWithText("Trash").assertDoesNotExist()
+        compose.onNodeWithText("in the trash", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun `category list says what the candidates can free in all, and nothing when there are none`() {
-        var freeable by mutableStateOf(2_000_000L)
+    fun `Clean screen says what the candidates can free in all, and shows nothing to clean when there are none`() {
+        var state by mutableStateOf(
+            ReviewState(
+                cleanLoaded = true,
+                categories = listOf(CategorySummary(Category.BLURRY, 3, hasDetector = true, bytes = 2_000_000), CategorySummary(Category.SCREENSHOT, 1, hasDetector = true, bytes = 1_000_000)),
+                freeableBytes = 3_000_000,
+            ),
+        )
         compose.setContent {
-            CategoryList(categories = listOf(CategorySummary(Category.BLURRY, 3, bytes = 3_000_000)), freeableBytes = freeable, onOpen = {})
+            AnteaterTheme {
+                CleanScreen(
+                    state = state,
+                    progress = null,
+                    heat = null,
+                    compressing = false,
+                    scheduled = emptyList(),
+                    daily = null,
+                    openFold = false,
+                    onSelectTab = {},
+                    onOpenCategory = { _, _ -> },
+                    onScanImages = {},
+                    onScanVideos = {},
+                    onStopScan = {},
+                    onScheduleScan = { _, _, _ -> },
+                    onCancelSchedule = {},
+                    onToggleDaily = {},
+                    onChangeDaily = { _, _ -> },
+                    onOpenTrash = {},
+                    onTogglePanelFolded = {},
+                )
+            }
         }
 
-        compose.onNodeWithText("Up to 2.0 MB can be freed").assertExists()
+        compose.onNodeWithText("3.0 MB").assertExists()
 
-        freeable = 0
-        compose.onNodeWithText("Up to 2.0 MB can be freed").assertDoesNotExist()
-        compose.onAllNodesWithText("Up to", substring = true).assertCountEquals(0)
+        state = ReviewState(cleanLoaded = true, categories = emptyList(), freeableBytes = 0)
+        compose.onNodeWithText("No photos left to clean").assertExists()
     }
 
     @Test
-    fun `category list shows no space for a category without candidates`() {
-        val categories = listOf(CategorySummary(Category.BLURRY, 0, hasDetector = true))
-        compose.setContent {
-            CategoryList(categories = categories, freeableBytes = 0, onOpen = {})
-        }
-
-        compose.onNodeWithText(" · ", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun `empty category shows zero images and opens nothing`() {
+    fun `Clean screen omits empty categories and categories without detectors`() {
         var opened: Category? = null
-        val categories = listOf(CategorySummary(Category.BLURRY, 0, hasDetector = true))
+        val categories = listOf(
+            CategorySummary(Category.BLURRY, 0, hasDetector = true),
+            CategorySummary(Category.NEAR_DUPLICATE, 0, hasDetector = false),
+        )
         compose.setContent {
-            CategoryList(categories = categories, freeableBytes = 0, onOpen = { opened = it })
+            AnteaterTheme {
+                CleanScreen(
+                    state = ReviewState(cleanLoaded = true, categories = categories, freeableBytes = 0),
+                    progress = null,
+                    heat = null,
+                    compressing = false,
+                    scheduled = emptyList(),
+                    daily = null,
+                    openFold = false,
+                    onSelectTab = {},
+                    onOpenCategory = { cat, _ -> opened = cat },
+                    onScanImages = {},
+                    onScanVideos = {},
+                    onStopScan = {},
+                    onScheduleScan = { _, _, _ -> },
+                    onCancelSchedule = {},
+                    onToggleDaily = {},
+                    onChangeDaily = { _, _ -> },
+                    onOpenTrash = {},
+                    onTogglePanelFolded = {},
+                )
+            }
         }
 
-        compose.onNodeWithText("Blurry").assertExists()
-        compose.onNodeWithText("0 images").assertExists()
-        compose.onNodeWithText("Blurry").assertIsNotEnabled()
-        assertNull(opened)
-    }
-
-    @Test
-    fun `category without detector shows coming soon and opens nothing`() {
-        var opened: Category? = null
-        val categories = listOf(CategorySummary(Category.NEAR_DUPLICATE, 0, hasDetector = false))
-        compose.setContent {
-            CategoryList(categories = categories, freeableBytes = 0, onOpen = { opened = it })
-        }
-
-        compose.onNodeWithText("Similar copies").assertExists()
-        compose.onNodeWithText("Coming soon").assertExists()
-        compose.onNodeWithText("Similar copies").assertIsNotEnabled()
+        compose.onNodeWithText("Blurry").assertDoesNotExist()
+        compose.onNodeWithText("Similar copies").assertDoesNotExist()
+        compose.onNodeWithText("No photos left to clean").assertExists()
         assertNull(opened)
     }
 

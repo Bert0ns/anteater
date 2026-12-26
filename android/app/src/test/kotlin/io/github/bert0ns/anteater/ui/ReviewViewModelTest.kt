@@ -1472,11 +1472,12 @@ class ReviewViewModelTest {
         model.selectCleanTab(CleanTab.PHOTOS)
         model.refresh()
         settle(model) { it.state.value.cleanTab == CleanTab.PHOTOS }
+        // The Files tab's label needs to know there are files; what "Largest files" holds by kind waits for that tab.
         assertEquals(emptyMap<FileKind, FileCount>(), model.state.value.fileSummary)
-        assertFalse(model.state.value.filesIndexed)
+        assertTrue(model.state.value.filesIndexed)
 
         model.selectCleanTab(CleanTab.FILES)
-        settle(model) { it.state.value.filesIndexed }
+        settle(model) { it.state.value.fileSummary.isNotEmpty() }
 
         assertEquals(mapOf(FileKind.DOCUMENT to FileCount(1, 10), FileKind.ARCHIVE to FileCount(1, 20)), model.state.value.fileSummary)
     }
@@ -2875,7 +2876,7 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `clean row order stays stable during a scan and re-sorts heaviest first after`() {
+    fun `clean rows keep their order while on screen, and are heaviest first again when the user comes back`() {
         runBlocking {
             val b = MediaRef("/sdcard/b1.jpg", 5_000, 1L)
             val s = MediaRef("/sdcard/s1.jpg", 2_000, 1L)
@@ -2884,23 +2885,24 @@ class ReviewViewModelTest {
             app.index.setSignals(s.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.9f)))
         }
         val model = ReviewViewModel(app)
-        model.refresh(scanning = true)
+        model.refresh()
         settle(model) { it.state.value.cleanCategoriesFor(CleanTab.PHOTOS).size == 2 }
         assertEquals(listOf(Category.BLURRY, Category.SCREENSHOT), model.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
 
-        // Screenshot grows heavier mid-scan: row order stays stable while scanning.
+        // Screenshot grows heavier mid-scan: no row moves, neither during the scan nor when it ends.
         runBlocking {
             val big = MediaRef("/sdcard/s2.jpg", 50_000, 2L)
             app.index.recordAll(listOf(big))
             app.index.setSignals(big.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.9f)))
         }
-        model.refresh(scanning = true)
+        model.refresh()
         settle(model) { it.state.value.freeableBytes == 57_000L }
         assertEquals(listOf(Category.BLURRY, Category.SCREENSHOT), model.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
 
-        // Once the scan finishes, rows sort heaviest first.
-        model.refresh(scanning = false)
-        settle(model) { it.state.value.stableCategoryOrder.isEmpty() }
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.state.value.screen == Screen.Settings }
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.state.value.screen == Screen.Home }
         assertEquals(listOf(Category.SCREENSHOT, Category.BLURRY), model.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
     }
 }

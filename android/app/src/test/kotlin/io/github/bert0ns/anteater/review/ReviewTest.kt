@@ -167,6 +167,7 @@ class ReviewTest {
         image("DCIM/d.jpg", duplicate("g", Role.BEST))
         image("Download/d.jpg", duplicate("g", Role.INFERIOR))
 
+        val categories = overview().categories
         assertEquals(
             listOf(
                 CategorySummary(Category.EXACT_DUPLICATE, 1, hasDetector = true, bytes = 14),
@@ -179,8 +180,9 @@ class ReviewTest {
                 CategorySummary(Category.FORWARDED, 0, hasDetector = true),
                 CategorySummary(Category.STICKER, 0, hasDetector = true),
             ),
-            overview().categories,
+            categories.map { it.copy(samples = emptyList()) },
         )
+        assertEquals(2, categories.single { it.category == Category.BLURRY }.samples.size)
     }
 
     @Test

@@ -2,6 +2,7 @@
 package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -25,10 +26,14 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
@@ -61,6 +66,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -86,6 +92,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bert0ns.anteater.R
@@ -141,7 +148,7 @@ fun CleanScreen(
     var scanSheetOpen by rememberSaveable { mutableStateOf(false) }
     var scheduleVideosOpen by rememberSaveable { mutableStateOf(false) }
 
-    val tabs = buildCleanTabs(state)
+    val tabs = buildCleanTabs(state, progress)
     val tab = state.cleanTab
     val mediaType = tab.mediaType
     val isVideoTab = tab == CleanTab.VIDEOS
@@ -164,6 +171,11 @@ fun CleanScreen(
             onOpenScanSheet = { scanSheetOpen = true },
             onScanVideos = onScanVideos,
             onScheduleVideos = { scheduleVideosOpen = true },
+            onOpenTrash = onOpenTrash,
+            onOpenLargestVideos = onOpenLargestVideos,
+            onOpenLargestAudio = onOpenLargestAudio,
+            onOpenLargestFiles = onOpenLargestFiles,
+            onOpenOrganizeDownloads = onOpenOrganizeDownloads,
             onTogglePanelFolded = onTogglePanelFolded,
             categoryDetail = categoryDetail,
             modifier = modifier,
@@ -227,8 +239,14 @@ fun CleanScreen(
     }
 }
 
+/**
+ * Whether what [tab] holds is known. Not before Clean has loaded, and not for an empty tab while the scan that fills it
+ * runs: it must not say "nothing to clean", or "0 B", before that is true.
+ */
+private fun known(state: ReviewState, tab: CleanTab, progress: ScanProgress?): Boolean = state.cleanLoaded && (state.cleanCategoriesFor(tab).isNotEmpty() || progress == null || (progress.kind == ScanKind.VIDEOS) != (tab == CleanTab.VIDEOS))
+
 @Composable
-private fun buildCleanTabs(state: ReviewState): List<SizeTab> {
+private fun buildCleanTabs(state: ReviewState, progress: ScanProgress?): List<SizeTab> {
     val context = LocalContext.current
     val waitingText = stringResource(R.string.clean_tab_waiting)
     val doneText = stringResource(R.string.clean_tab_done)
@@ -237,13 +255,19 @@ private fun buildCleanTabs(state: ReviewState): List<SizeTab> {
         val name = cleanTabName(tab)
         val categories = state.cleanCategoriesFor(tab)
         val bytes = state.freeableBytesFor(tab)
+        val unindexed = when (tab) {
+            CleanTab.PHOTOS -> state.indexEmpty
+            CleanTab.AUDIO -> !state.audioIndexed
+            CleanTab.FILES -> !state.filesIndexed
+            CleanTab.VIDEOS -> false
+        }
         when {
-            tab == CleanTab.VIDEOS && !state.videoScanRan -> SizeTab(
+            state.cleanLoaded && tab == CleanTab.VIDEOS && !state.videoScanRan -> SizeTab(
                 name = name,
                 detail = toScanText,
                 spoken = stringResource(R.string.clean_tab_spoken_state, name, toScanText),
             )
-            state.indexEmpty && categories.isEmpty() -> SizeTab(
+            !known(state, tab, progress) || (categories.isEmpty() && unindexed) -> SizeTab(
                 name = name,
                 detail = waitingText,
                 spoken = stringResource(R.string.clean_tab_spoken_state, name, waitingText),
@@ -298,6 +322,51 @@ private fun countLabel(mediaType: MediaType, count: Int): String = pluralStringR
     count,
 )
 
+/** A temporary way to a page of the old tabs, until #724 gives Storage and Trash their place in the bottom bar. */
+private data class LegacyEntry(val label: Int, val onClick: () -> Unit, val icon: ImageVector? = null)
+
+private fun legacyEntries(
+    state: ReviewState,
+    onOpenLargestVideos: (() -> Unit)?,
+    onOpenLargestAudio: (() -> Unit)?,
+    onOpenLargestFiles: (() -> Unit)?,
+    onOpenOrganizeDownloads: (() -> Unit)?,
+    onOpenTrash: (() -> Unit)? = null,
+): List<LegacyEntry> = listOfNotNull(
+    when (state.cleanTab) {
+        CleanTab.VIDEOS -> onOpenLargestVideos?.takeIf { state.videos.isNotEmpty() }?.let { LegacyEntry(R.string.videos_largest, it) }
+        CleanTab.AUDIO -> onOpenLargestAudio?.takeIf { state.audioSummary.isNotEmpty() }?.let { LegacyEntry(R.string.audio_largest, it) }
+        CleanTab.FILES -> onOpenLargestFiles?.takeIf { state.fileSummary.isNotEmpty() }?.let { LegacyEntry(R.string.files_largest, it) }
+        CleanTab.PHOTOS -> null
+    },
+    onOpenOrganizeDownloads?.takeIf { state.cleanTab == CleanTab.FILES }?.let { LegacyEntry(R.string.organize_downloads, it) },
+    onOpenTrash?.let { LegacyEntry(R.string.trash, it, Icons.Filled.Delete) },
+)
+
+private fun LazyListScope.legacyRows(entries: List<LegacyEntry>, margin: Dp) {
+    if (entries.isEmpty()) return
+    item(key = "legacyDivider") { HorizontalDivider(Modifier.padding(horizontal = margin, vertical = 8.dp)) }
+    items(entries, key = { it.label }) { LegacyRow(it, margin) }
+}
+
+@Composable
+private fun LegacyRow(entry: LegacyEntry, margin: Dp) {
+    val muted = LocalPalette.current.muted
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = entry.onClick)
+            .padding(horizontal = margin, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (entry.icon != null) Icon(entry.icon, null, Modifier.size(20.dp), tint = muted)
+        Text(stringResource(entry.label), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = muted)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = muted)
+    }
+}
+
 @Composable
 private fun CleanPhoneContent(
     state: ReviewState,
@@ -330,6 +399,7 @@ private fun CleanPhoneContent(
         screen.mediaType == mediaType && (session.inProgress || session.finished)
     }
     val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
+    val entries = legacyEntries(state, onOpenLargestVideos, onOpenLargestAudio, onOpenLargestFiles, onOpenOrganizeDownloads)
 
     Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
         CleanPhoneTopBar(
@@ -345,13 +415,17 @@ private fun CleanPhoneContent(
         SizeTabs(tabs = tabs, selected = tab.ordinal, onSelect = { onSelectTab(CleanTab.entries[it]) })
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                tab == CleanTab.VIDEOS && !state.videoScanRan -> {
-                    VideosUnscannedState(
-                        compressing = compressing || progress != null,
-                        onScanVideos = onScanVideos,
-                        onSchedule = onScheduleVideos,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
+                tab == CleanTab.VIDEOS && state.cleanLoaded && !state.videoScanRan -> {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Alignment.Center) {
+                            VideosUnscannedState(
+                                compressing = compressing || progress != null,
+                                onScanVideos = onScanVideos,
+                                onSchedule = onScheduleVideos,
+                            )
+                        }
+                        entries.forEach { LegacyRow(it, Spacing.margin) }
+                    }
                 }
                 else -> {
                     LazyColumn(
@@ -366,10 +440,27 @@ private fun CleanPhoneContent(
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
                         if (categories.isEmpty()) {
+                            if (state.hasCleanedInSession && state.cleanTrashBytes > 0) {
+                                item(key = "trashSummary") {
+                                    CleanTrashSummaryRow(
+                                        bytes = state.cleanTrashBytes,
+                                        nextPurge = state.cleanTrashNextPurge,
+                                        onClick = onOpenTrash,
+                                    )
+                                }
+                            }
+                            if (tab == CleanTab.VIDEOS && state.videosWaiting > 0) {
+                                item(key = "videosWaiting") {
+                                    VideosWaitingRow(count = state.videosWaiting, onClick = onOpenScanSheet)
+                                }
+                            }
                             item(key = "empty") {
                                 CleanAllDoneState(
                                     tab = tab,
+                                    known = known(state, tab, progress),
                                     indexEmpty = state.indexEmpty,
+                                    audioIndexed = state.audioIndexed,
+                                    filesIndexed = state.filesIndexed,
                                     onScan = onScanTab,
                                     compressing = compressing || progress != null,
                                 )
@@ -430,48 +521,7 @@ private fun CleanPhoneContent(
                                 )
                             }
                         }
-                        // Temporary entry points to Largest lists / Organize Downloads until #724 adds Storage to bottom bar.
-                        val largestEntry: Pair<Int, () -> Unit>? = when (tab) {
-                            CleanTab.VIDEOS -> if (state.videos.isNotEmpty() && onOpenLargestVideos != null) R.string.videos_largest to onOpenLargestVideos else null
-                            CleanTab.AUDIO -> if (state.audioSummary.isNotEmpty() && onOpenLargestAudio != null) R.string.audio_largest to onOpenLargestAudio else null
-                            CleanTab.FILES -> if (state.fileSummary.isNotEmpty() && onOpenLargestFiles != null) R.string.files_largest to onOpenLargestFiles else null
-                            CleanTab.PHOTOS -> null
-                        }
-                        if (largestEntry != null || (tab == CleanTab.FILES && onOpenOrganizeDownloads != null)) {
-                            item(key = "legacyDivider") {
-                                HorizontalDivider(Modifier.padding(horizontal = Spacing.margin, vertical = 8.dp))
-                            }
-                        }
-                        if (largestEntry != null) {
-                            item(key = "legacyLargest") {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 56.dp)
-                                        .clickable(role = Role.Button, onClick = largestEntry.second)
-                                        .padding(horizontal = Spacing.margin, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(stringResource(largestEntry.first), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = palette.muted)
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = palette.muted)
-                                }
-                            }
-                        }
-                        if (tab == CleanTab.FILES && onOpenOrganizeDownloads != null) {
-                            item(key = "legacyOrganizeDownloads") {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = 56.dp)
-                                        .clickable(role = Role.Button, onClick = onOpenOrganizeDownloads)
-                                        .padding(horizontal = Spacing.margin, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(stringResource(R.string.organize_downloads), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = palette.muted)
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = palette.muted)
-                                }
-                            }
-                        }
+                        legacyRows(entries, Spacing.margin)
                     }
                 }
             }
@@ -835,35 +885,48 @@ private fun VideosUnscannedState(
 @Composable
 private fun CleanAllDoneState(
     tab: CleanTab,
+    known: Boolean,
     indexEmpty: Boolean,
+    audioIndexed: Boolean,
+    filesIndexed: Boolean,
     onScan: () -> Unit,
     compressing: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    if (!known) return
     val palette = LocalPalette.current
     Column(
         modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (indexEmpty && tab == CleanTab.PHOTOS) {
-            Text(stringResource(R.string.scan_empty), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-            Button(onClick = onScan, enabled = !compressing, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.scan_now))
+        when {
+            indexEmpty && tab == CleanTab.PHOTOS -> {
+                Text(stringResource(R.string.scan_empty), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                Button(onClick = onScan, enabled = !compressing, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.scan_now))
+                }
             }
-        } else {
-            Box(Modifier.size(72.dp).clip(CircleShape).background(palette.keepc), Alignment.Center) {
-                Icon(Icons.Filled.Check, null, Modifier.size(32.dp), tint = palette.onkeepc)
+            tab == CleanTab.AUDIO && !audioIndexed -> {
+                Text(stringResource(R.string.audio_after_scan), style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center)
             }
-            val title = stringResource(
-                when (tab) {
-                    CleanTab.PHOTOS -> R.string.clean_all_done_photos
-                    CleanTab.VIDEOS -> R.string.clean_all_done_videos
-                    CleanTab.AUDIO -> R.string.clean_all_done_audio
-                    CleanTab.FILES -> R.string.clean_all_done_files
-                },
-            )
-            Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            tab == CleanTab.FILES && !filesIndexed -> {
+                Text(stringResource(R.string.files_after_scan), style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center)
+            }
+            else -> {
+                Box(Modifier.size(72.dp).clip(CircleShape).background(palette.keepc), Alignment.Center) {
+                    Icon(Icons.Filled.Check, null, Modifier.size(32.dp), tint = palette.onkeepc)
+                }
+                val title = stringResource(
+                    when (tab) {
+                        CleanTab.PHOTOS -> R.string.clean_all_done_photos
+                        CleanTab.VIDEOS -> R.string.clean_all_done_videos
+                        CleanTab.AUDIO -> R.string.clean_all_done_audio
+                        CleanTab.FILES -> R.string.clean_all_done_files
+                    },
+                )
+                Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            }
         }
     }
 }
@@ -893,6 +956,11 @@ private fun CleanFoldContent(
     onOpenScanSheet: () -> Unit,
     onScanVideos: () -> Unit,
     onScheduleVideos: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onOpenLargestVideos: (() -> Unit)?,
+    onOpenLargestAudio: (() -> Unit)?,
+    onOpenLargestFiles: (() -> Unit)?,
+    onOpenOrganizeDownloads: (() -> Unit)?,
     onTogglePanelFolded: () -> Unit,
     categoryDetail: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -904,7 +972,8 @@ private fun CleanFoldContent(
     val tab = state.cleanTab
     val mediaType = tab.mediaType
     val isVideoTab = tab == CleanTab.VIDEOS
-    val unscannedVideos = isVideoTab && !state.videoScanRan
+    val unscannedVideos = isVideoTab && state.cleanLoaded && !state.videoScanRan
+    val known = known(state, tab, progress)
     val liveCategories = state.cleanCategoriesFor(tab)
     val bytes = state.freeableBytesFor(tab)
     val activeCategory = (state.screen as? Screen.Category)?.takeIf { it.mediaType == mediaType }?.category
@@ -912,30 +981,42 @@ private fun CleanFoldContent(
         screen.mediaType == mediaType && (session.inProgress || session.finished)
     }
 
-    // Include finished categories of this tab so they stay in the panel and open their end page with Undo.
-    val panelItems = remember(liveCategories, state.categorySessions, mediaType) {
+    // Keep finished categories in their original place in the panel (v6-115) so rows never jump when completed.
+    val panelItems = remember(liveCategories, state.categorySessions, state.stableCategoryOrder, tab, mediaType) {
         val liveByCategory = liveCategories.associateBy { it.category }
-        val finishedSessions = state.categorySessions.values
+        val finishedByCategory = state.categorySessions.values
             .filter { it.screen.mediaType == mediaType && it.finished && it.screen.category !in liveByCategory }
-            .sortedByDescending { it.trashedBytes }
-        finishedSessions.map { session ->
-            FoldCategoryItem(
-                category = session.screen.category,
-                count = session.trashedCount,
-                bytes = session.trashedBytes,
-                samples = session.samples,
-                session = session,
-                finished = true,
-            )
-        } + liveCategories.map { summary ->
-            FoldCategoryItem(
-                category = summary.category,
-                count = summary.count,
-                bytes = summary.bytes,
-                samples = summary.samples,
-                session = state.categorySessions[Screen.Category(summary.category, mediaType)],
-                finished = false,
-            )
+            .associateBy { it.screen.category }
+        val all = (liveByCategory.keys + finishedByCategory.keys).toList()
+        val frozen = state.stableCategoryOrder[tab].orEmpty()
+        val rank = frozen.withIndex().associate { (i, c) -> c to i }
+        val ordered = all.sortedWith(
+            compareBy<Category> { rank[it] ?: Int.MAX_VALUE }
+                .thenByDescending { liveByCategory[it]?.bytes ?: finishedByCategory[it]?.trashedBytes ?: 0L }
+                .thenBy { it.ordinal },
+        )
+        ordered.map { cat ->
+            val live = liveByCategory[cat]
+            if (live != null) {
+                FoldCategoryItem(
+                    category = cat,
+                    count = live.count,
+                    bytes = live.bytes,
+                    samples = live.samples,
+                    session = state.categorySessions[Screen.Category(cat, mediaType)],
+                    finished = false,
+                )
+            } else {
+                val session = finishedByCategory.getValue(cat)
+                FoldCategoryItem(
+                    category = cat,
+                    count = session.trashedCount,
+                    bytes = session.trashedBytes,
+                    samples = session.samples,
+                    session = session,
+                    finished = true,
+                )
+            }
         }
     }
 
@@ -970,7 +1051,7 @@ private fun CleanFoldContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        Formatter.formatShortFileSize(context, bytes),
+                        if (known) Formatter.formatShortFileSize(context, bytes) else stringResource(R.string.clean_tab_waiting),
                         style = MaterialTheme.typography.headlineMedium,
                         color = palette.text,
                         maxLines = 1,
@@ -1065,6 +1146,7 @@ private fun CleanFoldContent(
             }
         },
         panelRows = { folded, openAlpha ->
+            val entries = if (folded) emptyList() else legacyEntries(state, onOpenLargestVideos, onOpenLargestAudio, onOpenLargestFiles, onOpenOrganizeDownloads, onOpenTrash)
             if (unscannedVideos) {
                 val unscannedCategories = state.videoCategories.ifEmpty {
                     listOf(Category.TAKES, Category.NEAR_DUPLICATE, Category.FORWARDED, Category.SHORT_CLIPS).map { CategorySummary(it, 0) }
@@ -1092,6 +1174,7 @@ private fun CleanFoldContent(
                             onClick = onOpenScanSheet,
                         )
                     }
+                    legacyRows(entries, 16.dp)
                 }
             } else {
                 LazyColumn(
@@ -1141,8 +1224,10 @@ private fun CleanFoldContent(
                             },
                             spokenDescription = spoken,
                             onClick = { onOpenCategory(item.category, mediaType) },
+                            onLongClick = if (folded) ({ Toast.makeText(context, name, Toast.LENGTH_SHORT).show() }) else null,
                         )
                     }
+                    legacyRows(entries, 16.dp)
                 }
             }
         },
@@ -1226,8 +1311,7 @@ private fun CleanFoldContent(
                                 .size(48.dp)
                                 .clip(CircleShape)
                                 .combinedClickable(
-                                    enabled = !compressing,
-                                    onClick = onScanTab,
+                                    onClick = { if (!compressing) onScanTab() },
                                     onLongClick = onOpenScanSheet,
                                     role = Role.Button,
                                 )
@@ -1294,7 +1378,10 @@ private fun CleanFoldContent(
                 Box(Modifier.fillMaxSize(), Alignment.Center) {
                     CleanAllDoneState(
                         tab = tab,
+                        known = known,
                         indexEmpty = state.indexEmpty,
+                        audioIndexed = state.audioIndexed,
+                        filesIndexed = state.filesIndexed,
                         onScan = onScanTab,
                         compressing = compressing || progress != null,
                     )
