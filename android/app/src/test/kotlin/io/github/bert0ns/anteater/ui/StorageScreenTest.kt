@@ -1,10 +1,13 @@
 package io.github.bert0ns.anteater.ui
 
+import android.os.Environment
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -17,9 +20,11 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.compress.Batch
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.index.StorageItem
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.review.ReviewOrder
@@ -32,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
 /** What Storage does with a selection, whatever the type: the videos, audio and files screens' tests hold the rest. */
@@ -305,6 +311,28 @@ class StorageScreenTest {
 
         compose.onNodeWithText("500\u00A0B").assertExists()
         compose.onNodeWithText("Largest first").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // text has no width without it
+    fun `a long filter leaves the sort and menu buttons whole on a narrow screen with large text`() {
+        RuntimeEnvironment.setQualifiers("it-w320dp-h891dp")
+        RuntimeEnvironment.setFontScale(2f)
+        val page = show(listOf(storageFile("/sdcard/a.opus", 100, MediaType.AUDIO, source = AudioSource.CHAT)), StorageTab.AUDIO)
+        page.model.setSource(AudioSource.CHAT)
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Altre opzioni").assertWidthIsAtLeast(40.dp).assertIsDisplayed() // an icon button draws 40 dp and takes taps on 48
+        val menu = compose.onNodeWithContentDescription("Altre opzioni").fetchSemanticsNode().boundsInRoot
+        assertTrue("$menu", menu.right <= 320)
+    }
+
+    @Test
+    fun `a file at the top of the phone's storage names no folder`() {
+        val root = Environment.getExternalStorageDirectory().path
+        show(listOf(storageFile("$root/notes.pdf", 100, MediaType.FILE, kind = FileKind.DOCUMENT)), StorageTab.FILES)
+
+        compose.onNodeWithContentDescription("notes.pdf, 100 B, Document. Not selected").assertExists()
     }
 
     @Test

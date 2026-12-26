@@ -1235,6 +1235,7 @@
     <string name="storage_more">Altre opzioni</string>
     <string name="storage_select_page">Seleziona tutta la pagina</string>
     <string name="storage_mark_kept">Segna come tenuti</string>
+    <string name="storage_mark_kept_photos">Segna come tenute</string>
     <string name="storage_clear_selection">Annulla la selezione</string>
     <string name="storage_page">Pagina %1$,d di %2$,d</string>
     <string name="storage_compress">Comprimi %1$,d</string>
@@ -1286,6 +1287,11 @@
         <item quantity="one">%1$s. Restano nel cestino per %2$d giorno, così li puoi ripristinare.</item>
         <item quantity="many">%1$s. Restano nel cestino per %2$d giorni, così li puoi ripristinare.</item>
         <item quantity="other">%1$s. Restano nel cestino per %2$d giorni, così li puoi ripristinare.</item>
+    </plurals>
+    <plurals name="storage_favorites_body_one">
+        <item quantity="one">%1$s. Resta nel cestino per %2$d giorno, così lo puoi ripristinare.</item>
+        <item quantity="many">%1$s. Resta nel cestino per %2$d giorni, così lo puoi ripristinare.</item>
+        <item quantity="other">%1$s. Resta nel cestino per %2$d giorni, così lo puoi ripristinare.</item>
     </plurals>
     <plurals name="storage_favorites_among">
         <item quantity="one">%1$,d è tra i preferiti.</item>

@@ -1102,6 +1102,7 @@
     <string name="storage_more">More options</string>
     <string name="storage_select_page">Select the whole page</string>
     <string name="storage_mark_kept">Mark as kept</string>
+    <string name="storage_mark_kept_photos">Mark as kept</string>
     <string name="storage_clear_selection">Cancel selection</string>
     <string name="storage_page">Page %1$,d of %2$,d</string>
     <string name="storage_compress">Compress %1$,d</string>
@@ -1144,6 +1145,10 @@
     <plurals name="storage_favorites_body">
         <item quantity="one">%1$s. They stay in the trash for %2$d day, so you can restore them.</item>
         <item quantity="other">%1$s. They stay in the trash for %2$d days, so you can restore them.</item>
+    </plurals>
+    <plurals name="storage_favorites_body_one">
+        <item quantity="one">%1$s. It stays in the trash for %2$d day, so you can restore it.</item>
+        <item quantity="other">%1$s. It stays in the trash for %2$d days, so you can restore it.</item>
     </plurals>
     <plurals name="storage_favorites_among">
         <item quantity="one">%1$,d of them is a favourite.</item>

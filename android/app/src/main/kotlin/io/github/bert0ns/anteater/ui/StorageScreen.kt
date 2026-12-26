@@ -2,6 +2,7 @@
 package io.github.bert0ns.anteater.ui
 
 import android.os.Build
+import android.os.Environment
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -224,7 +225,7 @@ fun StorageScreen(
     BackHandler(enabled = selecting) { actions.onClearSelection() }
     Column(modifier.fillMaxSize()) {
         if (selecting) {
-            SelectionBar(state, actions, selectPage, apply)
+            SelectionBar(state, actions, loading, selectPage, apply)
         } else if (!short) {
             header()
         }
@@ -309,7 +310,7 @@ fun StorageScreen(
             title = { Text(pluralStringResource(R.plurals.storage_favorites_title, count, count)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(pluralStringResource(R.plurals.storage_favorites_body, retentionDays, size, retentionDays))
+                    Text(pluralStringResource(if (count == 1) R.plurals.storage_favorites_body_one else R.plurals.storage_favorites_body, retentionDays, size, retentionDays))
                     Text(pluralStringResource(R.plurals.storage_favorites_among, favorites, favorites), fontWeight = FontWeight.Bold)
                 }
             },
@@ -353,7 +354,7 @@ private fun selectionActions(state: StorageState, loading: Boolean, onTrash: () 
 }
 
 @Composable
-private fun SelectionBar(state: StorageState, actions: StorageActions, onSelectPage: () -> Unit, onApply: (Boolean) -> Unit) {
+private fun SelectionBar(state: StorageState, actions: StorageActions, loading: Boolean, onSelectPage: () -> Unit, onApply: (Boolean) -> Unit) {
     val count = state.chosen.size
     val bytes = state.chosen.sumOf { it.file.size }
     val size = shortSize(bytes)
@@ -387,12 +388,12 @@ private fun SelectionBar(state: StorageState, actions: StorageActions, onSelectP
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        OverflowMenu(state.tab, onSelectPage, onKeep = { onApply(false) })
+        OverflowMenu(state.tab, onSelectPage, loading, onKeep = { onApply(false) })
     }
 }
 
 @Composable
-private fun OverflowMenu(tab: StorageTab, onSelectPage: () -> Unit, onKeep: (() -> Unit)? = null) {
+private fun OverflowMenu(tab: StorageTab, onSelectPage: () -> Unit, loading: Boolean = false, onKeep: (() -> Unit)? = null) {
     var open by rememberSaveable { mutableStateOf(false) }
     var formats by rememberSaveable { mutableStateOf(false) }
     Box {
@@ -408,7 +409,8 @@ private fun OverflowMenu(tab: StorageTab, onSelectPage: () -> Unit, onKeep: (() 
             )
             if (onKeep != null) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.storage_mark_kept)) },
+                    text = { Text(stringResource(if (tab == StorageTab.PHOTOS) R.string.storage_mark_kept_photos else R.string.storage_mark_kept)) },
+                    enabled = !loading,
                     leadingIcon = { Icon(Icons.Filled.Check, null) },
                     onClick = {
                         open = false
@@ -465,7 +467,7 @@ private fun StorageHeader(state: StorageState, actions: StorageActions, openFold
             }
             folders()
         }
-        if (!openFold) line(Modifier.padding(horizontal = Spacing.margin, vertical = Spacing.tile))
+        if (!openFold && used != null) line(Modifier.padding(horizontal = Spacing.margin, vertical = Spacing.tile))
         ProportionBar(state)
         SizeTabs(
             StorageTab.entries.map { tab ->
@@ -478,33 +480,36 @@ private fun StorageHeader(state: StorageState, actions: StorageActions, openFold
         )
         QueueRow(batches, actions)
         Row(Modifier.fillMaxWidth().padding(start = Spacing.margin, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Filter(state, actions)
-            val dated = state.tab == StorageTab.AUDIO && state.order != ReviewOrder.SIZE
-            val order = stringResource(
-                when {
-                    dated -> state.order.title
-                    state.tab == StorageTab.PHOTOS -> R.string.storage_largest_photos
-                    else -> R.string.storage_largest
-                },
-            )
-            // A filter of the audio or of the files says how much it holds, where the order was.
-            val filtered = when (state.tab) {
-                StorageTab.AUDIO -> state.source?.let { state.files?.bytes(it) }
-                StorageTab.FILES -> state.kind?.let { state.files?.bytes(it) }
-                else -> null
-            }?.let { shortSize(it) }
-            Text(
-                when {
-                    filtered == null -> order
-                    dated -> "$filtered · $order"
-                    else -> filtered
-                },
-                Modifier.weight(1f).padding(horizontal = 12.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // What is left of the line after the buttons, so a long filter with large text cannot push them out.
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Filter(state, actions)
+                val dated = state.tab == StorageTab.AUDIO && state.order != ReviewOrder.SIZE
+                val order = stringResource(
+                    when {
+                        dated -> state.order.title
+                        state.tab == StorageTab.PHOTOS -> R.string.storage_largest_photos
+                        else -> R.string.storage_largest
+                    },
+                )
+                // A filter of the audio or of the files says how much it holds, where the order was.
+                val filtered = when (state.tab) {
+                    StorageTab.AUDIO -> state.source?.let { state.files?.bytes(it) }
+                    StorageTab.FILES -> state.kind?.let { state.files?.bytes(it) }
+                    else -> null
+                }?.let { shortSize(it) }
+                Text(
+                    when {
+                        filtered == null -> order
+                        dated -> "$filtered · $order"
+                        else -> filtered
+                    },
+                    Modifier.weight(1f).padding(horizontal = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (state.tab == StorageTab.AUDIO) ReviewOrderMenu(state.order, AUDIO_ORDERS, R.string.audio_order_size, actions.onOrder)
             if (state.tab == StorageTab.FILES && openFold) {
                 TextButton(actions.onOrganizeDownloads, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
@@ -543,15 +548,18 @@ private fun ProportionBar(state: StorageState) {
     }
 }
 
+/** The part of a batch that is done, 0 for a batch of nothing. */
+private fun share(done: Int, total: Int): Float = done.toFloat() / total.coerceAtLeast(1)
+
 /** The first batch of the queue that has something to say, as one row that opens the queue (§9). */
 @Composable
 private fun QueueRow(batches: List<Batch>, actions: StorageActions) {
     val batch = batches.firstOrNull { it.state !is BatchState.Finished } ?: batches.firstOrNull() ?: return
     val state = batch.state
     val progress: Triple<String, Long?, Float?> = when (state) {
-        is BatchState.Running -> Triple(stringResource(R.string.compress_progress, state.done, state.total), state.savedBytes, state.done.toFloat() / state.total)
-        is BatchState.Queued -> Triple(stringResource(R.string.compress_progress, state.done, state.total), state.savedBytes, state.done.toFloat() / state.total)
-        is BatchState.Paused -> Triple(stringResource(R.string.storage_queue_paused, state.done, state.total), state.savedBytes, state.done.toFloat() / state.total)
+        is BatchState.Running -> Triple(stringResource(R.string.compress_progress, state.done, state.total), state.savedBytes, share(state.done, state.total))
+        is BatchState.Queued -> Triple(stringResource(R.string.compress_progress, state.done, state.total), state.savedBytes, share(state.done, state.total))
+        is BatchState.Paused -> Triple(stringResource(R.string.storage_queue_paused, state.done, state.total), state.savedBytes, share(state.done, state.total))
         is BatchState.Scheduled -> Triple(stringResource(R.string.compress_scheduled, state.at.format(java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT))), null, null)
         is BatchState.WaitingForScan -> Triple(stringResource(R.string.compress_waiting), null, null)
         is BatchState.Finished -> Triple(stringResource(R.string.storage_queue_finished), state.result.savedBytes, null)
@@ -623,7 +631,6 @@ private fun sourceName(source: AudioSource?): String = stringResource(
     },
 )
 
-/** The chip's name of a kind, "All" for null. */
 /** The kind of one file, in the singular where [kindName] names them all. */
 @Composable
 private fun rowKind(kind: FileKind?): String = when (kind) {
@@ -632,6 +639,7 @@ private fun rowKind(kind: FileKind?): String = when (kind) {
     else -> kindName(kind)
 }
 
+/** The chip's name of a kind, "All" for null. */
 @Composable
 private fun kindName(kind: FileKind?): String = stringResource(
     when (kind) {
@@ -802,9 +810,10 @@ private fun StorageTile(item: StorageItem, selected: Boolean, motion: TileMotion
 private fun StorageRow(item: StorageItem, selected: Boolean, playback: AudioPlayback?, onToggle: () -> Unit, onOpen: () -> Unit) {
     val path = item.file.path
     val name = File(path).name
-    // A chat app files voice notes by week, "202644", which says nothing: the folder above names them.
-    val parent = File(path).parentFile
-    val folder = (parent?.takeUnless { it.name.all(Char::isDigit) } ?: parent?.parentFile)?.name.orEmpty()
+    // A chat app files voice notes by week, "202644", which says nothing: the folder above names them. A file at the top of
+    // the phone's storage is in no folder to name.
+    val parent = File(path).parentFile?.let { if (it.name.length == 6 && it.name.all(Char::isDigit)) it.parentFile else it }
+    val folder = parent?.takeUnless { it == Environment.getExternalStorageDirectory() }?.name.orEmpty()
     val length = item.durationMs?.takeIf { it > 0 }
     val cannotPlay = playback != null && (!canPlayAudio(path) || playback.failed == path)
     val playing = playback != null && playback.loaded == path && playback.playing
@@ -817,12 +826,12 @@ private fun StorageRow(item: StorageItem, selected: Boolean, playback: AudioPlay
         cannotPlay -> stringResource(R.string.audio_not_playable)
         else -> length?.let(::audioLength)
     }
-    val detail = listOfNotNull(folder, what, stringResource(R.string.kept_other).takeIf { item.kept }).joinToString(" · ")
+    val detail = listOfNotNull(folder.takeIf { it.isNotEmpty() }, what, stringResource(R.string.kept_other).takeIf { item.kept }).joinToString(" · ")
     val spoken = listOfNotNull(
         name,
         length?.let { spokenLength(it) },
         size,
-        stringResource(R.string.row_folder, folder),
+        folder.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.row_folder, it) },
         what.takeIf { playback == null || cannotPlay },
     ).joinToString(", ")
     val description = (listOf(spoken) + spokenMarks(item, selected)).joinToString(". ")

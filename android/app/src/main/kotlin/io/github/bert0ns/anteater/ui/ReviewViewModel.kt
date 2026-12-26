@@ -133,7 +133,6 @@ data class ReviewState(
     val videosIndexed: Boolean = false,
     /** The videos the video steps have not read yet, which the Videos tab says wait for "Scan videos". */
     val videosWaiting: Int = 0,
-    /** Paths of the videos selected on "Largest videos". Nothing is selected for the user. */
     /**
      * What the Files tab counts, by kind. Read when the Files tab shows and after a scan or a change on it, never by the
      * reload of the other tabs, which do not read file rows (#597 decision 8).
@@ -743,7 +742,7 @@ class ReviewViewModel @JvmOverloads constructor(
         it.withThresholds()
     }
 
-    /** The videos of the Videos tab read again, with whether the index holds any video at all and how many wait for "Scan videos". The selection keeps the videos still listed. */
+    /** The videos of the Videos tab read again, with whether the index holds any video at all and how many wait for "Scan videos". */
     private suspend fun ReviewState.withVideos(): ReviewState {
         val videos = review.largestVideos()
         return copy(videoScanRan = withContext(Dispatchers.IO) { app.videoScans.ran }, videos = videos, videosIndexed = videos.isNotEmpty() || app.index.hasVideos(), videosWaiting = app.index.videosWaiting())
