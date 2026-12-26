@@ -110,6 +110,16 @@ class ReviewViewModelTest {
 
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
+        // Reopening within the same process keeps skips and page (#723).
+        model.open(Category.BLURRY)
+        settle(model) { paths(it) == listOf("/sdcard/b.jpg") }
+        assertEquals(1, model.state.value.remaining)
+
+        // Leaving the end page clears the category's session so skipped candidates return on reopen.
+        model.skip(shownIds(model))
+        settle(model) { it.state.value.end != null }
+        model.leaveEnd(CleanTab.PHOTOS)
+        settle(model) { it.state.value.screen == Screen.Home }
         model.open(Category.BLURRY)
         settle(model) { paths(it).size == PAGE_SIZE }
         assertEquals(PAGE_SIZE + 1, model.state.value.remaining)
@@ -157,9 +167,10 @@ class ReviewViewModelTest {
 
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
+        // Reopening preserves the page and skipped groups (#723).
         model.open(Category.BLURRY)
-        settle(model) { paths(it).size == PAGE_SIZE }
-        assertEquals(listOf(1, 3, all), position())
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) && !it.state.value.loading }
+        assertEquals(listOf(2, 3, all), position())
     }
 
     @Test
@@ -1138,6 +1149,8 @@ class ReviewViewModelTest {
         assertEquals(setOf("/sdcard/a.jpg"), model.state.value.page.flatMap { it.images }.filter { it.isFavorite }.map { it.image.path }.toSet())
         assertEquals(toTrash, model.state.value.marked) // the page is back as it was, with its marks
         assertTrue(model.state.value.favoriteAppeared) // and a snackbar says why
+        val saved = model.state.value.categorySessions.getValue(Screen.Category(Category.BLURRY))
+        assertEquals(model.state.value.page, saved.page) // the category keeps the heart too
         model.dismissFavoriteAppeared()
         settle(model) { !it.state.value.favoriteAppeared }
 
@@ -1171,12 +1184,7 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `the home reads the videos, largest first, and knows whether the index holds any`() {
-        val empty = ReviewViewModel(app)
-        empty.refresh()
-        settle(empty) { true }
-        assertFalse(empty.state.value.videosIndexed)
-
+    fun `the home reads the videos, largest first`() {
         clip("/sdcard/small.mp4", 10)
         clip("/sdcard/big.mp4", 300)
         val model = ReviewViewModel(app)
@@ -1184,18 +1192,6 @@ class ReviewViewModelTest {
         settle(model) { it.state.value.videos.isNotEmpty() }
 
         assertEquals(listOf("/sdcard/big.mp4", "/sdcard/small.mp4"), videoPaths(model))
-        assertTrue(model.state.value.videosIndexed)
-    }
-
-    @Test
-    fun `a video that was all reviewed leaves the list, but the tab does not say videos wait for a scan`() {
-        clip("/sdcard/a.mp4", 10)
-        runBlocking { app.index.setReviewState("/sdcard/a.mp4", ReviewState.KEPT) }
-        val model = ReviewViewModel(app)
-        model.refresh()
-        settle(model) { it.state.value.videosIndexed }
-
-        assertEquals(emptyList<String>(), videoPaths(model))
     }
 
     /** A view model on Storage, open on [tab] with its files read. */
@@ -1376,6 +1372,12 @@ class ReviewViewModelTest {
         assertEquals(before, model.storagePage.state.value)
     }
 
+    /** A file that exists, for a group of copies: a best copy that is not on the phone has nothing suggested beside it. */
+    private fun onPhone(name: String): String = File(folder.root, name).apply {
+        parentFile!!.mkdirs()
+        createNewFile()
+    }.path
+
     private fun duplicateClips(best: String, copy: String) = runBlocking {
         for ((path, role) in listOf(best to Role.BEST, copy to Role.INFERIOR)) {
             app.index.record(MediaRef(path, 100, 1L, MediaType.VIDEO))
@@ -1385,7 +1387,8 @@ class ReviewViewModelTest {
 
     @Test
     fun `a video marked on a page the user left can be hearted on Storage`() {
-        duplicateClips("/sdcard/DCIM/clip.mp4", "/sdcard/Download/clip.mp4")
+        val copy = onPhone("Download/clip.mp4")
+        duplicateClips(onPhone("DCIM/clip.mp4"), copy)
         val asked = mutableListOf<Pair<String, Boolean>>()
         val model = ReviewViewModel(app, Review(app.index, RecordingTrash())) { path, favorite ->
             asked += path to favorite
@@ -1393,21 +1396,23 @@ class ReviewViewModelTest {
         }
         model.open(Category.EXACT_DUPLICATE, MediaType.VIDEO)
         settle(model) { paths(it).size == 2 }
-        assertEquals(setOf("/sdcard/Download/clip.mp4"), model.state.value.marked) // the copy starts marked
+        assertEquals(setOf(copy), model.state.value.marked) // the copy starts marked
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
         onStorage(StorageTab.VIDEOS, 2, model)
 
-        model.setFavorite(model.storagePage.state.value.listed.first { it.file.path == "/sdcard/Download/clip.mp4" }.file, true)
+        model.setFavorite(model.storagePage.state.value.listed.first { it.file.path == copy }.file, true)
         settle(model) { hearts(it, StorageTab.VIDEOS).isNotEmpty() }
 
-        assertEquals(listOf("/sdcard/Download/clip.mp4" to true), asked)
-        assertEquals(listOf("/sdcard/Download/clip.mp4"), hearts(model, StorageTab.VIDEOS))
+        assertEquals(listOf(copy to true), asked)
+        assertEquals(listOf(copy), hearts(model, StorageTab.VIDEOS))
     }
 
     @Test
     fun `a video hearted on a page of videos is no surprise at the apply, and the copy is trashed`() {
-        duplicateClips("/sdcard/DCIM/clip.mp4", "/sdcard/Download/clip.mp4")
+        val original = onPhone("DCIM/clip.mp4")
+        val copy = onPhone("Download/clip.mp4")
+        duplicateClips(original, copy)
         val favorites = mutableSetOf<String>()
         val trash = RecordingTrash()
         val model = ReviewViewModel(app, Review(app.index, trash, favorites = { favorites.toSet() })) { path, favorite ->
@@ -1416,7 +1421,7 @@ class ReviewViewModelTest {
         }
         model.open(Category.EXACT_DUPLICATE, MediaType.VIDEO)
         settle(model) { paths(it).size == 2 }
-        val best = model.state.value.page.single().images.first { it.image.path == "/sdcard/DCIM/clip.mp4" }.image
+        val best = model.state.value.page.single().images.first { it.image.path == original }.image
 
         model.setFavorite(best, true)
         settle(model) { hearts(it).isNotEmpty() }
@@ -1424,7 +1429,7 @@ class ReviewViewModelTest {
         settle(model) { it.state.value.lastDecision != null }
 
         assertFalse(model.state.value.favoriteAppeared)
-        assertEquals(listOf("/sdcard/Download/clip.mp4"), trash.moves.single().map { it.path })
+        assertEquals(listOf(copy), trash.moves.single().map { it.path })
     }
 
     @Test
@@ -1461,11 +1466,12 @@ class ReviewViewModelTest {
         model.selectCleanTab(CleanTab.PHOTOS)
         model.refresh()
         settle(model) { it.state.value.cleanTab == CleanTab.PHOTOS }
+        // The Files tab's label needs to know there are files; what "Largest files" holds by kind waits for that tab.
         assertEquals(emptyMap<FileKind, FileCount>(), model.state.value.fileSummary)
-        assertFalse(model.state.value.filesIndexed)
+        assertTrue(model.state.value.filesIndexed)
 
         model.selectCleanTab(CleanTab.FILES)
-        settle(model) { it.state.value.filesIndexed }
+        settle(model) { it.state.value.fileSummary.isNotEmpty() }
 
         assertEquals(mapOf(FileKind.DOCUMENT to FileCount(1, 10), FileKind.ARCHIVE to FileCount(1, 20)), model.state.value.fileSummary)
     }
@@ -1489,10 +1495,12 @@ class ReviewViewModelTest {
 
     @Test
     fun `the Files tab shows the copies among the files, and its review comes back to it`() {
-        recordFile("/sdcard/Download/a.pdf", 10)
-        recordFile("/sdcard/Download/Old/a.pdf", 10)
+        val best = onPhone("Download/a.pdf")
+        val copy = onPhone("Download/Old/a.pdf")
+        recordFile(best, 10)
+        recordFile(copy, 10)
         runBlocking {
-            for ((path, role) in listOf("/sdcard/Download/a.pdf" to Role.BEST, "/sdcard/Download/Old/a.pdf" to Role.INFERIOR)) {
+            for ((path, role) in listOf(best to Role.BEST, copy to Role.INFERIOR)) {
                 val score = if (role == Role.BEST) 0f else 1f
                 app.index.setSignals(path, "exact_duplicate", 1, listOf(Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, score, mapOf(GROUP_KEY to "g", ROLE_KEY to role.value))))
             }
@@ -1503,7 +1511,7 @@ class ReviewViewModelTest {
 
         model.open(Category.EXACT_DUPLICATE, MediaType.FILE)
         settle(model) { it.state.value.page.isNotEmpty() }
-        assertEquals(setOf("/sdcard/Download/Old/a.pdf"), model.state.value.marked)
+        assertEquals(setOf(copy), model.state.value.marked)
 
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
@@ -1529,8 +1537,8 @@ class ReviewViewModelTest {
 
     @Test
     fun `the Audio tab shows the copies among the audio, and its review comes back to it`() {
-        val best = "/sdcard/Recordings/a.opus"
-        val copy = "/sdcard/WhatsApp/Media/WhatsApp Voice Notes/a.opus"
+        val best = onPhone("Recordings/a.opus")
+        val copy = onPhone("WhatsApp/Media/WhatsApp Voice Notes/a.opus")
         recordAudio(best, 10)
         recordAudio(copy, 10)
         runBlocking {
@@ -2752,6 +2760,146 @@ class ReviewViewModelTest {
 
         assertEquals(2, model.state.value.trashed.size)
         assertEquals(setOf(keep.file.path), model.state.value.selected)
+    }
+
+    @Test
+    fun `leaving a review for another destination or category and returning keeps marks, page, skips, scroll and Undo`() {
+        repeat(PAGE_SIZE) { blurry("/sdcard/b$it.jpg", 0.9f) }
+        blurry("/sdcard/b_next.jpg", 0.5f)
+        blurry("/sdcard/b_next2.jpg", 0.4f)
+        runBlocking {
+            val s = MediaRef("/sdcard/s0.jpg", 5000, 1L)
+            app.index.recordAll(listOf(s))
+            app.index.setSignals(s.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.95f)))
+        }
+        val model = ReviewViewModel(app, Review(app.index, RecordingTrash()))
+
+        model.open(Category.BLURRY)
+        settle(model) { paths(it).size == PAGE_SIZE }
+        model.skip(shownIds(model))
+        settle(model) { paths(it) == listOf("/sdcard/b_next.jpg", "/sdcard/b_next2.jpg") }
+        model.toggle(MediaRef("/sdcard/b_next.jpg", 1000, 1L))
+        model.saveCategoryScroll(5)
+        settle(model) { "/sdcard/b_next.jpg" !in it.state.value.marked && it.state.value.categoryScrollIndex == 5 }
+
+        // Move to another category, then to Settings, then back to Clean and Blurry.
+        model.open(Category.SCREENSHOT)
+        settle(model) { it.state.value.screen == Screen.Category(Category.SCREENSHOT) }
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.state.value.screen == Screen.Settings }
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.state.value.screen == Screen.Category(Category.SCREENSHOT) }
+
+        model.open(Category.BLURRY)
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) && !it.state.value.loading }
+        assertEquals(listOf("/sdcard/b_next.jpg", "/sdcard/b_next2.jpg"), paths(model))
+        assertEquals(setOf("/sdcard/b_next2.jpg"), model.state.value.marked)
+        assertEquals(2, model.state.value.pageNumber)
+        assertEquals(5, model.state.value.categoryScrollIndex)
+        assertEquals(PAGE_SIZE, model.state.value.skipped.size)
+    }
+
+    @Test
+    fun `returning to a saved category drops files that disappeared or were trashed elsewhere`() {
+        blurry("/sdcard/a.jpg", 0.9f)
+        blurry("/sdcard/b.jpg", 0.8f)
+        blurry("/sdcard/c.jpg", 0.7f)
+        val model = ReviewViewModel(app, Review(app.index, RecordingTrash()))
+
+        model.open(Category.BLURRY)
+        settle(model) { paths(it).size == 3 }
+        // Keep b.jpg, leave a.jpg and c.jpg marked.
+        model.toggle(MediaRef("/sdcard/b.jpg", 1000, 1L))
+        settle(model) { it.state.value.marked == setOf("/sdcard/a.jpg", "/sdcard/c.jpg") }
+
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.state.value.screen == Screen.Settings }
+
+        // While away, a.jpg is trashed elsewhere and c.jpg disappears from the index.
+        runBlocking {
+            app.index.setReviewState("/sdcard/a.jpg", ReviewState.TRASHED)
+            app.index.forget(listOf("/sdcard/c.jpg"))
+        }
+
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) && !it.state.value.loading }
+        assertEquals(listOf("/sdcard/b.jpg"), paths(model))
+        assertEquals(emptySet<String>(), model.state.value.marked)
+        assertEquals(1, model.state.value.categoryLeft)
+    }
+
+    @Test
+    fun `category Undo restores only that visit's files even after switching categories in the middle`() {
+        val dir = folder.newFolder("DCIM", "UndoIsolation")
+        val bFile = File(dir, "b1.jpg").apply { writeBytes(ByteArray(1000) { 1 }) }
+        val sFile = File(dir, "s1.jpg").apply { writeBytes(ByteArray(2000) { 2 }) }
+        val bRef = bFile.toMediaRef()
+        val sRef = sFile.toMediaRef()
+        runBlocking {
+            app.index.recordAll(listOf(bRef, sRef))
+            app.index.setSignals(bRef.path, "blur", 1, listOf(Signal("blur", 1, Category.BLURRY, 0.9f)))
+            app.index.setSignals(sRef.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.95f)))
+        }
+        val trash = AppTrash({ listOf(folder.root) })
+        val model = ReviewViewModel(app, Review(app.index, trash))
+
+        // Trash Blurry completely -> reaches its end page.
+        model.open(Category.BLURRY)
+        settle(model) { paths(it) == listOf(bRef.path) }
+        applyShown(model)
+        settle(model) { it.state.value.end != null }
+
+        // Switch to Screenshot and trash it too.
+        model.open(Category.SCREENSHOT)
+        settle(model) { paths(it) == listOf(sRef.path) }
+        applyShown(model)
+        settle(model) { it.state.value.end != null }
+
+        // Switch back to finished Blurry and Undo Blurry's visit.
+        model.open(Category.BLURRY)
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) && it.state.value.end != null }
+        model.undoCategory(model.state.value.pageTurn)
+        settle(model) { it.state.value.end == null && paths(it) == listOf(bRef.path) }
+
+        // Blurry is restored; Screenshot stays in the trash.
+        assertTrue(bFile.exists())
+        assertFalse(sFile.exists())
+        runBlocking {
+            assertEquals(ReviewState.UNREVIEWED, app.index.reviewState(bRef.path))
+            assertEquals(ReviewState.TRASHED, app.index.reviewState(sRef.path))
+            assertEquals(listOf(sRef.path), trash.trashed().map { it.original.path })
+        }
+    }
+
+    @Test
+    fun `clean rows keep their order while on screen, and are heaviest first again when the user comes back`() {
+        runBlocking {
+            val b = MediaRef("/sdcard/b1.jpg", 5_000, 1L)
+            val s = MediaRef("/sdcard/s1.jpg", 2_000, 1L)
+            app.index.recordAll(listOf(b, s))
+            app.index.setSignals(b.path, "blur", 1, listOf(Signal("blur", 1, Category.BLURRY, 0.9f)))
+            app.index.setSignals(s.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.9f)))
+        }
+        val model = ReviewViewModel(app)
+        model.refresh()
+        settle(model) { it.state.value.cleanCategoriesFor(CleanTab.PHOTOS).size == 2 }
+        assertEquals(listOf(Category.BLURRY, Category.SCREENSHOT), model.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
+
+        // Screenshot grows heavier mid-scan: no row moves, neither during the scan nor when it ends.
+        runBlocking {
+            val big = MediaRef("/sdcard/s2.jpg", 50_000, 2L)
+            app.index.recordAll(listOf(big))
+            app.index.setSignals(big.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.9f)))
+        }
+        model.refresh()
+        settle(model) { it.state.value.freeableBytes == 57_000L }
+        assertEquals(listOf(Category.BLURRY, Category.SCREENSHOT), model.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
+
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.state.value.screen == Screen.Settings }
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.state.value.screen == Screen.Home }
+        assertEquals(listOf(Category.SCREENSHOT, Category.BLURRY), model.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
     }
 }
 

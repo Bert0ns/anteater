@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -99,6 +100,9 @@ import io.github.bert0ns.anteater.R
 val PANEL_OPEN_WIDTH = 300.dp
 val PANEL_OPEN_LARGE_WIDTH = 320.dp
 val PANEL_FOLDED_WIDTH = 72.dp
+
+/** The narrowest open Fold (700 dp) beside the widest panel. */
+private val MIN_DETAIL_WIDTH = 380.dp
 
 private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private const val PANEL_MOVE_MS = 300
@@ -438,13 +442,24 @@ fun FoldSplit(
                         .weight(1f)
                         .fillMaxHeight()
                         .testTag("foldDetail")
-                        .semantics { paneTitle = detailPaneTitle },
+                        .semantics { paneTitle = detailPaneTitle }
+                        .atLeastWide(MIN_DETAIL_WIDTH),
                 ) {
                     detail()
                 }
             }
         }
     }
+}
+
+/**
+ * While the Fold closes, one frame can still draw this layout at the phone's width. A grid squeezed into what is left
+ * beside the panel loses its scroll, so the detail is never measured narrower than it can be on an open Fold.
+ */
+private fun Modifier.atLeastWide(min: Dp): Modifier = layout { measurable, constraints ->
+    val width = maxOf(constraints.maxWidth, min.roundToPx())
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(0, 0) }
 }
 
 @Composable

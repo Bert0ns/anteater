@@ -132,7 +132,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun `a notification's tap leaves a review page, its marks and its selection as they are`() {
+    fun `a notification's tap opens Compress from a review page, which keeps its marks, and leaves a selection alone`() {
         val photo = MediaRef("/sdcard/blurry.jpg", 1_000, 1L)
         val video = MediaRef("/sdcard/clip.mp4", 1_000, 1L, MediaType.VIDEO)
         runBlocking {
@@ -148,7 +148,15 @@ class MainActivityTest {
             val unmarked = model.state.value.marked
             model.toggle(photo)
             settle(model) { it.marked != unmarked }
-            assertTapsChangeNothing(controller, model)
+            val marked = model.state.value.marked
+            controller.newIntent(tapped(Destination.Clean))
+            settle(model)
+            assertEquals(Screen.Category(Category.BLURRY), model.state.value.screen)
+            controller.newIntent(tapped(Destination.Compress))
+            settle(model) { it.screen == Screen.Compress }
+            controller.newIntent(tapped(Destination.Clean))
+            settle(model) { it.screen == Screen.Category(Category.BLURRY) }
+            assertEquals(marked, model.state.value.marked)
 
             model.openStorage(StorageTab.VIDEOS)
             settle(model) { it.screen == Screen.Storage && model.storagePage.state.value.shown.isNotEmpty() }

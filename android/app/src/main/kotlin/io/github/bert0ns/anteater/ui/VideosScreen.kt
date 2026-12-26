@@ -1,10 +1,9 @@
-// The Videos tab of Clean (docs/design.md §6.5, §8), and the tile and full size view of a video that the Compress page and Storage show.
+// The tile and the full size view of a video (docs/design.md §6.5, §8), which the Compress page and Storage show.
 package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,17 +12,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +27,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -47,101 +38,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
-import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
-import io.github.bert0ns.anteater.model.MediaType
-import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.VideoItem
 import java.io.File
-
-/** The tabs of Clean: Photos, the list of categories, Videos and Files. */
-@Composable
-fun CleanTabs(selected: CleanTab, onSelect: (CleanTab) -> Unit, modifier: Modifier = Modifier) {
-    // Scrollable, so a large font never breaks a label in two.
-    PrimaryScrollableTabRow(selected.ordinal, modifier, edgePadding = 0.dp) {
-        for (tab in CleanTab.entries) {
-            val label = when (tab) {
-                CleanTab.PHOTOS -> R.string.tab_photos
-                CleanTab.VIDEOS -> R.string.tab_videos
-                CleanTab.AUDIO -> R.string.tab_audio
-                CleanTab.FILES -> R.string.tab_files
-            }
-            Tab(tab == selected, { onSelect(tab) }, text = { Text(stringResource(label), maxLines = 1) })
-        }
-    }
-}
-
-/**
- * The Videos tab, under "Scan videos": how many videos wait for that scan, then "Largest videos" with its count and the space
- * it can free, which opens the list. Until a scan has found a video, it says they appear after the next scan, or that the
- * phone has none once a scan counted them ([noVideos]).
- */
-@Composable
-fun VideosTab(
-    videos: List<VideoItem>,
-    indexed: Boolean,
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
-    waiting: Int = 0,
-    noVideos: Boolean = false,
-    /** The categories with a video detector, listed after "Largest videos". */
-    categories: List<CategorySummary> = emptyList(),
-    onOpenCategory: (Category) -> Unit = {},
-    /** "Scan videos" has started once: until then a category with nothing in it says it needs that scan. */
-    scanRan: Boolean = true,
-) {
-    LazyColumn(modifier.fillMaxSize()) {
-        if (!indexed) {
-            item { Text(stringResource(if (noVideos) R.string.videos_none_found else R.string.videos_after_scan), Modifier.padding(16.dp)) }
-            return@LazyColumn
-        }
-        if (waiting > 0) {
-            item { Text(pluralStringResource(R.plurals.videos_waiting, waiting, waiting), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium) }
-        }
-        val bytes = videos.sumOf { it.video.size }
-        if (bytes > 0) {
-            item {
-                Text(
-                    stringResource(R.string.freeable_total, Formatter.formatShortFileSize(LocalContext.current, bytes)),
-                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        }
-        item {
-            val canOpen = videos.isNotEmpty()
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.videos_largest)) },
-                supportingContent = {
-                    val count = pluralStringResource(R.plurals.videos_count, videos.size, videos.size)
-                    Text(if (canOpen) stringResource(R.string.scan_joined, count, Formatter.formatShortFileSize(LocalContext.current, bytes)) else count)
-                },
-                // Greyed out like a category with nothing to open.
-                modifier = Modifier.clickable(enabled = canOpen, onClick = onOpen).alpha(if (canOpen) 1f else 0.5f),
-            )
-            HorizontalDivider()
-        }
-        items(categories, key = { it.category }) { summary ->
-            val canOpen = summary.count > 0
-            ListItem(
-                headlineContent = { Text(categoryName(summary.category, MediaType.VIDEO)) },
-                supportingContent = {
-                    val count = pluralStringResource(R.plurals.videos_count, summary.count, summary.count)
-                    Text(
-                        when {
-                            canOpen -> stringResource(R.string.scan_joined, count, Formatter.formatShortFileSize(LocalContext.current, summary.bytes))
-                            !scanRan -> stringResource(R.string.videos_category_needs_scan)
-                            else -> count
-                        },
-                    )
-                },
-                // Greyed out like a category with nothing to open.
-                modifier = Modifier.clickable(enabled = canOpen) { onOpenCategory(summary.category) }.alpha(if (canOpen) 1f else 0.5f),
-            )
-            HorizontalDivider()
-        }
-    }
-}
 
 /** The length the index read, or else the one the tile reads from the file, as the trash does: a video scan is not needed to show it. */
 @Composable

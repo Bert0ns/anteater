@@ -167,6 +167,7 @@ class ReviewTest {
         image("DCIM/d.jpg", duplicate("g", Role.BEST))
         image("Download/d.jpg", duplicate("g", Role.INFERIOR))
 
+        val categories = overview().categories
         assertEquals(
             listOf(
                 CategorySummary(Category.EXACT_DUPLICATE, 1, hasDetector = true, bytes = 14),
@@ -179,8 +180,9 @@ class ReviewTest {
                 CategorySummary(Category.FORWARDED, 0, hasDetector = true),
                 CategorySummary(Category.STICKER, 0, hasDetector = true),
             ),
-            overview().categories,
+            categories.map { it.copy(samples = emptyList()) },
         )
+        assertEquals(2, categories.single { it.category == Category.BLURRY }.samples.size)
     }
 
     @Test
@@ -743,6 +745,19 @@ class ReviewTest {
     }
 
     @Test
+    fun `undo does not say an image already restored from the trash stayed there`() = test {
+        val bad = image("bad.jpg", blurry(0.9f))
+        val worse = image("worse.jpg", blurry(0.95f))
+        val decision = apply(listOf(bad, worse), emptyList())
+        restore(listOf(bad))
+
+        assertEquals(emptyList<MediaRef>(), undo(decision))
+
+        assertTrue(File(bad.path).exists() && File(worse.path).exists())
+        assertEquals(ReviewState.KEPT, index.reviewState(bad.path)) // as the trash page left it
+    }
+
+    @Test
     fun `restoring from the trash keeps the image`() = test {
         val image = image("a.jpg", blurry(0.9f))
         apply(listOf(image), emptyList())
@@ -1004,6 +1019,20 @@ class ReviewTest {
         assertEquals(listOf(image), shown(page(Category.BAD_EXPOSURE)))
         assertEquals(ReviewState.KEPT, index.reviewState(image.path))
         assertEquals(emptyList<ReviewGroup>(), page(Category.BLURRY).groups)
+    }
+
+    @Test
+    fun `undo of a keep leaves a file trashed since as the trash has it`() = test {
+        val kept = image("DCIM/keep.jpg", blurry(0.9f))
+        val marked = image("DCIM/trash.jpg", blurry(0.8f))
+        val decision = apply(listOf(marked), listOf(kept))
+        apply(listOf(kept), emptyList()) // from Storage, or from another category
+
+        undo(decision)
+
+        assertEquals(ReviewState.TRASHED, index.reviewState(kept.path))
+        assertEquals(ReviewState.UNREVIEWED, index.reviewState(marked.path))
+        assertEquals(listOf(marked), shown(page(Category.BLURRY)))
     }
 
     @Test

@@ -81,16 +81,23 @@ internal fun ReviewHeader(
     modifier: Modifier = Modifier,
     /** The last page turn the title took focus for. A screen with more than one header shares it between them. */
     focusedTurn: MutableIntState = remember { mutableIntStateOf(pageTurn) },
+    showBack: Boolean = true,
+    /** Moves TalkBack focus to the title whenever the category or page changes. */
+    focusKey: Any = pageTurn,
 ) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(pageTurn) {
-        if (pageTurn != focusedTurn.intValue && title != null) focus.requestFocus()
+    val lastFocusKey = remember { arrayOf<Any>(focusKey) }
+    LaunchedEffect(pageTurn, focusKey) {
+        if ((pageTurn != focusedTurn.intValue || focusKey != lastFocusKey[0]) && title != null) focus.requestFocus()
         focusedTurn.intValue = pageTurn
+        lastFocusKey[0] = focusKey
     }
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            if (showBack) {
+                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+            }
+            Column(Modifier.weight(1f).padding(start = if (showBack) 8.dp else 12.dp, end = 8.dp)) {
                 if (title != null) {
                     Text(
                         title,

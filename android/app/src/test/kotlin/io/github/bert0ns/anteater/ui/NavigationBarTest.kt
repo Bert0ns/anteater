@@ -73,7 +73,7 @@ class NavigationBarTest {
         val model = ReviewViewModel(app)
         compose.setContent { App(model) }
         awaitScreen(model, Screen.Home)
-        compose.onNodeWithText("Files").performClick()
+        compose.onNodeWithContentDescription("Files", substring = true).performClick()
         awaitText("Organize Downloads")
 
         compose.onNodeWithText("Organize Downloads").performClick()

@@ -496,9 +496,6 @@ interface IndexDao {
     @Query("SELECT EXISTS(SELECT 1 FROM images WHERE media_type = 'file')")
     suspend fun hasFiles(): Boolean
 
-    @Query("SELECT EXISTS(SELECT 1 FROM images WHERE media_type = 'video')")
-    suspend fun hasVideos(): Boolean
-
     @Query(
         """SELECT EXISTS(SELECT 1 FROM images WHERE media_type = 'video' AND review_state = 'unreviewed' AND unreadable = 0
            AND (width IS NULL OR height IS NULL OR width * height > :pixels))""",

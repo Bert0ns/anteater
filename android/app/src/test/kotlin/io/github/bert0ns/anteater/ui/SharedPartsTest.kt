@@ -110,6 +110,13 @@ class SharedPartsTest {
     fun `a short tab beside a long one is still 48 dp wide at font scale 1,15`() = assertTabsAtLeast48(1.15f)
 
     @Test
+    fun `the panel's tabs all fit at font scale 1,5, a long label on two lines`() {
+        show(fontScale = 1.5f) { SizeTabs(listOf(SizeTab("Foto", "3,0 GB"), SizeTab("Video", "da scansionare"), SizeTab("Audio", "…"), SizeTab("File", "…")), 1, {}, Modifier.width(PANEL_OPEN_LARGE_WIDTH)) }
+        val widths = tabWidths()
+        assertTrue("$widths", widths.sumOf { it.value.toDouble() } <= 288.5)
+    }
+
+    @Test
     fun `a tab with a spoken text says that and not its two lines`() {
         show { SizeTabs(listOf(SizeTab("Photos", "2.8 GB", spoken = "Photos, 2.8 GB to free")), 0, {}) }
         val node = compose.onNodeWithContentDescription("Photos, 2.8 GB to free").fetchSemanticsNode()

@@ -105,6 +105,8 @@ data class ReviewGroup(
     val hasTrashedBestCopy: Boolean = false,
     /** Files and audio only: the best copy sits in a hidden app folder, so it is not listed and nothing is preselected to trash. */
     val hasHiddenBestCopy: Boolean = false,
+    /** The best copy sits in an excluded folder: not listed, and still the one the others are preselected against. */
+    val excludedBest: String? = null,
     /** The day, week or month the group is shown under when the review is grouped by date. */
     val date: LocalDate? = null,
 )
@@ -152,7 +154,7 @@ data class VideoItem(val video: MediaRef, val durationMs: Long?, val unreadable:
 /** How many unreviewed files there are of a kind, or audio files of a source, and their size. */
 data class FileCount(val count: Int, val bytes: Long)
 
-data class CategorySummary(val category: Category, val count: Int, val hasDetector: Boolean = true, val bytes: Long = 0)
+data class CategorySummary(val category: Category, val count: Int, val hasDetector: Boolean = true, val bytes: Long = 0, val samples: List<MediaRef> = emptyList())
 
 /** The home screen: every category, and the size of all the candidates together, each image counted once. */
 data class Overview(val categories: List<CategorySummary>, val freeableBytes: Long)
@@ -224,6 +226,8 @@ private data class GroupMembers(
     val withStickerBestCopy: Set<String>,
     /** The best copy is a file or an audio file in a hidden app folder, left out too. */
     val withHiddenBestCopy: Set<String>,
+    /** The path of each best copy left out for its excluded folder. */
+    val excludedBest: Map<String, String>,
 ) {
     /**
      * A group with no best copy to show and one listed copy or none: the best copy is in the trash or gone from
@@ -294,7 +298,8 @@ class Review(
         }
         val categories = listed.map { category ->
             val candidates = byCategory[category].orEmpty()
-            CategorySummary(category, candidates.size, mediaType == MediaType.VIDEO || category in detectorCategories, candidates.sumOf { it.image.ref.size })
+            val samples = if (mediaType in PHOTOS_AND_VIDEOS) candidates.take(2).map { it.image.ref } else emptyList()
+            CategorySummary(category, candidates.size, mediaType == MediaType.VIDEO || category in detectorCategories, candidates.sumOf { it.image.ref.size }, samples)
         }
         val union = byCategory.values.flatten().associate { it.image.ref.path to it.image.ref.size }
         return Overview(categories, union.values.sum())
@@ -370,17 +375,25 @@ class Review(
     }
 
     /** The categories that have a file detector, with their candidate count and size, as the Files tab lists them. */
-    suspend fun fileCategories(): List<CategorySummary> = categoriesOf(MediaType.FILE, FILE_CATEGORIES)
+    suspend fun fileCategories(): List<CategorySummary> = fileOverview().categories
+
+    /** The file categories and their union freeable size, each file counted once. */
+    suspend fun fileOverview(): Overview = overviewOf(MediaType.FILE, FILE_CATEGORIES)
 
     /** The same for the Audio tab. */
-    suspend fun audioCategories(): List<CategorySummary> = categoriesOf(MediaType.AUDIO, AUDIO_CATEGORIES)
+    suspend fun audioCategories(): List<CategorySummary> = audioOverview().categories
 
-    private suspend fun categoriesOf(mediaType: MediaType, categories: Set<Category>): List<CategorySummary> = withContext(Dispatchers.Default) {
+    /** The audio categories and their union freeable size, each file counted once. */
+    suspend fun audioOverview(): Overview = overviewOf(MediaType.AUDIO, AUDIO_CATEGORIES)
+
+    private suspend fun overviewOf(mediaType: MediaType, categories: Set<Category>): Overview = withContext(Dispatchers.Default) {
         val byCategory = rankingOf(mediaType).byCategory
-        categories.map { category ->
+        val summaries = categories.map { category ->
             val candidates = byCategory[category].orEmpty()
             CategorySummary(category, candidates.size, bytes = candidates.sumOf { it.image.ref.size })
         }
+        val union = categories.flatMap { byCategory[it].orEmpty() }.associate { it.image.ref.path to it.image.ref.size }
+        Overview(summaries, union.values.sum())
     }
 
     /** Whether a scan has recorded a file: until then the Files tab says files appear after the next scan. */
@@ -442,9 +455,9 @@ class Review(
      */
     private suspend fun rankingOf(
         mediaType: MediaType,
-        thresholds: Map<Category, Float> = this.thresholds(),
-        videoThresholds: Map<Category, Float> = this.videoThresholds(),
-        audioThresholds: Map<Category, Float> = this.audioThresholds(),
+        thresholds: Map<Category, Float> = if (mediaType in PHOTOS_AND_VIDEOS) this.thresholds() else THRESHOLDS,
+        videoThresholds: Map<Category, Float> = if (mediaType in PHOTOS_AND_VIDEOS) this.videoThresholds() else VIDEO_THRESHOLDS,
+        audioThresholds: Map<Category, Float> = if (mediaType == MediaType.AUDIO) this.audioThresholds() else AUDIO_THRESHOLDS,
     ): Ranking = if (mediaType !in PHOTOS_AND_VIDEOS) {
         val categories = if (mediaType == MediaType.AUDIO) AUDIO_CATEGORIES else FILE_CATEGORIES
         build(index.filesVersion, index.flaggedFiles(mediaType, categories), index.excludedFolders(), thresholds, videoThresholds, emptySet(), roots(), shownHidden(), audioThresholds = audioThresholds)
@@ -583,6 +596,8 @@ class Review(
      * their path is taken.
      */
     suspend fun undo(decision: Decision): List<MediaRef> = withContext(NonCancellable) {
+        // Restored from the Trash page meanwhile: back in its folder, so it did not stay in the trash.
+        val back = withContext(Dispatchers.IO) { decision.items.filter { !it.file.isFile && File(it.original.path).isFile }.map { it.original } }
         // By item, not by path: an equal file trashed at another time stays where it is.
         val restored = trash.restoreItems(decision.items).map { it.item.original }
         restored.forEach {
@@ -591,11 +606,18 @@ class Review(
             if (before == null) index.setReviewState(it.path, ReviewState.UNREVIEWED) else index.restoreReviewState(it.path, before.state, before.kept, before.detectors)
         }
         decision.kept.forEach {
+            // Trashed since, from Storage or another category, it stays as the trash has it.
+            val now = try {
+                index.reviewState(it.path)
+            } catch (_: NoSuchElementException) {
+                null
+            }
+            if (now != ReviewState.KEPT) return@forEach
             val before = decision.previous[it.path] ?: PreviousReview(ReviewState.UNREVIEWED, emptySet(), emptySet())
             index.restoreReviewState(it.path, before.state, before.kept, before.detectors)
         }
         // One for one: of two equal files, one can come back and the other stay.
-        decision.trashed.toMutableList().also { stayed -> restored.forEach(stayed::remove) }
+        decision.trashed.toMutableList().also { stayed -> (restored + back).forEach(stayed::remove) }
     }
 
     /**
@@ -816,6 +838,7 @@ class Review(
         val hasNonTrashedBest = mutableSetOf<String>()
         val withStickerBestCopy = mutableSetOf<String>()
         val withHiddenBestCopy = mutableSetOf<String>()
+        val excludedBest = mutableMapOf<String, String>()
         for (image in images) {
             val inHiddenFolder = image.ref.mediaType !in PHOTOS_AND_VIDEOS && isHidden(image.ref.path, roots, shownHidden)
             val isExcluded = isExcluded(image.ref.path, excluded)
@@ -833,7 +856,10 @@ class Review(
                 }
                 if (isExcluded) {
                     withExcludedCopy += group
-                    if (role == Role.BEST) hasNonTrashedBest += group
+                    if (role == Role.BEST) {
+                        hasNonTrashedBest += group
+                        excludedBest[group] = image.ref.path
+                    }
                     continue
                 }
                 // Every scanned image has a sticker score, 0 outside sticker folders: only a passing one makes a sticker.
@@ -847,7 +873,7 @@ class Review(
                 members.getOrPut(group) { mutableListOf() } += image to role
             }
         }
-        return GroupMembers(members, withExcludedCopy, withTrashedBestCopy, hasNonTrashedBest, withStickerBestCopy, withHiddenBestCopy)
+        return GroupMembers(members, withExcludedCopy, withTrashedBestCopy, hasNonTrashedBest, withStickerBestCopy, withHiddenBestCopy, excludedBest)
     }
 
     private fun groups(
@@ -891,6 +917,7 @@ class Review(
                 hasExcludedCopy = group in groupMembers.withExcludedCopy,
                 hasTrashedBestCopy = !hasBest && group in groupMembers.withTrashedBestCopy,
                 hasHiddenBestCopy = !hasBest && group in groupMembers.withHiddenBestCopy,
+                excludedBest = groupMembers.excludedBest[group],
             )
         }
     }

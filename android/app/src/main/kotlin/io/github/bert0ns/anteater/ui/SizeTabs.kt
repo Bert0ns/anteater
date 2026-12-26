@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 
@@ -44,9 +45,13 @@ import androidx.compose.ui.unit.dp
  */
 data class SizeTab(val name: String, val detail: String, val done: Boolean = false, val spoken: String? = null)
 
+/** A [SizeTab.detail] in words, as "to scan", can take two lines. A size cannot: "3 / GB" reads as two things. */
+private val SizeTab.wraps get() = detail.none(Char::isDigit)
+
 /**
  * Tabs of equal width with a line under the selected one. A tab whose text is wider takes what it needs from the
- * others, and when all of them do not fit, as with a large font in the narrow panel of the open Fold, they scroll.
+ * others. When all of them do not fit, as with a large font in the narrow panel of the open Fold, a detail in words
+ * goes on two lines, and when that is not enough they scroll.
  */
 @Composable
 fun SizeTabs(tabs: List<SizeTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
@@ -59,9 +64,17 @@ fun SizeTabs(tabs: List<SizeTab>, selected: Int, onSelect: (Int) -> Unit, modifi
             ) { measurables, _ ->
                 val widths = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
                 val needed = widths.sum()
+                val least = measurables.mapIndexed { index, it -> if (tabs[index].wraps) it.minIntrinsicWidth(Constraints.Infinity) else widths[index] }
                 val fitted = when {
                     widths.all { it * widths.size <= width } -> widths.indices.map { (width + it) / widths.size }
                     needed <= width -> widths.mapIndexed { index, it -> it + (width - needed + index) / widths.size }
+                    // Only the tabs that wrap give room up, the widest first.
+                    least.sum() <= width -> widths.toMutableList().also { fitted ->
+                        repeat(needed - width) {
+                            val widest = fitted.indices.filter { fitted[it] > least[it] }.maxBy { fitted[it] }
+                            fitted[widest]--
+                        }
+                    }
                     else -> widths
                 }
                 val height = measurables.indices.maxOf { measurables[it].minIntrinsicHeight(fitted[it]) }
@@ -98,7 +111,7 @@ private fun OneTab(tab: SizeTab, selected: Boolean, onClick: () -> Unit) {
             }
             // At least a target wide, also where a long neighbor leaves no room to share.
             .sizeIn(minWidth = 48.dp, minHeight = 52.dp)
-            .padding(start = 4.dp, top = 6.dp, end = 4.dp, bottom = 8.dp),
+            .padding(start = 2.dp, top = 6.dp, end = 2.dp, bottom = 8.dp),
         Arrangement.Center,
         Alignment.CenterHorizontally,
     ) {
@@ -107,7 +120,7 @@ private fun OneTab(tab: SizeTab, selected: Boolean, onClick: () -> Unit) {
         Text(tab.name, silent, color = color, style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
         Row(silent, verticalAlignment = Alignment.CenterVertically) {
             if (tab.done) Icon(Icons.Filled.Check, null, Modifier.padding(end = 2.dp).size(16.dp), tint = color)
-            Text(tab.detail, color = color, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
+            Text(tab.detail, color = color, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = if (tab.wraps) 2 else 1, softWrap = tab.wraps)
         }
     }
 }

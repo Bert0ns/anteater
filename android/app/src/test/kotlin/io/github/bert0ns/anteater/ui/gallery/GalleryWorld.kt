@@ -36,8 +36,9 @@ import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.stripTimes
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.robolectric.shadows.ShadowMediaMetadataRetriever
 import java.io.File
 import java.io.RandomAccessFile
@@ -61,10 +62,12 @@ class MovableClock(var now: Instant = Instant.now()) : Clock() {
 class RunningScanWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         setProgress(workDataOf(Indexing.STEP to progress.step, Indexing.DONE to progress.done, Indexing.TOTAL to progress.total, Indexing.LEFT_MS to (progress.leftMs ?: -1L)))
-        awaitCancellation()
+        // Held from here: with no reference left, a collection fails the work while its scene is still being drawn.
+        suspendCancellableCoroutine<Nothing> { held += it }
     }
 
     companion object {
+        private val held = mutableListOf<CancellableContinuation<Nothing>>()
         var progress = io.github.bert0ns.anteater.pipeline.ScanProgress("detectors", 0, 0)
     }
 }
