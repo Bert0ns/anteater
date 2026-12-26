@@ -707,7 +707,8 @@ class ReviewTest {
 
         val decision = apply(listOf(bad), listOf(good))
 
-        assertEquals(Decision(listOf(bad), listOf(good), emptyList(), mapOf(good.path to PreviousReview(ReviewState.UNREVIEWED, emptySet(), emptySet()))), decision.copy(items = emptyList()))
+        val unreviewed = PreviousReview(ReviewState.UNREVIEWED, emptySet(), emptySet())
+        assertEquals(Decision(listOf(bad), listOf(good), emptyList(), mapOf(bad.path to unreviewed, good.path to unreviewed)), decision.copy(items = emptyList()))
         assertEquals(listOf(bad), decision.items.map { it.original })
         assertFalse(File(bad.path).exists())
         assertEquals(ReviewState.TRASHED, index.reviewState(bad.path))
@@ -890,6 +891,23 @@ class ReviewTest {
         assertEquals(detectors, index.keptDetectors(best.path))
         assertEquals(ReviewState.UNREVIEWED, index.reviewState(copy.path))
         assertTrue(File(copy.path).exists())
+    }
+
+    @Test
+    fun `undo of a trashed image that was kept keeps it again, with the signals it was kept with`() = test {
+        val image = image("a.jpg", blurry(0.9f))
+        apply(emptyList(), listOf(image)) // kept in an earlier session
+        val kept = index.keptSignals(image.path)
+        val detectors = index.keptDetectors(image.path)
+        assertTrue(kept.isNotEmpty() && detectors.isNotEmpty())
+
+        val decision = apply(listOf(image), emptyList()) // from Storage, which lists kept files too
+        assertEquals(emptyList<MediaRef>(), undo(decision))
+
+        assertEquals(ReviewState.KEPT, index.reviewState(image.path))
+        assertEquals(kept, index.keptSignals(image.path))
+        assertEquals(detectors, index.keptDetectors(image.path))
+        assertEquals(emptyList<ReviewGroup>(), page(Category.BLURRY).groups)
     }
 
     @Test

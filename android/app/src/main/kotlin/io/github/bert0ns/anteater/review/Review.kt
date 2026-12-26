@@ -177,9 +177,9 @@ data class RestoreDecision(
 )
 
 /**
- * What applying a page did, so it can be undone. [previous] holds what each image in [kept] had before, and [items] the
+ * What applying a page did, so it can be undone. [previous] holds what each image to trash or keep had before, and [items] the
  * trash items the page made, which name exactly what "Free now" may delete (docs/design.md §9). [afterShare]: no page, but
- * one file trashed after a share ([Review.trashShared]), whose [previous] entry is the trashed file's.
+ * one file trashed after a share ([Review.trashShared]).
  */
 data class Decision(
     val trashed: List<MediaRef>,
@@ -541,7 +541,7 @@ class Review(
      */
     suspend fun apply(toTrash: List<MediaRef>, toKeep: List<MediaRef>): Decision = withContext(NonCancellable) {
         // Read first: a row that is missing fails before any file moves.
-        val previous = toKeep.associate { it.path to PreviousReview(index.reviewState(it.path), index.keptSignals(it.path), index.keptDetectors(it.path)) }
+        val previous = (toTrash + toKeep).associate { it.path to PreviousReview(index.reviewState(it.path), index.keptSignals(it.path), index.keptDetectors(it.path)) }
         val items = trash.moveToTrash(toTrash)
         val moved = items.map { it.original }
         moved.forEach { index.setReviewState(it.path, ReviewState.TRASHED) }
@@ -549,11 +549,8 @@ class Review(
         Decision(moved, toKeep, toTrash - moved.toSet(), previous, items)
     }
 
-    /** Trashes one file the user shared, wherever it was listed. Unlike a page's, its [undo] puts back the review it had. */
-    suspend fun trashShared(image: MediaRef): Decision = withContext(NonCancellable) {
-        val before = PreviousReview(index.reviewState(image.path), index.keptSignals(image.path), index.keptDetectors(image.path))
-        apply(listOf(image), emptyList()).copy(previous = mapOf(image.path to before), afterShare = true)
-    }
+    /** Trashes one file the user shared, wherever it was listed. */
+    suspend fun trashShared(image: MediaRef): Decision = apply(listOf(image), emptyList()).copy(afterShare = true)
 
     /**
      * Trashes the marked images of the page, keeps the unselected members that are not candidates
@@ -570,9 +567,8 @@ class Review(
     }
 
     /**
-     * Puts every image of a decision back as it was before: trashed ones in their folder and unreviewed (one trashed after
-     * a share in the state it had), kept ones in the state and with the kept signals they had, so a keep made for a new signal is undone
-     * for that signal too. A kept image the index no longer has is left out: the scan forgot it or changed
+     * Puts every image of a decision back as it was before: trashed ones in their folder, and trashed and kept ones in the
+     * state and with the kept signals they had, so a keep made for a new signal is undone for that signal too. A kept image the index no longer has is left out: the scan forgot it or changed
      * it, and writing the old size back would reset it. Returns the images that stayed in the trash because
      * their path is taken.
      */
