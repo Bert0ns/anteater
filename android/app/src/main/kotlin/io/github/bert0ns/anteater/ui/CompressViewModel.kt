@@ -356,10 +356,15 @@ class CompressViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Stops the previews and deletes their files, when the compare page is left. */
+    /**
+     * Stops the previews and deletes their files, when the compare page is left. The selection goes too: it is Storage's,
+     * and a read still on its way, or the queue page's, must not compress previews for a page that is gone.
+     */
     fun closeCompare() {
+        refreshJob?.cancel()
         closeSummary()
         closeVideoSummary()
+        mutableState.update { it.copy(selected = emptySet(), videoSelected = emptySet()) }
     }
 
     fun toggleVideo(path: String) = mutableState.update { it.copy(videoSelected = if (path in it.videoSelected) it.videoSelected - path else it.videoSelected + path) }

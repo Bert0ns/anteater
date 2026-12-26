@@ -1291,5 +1291,13 @@ class CompressViewModelTest {
 
         assertEquals(null, model.state.value.summary)
         assertEquals(previewFiles, discarded)
+
+        // The queue page reads the list with this model too, and must not compress anything for a page that is gone.
+        previewed.clear()
+        listed = listOf(a, b)
+        model.reread { it.compressed.isEmpty() }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(emptyList<Any>(), previewed)
+        assertEquals(null, model.state.value.summary)
     }
 }
