@@ -33,6 +33,7 @@ import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.compress.VideoInfo
 import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.compress.VideoStatus
+import io.github.bert0ns.anteater.compress.previewWindow
 import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.diagnostics.Crashes
 import io.github.bert0ns.anteater.folders.AudioSource
@@ -62,6 +63,7 @@ import io.github.bert0ns.anteater.ui.StorageTab
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowMediaMetadataRetriever
 import java.io.File
 import java.io.IOException
 import java.time.Duration
@@ -227,6 +229,40 @@ private fun Gallery.storagePhotos() {
         app.index.setReviewState(photos[3].path, ReviewState.KEPT)
     }
     world.favorites += photos[2].path
+}
+
+/** Three photos of [storagePhotos] on the compare page, one of them compressed at Balanced already. */
+private fun Gallery.comparePhotos() {
+    storagePhotos()
+    val model = app(compress = CompressSetup(indexed = true))
+    openStorage(model, StorageTab.PHOTOS)
+    repeat(3) { tap(cameraName(taken(it))) }
+    click(str(R.string.storage_compress, 3))
+    awaitText(str(R.string.compress_loss_title))
+}
+
+/** The frame each video has where its preview starts, which the comparison shows under the players. */
+private fun Gallery.previewFrames() = runBlocking {
+    app.index.compressibleVideos().orEmpty().forEachIndexed { index, video ->
+        ShadowMediaMetadataRetriever.addFrame(video.path, previewWindow(video.durationMs, video.slowMotion) { it }.first.startMs * 1000, GalleryPictures.scene(1_500 + index, 640, 360))
+    }
+}
+
+private fun Gallery.queue(vararg states: BatchState) {
+    storagePhotos()
+    val model = app(compress = CompressSetup(batches = GalleryBatches(*states)))
+    openStorage(model, StorageTab.PHOTOS)
+    model.openOverStorage(Screen.Compressions)
+    awaitText(str(R.string.queue_title))
+}
+
+private fun Gallery.queue(videos: Boolean, state: BatchState) {
+    storagePhotos()
+    val batches = GalleryBatches(state, mediaType = if (videos) MediaType.VIDEO else MediaType.IMAGE)
+    val model = app(compress = CompressSetup(batches = batches))
+    openStorage(model, StorageTab.PHOTOS)
+    model.openOverStorage(Screen.Compressions)
+    awaitText(str(R.string.queue_title))
 }
 
 /** Files for Storage: documents, archives, installers, one of them of an app already on the phone. */
@@ -875,6 +911,43 @@ val scenes: List<Scene> = listOf(
         tap(cameraName(taken(0)))
         tap(cameraName(taken(1)))
         awaitText(str(R.string.storage_compress, 2))
+    },
+    Scene("storage-compare-photos", "Compress from Storage, three photos", "Drag the line or pinch to compare before and after, look at the other photos, choose the level, read what the sizes become, which photo stays as it is and what is lost, then compress now, schedule it or leave.", storageVariants) {
+        comparePhotos()
+    },
+    Scene("storage-compare-videos", "Compress from Storage, two videos", "Compare a few seconds before and after, pause them, choose the resolution and frame rate, read what the sizes become and what is lost, then compress now, schedule it or leave.", storageVariants) {
+        storageVideos()
+        previewFrames()
+        val model = app(compress = CompressSetup(indexed = true))
+        openStorage(model, StorageTab.VIDEOS)
+        selectTwoVideos()
+        click(str(R.string.storage_compress, 2))
+        await("the comparison plays") { described(str(R.string.video_pause)).fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("storage-compare-nothing", "Compress from Storage, a level that takes nothing", "Read why the photo stays as it is at this level, choose a smaller one, or leave.", Variant.base) {
+        storagePhotos()
+        val model = app(compress = CompressSetup(indexed = true))
+        openStorage(model, StorageTab.PHOTOS)
+        tap(cameraName(taken(1)))
+        click(str(R.string.storage_compress, 1))
+        awaitText(str(R.string.compress_loss_title))
+        click(str(R.string.compress_level_balanced))
+    },
+    Scene("storage-compare-schedule", "Compress from Storage, the sheet that schedules it", "Pick the time the compression starts after, choose whether it waits for the charger, and schedule it.", Variant.base) {
+        comparePhotos()
+        click(str(R.string.scan_schedule))
+        awaitText(str(R.string.compress_schedule_confirm))
+    },
+    Scene("storage-compressions", "The queue of compressions, opened from Storage", "Follow the running batch, pause it, resume, schedule or end the paused one, read the result of the finished one and restore its originals.", storageVariants) {
+        queue(
+            BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000),
+            BatchState.Paused(done = 2, total = 5, savedBytes = 2_100_000_000),
+            BatchState.Queued(done = 0, total = 3, savedBytes = 0),
+            BatchState.Finished(BatchResult(total = 12, compressed = 10, refused = mapOf(Refusal.NOT_SMALLER to 2), savedBytes = 96_000_000, originals = emptyList())),
+        )
+    },
+    Scene("storage-compressions-scheduled", "The queue with a scheduled video compression", "Read when it starts and that the phone may stop it, allow background use, start it now or cancel it.", Variant.wide) {
+        queue(videos = true, state = BatchState.Scheduled(LocalTime.of(23, 0), charging = true, done = 0, total = 2, savedBytes = 0))
     },
     Scene("storage-audio", "Storage, the audio with nothing selected", "Look at the audio files from the largest, filter them by source, sort them by date, play one with the button at the start of its row, tap a row to select it, hold it or tap the corner to see it full size.", storageVariants) {
         storageAudio()

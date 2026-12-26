@@ -1311,4 +1311,41 @@
     <string name="storage_queue_pause">Metti in pausa la compressione</string>
     <string name="storage_queue_resume">Riprendi la compressione</string>
     <string name="favorite_off_selected_photo">Non disponibile finché la foto è selezionata. Deselezionala prima.</string>
+
+    <!-- Compress on Storage: the compare page and the queue. -->
+    <string name="compare_hint_photos">Trascina la linea per confrontare. Pizzica per ingrandire.</string>
+    <string name="compare_hint_videos">Tre secondi di ogni video, prima e dopo. Pizzica per ingrandire.</string>
+    <string name="compare_hint_fold_photos">Lo zoom è lo stesso sulle due foto.</string>
+    <string name="compare_hint_fold_videos">Tre secondi di ogni video, prima e dopo.</string>
+    <string name="compare_compressed_photo">Compressa</string>
+    <string name="compare_compressed_video">Compresso</string>
+    <string name="compare_photo_facts">%1$s \u00B7 %2$d MP</string>
+    <string name="compare_video_facts">%1$s \u00B7 %2$dp \u00B7 %3$d fps</string>
+    <string name="compare_video_facts_about">circa %1$s \u00B7 %2$dp \u00B7 %3$d fps</string>
+    <string name="compare_sizes">%1$s \u2192 %2$s</string>
+    <string name="compare_sizes_description">%1$s ora, circa %2$s dopo la compressione</string>
+    <string name="compare_saving_limit">Risparmi circa %1$s. Fino a %2$d MP.</string>
+    <string name="compare_saving_full">Risparmi circa %1$s. Piena risoluzione.</string>
+    <string name="compare_saving_videos">Risparmi circa %1$s. È una stima, dal bitrate di ogni video.</string>
+    <string name="compare_resolution_max">Risoluzione, al massimo</string>
+    <string name="compare_frame_rate_max">Frequenza dei fotogrammi, al massimo</string>
+    <string name="compare_frame_rate_max_short">Fotogrammi, al massimo</string>
+    <plurals name="compare_photos_stay">
+        <item quantity="one">%d foto resta com\'è</item>
+        <item quantity="many">%d di foto restano come sono</item>
+        <item quantity="other">%d foto restano come sono</item>
+    </plurals>
+    <plurals name="compare_photos_stay_compressed">
+        <item quantity="one">%d è già compressa a questo livello o a uno più piccolo</item>
+        <item quantity="many">%d sono già compresse a questo livello o a uno più piccolo</item>
+        <item quantity="other">%d sono già compresse a questo livello o a uno più piccolo</item>
+    </plurals>
+    <plurals name="compare_photos_stay_no_saving">
+        <item quantity="one">%d non diventerebbe più piccola</item>
+        <item quantity="many">%d non diventerebbero più piccole</item>
+        <item quantity="other">%d non diventerebbero più piccole</item>
+    </plurals>
+    <string name="queue_title">Compressioni</string>
+    <string name="queue_empty">Nessuna compressione.</string>
+    <string name="queue_allow_background">Consenti in background</string>
 </resources>

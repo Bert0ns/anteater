@@ -64,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -126,7 +127,7 @@ import java.time.LocalTime
 import kotlin.math.roundToInt
 
 @Composable
-private fun CompressionLevel.title() = stringResource(
+internal fun CompressionLevel.title() = stringResource(
     when (this) {
         CompressionLevel.HIGH -> R.string.compress_level_high
         CompressionLevel.BALANCED -> R.string.compress_level_balanced
@@ -136,7 +137,7 @@ private fun CompressionLevel.title() = stringResource(
 
 /** "JPEG 90, full resolution": the numbers come from the level, so the text cannot drift from what is done. */
 @Composable
-private fun CompressionLevel.detail(): String {
+internal fun CompressionLevel.detail(): String {
     val limit = maxPixels ?: return stringResource(R.string.compress_level_detail_full, quality)
     return stringResource(R.string.compress_level_detail_limit, quality, (limit / 1_000_000).toInt())
 }
@@ -297,11 +298,30 @@ private fun BatchQueue(batches: List<Batch>, state: CompressState, progress: Sca
     }
 }
 
+/** The panels are the cards of the queue page: their buttons as wide as their text, and no hint of their own. */
+internal val LocalQueueCards = staticCompositionLocalOf { false }
+
+@Composable
+private fun Modifier.panel() = if (LocalQueueCards.current) fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp) else readableWidth().padding(16.dp)
+
+@Composable
+private fun Modifier.wideOnPage() = if (LocalQueueCards.current) this else fillMaxWidth()
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PanelButtons(content: @Composable () -> Unit) {
+    if (LocalQueueCards.current) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+    } else {
+        Buttons(Modifier.fillMaxWidth(), content)
+    }
+}
+
 /** A batch that waits for the ones before it: the files left, and Pause, which keeps it out of the job until Resume. */
 @Composable
-private fun QueuedPanel(batch: BatchState.Queued, onPause: () -> Unit, modifier: Modifier) {
+internal fun QueuedPanel(batch: BatchState.Queued, onPause: () -> Unit, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
-    Column(modifier.readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.panel(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.compress_queued), style = MaterialTheme.typography.titleMedium)
             val left = batch.total - batch.done
@@ -311,7 +331,7 @@ private fun QueuedPanel(batch: BatchState.Queued, onPause: () -> Unit, modifier:
         OutlinedButton({
             haptics.performHapticFeedback(Haptic.TICK.type)
             onPause()
-        }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.compress_pause)) }
+        }, Modifier.wideOnPage()) { Text(stringResource(R.string.compress_pause)) }
     }
 }
 
@@ -661,10 +681,10 @@ private fun CompressTile(
 
 /** The resolution cap's name: "1080p", or "Original" for no cap. */
 @Composable
-private fun ResolutionCap.title() = shortSide?.let { stringResource(R.string.compress_resolution_p, it) } ?: stringResource(R.string.compress_resolution_original)
+internal fun ResolutionCap.title() = shortSide?.let { stringResource(R.string.compress_resolution_p, it) } ?: stringResource(R.string.compress_resolution_original)
 
 @Composable
-private fun FrameRateCap.title() = stringResource(R.string.compress_frame_rate_fps, fps)
+internal fun FrameRateCap.title() = stringResource(R.string.compress_frame_rate_fps, fps)
 
 /**
  * The Videos tab: the two caps, and the videos worth compressing under them, largest first, in the tiles and the full size
@@ -797,14 +817,7 @@ private fun VideoSummaryDialog(state: CompressState, busy: Boolean, actions: Vid
                     Text(stringResource(R.string.compress_video_summary_caps), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(R.string.compress_video_summary_time), style = MaterialTheme.typography.bodyMedium)
                     if (hdr > 0) Text(pluralStringResource(R.plurals.compress_video_hdr_kept, hdr, hdr), style = MaterialTheme.typography.bodyMedium)
-                    if (skips.total > 0) {
-                        Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(pluralStringResource(R.plurals.compress_video_skipped_title, skips.total, skips.total), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-                            if (skips.pq > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_pq, skips.pq, skips.pq), style = MaterialTheme.typography.bodyMedium)
-                            if (skips.noHdrEncoder > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_no_hdr_encoder, skips.noHdrEncoder, skips.noHdrEncoder), style = MaterialTheme.typography.bodyMedium)
-                            if (skips.belowMargin > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_below_margin, skips.belowMargin, skips.belowMargin), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
+                    if (skips.total > 0) VideoSkipped(skips)
                     VideoLossWarning(slowMotion, state.retentionDays)
                 }
                 Buttons(Modifier.readableWidth().padding(16.dp)) {
@@ -821,9 +834,20 @@ private fun VideoSummaryDialog(state: CompressState, busy: Boolean, actions: Vid
     }
 }
 
+/** The videos of the selection a batch leaves as they are, and why (§9). */
+@Composable
+internal fun VideoSkipped(skips: VideoSkips) {
+    Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(pluralStringResource(R.plurals.compress_video_skipped_title, skips.total, skips.total), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+        if (skips.pq > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_pq, skips.pq, skips.pq), style = MaterialTheme.typography.bodyMedium)
+        if (skips.noHdrEncoder > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_no_hdr_encoder, skips.noHdrEncoder, skips.noHdrEncoder), style = MaterialTheme.typography.bodyMedium)
+        if (skips.belowMargin > 0) Text("• " + pluralStringResource(R.plurals.compress_video_skip_below_margin, skips.belowMargin, skips.belowMargin), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
 /** What a video's copy loses (§9): red with a warning only when a slow motion video is among them, as the photos' box is for their real losses. */
 @Composable
-private fun VideoLossWarning(slowMotion: Int, retentionDays: Int) {
+internal fun VideoLossWarning(slowMotion: Int, retentionDays: Int) {
     val color = if (slowMotion == 0) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.error
     Column(Modifier.fillMaxWidth().border(1.dp, color, MaterialTheme.shapes.medium).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -837,9 +861,9 @@ private fun VideoLossWarning(slowMotion: Int, retentionDays: Int) {
 }
 
 @Composable
-private fun BatchProgress(batch: BatchState, progress: ScanProgress?, onPause: () -> Unit, modifier: Modifier) {
+internal fun BatchProgress(batch: BatchState, progress: ScanProgress?, onPause: () -> Unit, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
-    Column(modifier.readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.panel(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (batch) {
                 is BatchState.Running -> {
@@ -857,28 +881,41 @@ private fun BatchProgress(batch: BatchState, progress: ScanProgress?, onPause: (
             }
         }
         // Only a running batch has a photo in progress to wait for.
-        if (batch is BatchState.Running) Text(stringResource(R.string.compress_screen_pause_hint), style = MaterialTheme.typography.bodySmall)
+        // The queue page says it once, under its cards.
+        if (batch is BatchState.Running && !LocalQueueCards.current) Text(stringResource(R.string.compress_screen_pause_hint), style = MaterialTheme.typography.bodySmall)
         OutlinedButton({
             haptics.performHapticFeedback(Haptic.KEEP.type)
             onPause()
-        }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.compress_pause)) }
+        }, Modifier.wideOnPage()) { Text(stringResource(R.string.compress_pause)) }
     }
 }
 
+@Composable
+private fun CompressScheduleButton(onSchedule: (BatchSchedule) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    if (LocalQueueCards.current) {
+        OutlinedButton({ open = true }) { Text(stringResource(R.string.scan_schedule)) }
+    } else {
+        TextButton({ open = true }) { Text(stringResource(R.string.scan_schedule)) }
+    }
+    if (open) CompressScheduleSheet({ open = false }, onSchedule)
+}
+
 /**
- * "Schedule" with the scan's sheet, titled for a compression: the batch, or its resume, starts after the time picked
+ * The scan's sheet of "Schedule", titled for a compression: the batch, or its resume, starts after the time picked
  * (docs/design.md §9). Then the system asks for the battery exemption if the app lacks it. The batch is scheduled whatever
  * the user answers.
  */
 @Composable
-private fun CompressScheduleButton(onSchedule: (BatchSchedule) -> Unit) {
+internal fun CompressScheduleSheet(onClose: () -> Unit, onSchedule: (BatchSchedule) -> Unit) {
     val context = LocalContext.current
     val exempt = batteryExempt()
     val hint = stringResource(R.string.compress_schedule_hint)
-    ScheduleButton(
+    ScheduleSheet(
         stringResource(R.string.compress_schedule_title),
         if (exempt) hint else "$hint\n\n${stringResource(R.string.compress_schedule_battery)}",
         stringResource(R.string.compress_schedule_confirm),
+        onClose = onClose,
     ) { at, charging ->
         onSchedule(BatchSchedule(at, charging))
         if (!exempt) askBatteryExemption(context)
@@ -887,21 +924,27 @@ private fun CompressScheduleButton(onSchedule: (BatchSchedule) -> Unit) {
 
 /** A batch waiting for its time: when it starts, the files left, the saving so far once a run did some, Start now and Cancel. [mayRestart] warns that a video the system stops starts over. */
 @Composable
-private fun ScheduledPanel(batch: BatchState.Scheduled, mayRestart: Boolean, onStartNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
+internal fun ScheduledPanel(batch: BatchState.Scheduled, mayRestart: Boolean, onStartNow: () -> Unit, onCancel: () -> Unit, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
-    Column(modifier.readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.panel(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(if (batch.charging) R.string.compress_scheduled_charging else R.string.compress_scheduled, scheduledTime(batch.at)), style = MaterialTheme.typography.titleMedium)
             val left = batch.total - batch.done
             Text(pluralStringResource(R.plurals.compress_scheduled_left, left, left, batch.total))
-            if (mayRestart) Text(stringResource(R.string.compress_scheduled_battery), style = MaterialTheme.typography.bodyMedium)
+            if (mayRestart) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (LocalQueueCards.current) Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.compress_scheduled_battery), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
             if (batch.done > 0) {
                 LinearProgressIndicator(progress = { batch.done.toFloat() / batch.total }, Modifier.fillMaxWidth())
                 Text(stringResource(R.string.compress_saved, fileSize(batch.savedBytes)))
             }
         }
         val cancel = stringResource(R.string.compress_schedule_cancel)
-        Buttons(Modifier.fillMaxWidth()) {
+        val context = LocalContext.current
+        PanelButtons {
             Button({
                 haptics.performHapticFeedback(Haptic.KEEP.type)
                 onStartNow()
@@ -910,22 +953,25 @@ private fun ScheduledPanel(batch: BatchState.Scheduled, mayRestart: Boolean, onS
                 haptics.performHapticFeedback(Haptic.TICK.type)
                 onCancel()
             }, Modifier.semantics { contentDescription = cancel }) { Text(stringResource(R.string.cancel), Modifier.clearAndSetSemantics {}) }
+            if (mayRestart && LocalQueueCards.current) {
+                OutlinedButton({ askBatteryExemption(context) }) { Text(stringResource(R.string.queue_allow_background)) }
+            }
         }
     }
 }
 
 /** A batch the user paused: its files left, the saving so far, and Resume, Schedule, or End batch, which shows the result. */
 @Composable
-private fun PausedPanel(batch: BatchState.Paused, onResume: () -> Unit, onSchedule: (BatchSchedule) -> Unit, onEnd: () -> Unit, modifier: Modifier) {
+internal fun PausedPanel(batch: BatchState.Paused, onResume: () -> Unit, onSchedule: (BatchSchedule) -> Unit, onEnd: () -> Unit, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
-    Column(modifier.readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.panel(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val left = batch.total - batch.done
             Text(pluralStringResource(R.plurals.compress_paused_left, left, left, batch.total), style = MaterialTheme.typography.titleMedium)
             LinearProgressIndicator(progress = { batch.done.toFloat() / batch.total }, Modifier.fillMaxWidth())
             Text(stringResource(R.string.compress_saved, fileSize(batch.savedBytes)))
         }
-        Buttons(Modifier.fillMaxWidth()) {
+        PanelButtons {
             Button({
                 haptics.performHapticFeedback(Haptic.KEEP.type)
                 onResume()
@@ -940,9 +986,9 @@ private fun PausedPanel(batch: BatchState.Paused, onResume: () -> Unit, onSchedu
 }
 
 @Composable
-private fun BatchResultPanel(result: BatchResult, favoritesLost: Int, retentionDays: Int, undoing: Boolean, onUndo: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
+internal fun BatchResultPanel(result: BatchResult, favoritesLost: Int, retentionDays: Int, undoing: Boolean, onUndo: () -> Unit, onDone: () -> Unit, modifier: Modifier) {
     val haptics = LocalHapticFeedback.current
-    Column(modifier.readableWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.panel(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val videos = result.mediaType == MediaType.VIDEO
             Text(pluralStringResource(if (videos) R.plurals.compress_result_compressed_videos else R.plurals.compress_result_compressed, result.compressed, result.compressed), style = MaterialTheme.typography.titleMedium)
@@ -968,7 +1014,7 @@ private fun BatchResultPanel(result: BatchResult, favoritesLost: Int, retentionD
             }
         }
         // Done is the filled button: in Italian "Annulla" also reads as Cancel, and undoing the batch is the rare choice.
-        Buttons(Modifier.fillMaxWidth()) {
+        PanelButtons {
             Button(onDone, enabled = !undoing) { Text(stringResource(R.string.compress_result_done)) }
             if (result.compressed > 0) {
                 OutlinedButton({
@@ -1033,7 +1079,7 @@ private fun SummaryDialog(summary: Summary, state: CompressState, busy: Boolean,
 
 /** Why the previews do not come while a batch runs or waits: they are made once the queue stops (#580). */
 @Composable
-private fun PreviewsWait() = Text(stringResource(R.string.compress_previews_wait), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+internal fun PreviewsWait() = Text(stringResource(R.string.compress_previews_wait), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
 
 /** The original and a real compression of it at the chosen level, under one draggable line, for each photo the summary compares. */
 @Composable
@@ -1096,7 +1142,7 @@ internal fun zoomLabel(zoom: Zoom) = stringResource(R.string.compress_zoom, (zoo
  * neutral, and red with a warning only when a loss is listed.
  */
 @Composable
-private fun LossWarning(state: CompressState, counts: LossCounts) {
+internal fun LossWarning(state: CompressState, counts: LossCounts) {
     val losses = listOf(
         counts.reEdit to R.plurals.compress_loss_re_edit,
         counts.depthMap to R.plurals.compress_loss_depth_map,

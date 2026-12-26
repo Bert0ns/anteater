@@ -91,7 +91,11 @@ class CompressViewModelTest {
             if (refusal == null) VideoPreview.Ready(out, 3_500, 6_500, 1080, 1920, 60.0, true) else VideoPreview.Refused(refusal)
         },
         videoPreviewFile = { File(folder.root, "clip${clipFiles.size}.mp4").also { clipFiles += it } },
+        present = { path, _ -> path !in gone },
     )
+
+    /** The files the phone no longer has, though the index still lists them. */
+    private var gone = emptySet<String>()
 
     private val previewFiles by lazy { List(MAX_COMPARED) { File(folder.root, "preview$it.jpg") } }
 
@@ -1159,5 +1163,141 @@ class CompressViewModelTest {
         assertEquals(true, model.state.value.videoSummary)
         assertEquals(emptyList<File>(), discarded)
         assertTrue(model.state.value.videoPreviews.single().state is VideoPreviewState.Ready)
+    }
+
+    private val balanced = CompressibleImage("/p/balanced.jpg", 2_000, 4000, 3000, JpegInfo(JpegStatus.ELIGIBLE, quality = 85, marker = Marker(1, "balanced", null)))
+
+    /** The compare page open over [paths], as "Compress" on Storage opens it, with its previews made. */
+    private fun fromStorage(vararg paths: String, tab: CompressTab = CompressTab.PHOTOS) = model().also {
+        it.select(tab, paths.toSet())
+        it.refresh()
+        settle(it) { state -> state.loaded && (state.summary == null || ready(state)) }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun CompressViewModel.reread(done: (CompressState) -> Boolean) {
+        refresh()
+        settle(this, done)
+    }
+
+    @Test
+    fun `from Storage a photo goes only if the level makes it smaller, and the rest is counted as staying`() {
+        listed = listOf(a, b, done, balanced)
+        val model = fromStorage(a.path, b.path, done.path, balanced.path)
+
+        assertEquals(listOf(a, b), model.state.value.photosToCompress)
+        assertEquals(PhotoSkips(compressedAlready = 2), model.state.value.photoSkips)
+        assertEquals(a.saving(CompressionLevel.BALANCED) + b.saving(CompressionLevel.BALANCED), model.state.value.estimatedSaving(CompressionLevel.BALANCED))
+        assertEquals(LossCounts(c2pa = 2), model.state.value.lossCounts(CompressionLevel.BALANCED))
+        assertEquals(listOf(a, b), model.state.value.summary?.samples?.map { it.photo })
+
+        model.chooseLevel(CompressionLevel.SMALLEST)
+        settle(model) { it.summary?.level == CompressionLevel.SMALLEST && ready(it) }
+        assertEquals(listOf(a, b, balanced), model.state.value.photosToCompress)
+        assertEquals(PhotoSkips(compressedAlready = 1), model.state.value.photoSkips)
+
+        assertTrue(model.confirm())
+        assertEquals(listOf(listOf(a.path, b.path, balanced.path) to CompressionLevel.SMALLEST), batches.started)
+    }
+
+    @Test
+    fun `the compare page starts at the first level that takes something, and goes back to the chosen one`() {
+        listed = listOf(a, balanced)
+        val model = fromStorage(balanced.path)
+
+        assertEquals(CompressionLevel.SMALLEST, model.state.value.level)
+        assertEquals(listOf(File(balanced.path) to CompressionLevel.SMALLEST), previewed)
+
+        model.select(CompressTab.PHOTOS, setOf(a.path))
+        model.reread { it.loaded && ready(it) }
+        assertEquals(CompressionLevel.BALANCED, model.state.value.level)
+    }
+
+    @Test
+    fun `a level that takes nothing keeps no preview of another one, and starts nothing`() {
+        listed = listOf(balanced)
+        val model = fromStorage(balanced.path)
+
+        model.chooseLevel(CompressionLevel.BALANCED)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(null, model.state.value.summary)
+        assertEquals(false, model.confirm())
+        assertEquals(emptyList<Any>(), batches.started)
+
+        model.chooseLevel(CompressionLevel.SMALLEST)
+        settle(model, ::ready)
+        assertEquals(CompressionLevel.SMALLEST, model.state.value.summary?.level)
+    }
+
+    @Test
+    fun `a selected photo that disappears leaves the count, and the previews are made again without it`() {
+        val model = fromStorage(a.path, b.path)
+
+        gone = setOf(a.path)
+        model.reread { state -> state.summary?.samples?.map { it.photo } == listOf(b) && ready(state) }
+
+        assertEquals(listOf(b), model.state.value.photosToCompress)
+        assertTrue(model.confirm())
+        assertEquals(listOf(listOf(b.path) to CompressionLevel.BALANCED), batches.started)
+    }
+
+    @Test
+    fun `reading the list again with nothing changed compresses no preview twice`() {
+        val model = fromStorage(a.path, b.path)
+
+        model.reread { it.loaded }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(2, previewed.size)
+    }
+
+    @Test
+    fun `from Storage a video that disappears leaves the count, and one under the caps stays counted as staying`() {
+        val big = clip("a", 100.0)
+        val bigger = clip("b", 200.0)
+        val small = clip("small", 5.0)
+        videoList = listOf(bigger, big, small)
+        val model = fromStorage(big.path, bigger.path, small.path, tab = CompressTab.VIDEOS)
+        settle(model) { it.videoPreviews.firstOrNull()?.state is VideoPreviewState.Ready }
+
+        assertEquals(listOf(bigger, big), model.state.value.videosToCompress)
+        assertEquals(VideoSkips(belowMargin = 1), model.state.value.videoSkips)
+
+        gone = setOf(bigger.path)
+        model.reread { state -> state.videosToCompress == listOf(big) }
+
+        assertEquals(listOf(big), model.state.value.videoPreviews.map { it.video })
+        assertTrue(model.confirmVideos())
+        assertEquals(listOf(Triple(listOf(big.path), ResolutionCap.P1080, FrameRateCap.FPS_60)), batches.startedVideos)
+    }
+
+    @Test
+    fun `confirming twice starts one batch`() {
+        val model = fromStorage(a.path, b.path)
+
+        assertTrue(model.confirm())
+        assertEquals(false, model.confirm())
+
+        assertEquals(1, batches.started.size)
+    }
+
+    @Test
+    fun `leaving the compare page drops its previews`() {
+        val model = fromStorage(a.path, b.path)
+        discarded.clear()
+
+        model.closeCompare()
+
+        assertEquals(null, model.state.value.summary)
+        assertEquals(previewFiles, discarded)
+
+        // The queue page reads the list with this model too, and must not compress anything for a page that is gone.
+        previewed.clear()
+        listed = listOf(a, b)
+        model.reread { it.compressed.isEmpty() }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(emptyList<Any>(), previewed)
+        assertEquals(null, model.state.value.summary)
     }
 }

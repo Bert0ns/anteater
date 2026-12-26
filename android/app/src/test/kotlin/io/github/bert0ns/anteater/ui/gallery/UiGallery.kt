@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater.ui.gallery
 import android.content.Context
 import android.database.SQLException
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -339,6 +340,8 @@ class CompressSetup(
     val batches: CompressBatches = GalleryBatches(),
     val favorites: Set<String> = emptySet(),
     val retentionDays: Int = 30,
+    /** The lists come from the index, as for "Compress" on Storage, and each video has a clip to play. */
+    val indexed: Boolean = false,
 ) {
     /** A store that hands the app's `viewModel()` call the Compress view model of this scene, with the batch and photos above. */
     fun owner(app: AnteaterApp, world: GalleryWorld): ViewModelStoreOwner = object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
@@ -348,9 +351,9 @@ class CompressSetup(
                 CompressViewModel(
                     app,
                     batches,
-                    photos = { photos },
+                    photos = { if (indexed) app.index.compressible(Build.VERSION.SDK_INT, heicEncoder = true) else photos },
                     favorites = { this@CompressSetup.favorites },
-                    videos = { videos },
+                    videos = { if (indexed) app.index.compressibleVideos() else videos },
                     encodesHlg = { true },
                     retentionDays = { retentionDays },
                     preview = { original, _, out ->
@@ -362,8 +365,16 @@ class CompressSetup(
                     },
                     previewFiles = List(MAX_COMPARED) { File(world.root, ".previews/out$it.jpg") },
                     discard = {},
-                    // Robolectric has no codec to encode a clip with, and no screen shows one yet.
-                    videoPreview = { _, _, _, _ -> VideoPreview.Refused(VideoRefusal.FAILED) },
+                    // Robolectric has no codec to encode a clip with: an empty file stands for it.
+                    videoPreview = { _, _, _, out ->
+                        if (indexed) {
+                            out.parentFile?.mkdirs()
+                            out.writeBytes(ByteArray(1))
+                            VideoPreview.Ready(out, 0, 3_000, 1920, 1080, 30.0, true)
+                        } else {
+                            VideoPreview.Refused(VideoRefusal.FAILED)
+                        }
+                    },
                 )
             }
         }

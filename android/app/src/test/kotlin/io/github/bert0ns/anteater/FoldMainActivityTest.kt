@@ -7,13 +7,17 @@ import android.provider.MediaStore
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +29,10 @@ import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.bert0ns.anteater.compress.CompressionLevel
+import io.github.bert0ns.anteater.compress.JpegInfo
+import io.github.bert0ns.anteater.compress.JpegStatus
+import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.Signal
@@ -33,6 +41,7 @@ import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.sources.FakeFavoriteMedia
 import io.github.bert0ns.anteater.trash.AppTrash
+import io.github.bert0ns.anteater.ui.CompressViewModel
 import io.github.bert0ns.anteater.ui.MediaFilter
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
@@ -428,6 +437,78 @@ class FoldMainActivityTest {
             compose.onNodeWithTag("fullSize").assertIsDisplayed()
             changeSize(controller, 411, 960)
             compose.onNodeWithTag("fullSize").assertIsDisplayed()
+        }
+    }
+
+    /** Camera photos a scan has read, so Storage can compress them. */
+    private fun seedCompressible(count: Int) = seedBlurry(count).sortedByDescending { it.path }.also { refs ->
+        runBlocking {
+            for (ref in refs) {
+                app.index.setMetadata(ref.path, ImageMetadata(4000, 3000, "image/jpeg"))
+                app.index.setJpeg(ref.path, JpegInfo(JpegStatus.ELIGIBLE, quality = 92))
+            }
+        }
+    }
+
+    private fun button(text: String) = compose.onNode(hasText(text) and hasClickAction())
+
+    @Test
+    fun `the compare page keeps its selection and level as the Fold opens, turns and closes, and compresses them once`() {
+        val photos = seedCompressible(3)
+        fun name(i: Int) = File(photos[i].path).name
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val activity = controller.get()
+            val model = activity.model
+            val compare = ViewModelProvider(activity).get("storage", CompressViewModel::class.java)
+            await("home ready") { !model.state.value.loading }
+            model.openStorage(StorageTab.PHOTOS)
+            await("the photos") { compose.onAllNodesWithTag(name(0)).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag(name(0)).performClick()
+            compose.onNodeWithTag(name(1)).performClick()
+            await("selected") { compose.onAllNodesWithText("Compress 2").fetchSemanticsNodes().isNotEmpty() }
+            button("Compress 2").performClick()
+            await("the compare page") { model.state.value.screen == Screen.Compare && compare.state.value.loaded }
+            button("Smallest").performScrollTo().performClick()
+
+            for ((width, height) in listOf(750 to 832, 832 to 750, 411 to 960)) {
+                changeSize(controller, width, height)
+                assertSame("activity must not recreate at $width x $height", activity, controller.get())
+                assertEquals(Screen.Compare, model.state.value.screen)
+                assertEquals(CompressionLevel.SMALLEST, compare.state.value.level)
+                assertEquals(setOf(photos[0].path, photos[1].path), compare.state.value.selected)
+                button("Smallest").performScrollTo().assertIsSelected()
+                button("Compress 2 photos").assertIsDisplayed()
+            }
+
+            // Closing keeps Storage's selection, to change it and compare again.
+            compose.onNodeWithContentDescription("Close").performClick()
+            await("back on Storage") { model.state.value.screen == Screen.Storage && !model.state.value.loading }
+            assertEquals(2, model.storagePage.state.value.selected.size)
+
+            button("Compress 2").performClick()
+            await("the compare page again") { compose.onAllNodes(hasText("Compress 2 photos") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+            button("Compress 2 photos").performClick()
+            await("back on Storage") { model.state.value.screen == Screen.Storage }
+            assertEquals(emptySet<String>(), model.storagePage.state.value.selected)
+            assertEquals(1, compare.batches.state.value.size)
+
+            // The row of the running batch opens the queue, which stays open across the Fold too.
+            val row = (hasText("Compressing", substring = true) or hasText("Compression", substring = true) or hasText("Waiting", substring = true)) and hasClickAction()
+            await("the queue row") { compose.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
+            // A tap right after the confirmation is ignored.
+            compose.onAllNodes(row).onFirst().performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Screen.Storage, model.state.value.screen)
+            compose.mainClock.advanceTimeBy(600)
+            compose.onAllNodes(row).onFirst().performClick()
+            await("the queue") { model.state.value.screen == Screen.Compressions }
+            changeSize(controller, 750, 832)
+            assertEquals(Screen.Compressions, model.state.value.screen)
+            compose.onNodeWithText("Compressions").assertIsDisplayed()
+            compose.onNodeWithText("Photos").assertExists()
+            compose.onNodeWithContentDescription("Back").performClick()
+            await("Storage behind the queue") { model.state.value.screen == Screen.Storage }
         }
     }
 }

@@ -140,9 +140,6 @@ import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** How long a new page ignores taps. */
-private const val PAGE_SETTLE_MILLIS = 500L
-
 private val MIN_TILE = 136.dp
 
 /** Beside the grid of a phone on its side, and the smaller tiles that give that grid five columns. */
