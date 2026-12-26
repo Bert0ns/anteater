@@ -6,12 +6,19 @@ import android.content.res.Configuration
 import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -26,6 +33,7 @@ import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
+import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.ExpiredPurge
@@ -562,5 +570,36 @@ class CleanReviewFixesTest {
         model.show(Category.NEAR_DUPLICATE)
 
         assertEquals(setOf(c2.path), model.state.value.marked)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `after an undo from Settings the category opens at the top of the page that came back`() {
+        repeat(PAGE_SIZE * 2 + 6) { seedPhoto("p%03d.jpg".format(it), Category.BLURRY) }
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            // The app's trash knows the device's volumes only, and these photos are not on one.
+            ReviewViewModel::class.java.getDeclaredField("review").apply { isAccessible = true }
+                .set(controller.get().model, Review(app.index, AppTrash({ listOf(folder.root) })))
+            fun grid() = compose.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("foldDetail")))
+            fun scrolled() = grid().fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+            fun shows(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+            await("first page") { shows("Trash $PAGE_SIZE, keep 0") }
+
+            compose.onNodeWithText("Trash $PAGE_SIZE, keep 0").performClick()
+            await("second page") { shows("Page 2 of 3") }
+            grid().performTouchInput { swipeUp(startY = height * 0.9f, endY = height * 0.1f, durationMillis = 200) }
+            compose.waitForIdle()
+            assertTrue(scrolled() > 0f)
+
+            compose.onNodeWithText("Settings").performClick()
+            await("undo offered") { shows("Undo") }
+            compose.onNodeWithText("Undo").performClick()
+            await("undone") { controller.get().model.state.value.lastDecision == null }
+            compose.onNodeWithText("Clean").performClick()
+
+            await("first page again") { shows("Page 1 of 3") }
+            assertEquals(0f, scrolled())
+        }
     }
 }

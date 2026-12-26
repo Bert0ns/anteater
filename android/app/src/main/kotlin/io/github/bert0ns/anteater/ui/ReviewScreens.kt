@@ -455,7 +455,8 @@ fun CategoryScreen(
     // Takes, or a group whose best copy is in the trash or a sticker, have nothing marked: a tap marks.
     val hint = reviewHint(category, mediaType, nothingMarked = images.none { it.suggestTrash && !it.isFavorite })
     // A new grouping or page turn reorders/replaces the page: start at its top, while returning to a saved category keeps its scroll index.
-    val grid = key(category, mediaType) { rememberLazyGridState(initialFirstVisibleItemIndex = initialScrollIndex) }
+    // The turn is in the key too: a destination that saved the grid before an Undo from another page must not restore it.
+    val grid = key(category, mediaType, pageTurn) { rememberLazyGridState(initialFirstVisibleItemIndex = initialScrollIndex) }
     var lastOrder by remember(category, mediaType) { mutableStateOf(reviewOrder) }
     var lastTurn by remember(category, mediaType) { mutableIntStateOf(pageTurn) }
     LaunchedEffect(reviewOrder, pageTurn) {

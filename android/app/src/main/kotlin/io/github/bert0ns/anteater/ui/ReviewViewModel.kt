@@ -1457,6 +1457,8 @@ class ReviewViewModel @JvmOverloads constructor(
                     pagesDone = (session.pagesDone - if (pageHandled > 0) 1 else 0).coerceAtLeast(0),
                     handled = (session.handled - pageHandled).coerceAtLeast(0),
                     lastHandled = session.lastHandled - pageHandled,
+                    // The page that comes back is another one: it opens at its top.
+                    pageTurn = session.pageTurn + 1,
                     firstVisibleItemIndex = 0,
                     trashedCount = (session.trashedCount - undoneCount).coerceAtLeast(0),
                     trashedBytes = (session.trashedBytes - undoneBytes).coerceAtLeast(0L),
