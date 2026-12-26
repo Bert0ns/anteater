@@ -77,6 +77,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -424,6 +425,10 @@ fun CategoryScreen(
     onNext: (Category) -> Unit = {},
     onLeave: (CleanTab) -> Unit = {},
     onReviewAgain: () -> Unit = {},
+    showBack: Boolean = !isOpenFold(),
+    initialScrollIndex: Int = 0,
+    onScrollChanged: (Int) -> Unit = {},
+    onTouch: () -> Unit = {},
 ) {
     val videos = mediaType == MediaType.VIDEO
     // Files have no picture: rows and a full size view as on Storage.
@@ -491,13 +496,27 @@ fun CategoryScreen(
     }
     // Takes, or a group whose best copy is in the trash or a sticker, have nothing marked: a tap marks.
     val hint = reviewHint(category, mediaType, nothingMarked = images.none { it.suggestTrash && !it.isFavorite })
-    // A new grouping reorders the page: start at its top instead of in the middle of it.
-    val grid = rememberLazyGridState()
-    LaunchedEffect(reviewOrder, pageTurn) { grid.scrollToItem(0) }
+    // A new grouping or page turn reorders/replaces the page: start at its top, while returning to a saved category keeps its scroll index.
+    val grid = key(category, mediaType) { rememberLazyGridState(initialFirstVisibleItemIndex = initialScrollIndex) }
+    var lastOrder by remember(category, mediaType) { mutableStateOf(reviewOrder) }
+    var lastTurn by remember(category, mediaType) { mutableIntStateOf(pageTurn) }
+    LaunchedEffect(reviewOrder, pageTurn) {
+        if (reviewOrder != lastOrder || pageTurn != lastTurn) {
+            grid.scrollToItem(0)
+            lastOrder = reviewOrder
+            lastTurn = pageTurn
+        }
+    }
+    LaunchedEffect(grid) {
+        snapshotFlow { grid.firstVisibleItemIndex }.drop(1).collect { index ->
+            onScrollChanged(index)
+            if (index > 0) onTouch()
+        }
+    }
     // So does the next page, or its first groups, already marked, would sit above the screen (#704): the one after an apply,
     // which can still hold a group of the last, and any page with other groups. One that only lost some keeps its place.
     val groups = page.map { it.id }.toSet()
-    var shownGroups by remember { mutableStateOf(groups) }
+    var shownGroups by remember(category, mediaType) { mutableStateOf(groups) }
     LaunchedEffect(groups) {
         if (groups.none { it in shownGroups }) grid.scrollToItem(0)
         shownGroups = groups
@@ -519,6 +538,7 @@ fun CategoryScreen(
                 if (!files && category != null) ReviewOrderMenu(reviewOrder, ReviewOrder.optionsFor(category), onSelect = onReviewOrder)
             },
             focusedTurn = focusedTurn,
+            showBack = showBack,
         )
     }
     val hintText: @Composable (Modifier) -> Unit = { textModifier ->
