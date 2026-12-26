@@ -353,7 +353,15 @@ class CompressSetup(
                 CompressViewModel(
                     app,
                     batches,
-                    photos = { if (unreadable) error("no index") else if (indexed) app.index.compressible(Build.VERSION.SDK_INT, heicEncoder = true) else photos },
+                    photos = {
+                        if (unreadable) {
+                            error("no index")
+                        } else if (indexed) {
+                            app.index.compressible(Build.VERSION.SDK_INT, heicEncoder = true)
+                        } else {
+                            photos
+                        }
+                    },
                     favorites = { this@CompressSetup.favorites },
                     videos = { if (indexed) app.index.compressibleVideos() else videos },
                     encodesHlg = { true },
