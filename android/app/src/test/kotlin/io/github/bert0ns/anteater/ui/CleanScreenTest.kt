@@ -5,9 +5,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.model.Category
@@ -25,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w411dp-h960dp-xhdpi")
@@ -36,7 +40,7 @@ class CleanScreenTest {
     private var progress by mutableStateOf<ScanProgress?>(null)
     private val opened = mutableListOf<String>()
 
-    private fun show(initial: ReviewState, openFold: Boolean = false) {
+    private fun show(initial: ReviewState, openFold: Boolean = false, compressing: Boolean = false) {
         state = initial
         compose.setContent {
             AnteaterTheme {
@@ -44,7 +48,7 @@ class CleanScreenTest {
                     state = state,
                     progress = progress,
                     heat = null,
-                    compressing = false,
+                    compressing = compressing,
                     scheduled = emptyList(),
                     daily = null,
                     openFold = openFold,
@@ -192,5 +196,35 @@ class CleanScreenTest {
         compose.onNodeWithText("Trash").assertIsDisplayed().performClick()
 
         assertEquals(listOf("videos", "trash"), opened)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `a long press on a row of the folded panel shows its name`() {
+        show(ReviewState(cleanLoaded = true, panelFolded = true, categories = listOf(CategorySummary(Category.SCREENSHOT, 2, hasDetector = true, bytes = 2_000))), openFold = true)
+
+        compose.onNodeWithContentDescription("Screenshots, ", substring = true).performTouchInput { longClick() }
+
+        assertEquals("Screenshots", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `while compressing, the panel's scan button still opens the sheet on a long press`() {
+        show(ReviewState(cleanLoaded = true), openFold = true, compressing = true)
+
+        compose.onNodeWithContentDescription("Scan photos", substring = true).performTouchInput { longClick() }
+
+        compose.onNodeWithTag("scanSheet").assertExists()
+    }
+
+    @Test
+    fun `during a video scan the sheet does not say videos are scanned after it`() {
+        progress = ScanProgress("", 0, 0, kind = ScanKind.VIDEOS, waiting = true)
+        show(ReviewState(cleanLoaded = true))
+
+        compose.onNodeWithTag("cleanScanHeader").performClick()
+
+        compose.onNodeWithText("You can leave the app or review what it already found.").assertExists()
     }
 }

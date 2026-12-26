@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -489,6 +491,24 @@ class FoldMainActivityTest {
             changeSize(controller, 750, 832)
             await("foldPanel on unfold") { compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(0, compose.onAllNodesWithTag("cleanStart").fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `a tap on another category of the panel moves focus to its title`() {
+        seedBlurry(4)
+        val shot = File(folder.root, "shot.png").apply { writeBytes(ByteArray(10)) }.toMediaRef()
+        runBlocking {
+            app.index.record(shot)
+            app.index.setSignals(shot.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.9f)))
+        }
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            await("open Fold review page") { compose.onAllNodesWithText("Trash 4, keep 0").fetchSemanticsNodes().isNotEmpty() }
+
+            compose.onNodeWithContentDescription("Screenshots, ", substring = true).performClick()
+            await("focused title") { compose.onAllNodes(hasText("Screenshots") and isFocused()).fetchSemanticsNodes().isNotEmpty() }
         }
     }
 
