@@ -4,12 +4,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
@@ -237,5 +239,32 @@ class CleanScreenTest {
         compose.onNodeWithTag("cleanScanHeader").performClick()
 
         compose.onNodeWithText("You can leave the app or review what it already found.").assertExists()
+    }
+    private fun rows(vararg categories: Category) = categories.map { CategorySummary(it, 2, hasDetector = true, bytes = 2_000) }
+
+    private val manyPhotos = rows(Category.EXACT_DUPLICATE, Category.NEAR_DUPLICATE, Category.BURST, Category.BLURRY, Category.SCREENSHOT, Category.FORWARDED, Category.BAD_EXPOSURE, Category.DOCUMENT, Category.STICKER)
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h480dp-xhdpi")
+    fun `the panel of the open Fold opens at its first row once Clean has loaded`() {
+        show(ReviewState(cleanLoaded = false), openFold = true)
+
+        state = state.copy(cleanLoaded = true, categories = manyPhotos)
+
+        compose.onNodeWithContentDescription("Exact copies, ", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h480dp-xhdpi")
+    fun `each tab of the panel keeps its own place`() {
+        // The same rows on two tabs, so a shared list would carry the place of one to the other.
+        show(ReviewState(cleanLoaded = true, categories = manyPhotos, audioCategories = manyPhotos, audioIndexed = true), openFold = true)
+        compose.onNodeWithTag("foldPanelList").performScrollToIndex(manyPhotos.size - 1)
+
+        state = state.copy(cleanTab = CleanTab.AUDIO)
+        compose.onNodeWithContentDescription("Exact copies, ", substring = true).assertIsDisplayed()
+
+        state = state.copy(cleanTab = CleanTab.PHOTOS)
+        compose.onNodeWithContentDescription("Exact copies, ", substring = true).assertIsNotDisplayed()
     }
 }

@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +56,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -156,6 +159,8 @@ fun CleanScreen(
         if (isVideoTab) onScanVideos() else onScanImages()
     }
     val tabLastScanAt = if (isVideoTab) state.lastScan?.videosAt else state.lastScan?.imagesAt
+    // One place in the list for each tab.
+    val listState = CleanTab.entries.map { key(it) { rememberLazyListState() } }[tab.ordinal]
 
     if (openFold) {
         CleanFoldContent(
@@ -178,6 +183,7 @@ fun CleanScreen(
             onOpenOrganizeDownloads = onOpenOrganizeDownloads,
             onTogglePanelFolded = onTogglePanelFolded,
             categoryDetail = categoryDetail,
+            listState = listState,
             modifier = modifier,
         )
     } else {
@@ -200,6 +206,7 @@ fun CleanScreen(
             onOpenLargestFiles = onOpenLargestFiles,
             onOpenOrganizeDownloads = onOpenOrganizeDownloads,
             snackbar = snackbar,
+            listState = listState,
             modifier = modifier,
         )
     }
@@ -339,7 +346,8 @@ private fun legacyEntries(
     onOpenLargestFiles: (() -> Unit)?,
     onOpenOrganizeDownloads: (() -> Unit)?,
     onOpenTrash: (() -> Unit)? = null,
-): List<LegacyEntry> = listOfNotNull(
+): List<LegacyEntry> = if (!state.cleanLoaded) emptyList() else listOfNotNull(
+    // Not before the categories: a list keeps its place by key, and would open scrolled down to these rows.
     when (state.cleanTab) {
         CleanTab.VIDEOS -> onOpenLargestVideos?.takeIf { state.videos.isNotEmpty() }?.let { LegacyEntry(R.string.videos_largest, it) }
         CleanTab.AUDIO -> onOpenLargestAudio?.takeIf { state.audioSummary.isNotEmpty() }?.let { LegacyEntry(R.string.audio_largest, it) }
@@ -394,6 +402,7 @@ private fun CleanPhoneContent(
     onOpenLargestFiles: (() -> Unit)?,
     onOpenOrganizeDownloads: (() -> Unit)?,
     snackbar: SnackbarHostState?,
+    listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -436,7 +445,8 @@ private fun CleanPhoneContent(
                 }
                 else -> {
                     LazyColumn(
-                        Modifier
+                        state = listState,
+                        modifier = Modifier
                             .fillMaxSize()
                             .testTag("cleanList")
                             .semantics {
@@ -975,6 +985,7 @@ private fun CleanFoldContent(
     onOpenOrganizeDownloads: (() -> Unit)?,
     onTogglePanelFolded: () -> Unit,
     categoryDetail: @Composable () -> Unit,
+    listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1164,7 +1175,8 @@ private fun CleanFoldContent(
                     listOf(Category.TAKES, Category.NEAR_DUPLICATE, Category.FORWARDED, Category.SHORT_CLIPS).map { CategorySummary(it, 0) }
                 }
                 LazyColumn(
-                    Modifier
+                    state = listState,
+                    modifier = Modifier
                         .fillMaxSize()
                         .padding(vertical = 6.dp)
                         .semantics { collectionInfo = CollectionInfo(rowCount = unscannedCategories.size, columnCount = 1) },
@@ -1190,8 +1202,10 @@ private fun CleanFoldContent(
                 }
             } else {
                 LazyColumn(
-                    Modifier
+                    state = listState,
+                    modifier = Modifier
                         .fillMaxSize()
+                        .testTag("foldPanelList")
                         .padding(vertical = 6.dp)
                         .semantics { collectionInfo = CollectionInfo(rowCount = panelItems.size, columnCount = 1) },
                 ) {
