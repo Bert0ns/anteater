@@ -13,6 +13,7 @@ import io.github.bert0ns.anteater.model.ReviewState
 import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
+import io.github.bert0ns.anteater.review.Decision
 import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.trash.AppTrash
@@ -408,6 +409,48 @@ class CategoryEndViewModelTest {
         settle { state().end != null }
 
         assertEquals(CleanTab.VIDEOS, state().end!!.other!!.tab)
+    }
+
+    @Test
+    fun `a deletion from Storage undoes alone and never joins the undo or the count of a category`() {
+        val photos = (0 until PAGE_SIZE + 2).map { blurry("p$it.jpg", if (it < PAGE_SIZE) 0.9f else 0.5f) }
+        val clip = file("clip.mp4", MediaType.VIDEO)
+        runBlocking { app.index.record(clip) }
+        open()
+        apply()
+        val fromCategory = inTrash()
+        model.back()
+        settle { state().screen == Screen.Home }
+
+        model.openStorage(StorageTab.VIDEOS)
+        settle { model.storagePage.state.value.listed.isNotEmpty() }
+        model.storagePage.toggle(clip.path)
+        model.applyStorage(setOf(clip.path), trash = true)
+        settle { state().lastDecision != null }
+
+        assertEquals(fromCategory + clip.path, inTrash())
+        assertEquals(emptyList<Decision>(), state().visit)
+
+        model.undo(state().lastDecision!!)
+        settle { state().lastDecision == null }
+
+        assertEquals(fromCategory, inTrash())
+        assertTrue(File(clip.path).isFile)
+
+        model.storagePage.toggle(clip.path)
+        model.applyStorage(setOf(clip.path), trash = true)
+        settle { state().lastDecision != null }
+        model.back()
+        settle { state().screen == Screen.Home }
+        open()
+        apply()
+        settle { state().end != null }
+
+        assertEquals(photos.drop(PAGE_SIZE).map { it.path }.toSet(), state().end!!.trashed.map { it.original.path }.toSet())
+
+        undoCategory()
+
+        assertEquals(fromCategory + clip.path, inTrash())
     }
 
     @Test
