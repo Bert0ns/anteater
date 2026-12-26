@@ -75,18 +75,14 @@ import io.github.bert0ns.anteater.trash.totalBytes
 import io.github.bert0ns.anteater.ui.AllFilesAccess
 import io.github.bert0ns.anteater.ui.AnteaterTheme
 import io.github.bert0ns.anteater.ui.AppSnackbarHost
-import io.github.bert0ns.anteater.ui.AudioTab
-import io.github.bert0ns.anteater.ui.CategoryList
 import io.github.bert0ns.anteater.ui.CategoryScreen
-import io.github.bert0ns.anteater.ui.CleanTab
-import io.github.bert0ns.anteater.ui.CleanTabs
+import io.github.bert0ns.anteater.ui.CleanScreen
 import io.github.bert0ns.anteater.ui.CompressScreen
 import io.github.bert0ns.anteater.ui.CompressTab
 import io.github.bert0ns.anteater.ui.CompressViewModel
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.DiagnosticsScreen
 import io.github.bert0ns.anteater.ui.FavoriteRequestHost
-import io.github.bert0ns.anteater.ui.FilesTab
 import io.github.bert0ns.anteater.ui.FoldDestination
 import io.github.bert0ns.anteater.ui.FoldScaffold
 import io.github.bert0ns.anteater.ui.Folder
@@ -100,7 +96,6 @@ import io.github.bert0ns.anteater.ui.LocalFileDetails
 import io.github.bert0ns.anteater.ui.LocalShareThenTrash
 import io.github.bert0ns.anteater.ui.OrganizeDownloadsScreen
 import io.github.bert0ns.anteater.ui.ReviewViewModel
-import io.github.bert0ns.anteater.ui.ScanStatus
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.SettingsScreen
 import io.github.bert0ns.anteater.ui.SharedFavoriteDialog
@@ -111,7 +106,6 @@ import io.github.bert0ns.anteater.ui.StorageScreen
 import io.github.bert0ns.anteater.ui.StorageTab
 import io.github.bert0ns.anteater.ui.ThresholdsScreen
 import io.github.bert0ns.anteater.ui.TrashScreen
-import io.github.bert0ns.anteater.ui.VideosTab
 import io.github.bert0ns.anteater.ui.WithHaptics
 import io.github.bert0ns.anteater.ui.allFilesAccessSettings
 import io.github.bert0ns.anteater.ui.coversNavigation
@@ -312,12 +306,13 @@ private fun AppContent(model: ReviewViewModel) {
             }
         }
     }
+    val openFold = isOpenFold()
     // The home and the thresholds read the whole index, so they reload when a scan ends or a phase that can add
     // candidates is over: the candidates of the early detectors still show while the embeddings are computed.
     val reloads = remember { HomeReloads() }
     LaunchedEffect(progress == null, progress?.step, progress?.kind) {
         val reload = reloads.next(progress?.step, progress?.kind ?: ScanKind.IMAGES)
-        if (reload && state.screen == Screen.Home) model.refresh()
+        if (reload && (state.screen == Screen.Home || (openFold && state.screen is Screen.Category))) model.refresh(scanning = progress != null)
         if (reload && state.screen == Screen.Storage) model.reloadStorage()
         if (state.screen == Screen.Settings) model.reloadSettings() // at each step: the embeddings change their count
         if (reload && state.screen == Screen.Thresholds) model.reloadThresholds()
@@ -325,6 +320,16 @@ private fun AppContent(model: ReviewViewModel) {
     // A batch that starts takes its files out of what can be compressed, and one that ends replaces them.
     LaunchedEffect(batches.map { it.id to (it.state is BatchState.Finished) }) { if (state.screen == Screen.Storage) model.reloadStorage() }
     val storage by model.storagePage.state.collectAsStateWithLifecycle()
+    var wasOpenFold by remember { mutableStateOf(openFold) }
+    LaunchedEffect(openFold, state.screen, state.loading, state.cleanTab, state.categories, state.videoCategories, state.audioCategories, state.fileCategories, state.videoScanRan) {
+        if (openFold && state.screen == Screen.Home && !state.loading) {
+            model.ensureFoldCategory()
+        }
+        if (wasOpenFold && !openFold) {
+            model.collapseFromFold()
+        }
+        wasOpenFold = openFold
+    }
     val decision = state.lastDecision
     val trashedMessage = decision?.let { appliedMessage(context, it) }
     val undo = stringResource(R.string.undo)
@@ -414,11 +419,10 @@ private fun AppContent(model: ReviewViewModel) {
         snackbar.showSnackbar(undoRestoreFailedMessage, withDismissAction = true, duration = SnackbarDuration.Long)
         model.dismissUndoRestoreFailed()
     }
-    BackHandler(state.screen != Screen.Home) { model.back() }
+    BackHandler(state.screen != Screen.Home && !(openFold && state.screen is Screen.Category)) { model.back() }
     val screen = state.screen
     val saveable = rememberSaveableStateHolder()
     val itemColors = destinationColors()
-    val openFold = isOpenFold()
     val storageActions = remember(model, compressModel) {
         StorageActions(
             onBack = { model.back() },
@@ -446,17 +450,58 @@ private fun AppContent(model: ReviewViewModel) {
             onResume = compressModel.batches::resume,
         )
     }
+    val heat = rememberHeat(running = progress != null)
+    // Movable so opening, rotating or closing the Fold keeps the review page's scroll, full-size viewer and dialogs.
+    val categoryContent = remember {
+        movableContentOf {
+            val categoryScreen = state.screen as? Screen.Category ?: return@movableContentOf
+            CategoryScreen(
+                state.page,
+                state.categoryTotal,
+                state.marked,
+                categoryScreen.category in GROUP_CATEGORIES,
+                model::toggle,
+                model::applyPage,
+                model::skip,
+                snackbar = snackbar,
+                onExcludeFolder = model::excludeFolder,
+                onFavorite = model::setFavorite,
+                reviewOrder = state.reviewOrder,
+                retentionDays = state.retentionDays,
+                loading = state.loading,
+                mediaType = categoryScreen.mediaType,
+                category = categoryScreen.category,
+                canPlay = rememberCanPlay(categoryScreen.mediaType == MediaType.VIDEO),
+                pageTurn = state.pageTurn,
+                pageNumber = state.pageNumber,
+                pageCount = state.pageCount,
+                onBack = model::back,
+                onReviewOrder = model::setReviewOrder,
+                onKeepAll = model::keep,
+                end = state.end,
+                onUndoCategory = { model.undoCategory(state.pageTurn) },
+                onNext = { model.openNext(state.pageTurn, it) },
+                onLeave = model::leaveEnd,
+                onReviewAgain = model::reviewAgain,
+                showBack = !openFold,
+                initialScrollIndex = state.categoryScrollIndex,
+                onScrollChanged = model::saveCategoryScroll,
+                onTouch = model::touchCategory,
+            )
+        }
+    }
     // Movable so opening or closing the Fold keeps the active page's composition and scroll state.
     val pageContent = remember {
         movableContentOf {
             val currentScreen = state.screen
             val isCompressing = batches.busy
+            val isClean = currentScreen == Screen.Home || (openFold && currentScreen is Screen.Category)
             Scaffold(
-                // The category screen and the trash have their own host, above the action bar.
-                snackbarHost = { if (currentScreen !is Screen.Category && currentScreen != Screen.Storage && currentScreen !is Screen.Trash) AppSnackbarHost(snackbar) },
+                // Clean, the category screen, Storage and the trash have their own host, above the action bar.
+                snackbarHost = { if (!isClean && currentScreen !is Screen.Category && currentScreen != Screen.Storage && currentScreen !is Screen.Trash) AppSnackbarHost(snackbar) },
                 topBar = topBar@{
-                    // A review page, Storage and the trash have their own header.
-                    if (currentScreen is Screen.Category || currentScreen == Screen.Storage || currentScreen is Screen.Trash) return@topBar
+                    // Clean, a review page, Storage and the trash have their own header.
+                    if (isClean || currentScreen is Screen.Category || currentScreen == Screen.Storage || currentScreen is Screen.Trash) return@topBar
                     TopAppBar(
                         title = {
                             Text(
@@ -497,62 +542,38 @@ private fun AppContent(model: ReviewViewModel) {
                     )
                 },
             ) { padding ->
-                Column(Modifier.fillMaxSize().then(if (currentScreen is Screen.Trash) Modifier else Modifier.padding(padding))) {
+                val ownInsets = isClean || currentScreen is Screen.Trash
+                Column(Modifier.fillMaxSize().then(if (ownInsets) Modifier else Modifier.padding(padding))) {
                     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     val body: @Composable () -> Unit = {
-                        when (currentScreen) {
-                            Screen.Home -> Column(Modifier.readableWidth()) {
-                                CleanTabs(state.cleanTab, model::selectCleanTab)
-                                val photos = state.cleanTab == CleanTab.PHOTOS
-                                // The Audio and Files tabs scan as the Photos tab does: the walk of "Scan now" records them.
-                                val scanNow = state.cleanTab != CleanTab.VIDEOS
-                                // "Scan now" on Photos, Audio and Files and "Scan videos" on Videos; a running scan shows its progress and Stop on every tab.
-                                ScanStatus(
-                                    progress,
-                                    onScan = { if (scanNow) Indexing.scanNow(context) else Indexing.scanVideos(context) },
-                                    onStop = { scope.launch { Indexing.stop(context) } },
-                                    indexEmpty = state.indexEmpty && photos,
-                                    heat = rememberHeat(running = progress != null),
-                                    compressing = isCompressing,
-                                    lastScanAt = if (scanNow) state.lastScan?.imagesAt else state.lastScan?.videosAt,
-                                    kind = if (scanNow) ScanKind.IMAGES else ScanKind.VIDEOS,
-                                    scheduled = scheduledScan,
-                                    onSchedule = { at, charging -> Indexing.schedule(context, at, if (scanNow) ScanKind.IMAGES else ScanKind.VIDEOS, charging) },
-                                    onCancelSchedule = { Indexing.cancelSchedule(context, it) },
-                                    daily = dailyScan,
-                                    onChangeDaily = { at, charging -> Indexing.scheduleDaily(context, at, charging) },
-                                    onTurnOffDaily = { Indexing.turnOffDaily(context) },
-                                )
-                                when (state.cleanTab) {
-                                    CleanTab.PHOTOS -> CategoryList(state.categories, state.freeableBytes, model::open)
-                                    CleanTab.AUDIO -> AudioTab(
-                                        state.audioSummary,
-                                        state.audioIndexed,
-                                        { model.openStorage(StorageTab.AUDIO) },
-                                        categories = state.audioCategories,
-                                        onOpenCategory = { model.open(it, MediaType.AUDIO) },
-                                    )
-                                    CleanTab.FILES -> FilesTab(
-                                        state.fileSummary,
-                                        state.filesIndexed,
-                                        { model.openStorage(StorageTab.FILES) },
-                                        categories = state.fileCategories,
-                                        onOpenCategory = { model.open(it, MediaType.FILE) },
-                                        onOpenOrganizeDownloads = model::openOrganizeDownloads,
-                                    )
-                                    CleanTab.VIDEOS -> VideosTab(
-                                        state.videos,
-                                        state.videosIndexed,
-                                        { model.openStorage(StorageTab.VIDEOS) },
-                                        waiting = state.videosWaiting,
-                                        noVideos = state.lastScan?.videosFound == 0,
-                                        categories = state.videoCategories,
-                                        onOpenCategory = { model.open(it, MediaType.VIDEO) },
-                                        scanRan = state.videoScanRan,
-                                    )
-                                }
-                            }
-                            Screen.Storage -> StorageScreen(
+                        when {
+                            isClean -> CleanScreen(
+                                state = state,
+                                progress = progress,
+                                heat = heat,
+                                compressing = isCompressing,
+                                scheduled = scheduledScan,
+                                daily = dailyScan,
+                                openFold = openFold,
+                                onSelectTab = { model.selectCleanTab(it, openFold = openFold) },
+                                onOpenCategory = { category, mediaType -> model.open(category, mediaType, touched = true) },
+                                onScanImages = { Indexing.scanNow(context) },
+                                onScanVideos = { Indexing.scanVideos(context) },
+                                onStopScan = { scope.launch { Indexing.stop(context) } },
+                                onScheduleScan = { kind, at, charging -> Indexing.schedule(context, at, kind, charging) },
+                                onCancelSchedule = { Indexing.cancelSchedule(context, it) },
+                                onToggleDaily = { if (it) Indexing.turnOnDaily(context) else Indexing.turnOffDaily(context) },
+                                onChangeDaily = { at, charging -> Indexing.scheduleDaily(context, at, charging) },
+                                onOpenTrash = model::openTrash,
+                                onTogglePanelFolded = model::togglePanelFolded,
+                                snackbar = snackbar,
+                                onOpenLargestVideos = { model.openStorage(StorageTab.VIDEOS) },
+                                onOpenLargestAudio = { model.openStorage(StorageTab.AUDIO) },
+                                onOpenLargestFiles = { model.openStorage(StorageTab.FILES) },
+                                onOpenOrganizeDownloads = model::openOrganizeDownloads,
+                                categoryDetail = { categoryContent() },
+                            )
+                            currentScreen == Screen.Storage -> StorageScreen(
                                 storage,
                                 storageActions,
                                 Modifier.fillMaxSize(),
@@ -562,36 +583,8 @@ private fun AppContent(model: ReviewViewModel) {
                                 batches = batches,
                                 canPlay = rememberCanPlay(true),
                             )
-                            is Screen.Category -> CategoryScreen(
-                                state.page,
-                                state.categoryTotal,
-                                state.marked,
-                                currentScreen.category in GROUP_CATEGORIES,
-                                model::toggle,
-                                model::applyPage,
-                                model::skip,
-                                snackbar = snackbar,
-                                onExcludeFolder = model::excludeFolder,
-                                onFavorite = model::setFavorite,
-                                reviewOrder = state.reviewOrder,
-                                retentionDays = state.retentionDays,
-                                loading = state.loading,
-                                mediaType = currentScreen.mediaType,
-                                category = currentScreen.category,
-                                canPlay = rememberCanPlay(currentScreen.mediaType == MediaType.VIDEO),
-                                pageTurn = state.pageTurn,
-                                pageNumber = state.pageNumber,
-                                pageCount = state.pageCount,
-                                onBack = model::back,
-                                onReviewOrder = model::setReviewOrder,
-                                onKeepAll = model::keep,
-                                end = state.end,
-                                onUndoCategory = { model.undoCategory(state.pageTurn) },
-                                onNext = { model.openNext(state.pageTurn, it) },
-                                onLeave = model::leaveEnd,
-                                onReviewAgain = model::reviewAgain,
-                            )
-                            is Screen.Trash -> TrashScreen(
+                            currentScreen is Screen.Category -> categoryContent()
+                            currentScreen is Screen.Trash -> TrashScreen(
                                 state.trashed,
                                 state.selected,
                                 model::select,
@@ -618,7 +611,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 now = state.trashNow,
                                 onClockChange = model::refreshTrashClock,
                             )
-                            Screen.Settings -> SettingsScreen(
+                            currentScreen == Screen.Settings -> SettingsScreen(
                                 modifier = Modifier.readableWidth(),
                                 onOpenStorageMap = model::openStorageMap,
                                 onOpenOrganizeDownloads = model::openOrganizeDownloads,
@@ -653,7 +646,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 lastScan = state.lastScan,
                                 lastScanFailed = state.lastScanFailed,
                             )
-                            Screen.Thresholds -> ThresholdsScreen(
+                            currentScreen == Screen.Thresholds -> ThresholdsScreen(
                                 state.thresholds,
                                 state.thresholdCounts,
                                 state.defaultCounts,
@@ -670,24 +663,24 @@ private fun AppContent(model: ReviewViewModel) {
                                 audioDefaultCounts = state.audioDefaultCounts,
                                 onChangeAudio = model::setAudioThreshold,
                             )
-                            Screen.StorageMap -> StorageMapScreen(
+                            currentScreen == Screen.StorageMap -> StorageMapScreen(
                                 currentFolder = state.storageMap.lastOrNull() ?: Folder.EMPTY,
                                 baseHue = trailHue(state.storageMap),
                                 onZoomIn = model::zoomStorageMap,
                                 onExclude = { model.excludeFolder(it.path) },
                                 atRoot = state.storageMap.size <= 1,
                             )
-                            is Screen.OrganizeDownloads -> OrganizeDownloadsScreen(busy = progress != null || isCompressing, snackbar, model::refresh, Modifier.readableWidth())
-                            Screen.SpaceFreed -> SpaceFreedScreen(state.spaceFreed, Modifier.readableWidth())
-                            Screen.Licenses -> LicensesScreen(Modifier.readableWidth())
-                            Screen.Diagnostics -> DiagnosticsScreen(state.diagnostics, Modifier.readableWidth())
-                            Screen.Compress -> CompressScreen(compressModel, progress)
+                            currentScreen is Screen.OrganizeDownloads -> OrganizeDownloadsScreen(busy = progress != null || isCompressing, snackbar, model::refresh, Modifier.readableWidth())
+                            currentScreen == Screen.SpaceFreed -> SpaceFreedScreen(state.spaceFreed, Modifier.readableWidth())
+                            currentScreen == Screen.Licenses -> LicensesScreen(Modifier.readableWidth())
+                            currentScreen == Screen.Diagnostics -> DiagnosticsScreen(state.diagnostics, Modifier.readableWidth())
+                            currentScreen == Screen.Compress -> CompressScreen(compressModel, progress)
                         }
                     }
                     // Each destination keeps its scroll positions while the user is elsewhere, and Storage while in "Folders".
                     when {
                         currentScreen == Screen.Storage -> saveable.SaveableStateProvider("Storage", body)
-                        currentScreen.coversNavigation -> body()
+                        currentScreen.coversNavigation && !isClean -> body()
                         else -> saveable.SaveableStateProvider(currentScreen.destination.name, body)
                     }
                 }
@@ -696,8 +689,8 @@ private fun AppContent(model: ReviewViewModel) {
     }
     if (openFold) {
         FoldScaffold(
-            // Hide destinations on coversNavigation pages until #723/#724 preserve per-category state.
-            destinations = if (screen.coversNavigation) {
+            // Destinations stay visible beside Clean's review pages because per-category state is preserved (#723).
+            destinations = if (screen.coversNavigation && screen !is Screen.Category) {
                 emptyList()
             } else {
                 Destination.entries.map { destination ->
