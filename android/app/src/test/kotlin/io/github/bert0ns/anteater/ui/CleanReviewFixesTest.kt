@@ -250,6 +250,40 @@ class CleanReviewFixesTest {
         }
     }
 
+    @Test
+    fun `a scan's update with a category open leaves its buttons on`() {
+        seedPhoto("b1.jpg", Category.BLURRY, 5_000)
+        val model = model()
+        model.show(Category.BLURRY)
+        seedPhoto("s1.jpg", Category.SCREENSHOT, 2_000)
+
+        model.refresh()
+
+        assertEquals(false, model.state.value.loading)
+        settle(model) { it.state.value.freeableBytes == 7_000L }
+    }
+
+    @Test
+    fun `on a phone a decision reads Clean's figures only once its panel shows`() {
+        val b1 = seedPhoto("b1.jpg", Category.BLURRY, 5_000)
+        val model = model()
+        model.showPanel(false)
+        model.refresh()
+        settle(model) { it.state.value.freeableBytes == 5_000L }
+        model.show(Category.BLURRY)
+
+        model.applyPage(setOf(b1.path), emptySet())
+        settle(model) { it.state.value.end != null }
+        repeat(20) {
+            Thread.sleep(10)
+            settle(model) { true }
+        }
+        assertEquals(5_000L, model.state.value.freeableBytes)
+
+        model.showPanel(true)
+        settle(model) { it.state.value.freeableBytes == 0L }
+    }
+
     // Point 9: Trash summary date must use only files trashed in this session, not an older trash item.
     @Test
     fun `point 9 - trash summary uses session files purge date rather than older trash items`() {

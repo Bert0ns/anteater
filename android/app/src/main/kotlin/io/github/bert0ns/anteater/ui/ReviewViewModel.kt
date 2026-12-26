@@ -424,6 +424,8 @@ class ReviewViewModel @JvmOverloads constructor(
      * The list is on screen, so its rows keep their order and nothing moves under a tap.
      */
     fun refresh() {
+        // With a category open, the figures are those of the panel beside it: read outside the lock, its buttons stay on.
+        if (state.value.screen is Screen.Category) return refreshPanelInBackground()
         refreshJob?.cancel()
         refreshJob = load {
             val lastScan = withContext(Dispatchers.IO) { app.lastScan.report }
@@ -438,6 +440,15 @@ class ReviewViewModel @JvmOverloads constructor(
     /** Best copies found deleted outside the app, each acted on once: the index keeps them until the next scan. */
     private val deletedBestCopies = mutableSetOf<String>()
 
+    /** Whether Clean's panel shows beside a category, as on the open Fold. Until the screen says otherwise, it does. */
+    private var panelShown = true
+
+    /** The open Fold shows Clean beside a category, and reads its figures again when it opens; a phone does not. */
+    fun showPanel(shown: Boolean) {
+        panelShown = shown
+        if (shown && state.value.screen is Screen.Category) refreshPanelInBackground()
+    }
+
     /** How many changes have started. Figures read before one of them are out of date. */
     private var changeCount = 0
 
@@ -447,14 +458,17 @@ class ReviewViewModel @JvmOverloads constructor(
      * and starts over when another change started meanwhile.
      */
     private fun refreshPanelInBackground() {
+        // On a phone a category hides Clean, and the home reads everything again when it comes back.
+        if (!panelShown && state.value.screen is Screen.Category) return
         panelRefreshJob?.cancel()
         panelRefreshJob = viewModelScope.launch {
             try {
                 var written = false
                 while (!written) {
                     val (before, snapshot) = changes.withLock { changeCount to mutableState.value }
-                    val read = snapshot.withSummaries()
-                    val trashed = review.trashed()
+                    val lastScan = withContext(Dispatchers.IO) { app.lastScan.report }
+                    val read = snapshot.withSummaries().copy(lastScan = lastScan, indexEmpty = photosUnscanned(lastScan))
+                    val trashed = trashFigures(review.trashed())
                     changes.withLock {
                         written = before == changeCount
                         if (written) mutableState.update { it.withSummariesOf(read).withKeptOrder(previous = it, keep = true).withLiveTrashSummary(trashed) }
@@ -1079,6 +1093,8 @@ class ReviewViewModel @JvmOverloads constructor(
         audioIndexed = read.audioIndexed,
         fileSummary = read.fileSummary,
         filesIndexed = read.filesIndexed,
+        lastScan = read.lastScan,
+        indexEmpty = read.indexEmpty,
         cleanLoaded = true,
     )
 
@@ -1090,7 +1106,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val ordered = withSummaries().withKeptOrder(previous = this, keep = keepOrder)
         val needsTrash = trashedByCategory.isNotEmpty() || ordered.categorySessions.values.any { it.visit.isNotEmpty() }
         val trashed = if (needsTrash) review.trashed() else emptyList()
-        return ordered.withLiveTrashSummary(trashed)
+        return ordered.withLiveTrashSummary(trashFigures(trashed))
     }
 
     /**
@@ -1110,12 +1126,21 @@ class ReviewViewModel @JvmOverloads constructor(
         return copy(stableCategoryOrder = order)
     }
 
-    /** Updates Clean's trash summary and every saved category's live trashed count from [trashed]. */
-    private fun ReviewState.withLiveTrashSummary(trashed: List<TrashedImage>): ReviewState {
-        // By original and date: restored in the Trash page and put back by that restore's Undo, a file is in a new item.
-        val byOriginal = trashed.associateBy { it.original to it.trashedAt }
+    /**
+     * The trash as Clean looks things up in it, by original and date: restored in the Trash page and put back by that
+     * restore's Undo, a file is in a new item.
+     */
+    private class TrashFigures(val byOriginal: Map<Pair<MediaRef, Instant>, TrashedImage>, val bytes: Long)
+
+    /** A big trash takes a while to go through, so off the main thread. */
+    private suspend fun trashFigures(trashed: List<TrashedImage>) = withContext(Dispatchers.Default) {
+        TrashFigures(trashed.associateBy { it.original to it.trashedAt }, trashed.sumOf { it.original.size })
+    }
+
+    /** Updates Clean's trash summary and every saved category's live trashed count from the [trash]. */
+    private fun ReviewState.withLiveTrashSummary(trash: TrashFigures): ReviewState {
+        val byOriginal = trash.byOriginal
         val sessionItems = trashedByCategory.values.flatten().mapNotNull { byOriginal[it.original to it.trashedAt] }
-        val totalTrashBytes = trashed.sumOf { it.original.size }
         // The row says when today's files go, so the older files in the trash do not count.
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
@@ -1134,7 +1159,7 @@ class ReviewViewModel @JvmOverloads constructor(
         }
         return copy(
             hasCleanedInSession = sessionItems.isNotEmpty(),
-            cleanTrashBytes = if (sessionItems.isNotEmpty()) totalTrashBytes else 0L,
+            cleanTrashBytes = if (sessionItems.isNotEmpty()) trash.bytes else 0L,
             cleanTrashNextPurge = sessionPurge,
             categorySessions = refreshedSessions,
         )
@@ -1514,7 +1539,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val updated = state.withoutUndo(asked.decision).copy(
             freeNow = null,
             selected = state.selected - asked.items.map { it.file.path }.toSet(),
-        ).withLiveTrashSummary(trashed)
+        ).withLiveTrashSummary(trashFigures(trashed))
         if (state.screen == Screen.Storage) storagePage.reload()
         if (state.screen is Screen.Trash) updated.withTrashed(trashed) else updated
     }
@@ -1565,7 +1590,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val trashed = review.trashed()
         val remainingPaths = trashed.mapTo(HashSet()) { it.file.path }
         val restoredPaths = decision.restored.mapTo(HashSet()) { it.item.file.path }
-        state.withTrashed(trashed).withLiveTrashSummary(trashed).copy(
+        state.withTrashed(trashed).withLiveTrashSummary(trashFigures(trashed)).copy(
             selected = (state.selected - restoredPaths) intersect remainingPaths,
             lastRestore = decision.takeIf { it.restored.isNotEmpty() } ?: state.lastRestore,
             stayedInTrash = stayed,
@@ -1578,7 +1603,7 @@ class ReviewViewModel @JvmOverloads constructor(
         if (state.lastRestore != decision) return@load state
         val failed = review.undoRestore(decision)
         val trashed = review.trashed()
-        val updated = state.withTrashed(trashed).withLiveTrashSummary(trashed).copy(
+        val updated = state.withTrashed(trashed).withLiveTrashSummary(trashFigures(trashed)).copy(
             lastRestore = null,
             undoRestoreFailedCount = failed.size,
         )
@@ -1602,7 +1627,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val trashed = review.trashed()
         val remainingPaths = trashed.mapTo(HashSet()) { it.file.path }
         val failedCount = targets.count { it.file.path in remainingPaths }
-        state.withTrashed(trashed).withLiveTrashSummary(trashed).copy(
+        state.withTrashed(trashed).withLiveTrashSummary(trashFigures(trashed)).copy(
             selected = state.selected intersect remainingPaths,
             deleteFailedCount = failedCount,
             spaceFreed = readSpaceFreed(),

@@ -326,6 +326,7 @@ private fun AppContent(model: ReviewViewModel) {
         }
     }
     val openFold = isOpenFold()
+    LaunchedEffect(openFold) { model.showPanel(openFold) }
     // The home and the thresholds read the whole index, so they reload when a scan ends or a phase that can add
     // candidates is over: the candidates of the early detectors still show while the embeddings are computed.
     val reloads = remember { HomeReloads() }
