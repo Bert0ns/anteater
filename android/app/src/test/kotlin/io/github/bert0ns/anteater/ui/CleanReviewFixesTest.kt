@@ -81,8 +81,8 @@ class CleanReviewFixesTest {
         MainActivity.resetPermissions()
     }
 
-    private fun seedPhoto(name: String, category: Category, size: Int = 2000): MediaRef {
-        val dir = File(folder.root, "DCIM/Camera").apply { mkdirs() }
+    private fun seedPhoto(name: String, category: Category, size: Int = 2000, parent: String = "DCIM/Camera"): MediaRef {
+        val dir = File(folder.root, parent).apply { mkdirs() }
         val file = File(dir, name).apply { writeBytes(ByteArray(size) { 1 }) }
         val ref = file.toMediaRef()
         runBlocking {
@@ -345,6 +345,71 @@ class CleanReviewFixesTest {
         assertEquals(0, model.state.value.categoryScrollIndex)
         assertEquals(false, model.state.value.categoryTouched)
         assertTrue(model.state.value.skipped.isEmpty())
+    }
+
+    // Point 3 again: the taps that waited for another category's load.
+    @Test
+    fun `point 3 - a late mark, Keep all, apply or Back to Clean from another category changes nothing here`() {
+        seedPhoto("b1.jpg", Category.BLURRY, 4000)
+        val s = seedPhoto("s1.jpg", Category.SCREENSHOT, 2000)
+        val model = ReviewViewModel(app, Review(app.index, AppTrash({ listOf(folder.root) })))
+        model.open(Category.SCREENSHOT)
+        settle(model) { it.state.value.page.isNotEmpty() }
+        val marked = model.state.value.marked
+
+        val stale = Screen.Category(Category.BLURRY)
+        model.toggle(s, stale)
+        model.keep(setOf(s.path), stale)
+        model.applyPage(setOf(s.path), emptySet(), stale)
+        model.leaveEnd(CleanTab.VIDEOS, stale)
+        model.touchCategory() // queued after them all, so they have run once this one has
+        settle(model) { it.state.value.categoryTouched }
+
+        assertEquals(marked, model.state.value.marked)
+        assertEquals(Screen.Category(Category.SCREENSHOT), model.state.value.screen)
+        assertNull(model.state.value.lastDecision)
+        assertTrue(File(s.path).exists())
+    }
+
+    // Point 2, the other side: coming back is not opening again, so it loses no skip.
+    @Test
+    fun `a category left for another destination comes back with its skipped files still skipped`() {
+        seedPhoto("b1.jpg", Category.BLURRY, 4000)
+        val model = ReviewViewModel(app)
+        model.open(Category.BLURRY)
+        settle(model) { it.state.value.page.isNotEmpty() }
+        model.skip(model.state.value.page.map { it.id }.toSet())
+        settle(model) { it.state.value.end != null }
+        val skipped = model.state.value.skipped
+
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.state.value.screen == Screen.Settings }
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) }
+        assertEquals(skipped, model.state.value.skipped)
+        assertTrue(model.state.value.page.isEmpty())
+
+        model.openTrash()
+        settle(model) { it.state.value.screen is Screen.Trash }
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) }
+        assertEquals(skipped, model.state.value.skipped)
+    }
+
+    @Test
+    fun `point 10 - the panel's rows follow a folder excluded from the review page`() {
+        val away = seedPhoto("b1.jpg", Category.BLURRY, 4000, parent = "Pictures/Memes")
+        seedPhoto("s1.jpg", Category.SCREENSHOT, 2000)
+        val model = ReviewViewModel(app)
+        model.refresh()
+        settle(model) { it.state.value.cleanCategoriesFor(CleanTab.PHOTOS).size == 2 }
+        model.open(Category.BLURRY)
+        settle(model) { it.state.value.page.isNotEmpty() }
+
+        model.excludeFolder(away)
+        settle(model) { it.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { row -> row.category } == listOf(Category.SCREENSHOT) }
+        model.undoExclusion()
+        settle(model) { it.state.value.cleanCategoriesFor(CleanTab.PHOTOS).size == 2 }
     }
 
     // Point 6: Open Fold panel keeps Trash and temporary Largest / Organize Downloads entries reachable.
