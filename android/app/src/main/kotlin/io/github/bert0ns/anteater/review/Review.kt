@@ -152,7 +152,7 @@ data class VideoItem(val video: MediaRef, val durationMs: Long?, val unreadable:
 /** How many unreviewed files there are of a kind, or audio files of a source, and their size. */
 data class FileCount(val count: Int, val bytes: Long)
 
-data class CategorySummary(val category: Category, val count: Int, val hasDetector: Boolean = true, val bytes: Long = 0)
+data class CategorySummary(val category: Category, val count: Int, val hasDetector: Boolean = true, val bytes: Long = 0, val samples: List<MediaRef> = emptyList())
 
 /** The home screen: every category, and the size of all the candidates together, each image counted once. */
 data class Overview(val categories: List<CategorySummary>, val freeableBytes: Long)
@@ -294,7 +294,8 @@ class Review(
         }
         val categories = listed.map { category ->
             val candidates = byCategory[category].orEmpty()
-            CategorySummary(category, candidates.size, mediaType == MediaType.VIDEO || category in detectorCategories, candidates.sumOf { it.image.ref.size })
+            val samples = if (mediaType in PHOTOS_AND_VIDEOS) candidates.take(2).map { it.image.ref } else emptyList()
+            CategorySummary(category, candidates.size, mediaType == MediaType.VIDEO || category in detectorCategories, candidates.sumOf { it.image.ref.size }, samples)
         }
         val union = byCategory.values.flatten().associate { it.image.ref.path to it.image.ref.size }
         return Overview(categories, union.values.sum())
@@ -370,17 +371,25 @@ class Review(
     }
 
     /** The categories that have a file detector, with their candidate count and size, as the Files tab lists them. */
-    suspend fun fileCategories(): List<CategorySummary> = categoriesOf(MediaType.FILE, FILE_CATEGORIES)
+    suspend fun fileCategories(): List<CategorySummary> = fileOverview().categories
+
+    /** The file categories and their union freeable size, each file counted once. */
+    suspend fun fileOverview(): Overview = overviewOf(MediaType.FILE, FILE_CATEGORIES)
 
     /** The same for the Audio tab. */
-    suspend fun audioCategories(): List<CategorySummary> = categoriesOf(MediaType.AUDIO, AUDIO_CATEGORIES)
+    suspend fun audioCategories(): List<CategorySummary> = audioOverview().categories
 
-    private suspend fun categoriesOf(mediaType: MediaType, categories: Set<Category>): List<CategorySummary> = withContext(Dispatchers.Default) {
+    /** The audio categories and their union freeable size, each file counted once. */
+    suspend fun audioOverview(): Overview = overviewOf(MediaType.AUDIO, AUDIO_CATEGORIES)
+
+    private suspend fun overviewOf(mediaType: MediaType, categories: Set<Category>): Overview = withContext(Dispatchers.Default) {
         val byCategory = rankingOf(mediaType).byCategory
-        categories.map { category ->
+        val summaries = categories.map { category ->
             val candidates = byCategory[category].orEmpty()
             CategorySummary(category, candidates.size, bytes = candidates.sumOf { it.image.ref.size })
         }
+        val union = categories.flatMap { byCategory[it].orEmpty() }.associate { it.image.ref.path to it.image.ref.size }
+        Overview(summaries, union.values.sum())
     }
 
     /** Whether a scan has recorded a file: until then the Files tab says files appear after the next scan. */
@@ -442,9 +451,9 @@ class Review(
      */
     private suspend fun rankingOf(
         mediaType: MediaType,
-        thresholds: Map<Category, Float> = this.thresholds(),
-        videoThresholds: Map<Category, Float> = this.videoThresholds(),
-        audioThresholds: Map<Category, Float> = this.audioThresholds(),
+        thresholds: Map<Category, Float> = if (mediaType in PHOTOS_AND_VIDEOS) this.thresholds() else THRESHOLDS,
+        videoThresholds: Map<Category, Float> = if (mediaType in PHOTOS_AND_VIDEOS) this.videoThresholds() else VIDEO_THRESHOLDS,
+        audioThresholds: Map<Category, Float> = if (mediaType == MediaType.AUDIO) this.audioThresholds() else AUDIO_THRESHOLDS,
     ): Ranking = if (mediaType !in PHOTOS_AND_VIDEOS) {
         val categories = if (mediaType == MediaType.AUDIO) AUDIO_CATEGORIES else FILE_CATEGORIES
         build(index.filesVersion, index.flaggedFiles(mediaType, categories), index.excludedFolders(), thresholds, videoThresholds, emptySet(), roots(), shownHidden(), audioThresholds = audioThresholds)
