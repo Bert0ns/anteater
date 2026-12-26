@@ -35,6 +35,7 @@ import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.compress.VideoStatus
 import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.diagnostics.Crashes
+import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
@@ -894,6 +895,14 @@ val scenes: List<Scene> = listOf(
         openStorage(model, StorageTab.AUDIO)
         described(str(R.string.filter_description, str(R.string.file_kind_all), ""))[0].performClick()
         awaitText(str(R.string.audio_source_voice_notes))
+    },
+    Scene("storage-audio-filtered", "Storage, the voice notes only", "Read how much the voice notes hold, select among them, or go back to every source from the filter.", Variant.wide) {
+        storageAudio()
+        val model = app()
+        openStorage(model, StorageTab.AUDIO)
+        model.storagePage.setSource(AudioSource.VOICE_NOTES)
+        compose.waitForIdle()
+        awaitTag("PTT-20261019-WA0003.opus")
     },
     Scene("storage-files", "Storage, the files with nothing selected", "Open Organize Downloads, filter the files by kind, tap one to select it, or hold it to see it full size.", storageVariants) {
         storageFiles()
