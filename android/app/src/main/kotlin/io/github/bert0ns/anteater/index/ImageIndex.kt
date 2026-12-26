@@ -725,7 +725,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
 
     /**
      * The files, or the audio, with a signal of one of [categories], as the ranker takes them: what the categories of the
-     * Files or the Audio tab list. Apart from [indexedMedia], so the Photos and Videos tabs never load a file or audio row.
+     * Files or the Audio tab list. Apart from [indexedMedia], so a reload of Clean never loads a file or audio row with no signal.
      */
     suspend fun flaggedFiles(mediaType: MediaType, categories: Set<Category>): List<IndexedMedia> {
         val values = categories.map { it.value }

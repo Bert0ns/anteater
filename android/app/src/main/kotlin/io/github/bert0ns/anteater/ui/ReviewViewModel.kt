@@ -181,13 +181,13 @@ data class ReviewState(
     val videosWaiting: Int = 0,
     /** What the Files tab counts, by kind, an aggregate that never loads file rows (#597 decision 8). Read while that tab shows. */
     val fileSummary: Map<FileKind, FileCount> = emptyMap(),
-    /** The categories of the Files tab, read with [fileSummary]. */
+    /** The categories of the Files tab, read whichever tab shows, for the total beside its name. */
     val fileCategories: List<CategorySummary> = emptyList(),
     /** The index holds a file, reviewed or not: before that, the Files tab says files appear after the next scan. */
     val filesIndexed: Boolean = false,
     /** What the Audio tab counts, by source, read as [fileSummary] is, for the Audio tab. */
     val audioSummary: Map<AudioSource, FileCount> = emptyMap(),
-    /** The categories of the Audio tab, read with [audioSummary]. */
+    /** The categories of the Audio tab, read as [fileCategories] are. */
     val audioCategories: List<CategorySummary> = emptyList(),
     /** The index holds audio, reviewed or not: before that, the Audio tab says it appears after the next scan. */
     val audioIndexed: Boolean = false,
