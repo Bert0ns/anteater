@@ -18,8 +18,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import org.robolectric.shadows.ShadowMediaMetadataRetriever
-import io.github.bert0ns.anteater.compress.previewWindow
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
@@ -35,6 +33,7 @@ import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.compress.VideoInfo
 import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.compress.VideoStatus
+import io.github.bert0ns.anteater.compress.previewWindow
 import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.diagnostics.Crashes
 import io.github.bert0ns.anteater.folders.AudioSource
@@ -64,6 +63,7 @@ import io.github.bert0ns.anteater.ui.StorageTab
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowMediaMetadataRetriever
 import java.io.File
 import java.io.IOException
 import java.time.Duration

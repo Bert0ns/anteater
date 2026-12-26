@@ -80,13 +80,11 @@ import io.github.bert0ns.anteater.ui.CategoryList
 import io.github.bert0ns.anteater.ui.CategoryScreen
 import io.github.bert0ns.anteater.ui.CleanTab
 import io.github.bert0ns.anteater.ui.CleanTabs
+import io.github.bert0ns.anteater.ui.ComparePage
 import io.github.bert0ns.anteater.ui.CompressScreen
 import io.github.bert0ns.anteater.ui.CompressTab
 import io.github.bert0ns.anteater.ui.CompressViewModel
-import io.github.bert0ns.anteater.ui.ignoringTaps
-import io.github.bert0ns.anteater.ui.PAGE_SETTLE_MILLIS
 import io.github.bert0ns.anteater.ui.CompressionsPage
-import io.github.bert0ns.anteater.ui.ComparePage
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.DiagnosticsScreen
 import io.github.bert0ns.anteater.ui.FavoriteRequestHost
@@ -103,6 +101,7 @@ import io.github.bert0ns.anteater.ui.LocalCanFavorite
 import io.github.bert0ns.anteater.ui.LocalFileDetails
 import io.github.bert0ns.anteater.ui.LocalShareThenTrash
 import io.github.bert0ns.anteater.ui.OrganizeDownloadsScreen
+import io.github.bert0ns.anteater.ui.PAGE_SETTLE_MILLIS
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.ScanStatus
 import io.github.bert0ns.anteater.ui.Screen
@@ -123,6 +122,7 @@ import io.github.bert0ns.anteater.ui.destination
 import io.github.bert0ns.anteater.ui.destinationColors
 import io.github.bert0ns.anteater.ui.freeNowBytes
 import io.github.bert0ns.anteater.ui.icon
+import io.github.bert0ns.anteater.ui.ignoringTaps
 import io.github.bert0ns.anteater.ui.isOpenFold
 import io.github.bert0ns.anteater.ui.label
 import io.github.bert0ns.anteater.ui.navigationColors
