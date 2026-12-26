@@ -727,8 +727,10 @@ Three destinations at the bottom on the phone and on the closed Fold: Clean, Sto
 - Every warning of 5.x stays: slow motion, HDR, videos that cannot be compressed and what is lost.
 - The queue has its own page. When the phone may stop a scheduled compression to save battery, the card says so and offers to allow background use.
 - The compare page counts only what a batch at the chosen level takes: its title, button, sizes and "What you lose" are of those files, and it says how many of the selection stay as they are and why. A photo compressed already is taken only by a level smaller than its own, so it never loses quality for nothing. The page opens at the level chosen last (Balanced at first), or at the first level that takes something of the selection (#721).
-- A selected file that is no longer on the phone leaves the count when the page reads the list again: when it comes back to the front, and when a scan or a batch ends.
+- Storage hands the page the whole selection, not only what it counted on its button. When some of it stays, the title and button say "Compress 2 of 3", and the page gives the reason for each: HDR, little to save, compressed already, in the queue, not checked by a scan yet, or a kind that cannot be compressed. A warning the user cannot reach is no warning (#721).
+- A selected file that is no longer on the phone leaves the count when the page reads the list again: when it comes back to the front, and when a scan or a batch ends. A list that cannot be read says so and offers to try again.
 - On the open Fold the two versions are side by side with one zoom, in place of the line.
+- An Undo can leave originals in the trash after its batch, and Storage's row to it, are gone. Unless the queue page is open to say so, a snackbar does, once (#721).
 - The queue's cards say what the 5.x panels said. A waiting card has no estimated saving and a queued one no "Cancel", both in the drawing: a batch stores no estimate, and the queue cannot cancel a batch that has not started (#721).
 - Until the new navigation (#724), Storage's compression keeps its own state, apart from the 5.x Compress page's.
 
