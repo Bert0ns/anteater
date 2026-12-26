@@ -20,7 +20,10 @@ import io.github.bert0ns.anteater.DefaultPermissions
 import io.github.bert0ns.anteater.MainActivity
 import io.github.bert0ns.anteater.Permissions
 import io.github.bert0ns.anteater.model.Category
+import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.ROLE_KEY
+import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.review.Review
@@ -28,6 +31,10 @@ import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.ExpiredPurge
 import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.trash.TrashedImage
+import java.io.File
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,10 +53,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import java.time.Duration
-import java.time.Instant
-import java.time.ZoneId
 
 /** Regression tests reproducing the 12 must-fix review findings of PR #735. */
 @RunWith(RobolectricTestRunner::class)
@@ -460,5 +463,104 @@ class CleanReviewFixesTest {
             compose.onNodeWithText("Trash").assertIsDisplayed().performClick()
             await("trash opened") { controller.get().model.state.value.screen is Screen.Trash }
         }
+    }
+
+    private fun near(ref: MediaRef, role: Role) = runBlocking {
+        app.index.setSignals(ref.path, "near", 1, listOf(Signal("near", 1, Category.NEAR_DUPLICATE, if (role == Role.BEST) 0f else 0.8f, mapOf(GROUP_KEY to "g", ROLE_KEY to role.value))))
+    }
+
+    /** A group of similar copies, the best one first. The best one is in Blurry too. */
+    private fun seedCopies(): List<MediaRef> {
+        val best = seedPhoto("best.jpg", Category.BLURRY, 3000)
+        val copies = listOf("c1.jpg", "c2.jpg").map { name -> File(folder.root, "DCIM/Camera/$name").apply { writeBytes(ByteArray(2000)) }.toMediaRef() }
+        runBlocking { app.index.recordAll(copies) }
+        near(best, Role.BEST)
+        copies.forEach { near(it, Role.INFERIOR) }
+        return listOf(best) + copies
+    }
+
+    private fun ReviewViewModel.show(category: Category) {
+        open(category)
+        settle(this) { it.state.value.screen == Screen.Category(category) }
+    }
+
+    private fun ReviewViewModel.leaveAndReturn() {
+        show(Category.BLURRY)
+        show(Category.NEAR_DUPLICATE)
+    }
+
+    private fun model() = ReviewViewModel(app, Review(app.index, AppTrash({ listOf(folder.root) })))
+
+    @Test
+    fun `a group whose best copy went to the trash from another category comes back with nothing marked`() {
+        val (best, c1, c2) = seedCopies()
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+        assertEquals(setOf(c1.path, c2.path), model.state.value.marked)
+
+        model.show(Category.BLURRY)
+        model.applyPage(setOf(best.path), emptySet())
+        settle(model) { it.state.value.lastDecision != null }
+        model.show(Category.NEAR_DUPLICATE)
+
+        assertEquals(emptySet<String>(), model.state.value.marked)
+
+        // A mark made knowing the best copy is gone stays.
+        model.toggle(c1)
+        settle(model) { c1.path in it.state.value.marked }
+        model.leaveAndReturn()
+
+        assertEquals(setOf(c1.path), model.state.value.marked)
+    }
+
+    @Test
+    fun `a group whose best copy went to the trash from Storage comes back with nothing marked`() {
+        val (best) = seedCopies()
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+
+        model.openStorage(StorageTab.PHOTOS)
+        settle(model) { it.state.value.screen == Screen.Storage && model.storagePage.state.value.listed.isNotEmpty() }
+        model.storagePage.toggle(best.path)
+        settle(model) { model.storagePage.state.value.selected == setOf(best.path) }
+        model.applyStorage(setOf(best.path), trash = true)
+        settle(model) { it.state.value.lastDecision != null }
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Category(Category.NEAR_DUPLICATE) }
+
+        assertEquals(emptySet<String>(), model.state.value.marked)
+    }
+
+    @Test
+    fun `a group whose best copy was deleted outside the app comes back with nothing marked`() {
+        val (best, c1) = seedCopies()
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+
+        // Deleted in the gallery: no scan has run yet, so the index still has it.
+        assertTrue(File(best.path).delete())
+        model.leaveAndReturn()
+
+        assertEquals(emptySet<String>(), model.state.value.marked)
+
+        model.toggle(c1)
+        settle(model) { c1.path in it.state.value.marked }
+        model.leaveAndReturn()
+
+        assertEquals(setOf(c1.path), model.state.value.marked)
+    }
+
+    @Test
+    fun `a copy a scan makes the best one is not marked any more, and the group's other marks stay`() {
+        val (best, c1, c2) = seedCopies()
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+
+        model.show(Category.BLURRY)
+        near(c1, Role.BEST)
+        near(best, Role.INFERIOR)
+        model.show(Category.NEAR_DUPLICATE)
+
+        assertEquals(setOf(c2.path), model.state.value.marked)
     }
 }

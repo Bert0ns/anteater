@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -430,6 +431,9 @@ class ReviewViewModel @JvmOverloads constructor(
 
     private var refreshJob: Job? = null
     private var panelRefreshJob: Job? = null
+
+    /** Best copies found deleted outside the app, each acted on once: the index keeps them until the next scan. */
+    private val deletedBestCopies = mutableSetOf<String>()
 
     /** How many changes have started. Figures read before one of them are out of date. */
     private var changeCount = 0
@@ -1414,17 +1418,12 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /**
-     * The screen read again after a file was trashed after a share, or put back: the user's marks stay, except in a group
-     * whose best copy is in the trash, where nothing is preselected and an old mark could take the last good copy.
+     * The screen read again after a file was trashed after a share, or put back. The user's marks stay as [showing] keeps them.
      */
     private suspend fun ReviewState.afterShareChange(): ReviewState {
         val changed = copy(shareChanges = shareChanges + 1)
         return when (val screen = screen) {
-            is Screen.Category -> {
-                val next = changed.showing(pageFor(screen.category, this), keepMarksOf = copy(page = page.filterNot { it.hasTrashedBestCopy }))
-                val orphans = next.page.filter { it.hasTrashedBestCopy }.flatMap { group -> group.images.map { it.image.path } }
-                next.copy(marked = next.marked - orphans.toSet())
-            }
+            is Screen.Category -> changed.showing(pageFor(screen.category, this), keepMarksOf = this)
             Screen.Storage -> changed.also { storagePage.reload() }
             Screen.Home -> changed.withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary()
             is Screen.Trash -> changed.withTrashed(review.trashed())
@@ -1685,15 +1684,38 @@ class ReviewViewModel @JvmOverloads constructor(
 
     /**
      * Items the page suggests for the trash start marked, except gallery favourites, which start kept. With [keepMarksOf], images that were
-     * already on its page keep the user's marks.
+     * already on its page keep the user's marks, except those [newlyExposed] since: an old mark there could take the last good copy.
+     * A group whose best copy is back starts again as the page suggests.
      */
-    private fun ReviewState.showing(page: Page, keepMarksOf: ReviewState? = null): ReviewState {
-        val before = keepMarksOf?.page.orEmpty().flatMap { group -> group.images.map { it.image.path } }.toSet()
+    private suspend fun ReviewState.showing(page: Page, keepMarksOf: ReviewState? = null): ReviewState {
+        val without = keepMarksOf?.page.orEmpty().filterNot { it.hasBestCopy() }.flatMapTo(HashSet()) { group -> group.images.map { it.image.path } }
+        val regained = page.groups.filter { it.hasBestCopy() }.flatMap { group -> group.images.map { it.image.path } }.filterTo(HashSet()) { it in without }
+        val before = keepMarksOf?.page.orEmpty().flatMap { group -> group.images.map { it.image.path } }.toSet() - regained
+        val exposed = keepMarksOf?.let { newlyExposed(it.page, page.groups) }.orEmpty()
         val marked = page.groups.flatMap { it.images }
             .filter { if (keepMarksOf != null && it.image.path in before) it.image.path in keepMarksOf.marked else it.suggestTrash && !it.isFavorite }
-            .map { it.image.path }.toSet()
+            .map { it.image.path }.toSet() - exposed
         return copy(page = page.groups, remaining = page.remaining, categoryLeft = page.total, pagesAfter = page.pagesAfter, marked = marked)
     }
+
+    /**
+     * The images of [now] whose old marks no longer hold: those of a group that has just lost its best copy, wherever it
+     * went, and a copy that has just become the best one. A best copy deleted outside the app counts before any scan
+     * says so, once: marks the user makes afterwards stay.
+     */
+    private suspend fun newlyExposed(old: List<ReviewGroup>, now: List<ReviewGroup>): Set<String> {
+        val bests = old.flatMap { group -> group.images.filter { it.isBest }.map { it.image.path } }
+        val deleted = withContext(Dispatchers.IO) { bests.filterNot { File(it).isFile } }.filter(deletedBestCopies::add).toSet()
+        val had = old.filter { it.hasBestCopy() }.flatMapTo(HashSet()) { group -> group.images.map { it.image.path } }
+        val wasBest = bests.toSet()
+        return now.flatMapTo(HashSet()) { group ->
+            val lost = !group.hasBestCopy() || group.images.any { it.image.path in deleted }
+            group.images.filter { (lost && it.image.path in had) || (it.isBest && it.image.path !in wasBest) }.map { it.image.path }
+        }
+    }
+
+    /** The ranker preselects nothing in a group with no best copy left, and lists a best copy it can show. */
+    private fun ReviewGroup.hasBestCopy() = images.any { it.isBest || it.suggestTrash }
 
     /** A change that needs no loading, in the same line as [load]: it never lands between a load's read and its write. */
     private fun queue(change: (ReviewState) -> ReviewState) = viewModelScope.launch {
