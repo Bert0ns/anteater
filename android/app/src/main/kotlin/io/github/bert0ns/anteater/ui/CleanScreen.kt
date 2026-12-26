@@ -348,17 +348,21 @@ private fun legacyEntries(
     onOpenLargestFiles: (() -> Unit)?,
     onOpenOrganizeDownloads: (() -> Unit)?,
     onOpenTrash: (() -> Unit)? = null,
-): List<LegacyEntry> = if (!state.cleanLoaded) emptyList() else listOfNotNull(
-    // Not before the categories: a list keeps its place by key, and would open scrolled down to these rows.
-    when (state.cleanTab) {
-        CleanTab.VIDEOS -> onOpenLargestVideos?.takeIf { state.videos.isNotEmpty() }?.let { LegacyEntry(R.string.videos_largest, it) }
-        CleanTab.AUDIO -> onOpenLargestAudio?.takeIf { state.audioSummary.isNotEmpty() }?.let { LegacyEntry(R.string.audio_largest, it) }
-        CleanTab.FILES -> onOpenLargestFiles?.takeIf { state.fileSummary.isNotEmpty() }?.let { LegacyEntry(R.string.files_largest, it) }
-        CleanTab.PHOTOS -> null
-    },
-    onOpenOrganizeDownloads?.takeIf { state.cleanTab == CleanTab.FILES }?.let { LegacyEntry(R.string.organize_downloads, it) },
-    onOpenTrash?.let { LegacyEntry(R.string.trash, it, Icons.Filled.Delete) },
-)
+): List<LegacyEntry> = if (!state.cleanLoaded) {
+    emptyList()
+} else {
+    listOfNotNull(
+        // Not before the categories: a list keeps its place by key, and would open scrolled down to these rows.
+        when (state.cleanTab) {
+            CleanTab.VIDEOS -> onOpenLargestVideos?.takeIf { state.videos.isNotEmpty() }?.let { LegacyEntry(R.string.videos_largest, it) }
+            CleanTab.AUDIO -> onOpenLargestAudio?.takeIf { state.audioSummary.isNotEmpty() }?.let { LegacyEntry(R.string.audio_largest, it) }
+            CleanTab.FILES -> onOpenLargestFiles?.takeIf { state.fileSummary.isNotEmpty() }?.let { LegacyEntry(R.string.files_largest, it) }
+            CleanTab.PHOTOS -> null
+        },
+        onOpenOrganizeDownloads?.takeIf { state.cleanTab == CleanTab.FILES }?.let { LegacyEntry(R.string.organize_downloads, it) },
+        onOpenTrash?.let { LegacyEntry(R.string.trash, it, Icons.Filled.Delete) },
+    )
+}
 
 private fun LazyListScope.legacyRows(entries: List<LegacyEntry>, margin: Dp) {
     if (entries.isEmpty()) return

@@ -29,6 +29,9 @@ import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.VideoItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -38,9 +41,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w411dp-h960dp-xhdpi")
@@ -295,6 +295,7 @@ class CleanScreenTest {
         state = state.copy(cleanTab = CleanTab.PHOTOS)
         compose.onNodeWithContentDescription("Exact copies, ", substring = true).assertIsNotDisplayed()
     }
+
     @Test
     @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
     fun `the open Fold shows a snackbar on a tab with no category to open`() {

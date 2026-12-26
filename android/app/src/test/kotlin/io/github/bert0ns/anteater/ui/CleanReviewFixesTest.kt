@@ -41,10 +41,6 @@ import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.ExpiredPurge
 import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.trash.TrashedImage
-import java.io.File
-import java.time.Duration
-import java.time.Instant
-import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -63,6 +59,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
 
 /** Regression tests reproducing the 12 must-fix review findings of PR #735. */
 @RunWith(RobolectricTestRunner::class)
