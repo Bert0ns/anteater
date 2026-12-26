@@ -2,13 +2,12 @@ package io.github.bert0ns.anteater
 
 import android.app.PendingIntent
 import android.content.Intent
-import io.github.bert0ns.anteater.ui.Destination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.robolectric.Shadows.shadowOf
 
 /** [tap] starts the app's activity on [destination], reusing the one already open. */
-fun assertOpensApp(destination: Destination, tap: PendingIntent?) {
+internal fun assertOpensApp(destination: NotificationTap, tap: PendingIntent?) {
     val pending = shadowOf(checkNotNull(tap))
     assertTrue(pending.isActivityIntent)
     assertTrue(pending.flags and PendingIntent.FLAG_IMMUTABLE != 0)

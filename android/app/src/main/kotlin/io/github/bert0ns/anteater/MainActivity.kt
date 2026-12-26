@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,18 +72,21 @@ import io.github.bert0ns.anteater.ranker.GROUP_CATEGORIES
 import io.github.bert0ns.anteater.review.Decision
 import io.github.bert0ns.anteater.sources.isInGallery
 import io.github.bert0ns.anteater.trash.totalBytes
+import io.github.bert0ns.anteater.ui.AboutPage
 import io.github.bert0ns.anteater.ui.AllFilesAccess
 import io.github.bert0ns.anteater.ui.AnteaterTheme
+import io.github.bert0ns.anteater.ui.AppDataPage
 import io.github.bert0ns.anteater.ui.AppSnackbarHost
 import io.github.bert0ns.anteater.ui.CategoryScreen
 import io.github.bert0ns.anteater.ui.CleanScreen
 import io.github.bert0ns.anteater.ui.ComparePage
-import io.github.bert0ns.anteater.ui.CompressScreen
 import io.github.bert0ns.anteater.ui.CompressTab
 import io.github.bert0ns.anteater.ui.CompressViewModel
 import io.github.bert0ns.anteater.ui.CompressionsPage
+import io.github.bert0ns.anteater.ui.DailyScanPage
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.DiagnosticsScreen
+import io.github.bert0ns.anteater.ui.ExcludedFoldersPage
 import io.github.bert0ns.anteater.ui.FavoriteRequestHost
 import io.github.bert0ns.anteater.ui.FoldDestination
 import io.github.bert0ns.anteater.ui.FoldScaffold
@@ -92,16 +94,23 @@ import io.github.bert0ns.anteater.ui.Folder
 import io.github.bert0ns.anteater.ui.FreeNowDialog
 import io.github.bert0ns.anteater.ui.FreeNowVisuals
 import io.github.bert0ns.anteater.ui.Haptic
+import io.github.bert0ns.anteater.ui.HapticsPage
+import io.github.bert0ns.anteater.ui.HiddenFoldersPage
 import io.github.bert0ns.anteater.ui.HomeReloads
+import io.github.bert0ns.anteater.ui.LanguagePage
 import io.github.bert0ns.anteater.ui.LicensesScreen
 import io.github.bert0ns.anteater.ui.LocalCanFavorite
 import io.github.bert0ns.anteater.ui.LocalFileDetails
 import io.github.bert0ns.anteater.ui.LocalShareThenTrash
 import io.github.bert0ns.anteater.ui.OrganizeDownloadsScreen
 import io.github.bert0ns.anteater.ui.PAGE_SETTLE_MILLIS
+import io.github.bert0ns.anteater.ui.RetentionPage
 import io.github.bert0ns.anteater.ui.ReviewViewModel
+import io.github.bert0ns.anteater.ui.ScanStatusPage
 import io.github.bert0ns.anteater.ui.Screen
-import io.github.bert0ns.anteater.ui.SettingsScreen
+import io.github.bert0ns.anteater.ui.SettingsActions
+import io.github.bert0ns.anteater.ui.SettingsFold
+import io.github.bert0ns.anteater.ui.SettingsList
 import io.github.bert0ns.anteater.ui.SharedFavoriteDialog
 import io.github.bert0ns.anteater.ui.SpaceFreedScreen
 import io.github.bert0ns.anteater.ui.StayedInTrashNotice
@@ -113,12 +122,11 @@ import io.github.bert0ns.anteater.ui.ThresholdsScreen
 import io.github.bert0ns.anteater.ui.TrashScreen
 import io.github.bert0ns.anteater.ui.WithHaptics
 import io.github.bert0ns.anteater.ui.allFilesAccessSettings
-import io.github.bert0ns.anteater.ui.coversNavigation
-import io.github.bert0ns.anteater.ui.destination
 import io.github.bert0ns.anteater.ui.destinationColors
 import io.github.bert0ns.anteater.ui.freeNowBytes
 import io.github.bert0ns.anteater.ui.icon
 import io.github.bert0ns.anteater.ui.ignoringTaps
+import io.github.bert0ns.anteater.ui.inSettings
 import io.github.bert0ns.anteater.ui.isOpenFold
 import io.github.bert0ns.anteater.ui.label
 import io.github.bert0ns.anteater.ui.navigationColors
@@ -126,6 +134,7 @@ import io.github.bert0ns.anteater.ui.readFileDetails
 import io.github.bert0ns.anteater.ui.readableWidth
 import io.github.bert0ns.anteater.ui.rememberCanPlay
 import io.github.bert0ns.anteater.ui.rememberHeat
+import io.github.bert0ns.anteater.ui.settingsTitle
 import io.github.bert0ns.anteater.ui.showFreeNow
 import io.github.bert0ns.anteater.ui.trailHue
 import kotlinx.coroutines.delay
@@ -146,6 +155,9 @@ internal object DefaultPermissions : Permissions {
         true
     }
 }
+
+/** Where a tap on a notification leads: the scan's to Clean, the compression's to the queue. */
+internal enum class NotificationTap { Clean, Compressions }
 
 class MainActivity : ComponentActivity() {
     val model: ReviewViewModel by viewModels()
@@ -184,12 +196,8 @@ class MainActivity : ComponentActivity() {
     /** Goes where the notification the user tapped asks to ([opening]). Any other intent leaves the screen as it is. */
     private fun openAskedDestination(intent: Intent) {
         val name = intent.getStringExtra(EXTRA_DESTINATION) ?: return
-        val destination = Destination.entries.find { it.name == name } ?: return
-        val screen = model.state.value.screen
-        // A review page keeps its marks, skips and Undo (#723). Storage and the pages over it would lose their selection,
-        // and Home read again its Undo.
-        if (screen == Screen.Storage || screen == Screen.Compare || screen == Screen.Compressions || screen == Screen.Home && destination == Destination.Clean) return
-        model.selectDestination(destination)
+        // A name of a version before this one, such as "Compress", opens Clean.
+        model.openFromNotification(compressions = name == NotificationTap.Compressions.name)
     }
 
     override fun onResume() {
@@ -215,13 +223,13 @@ class MainActivity : ComponentActivity() {
             permissions = DefaultPermissions
         }
 
-        /** What a tap on a notification does: shows [destination] in the activity already open, or in a new one. */
-        internal fun opening(context: Context, destination: Destination): PendingIntent {
+        /** What a tap on a notification does: shows what [tap] leads to in the activity already open, or in a new one. */
+        internal fun opening(context: Context, tap: NotificationTap): PendingIntent {
             val intent = Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_DESTINATION, destination.name)
+                .putExtra(EXTRA_DESTINATION, tap.name)
             // A request code of its own: intents that differ only in extras would share one PendingIntent.
-            return PendingIntent.getActivity(context, destination.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            return PendingIntent.getActivity(context, tap.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
     }
 }
@@ -285,10 +293,9 @@ private fun AppContent(model: ReviewViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val compressModel: CompressViewModel = viewModel()
     val batches by compressModel.batches.state.collectAsStateWithLifecycle()
-    // Compressing from Storage has its own state, apart from the old Compress destination's.
-    val storageCompress: CompressViewModel = viewModel(key = "storage")
-    // Its previews stop when the compare page is left, not when the phone turns or the Fold opens.
-    LaunchedEffect(state.screen) { if (state.screen != Screen.Compare && storageCompress.state.value.fromStorage) storageCompress.closeCompare() }
+    // Its previews stop when the compare page is left, not when the phone turns or the Fold opens. A notification's page
+    // over it keeps it, to go back to.
+    LaunchedEffect(state.screen) { if (state.screen != Screen.Compare && Screen.Compare !in state.returnTo) compressModel.closeCompare() }
     // A second tap on "Compress" must not reach the list drawn under it.
     var settling by remember { mutableStateOf(false) }
     LaunchedEffect(settling) {
@@ -312,8 +319,6 @@ private fun AppContent(model: ReviewViewModel) {
         onPauseOrDispose { model.shareThenTrash.paused() }
     }
     state.sharedFavorite?.let { SharedFavoriteDialog(it, state.retentionDays, model::confirmSharedFavorite, model::cancelSharedFavorite) }
-    // The Compress page reads its list on its own: a file trashed after a share, or put back, changes it.
-    LaunchedEffect(state.shareChanges) { if (state.shareChanges > 0 && state.screen == Screen.Compress) compressModel.refresh() }
     val app = context.applicationContext as AnteaterApp
     // Opening the app starts no scan: the daily one and "Scan now" do (design §4).
     LaunchedEffect(Unit) {
@@ -334,11 +339,13 @@ private fun AppContent(model: ReviewViewModel) {
         val reload = reloads.next(progress?.step, progress?.kind ?: ScanKind.IMAGES)
         if (reload && (state.screen == Screen.Home || (openFold && state.screen is Screen.Category))) model.refresh()
         if (reload && state.screen == Screen.Storage) model.reloadStorage()
-        if (state.screen == Screen.Settings) model.reloadSettings() // at each step: the embeddings change their count
-        if (reload && state.screen == Screen.Thresholds) model.reloadThresholds()
+        if (state.screen.inSettings) model.reloadSettings() // at each step: the embeddings change their count
+        if (reload && (state.screen == Screen.Thresholds || openFold && state.screen == Screen.Settings)) model.reloadThresholds()
     }
     // A batch that starts takes its files out of what can be compressed, and one that ends replaces them.
     LaunchedEffect(batches.map { it.id to (it.state is BatchState.Finished) }) { if (state.screen == Screen.Storage) model.reloadStorage() }
+    // The open Fold shows the thresholds beside the list of Settings before an entry is picked.
+    LaunchedEffect(openFold, state.screen) { if (openFold && state.screen == Screen.Settings) model.reloadThresholds() }
     val storage by model.storagePage.state.collectAsStateWithLifecycle()
     var wasOpenFold by remember { mutableStateOf(openFold) }
     LaunchedEffect(openFold, state.screen, state.loading, state.cleanTab, state.categories, state.videoCategories, state.audioCategories, state.fileCategories, state.videoScanRan) {
@@ -385,7 +392,7 @@ private fun AppContent(model: ReviewViewModel) {
         snackbar.showSnackbar(stayedMessage, withDismissAction = true, duration = SnackbarDuration.Long)
         model.dismissStayedInTrash(stayed)
     }
-    StayedInTrashNotice(storageCompress, state.screen == Screen.Compressions, snackbar)
+    StayedInTrashNotice(compressModel, state.screen == Screen.Compressions, snackbar)
     val changeFailed = state.changeFailed
     val changeFailedMessage = stringResource(R.string.change_failed_snackbar)
     LaunchedEffect(changeFailed) {
@@ -447,13 +454,16 @@ private fun AppContent(model: ReviewViewModel) {
         snackbar.showSnackbar(undoRestoreFailedMessage, withDismissAction = true, duration = SnackbarDuration.Long)
         model.dismissUndoRestoreFailed()
     }
-    BackHandler(state.screen != Screen.Home && !(openFold && state.screen is Screen.Category)) { model.back() }
+    // On the open Fold a category shows beside the list, which is where Back would lead. A page a notification opened over
+    // another one still goes back to it.
+    val atRoot = state.returnTo.isEmpty() && (state.screen == Screen.Home || openFold && state.screen is Screen.Category)
+    BackHandler(!atRoot) { model.back(besideList = openFold) }
     val screen = state.screen
     val saveable = rememberSaveableStateHolder()
     val itemColors = destinationColors()
-    val storageActions = remember(model, storageCompress) {
+    val storageActions = remember(model, compressModel) {
         StorageActions(
-            onBack = { model.back() },
+            onOpenSettings = model::openSettings,
             onFolders = { model.openStorageMap() },
             onOrganizeDownloads = { model.openOrganizeDownloads() },
             onTab = model.storagePage::selectTab,
@@ -467,14 +477,32 @@ private fun AppContent(model: ReviewViewModel) {
             onClearSelection = model.storagePage::clearSelection,
             onApply = { paths, trash -> model.applyStorage(paths, trash) },
             onCompress = { tab, paths ->
-                storageCompress.select(if (tab == StorageTab.VIDEOS) CompressTab.VIDEOS else CompressTab.PHOTOS, paths)
+                compressModel.select(if (tab == StorageTab.VIDEOS) CompressTab.VIDEOS else CompressTab.PHOTOS, paths)
                 model.openOverStorage(Screen.Compare)
             },
             onExcludeFolder = { model.excludeFolder(it) },
             onFavorite = model::setFavorite,
             onOpenQueue = { model.openOverStorage(Screen.Compressions) },
-            onPause = storageCompress.batches::pause,
-            onResume = storageCompress.batches::resume,
+            onPause = compressModel.batches::pause,
+            onResume = compressModel.batches::resume,
+        )
+    }
+    val settingsActions = remember(model) {
+        SettingsActions(
+            onOpen = model::openSettingsPage,
+            onBack = { model.back() },
+            onLicenses = model::openLicenses,
+            onRetention = model::chooseRetention,
+            onConfirmRetention = model::confirmRetention,
+            onCancelRetention = model::cancelRetention,
+            onRemoveExcludedFolder = model::removeExcludedFolder,
+            onHiddenFolder = model::setHiddenFolder,
+            onDeleteEmbeddings = model::deleteEmbeddings,
+            onHaptics = model::setHaptics,
+            onDaily = { if (it) Indexing.turnOnDaily(context) else Indexing.turnOffDaily(context) },
+            onChangeDaily = { at, charging -> Indexing.scheduleDaily(context, at, charging) },
+            onImagesAtNight = model::setImagesAtNight,
+            onVideosAtNight = model::setVideosAtNight,
         )
     }
     val heat = rememberHeat(running = progress != null)
@@ -520,6 +548,44 @@ private fun AppContent(model: ReviewViewModel) {
             )
         }
     }
+
+    /** A page of Settings, alone on the phone and beside the list on the open Fold. */
+    val settingsPage: @Composable (Screen, Modifier) -> Unit = { page, modifier ->
+        when (page) {
+            Screen.Thresholds -> ThresholdsScreen(
+                state.thresholds,
+                state.thresholdCounts,
+                state.defaultCounts,
+                model::setThreshold,
+                model::resetThresholds,
+                modifier,
+                videoThresholds = state.videoThresholds,
+                videoCounts = state.videoThresholdCounts,
+                videoDefaultCounts = state.videoDefaultCounts,
+                onChangeVideo = model::setVideoThreshold,
+                onPreset = model::applyPreset,
+                audioThresholds = state.audioThresholds,
+                audioCounts = state.audioThresholdCounts,
+                audioDefaultCounts = state.audioDefaultCounts,
+                onChangeAudio = model::setAudioThreshold,
+            )
+            Screen.ExcludedFolders -> ExcludedFoldersPage(state.excludedFolders, settingsActions.onRemoveExcludedFolder, modifier)
+            Screen.HiddenFolders -> HiddenFoldersPage(state, settingsActions.onHiddenFolder, modifier)
+            Screen.DailyScan -> DailyScanPage(dailyScan, state.imagesAtNight, state.videosAtNight, settingsActions, modifier)
+            Screen.ScanStatus -> ScanStatusPage(state, modifier)
+            Screen.Retention -> RetentionPage(state.retentionDays, state.pendingRetention, settingsActions, modifier)
+            Screen.SpaceFreed -> SpaceFreedScreen(state.spaceFreed, modifier)
+            Screen.OrganizeDownloads -> OrganizeDownloadsScreen(busy = progress != null || batches.busy, snackbar, model::refresh, modifier)
+            Screen.AppData -> AppDataPage(state.embeddingCount, state.storage, scanning = progress != null, settingsActions.onDeleteEmbeddings, modifier)
+            Screen.Language -> LanguagePage(modifier)
+            Screen.Haptics -> HapticsPage(state.hapticsEnabled, settingsActions.onHaptics, modifier)
+            Screen.Diagnostics -> DiagnosticsScreen(state.diagnostics, modifier)
+            Screen.About -> AboutPage(settingsActions.onLicenses, modifier)
+            Screen.Licenses -> LicensesScreen(modifier)
+            Screen.Settings -> SettingsList(state, dailyScan, settingsActions, modifier)
+            Screen.Home, is Screen.Category, Screen.Storage, Screen.Compare, Screen.Compressions, Screen.StorageMap, Screen.Trash -> Unit
+        }
+    }
     // Movable so opening or closing the Fold keeps the active page's composition and scroll state.
     val pageContent = remember {
         movableContentOf {
@@ -527,53 +593,37 @@ private fun AppContent(model: ReviewViewModel) {
             val isCompressing = batches.busy
             val foldOpen = currentOpenFold
             val isClean = currentScreen == Screen.Home || (foldOpen && currentScreen is Screen.Category)
+            // "Organize Downloads" is a page of Settings or of Storage, by where it was opened from.
+            val besideSettings = foldOpen && state.destination == Destination.Settings
+            val titled = !besideSettings && (currentScreen.inSettings || currentScreen == Screen.StorageMap || currentScreen == Screen.OrganizeDownloads)
             Scaffold(
                 // Clean, the category screen, Storage and the trash have their own host, above the action bar.
-                snackbarHost = { if (!isClean && currentScreen !is Screen.Category && currentScreen != Screen.Storage && currentScreen !is Screen.Trash) AppSnackbarHost(snackbar) },
+                snackbarHost = { if (!isClean && currentScreen !is Screen.Category && currentScreen != Screen.Storage && currentScreen != Screen.Trash) AppSnackbarHost(snackbar) },
                 topBar = topBar@{
-                    // Clean, a review page, Storage with the pages over it and the trash have their own header.
-                    if (isClean || currentScreen is Screen.Category || currentScreen == Screen.Storage || currentScreen == Screen.Compare || currentScreen == Screen.Compressions || currentScreen is Screen.Trash) return@topBar
+                    // The other pages have their own header.
+                    if (!titled) return@topBar
                     TopAppBar(
                         title = {
                             Text(
                                 when (currentScreen) {
-                                    // No title: the bar keeps the trash icon and the status bar room, and the summary gets the space (#439).
-                                    Screen.Home -> ""
-                                    Screen.Compress -> stringResource(R.string.nav_compress)
-                                    is Screen.Category -> ""
-                                    Screen.Storage, Screen.Compare, Screen.Compressions -> ""
-                                    is Screen.Trash -> stringResource(R.string.trash)
-                                    // The bar's own label, which the #322 fix keeps short enough for a font scale of 1.5.
-                                    Screen.Settings -> stringResource(R.string.nav_settings)
                                     // Zoomed in, the folder's name, so Back has a visible target.
                                     Screen.StorageMap -> state.storageMap.takeIf { it.size > 1 }?.last()?.name ?: stringResource(R.string.storage_map)
-                                    is Screen.OrganizeDownloads -> stringResource(R.string.organize_downloads)
-                                    Screen.Thresholds -> stringResource(R.string.settings_thresholds)
-                                    Screen.SpaceFreed -> stringResource(R.string.space_freed)
-                                    Screen.Licenses -> stringResource(R.string.settings_licenses)
-                                    Screen.Diagnostics -> stringResource(R.string.diagnostics)
+                                    Screen.OrganizeDownloads -> stringResource(R.string.organize_downloads)
+                                    else -> settingsTitle(currentScreen)
                                 },
-                                // A folder's name is the user's, and can be long, and so can a category's: it shrinks before it is cut.
+                                // A folder's name is the user's, and can be long: it shrinks before it is cut.
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
                             )
                         },
                         navigationIcon = {
-                            // The bar leads between destinations, so Back shows only where it goes one step up.
-                            if (currentScreen.coversNavigation) {
-                                IconButton(model::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                            }
-                        },
-                        actions = {
-                            if (!currentScreen.coversNavigation) {
-                                IconButton(model::openTrash) { Icon(Icons.Default.Delete, stringResource(R.string.trash)) }
-                            }
+                            IconButton({ model.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                         },
                     )
                 },
             ) { padding ->
-                val ownInsets = isClean || currentScreen is Screen.Trash
+                val ownInsets = isClean || currentScreen == Screen.Trash || besideSettings
                 Column(Modifier.fillMaxSize().then(if (ownInsets) Modifier else Modifier.padding(padding))) {
                     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     val body: @Composable () -> Unit = {
@@ -593,156 +643,122 @@ private fun AppContent(model: ReviewViewModel) {
                                 onStopScan = { scope.launch { Indexing.stop(context) } },
                                 onScheduleScan = { kind, at, charging -> Indexing.schedule(context, at, kind, charging) },
                                 onCancelSchedule = { Indexing.cancelSchedule(context, it) },
-                                onToggleDaily = { if (it) Indexing.turnOnDaily(context) else Indexing.turnOffDaily(context) },
-                                onChangeDaily = { at, charging -> Indexing.scheduleDaily(context, at, charging) },
+                                onToggleDaily = settingsActions.onDaily,
+                                onOpenDaily = { model.openSettingsPage(Screen.DailyScan) },
                                 onOpenTrash = model::openTrash,
+                                onOpenSettings = model::openSettings,
                                 onTogglePanelFolded = model::togglePanelFolded,
                                 snackbar = snackbar,
-                                onOpenLargestVideos = { model.openStorage(StorageTab.VIDEOS) },
-                                onOpenLargestAudio = { model.openStorage(StorageTab.AUDIO) },
-                                onOpenLargestFiles = { model.openStorage(StorageTab.FILES) },
-                                onOpenOrganizeDownloads = model::openOrganizeDownloads,
                                 categoryDetail = { categoryContent() },
                             )
-                            currentScreen == Screen.Storage -> StorageScreen(
-                                storage,
-                                storageActions,
-                                Modifier.fillMaxSize().ignoringTaps(settling),
-                                snackbar = snackbar,
-                                retentionDays = state.retentionDays,
-                                loading = state.loading,
-                                batches = batches,
-                                canPlay = rememberCanPlay(true),
-                            )
-                            currentScreen is Screen.Category -> categoryContent()
-                            currentScreen is Screen.Trash -> TrashScreen(
-                                state.trashed,
-                                state.selected,
-                                model::select,
-                                model::selectAll,
-                                model::restoreTrashItems,
-                                model::deleteFromTrash,
-                                loading = state.loading,
-                                retentionDays = state.retentionDays,
-                                spaceFreedBytes = state.spaceFreed?.totalBytes(),
-                                onOpenSpaceFreed = model::openSpaceFreed,
-                                openDay = state.trashDay,
-                                onOpenDay = model::openTrashDay,
-                                onTouchDay = model::touchTrashDay,
-                                activeTab = state.trashTab,
-                                onSelectTab = model::selectTrashTab,
-                                onClearSelection = model::clearTrashSelection,
-                                panelFolded = state.panelFolded,
-                                onTogglePanelFolded = model::togglePanelFolded,
-                                onBack = model::back,
-                                snackbar = snackbar,
-                                days = state.trashDays,
-                                expiry = state.trashExpiry,
-                                today = state.trashToday,
-                                now = state.trashNow,
-                                onClockChange = model::refreshTrashClock,
-                            )
-                            currentScreen == Screen.Settings -> SettingsScreen(
-                                modifier = Modifier.readableWidth(),
-                                onOpenStorageMap = model::openStorageMap,
-                                onOpenOrganizeDownloads = model::openOrganizeDownloads,
-                                onOpenThresholds = model::openThresholds,
-                                onOpenSpaceFreed = model::openSpaceFreed,
-                                spaceFreed = state.spaceFreed?.totalBytes(),
-                                onOpenLicenses = model::openLicenses,
-                                onOpenDiagnostics = model::openDiagnostics,
-                                retentionDays = state.retentionDays,
-                                onRetentionChange = model::chooseRetention,
-                                pendingRetention = state.pendingRetention,
-                                onConfirmRetention = model::confirmRetention,
-                                onCancelRetention = model::cancelRetention,
-                                excludedFolders = state.excludedFolders,
-                                onRemoveExcludedFolder = model::removeExcludedFolder,
-                                hiddenFolders = state.hiddenFolders,
-                                shownHiddenFolders = state.shownHiddenFolders,
-                                onHiddenFolderChange = model::setHiddenFolder,
-                                embeddingCount = state.embeddingCount,
-                                storage = state.storage,
-                                scanning = progress != null,
-                                onDeleteEmbeddings = model::deleteEmbeddings,
-                                hapticsEnabled = state.hapticsEnabled,
-                                onHapticsChange = model::setHaptics,
-                                dailyScan = dailyScan != null,
-                                onDailyScanChange = { if (it) Indexing.turnOnDaily(context) else Indexing.turnOffDaily(context) },
-                                imagesAtNight = state.imagesAtNight,
-                                onImagesAtNightChange = model::setImagesAtNight,
-                                videosAtNight = state.videosAtNight,
-                                onVideosAtNightChange = model::setVideosAtNight,
-                                coverage = state.coverage,
-                                lastScan = state.lastScan,
-                                lastScanFailed = state.lastScanFailed,
-                            )
-                            currentScreen == Screen.Thresholds -> ThresholdsScreen(
-                                state.thresholds,
-                                state.thresholdCounts,
-                                state.defaultCounts,
-                                model::setThreshold,
-                                model::resetThresholds,
-                                Modifier.readableWidth(),
-                                videoThresholds = state.videoThresholds,
-                                videoCounts = state.videoThresholdCounts,
-                                videoDefaultCounts = state.videoDefaultCounts,
-                                onChangeVideo = model::setVideoThreshold,
-                                onPreset = model::applyPreset,
-                                audioThresholds = state.audioThresholds,
-                                audioCounts = state.audioThresholdCounts,
-                                audioDefaultCounts = state.audioDefaultCounts,
-                                onChangeAudio = model::setAudioThreshold,
-                            )
-                            currentScreen == Screen.StorageMap -> StorageMapScreen(
-                                currentFolder = state.storageMap.lastOrNull() ?: Folder.EMPTY,
-                                baseHue = trailHue(state.storageMap),
-                                onZoomIn = model::zoomStorageMap,
-                                onExclude = { model.excludeFolder(it.path) },
-                                atRoot = state.storageMap.size <= 1,
-                            )
-                            currentScreen is Screen.OrganizeDownloads -> OrganizeDownloadsScreen(busy = progress != null || isCompressing, snackbar, model::refresh, Modifier.readableWidth())
-                            currentScreen == Screen.SpaceFreed -> SpaceFreedScreen(state.spaceFreed, Modifier.readableWidth())
-                            currentScreen == Screen.Licenses -> LicensesScreen(Modifier.readableWidth())
-                            currentScreen == Screen.Diagnostics -> DiagnosticsScreen(state.diagnostics, Modifier.readableWidth())
-                            currentScreen == Screen.Compress -> CompressScreen(compressModel, progress)
-                            currentScreen == Screen.Compare -> ComparePage(
-                                storageCompress,
-                                progress,
-                                onClose = { model.closeOverStorage(Screen.Compare) },
-                                onConfirmed = {
-                                    settling = true
-                                    model.storagePage.clearSelection()
-                                    model.closeOverStorage(Screen.Compare)
-                                },
-                            )
-                            currentScreen == Screen.Compressions -> CompressionsPage(storageCompress, progress, onBack = model::back)
+                            besideSettings -> SettingsFold(
+                                state,
+                                dailyScan,
+                                onToggleFold = model::togglePanelFolded,
+                                onOpen = model::openSettingsPage,
+                                onBack = { model.back() },
+                            ) { settingsPage(it, Modifier) }
+                            else -> when (currentScreen) {
+                                // Shown above.
+                                Screen.Home -> Unit
+                                is Screen.Category -> categoryContent()
+                                Screen.Storage -> StorageScreen(
+                                    storage,
+                                    storageActions,
+                                    Modifier.fillMaxSize().ignoringTaps(settling),
+                                    snackbar = snackbar,
+                                    retentionDays = state.retentionDays,
+                                    loading = state.loading,
+                                    batches = batches,
+                                    canPlay = rememberCanPlay(true),
+                                )
+                                Screen.Trash -> TrashScreen(
+                                    state.trashed,
+                                    state.selected,
+                                    model::select,
+                                    model::selectAll,
+                                    model::restoreTrashItems,
+                                    model::deleteFromTrash,
+                                    loading = state.loading,
+                                    retentionDays = state.retentionDays,
+                                    spaceFreedBytes = state.spaceFreed?.totalBytes(),
+                                    onOpenSpaceFreed = model::openSpaceFreed,
+                                    openDay = state.trashDay,
+                                    onOpenDay = model::openTrashDay,
+                                    onTouchDay = model::touchTrashDay,
+                                    activeTab = state.trashTab,
+                                    onSelectTab = model::selectTrashTab,
+                                    onClearSelection = model::clearTrashSelection,
+                                    panelFolded = state.panelFolded,
+                                    onTogglePanelFolded = model::togglePanelFolded,
+                                    onOpenSettings = model::openSettings,
+                                    snackbar = snackbar,
+                                    days = state.trashDays,
+                                    expiry = state.trashExpiry,
+                                    today = state.trashToday,
+                                    now = state.trashNow,
+                                    onClockChange = model::refreshTrashClock,
+                                )
+                                Screen.Compare -> ComparePage(
+                                    compressModel,
+                                    progress,
+                                    onClose = { model.closeOverStorage(Screen.Compare) },
+                                    onConfirmed = {
+                                        settling = true
+                                        model.storagePage.clearSelection()
+                                        model.closeOverStorage(Screen.Compare)
+                                    },
+                                )
+                                Screen.Compressions -> CompressionsPage(compressModel, progress, onBack = { model.back() })
+                                Screen.StorageMap -> StorageMapScreen(
+                                    currentFolder = state.storageMap.lastOrNull() ?: Folder.EMPTY,
+                                    baseHue = trailHue(state.storageMap),
+                                    onZoomIn = model::zoomStorageMap,
+                                    onExclude = { model.excludeFolder(it.path) },
+                                    atRoot = state.storageMap.size <= 1,
+                                )
+                                Screen.Settings, Screen.Thresholds, Screen.ExcludedFolders, Screen.HiddenFolders, Screen.DailyScan, Screen.ScanStatus,
+                                Screen.Retention, Screen.SpaceFreed, Screen.OrganizeDownloads, Screen.AppData, Screen.Language, Screen.Haptics,
+                                Screen.Diagnostics, Screen.About, Screen.Licenses,
+                                -> settingsPage(currentScreen, Modifier.readableWidth())
+                            }
                         }
                     }
                     // Each destination keeps its scroll positions while the user is elsewhere, and Storage while in "Folders".
-                    when {
-                        currentScreen == Screen.Storage -> saveable.SaveableStateProvider("Storage", body)
-                        currentScreen.coversNavigation && !isClean -> body()
-                        else -> saveable.SaveableStateProvider(currentScreen.destination.name, body)
+                    // Settings on the open Fold is one composition for all its pages, so the key stays theirs.
+                    val kept = when {
+                        isClean -> Destination.Clean.name
+                        besideSettings || currentScreen == Screen.Settings -> Destination.Settings.name
+                        currentScreen == Screen.Storage -> Destination.Storage.name
+                        currentScreen == Screen.Trash -> Destination.Trash.name
+                        else -> null
                     }
+                    if (kept == null) body() else saveable.SaveableStateProvider(kept, body)
                 }
             }
         }
     }
+    // The bar of the phone shows on the three destinations, and not while the page on them has taken over with a
+    // selection or an open day.
+    val barShown = when (screen) {
+        Screen.Home -> true
+        Screen.Storage -> storage.selected.isEmpty()
+        Screen.Trash -> state.trashDay == null
+        is Screen.Category, Screen.Compare, Screen.Compressions, Screen.StorageMap, Screen.OrganizeDownloads, Screen.Settings,
+        Screen.Thresholds, Screen.ExcludedFolders, Screen.HiddenFolders, Screen.DailyScan, Screen.ScanStatus, Screen.Retention,
+        Screen.SpaceFreed, Screen.AppData, Screen.Language, Screen.Haptics, Screen.Diagnostics, Screen.About, Screen.Licenses,
+        -> false
+    }
     if (openFold) {
         FoldScaffold(
-            // Destinations stay visible beside Clean's review pages because per-category state is preserved (#723).
-            destinations = if (screen.coversNavigation && screen !is Screen.Category) {
-                emptyList()
-            } else {
-                Destination.entries.map { destination ->
-                    FoldDestination(
-                        label = destination.label(),
-                        icon = destination.icon,
-                        selected = destination == screen.destination,
-                        onClick = { model.selectDestination(destination) },
-                    )
-                }
+            // Every page keeps its marks and selection while the user is on another destination (#723, #724).
+            destinations = Destination.entries.map { destination ->
+                FoldDestination(
+                    label = destination.label(),
+                    icon = destination.icon,
+                    selected = destination == state.destination,
+                    onClick = { model.selectDestination(destination) },
+                )
             },
         ) {
             pageContent()
@@ -751,9 +767,10 @@ private fun AppContent(model: ReviewViewModel) {
         NavigationSuiteScaffold(
             navigationSuiteColors = navigationColors(),
             navigationSuiteItems = {
-                Destination.entries.forEach { destination ->
+                // Settings opens from the gear.
+                Destination.entries.filter { it != Destination.Settings }.forEach { destination ->
                     item(
-                        selected = destination == screen.destination,
+                        selected = destination == state.destination,
                         onClick = { model.selectDestination(destination) },
                         icon = { Icon(destination.icon, contentDescription = null) },
                         label = { Text(destination.label()) },
@@ -762,10 +779,10 @@ private fun AppContent(model: ReviewViewModel) {
                 }
             },
             // Full screen views cover the bar. Hiding it keeps the bar's own choice of a bar or a rail otherwise.
-            layoutType = if (screen.coversNavigation) {
-                NavigationSuiteType.None
-            } else {
+            layoutType = if (barShown) {
                 NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
+            } else {
+                NavigationSuiteType.None
             },
         ) {
             pageContent()

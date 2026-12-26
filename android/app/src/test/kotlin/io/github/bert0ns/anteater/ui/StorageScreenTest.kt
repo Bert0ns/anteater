@@ -133,6 +133,16 @@ class StorageScreenTest {
     }
 
     @Test
+    fun `the menu says what can be compressed`() {
+        show()
+
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("What can be compressed").performClick()
+
+        compose.onNodeWithText("What Anteater compresses").assertExists()
+    }
+
+    @Test
     fun `the line of a selection says what is selected, and its cross gives the header back`() {
         val page = show()
         tile("large.jpg").performClick()

@@ -146,7 +146,7 @@ fun TrashScreen(
     onClearSelection: () -> Unit = {},
     panelFolded: Boolean = false,
     onTogglePanelFolded: () -> Unit = {},
-    onBack: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     snackbar: SnackbarHostState? = null,
     openFold: Boolean = isOpenFold(),
     days: List<TrashDay>? = null,
@@ -199,9 +199,7 @@ fun TrashScreen(
             if (!openFold) {
                 TopAppBar(
                     title = { Text(stringResource(R.string.trash)) },
-                    navigationIcon = {
-                        IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                    },
+                    actions = { SettingsGear(onOpenSettings) },
                 )
             }
             Box(
@@ -436,7 +434,7 @@ fun TrashScreen(
             today = resolvedToday,
             locale = locale,
             snackbar = snackbar,
-            onBack = onBack,
+            onOpenSettings = onOpenSettings,
             onEmpty = { confirmDeleteTargets = trashed },
             onOpenDay = { onOpenDay(it.date) },
             onRestoreDay = { day ->
@@ -575,7 +573,7 @@ private fun TrashOverview(
     today: LocalDate,
     locale: Locale,
     snackbar: SnackbarHostState?,
-    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
     onEmpty: () -> Unit,
     onOpenDay: (TrashDay) -> Unit,
     onRestoreDay: (TrashDay) -> Unit,
@@ -587,9 +585,7 @@ private fun TrashOverview(
     Column(modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.trash)) },
-            navigationIcon = {
-                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-            },
+            actions = { SettingsGear(onOpenSettings) },
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(

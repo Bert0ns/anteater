@@ -113,8 +113,9 @@ class CategoryScreenTest {
                     onScheduleScan = { _, _, _ -> },
                     onCancelSchedule = {},
                     onToggleDaily = {},
-                    onChangeDaily = { _, _ -> },
+                    onOpenDaily = {},
                     onOpenTrash = {},
+                    onOpenSettings = {},
                     onTogglePanelFolded = {},
                 )
             }
@@ -253,8 +254,9 @@ class CategoryScreenTest {
                     onScheduleScan = { _, _, _ -> },
                     onCancelSchedule = {},
                     onToggleDaily = {},
-                    onChangeDaily = { _, _ -> },
+                    onOpenDaily = {},
                     onOpenTrash = {},
+                    onOpenSettings = {},
                     onTogglePanelFolded = {},
                 )
             }
@@ -290,8 +292,9 @@ class CategoryScreenTest {
                     onScheduleScan = { _, _, _ -> },
                     onCancelSchedule = {},
                     onToggleDaily = {},
-                    onChangeDaily = { _, _ -> },
+                    onOpenDaily = {},
                     onOpenTrash = {},
+                    onOpenSettings = {},
                     onTogglePanelFolded = {},
                 )
             }
@@ -328,8 +331,9 @@ class CategoryScreenTest {
                     onScheduleScan = { _, _, _ -> },
                     onCancelSchedule = {},
                     onToggleDaily = {},
-                    onChangeDaily = { _, _ -> },
+                    onOpenDaily = {},
                     onOpenTrash = {},
+                    onOpenSettings = {},
                     onTogglePanelFolded = {},
                 )
             }

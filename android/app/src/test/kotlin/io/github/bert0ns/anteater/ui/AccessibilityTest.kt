@@ -4,8 +4,10 @@ import android.content.Context
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,12 +44,12 @@ import io.github.bert0ns.anteater.compress.CompressibleImage
 import io.github.bert0ns.anteater.compress.CompressionLevel
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
-import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.pipeline.DailyScan
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.ReviewGroup
@@ -70,6 +72,7 @@ import java.io.File
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** Touch targets and large font scale (docs/design.md §8). */
 @RunWith(RobolectricTestRunner::class)
@@ -112,7 +115,7 @@ class AccessibilityTest {
         )
         compose.setContent {
             AnteaterTheme {
-                CleanScreen(state, null, null, false, emptyList(), null, false, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, { _, _ -> }, {}, {})
+                CleanScreen(state, null, null, false, emptyList(), null, false, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {})
             }
         }
 
@@ -142,18 +145,43 @@ class AccessibilityTest {
         assertTouchTargets("date menu")
     }
 
+    private val settings = ReviewState(
+        excludedFolders = listOf("/sdcard/Download"),
+        hiddenFolders = listOf(HiddenFolderSummary("whatsapp_databases", 15, 620_000_000L), HiddenFolderSummary("dot_folders", 58, 1_400_000L)),
+        embeddingCount = 3,
+    )
+
     @Test
-    fun `settings has targets of 48 dp`() {
-        val rules = listOf(
-            HiddenFolderSummary("whatsapp_databases", 15, 620_000_000L),
-            HiddenFolderSummary("dot_folders", 58, 1_400_000L),
-        )
-        compose.setContent { SettingsScreen(excludedFolders = listOf("/sdcard/Download"), hiddenFolders = rules, embeddingCount = 3) }
+    fun `the settings list has targets of 48 dp`() {
+        compose.setContent { AnteaterTheme { SettingsList(settings, null, SettingsActions()) } }
 
         assertTouchTargets("settings")
-        for (item in listOf("Hidden app folders", "Detection thresholds", "Storage map", "Space freed", "Delete the analysis data")) {
+        for (item in listOf("Hidden app folders", "Scan status", "Space freed", "Haptic feedback", "About")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(item))
             assertTouchTargets("settings, at $item")
+        }
+    }
+
+    @Test
+    fun `the pages of Settings have targets of 48 dp`() {
+        var page by mutableIntStateOf(0)
+        val pages = listOf<Pair<String, @Composable () -> Unit>>(
+            "excluded folders" to { ExcludedFoldersPage(settings.excludedFolders, {}) },
+            "hidden folders" to { HiddenFoldersPage(settings, { _, _ -> }) },
+            "daily scan" to { DailyScanPage(DailyScan(LocalTime.of(3, 0), charging = true), true, false, SettingsActions()) },
+            "time in the trash" to { RetentionPage(30, null, SettingsActions()) },
+            "Anteater's data" to { AppDataPage(3, null, scanning = false, onDelete = {}) },
+            "language" to { LanguagePage() },
+            "haptics" to { HapticsPage(true, {}) },
+            "about" to { AboutPage({}) },
+        )
+        // Off the very edge, where a control is taken for one cut by the screen.
+        compose.setContent { AnteaterTheme { Box(Modifier.padding(16.dp)) { pages[page].second() } } }
+
+        for ((index, entry) in pages.withIndex()) {
+            page = index
+            compose.waitForIdle()
+            assertTouchTargets(entry.first)
         }
     }
 
@@ -245,7 +273,7 @@ class AccessibilityTest {
         )
         compose.setContent {
             AnteaterTheme {
-                CleanScreen(state, null, null, false, emptyList(), null, false, {}, { cat, _ -> opened = cat }, {}, {}, {}, { _, _, _ -> }, {}, {}, { _, _ -> }, {}, {})
+                CleanScreen(state, null, null, false, emptyList(), null, false, {}, { cat, _ -> opened = cat }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {})
             }
         }
 
@@ -256,15 +284,25 @@ class AccessibilityTest {
     @Test
     fun `settings still works at twice the font size`() {
         RuntimeEnvironment.setFontScale(2f)
-        var thresholds = 0
-        compose.setContent { SettingsScreen(onOpenThresholds = { thresholds++ }, excludedFolders = listOf("/sdcard/Download"), embeddingCount = 3) }
+        var opened: Screen? = null
+        compose.setContent { AnteaterTheme { SettingsList(settings, null, SettingsActions(onOpen = { opened = it })) } }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Detection thresholds"))
         compose.onNodeWithText("Detection thresholds").assertIsDisplayed().performClick()
-        assertEquals(1, thresholds)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Delete the analysis data"))
-        compose.onNodeWithText("Delete the analysis data").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Delete the analysis data?").assertIsDisplayed()
+        assertEquals(Screen.Thresholds, opened)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Anteater's data"))
+        compose.onNodeWithText("Anteater's data").assertIsDisplayed().performClick()
+        assertEquals(Screen.AppData, opened)
+    }
+
+    @Test
+    fun `the daily scan page still works at twice the font size`() {
+        RuntimeEnvironment.setFontScale(2f)
+        var videos = true
+        compose.setContent { AnteaterTheme { DailyScanPage(null, true, videos, SettingsActions(onVideosAtNight = { videos = it })) } }
+
+        compose.onNodeWithText("Videos").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(false, videos)
     }
 
     @Test
@@ -407,39 +445,10 @@ class AccessibilityTest {
     }
 
     private val photo = CompressibleImage("/sdcard/DCIM/img1.jpg", 6_200_000, 4000, 3000, JpegInfo(JpegStatus.ELIGIBLE, quality = 92))
-    private val compressTile = CompressState(
-        loaded = true,
-        photos = listOf(photo),
-        compressed = listOf(photo.copy(path = "/sdcard/DCIM/img2.jpg", info = JpegInfo(JpegStatus.ELIGIBLE, marker = Marker(1, "balanced", null)))),
-        selected = setOf(photo.path),
-        level = CompressionLevel.BALANCED,
-        compressedExpanded = true,
-    )
-
-    private fun compress(state: CompressState, batch: BatchState? = null, onOpenSummary: () -> Unit = {}) {
-        compose.setContent { CompressContent(state, listOfNotNull(batch?.let { Batch(1, MediaType.IMAGE, it) }), true, {}, {}, {}, {}, {}, {}, onOpenSummary, {}, {}, {}) }
-    }
-
-    @Test
-    fun `the compress page has targets of 48 dp`() {
-        compress(compressTile)
-
-        assertTouchTargets("compress")
-    }
-
-    @Test
-    fun `the compress summary has targets of 48 dp`() {
-        compress(compressTile.copy(summary = Summary(CompressionLevel.BALANCED, listOf(Sample(photo, SampleResult.Ready(File("/none.jpg"))), Sample(photo, SampleResult.Loading)))))
-
-        compose.onNodeWithText("Compress 1 photo?").assertExists()
-        compose.onNodeWithContentDescription("Photo 2 of 2", substring = true).assertExists()
-        compose.onNodeWithContentDescription("Comparison line", substring = true).assertExists()
-        assertTouchTargets("compress summary")
-    }
 
     @Test
     fun `the compare page and the queue have targets of 48 dp, and each compared photo is one stop`() {
-        val state = CompressState(loaded = true, fromStorage = true, photos = listOf(photo, photo.copy(path = "/sdcard/DCIM/img3.jpg", size = 5_000_000)), selected = setOf(photo.path, "/sdcard/DCIM/img3.jpg"))
+        val state = CompressState(loaded = true, photos = listOf(photo, photo.copy(path = "/sdcard/DCIM/img3.jpg", size = 5_000_000)), selected = setOf(photo.path, "/sdcard/DCIM/img3.jpg"))
         val samples = state.comparedPhotos.map { Sample(it, SampleResult.Ready(File("/none.jpg"))) }
         var queue by mutableStateOf(false)
         compose.setContent {
@@ -461,20 +470,25 @@ class AccessibilityTest {
 
     @Test
     fun `a running batch and its result have targets of 48 dp`() {
-        compress(compressTile, BatchState.Running(1, 4, 1_000))
+        var batch by mutableStateOf<BatchState>(BatchState.Running(1, 4, 1_000))
+        compose.setContent { CompressionsContent(listOf(Batch(1, MediaType.IMAGE, batch)), CompressState(loaded = true), null, BatchActions(), {}, {}) }
         assertTouchTargets("compress progress")
+
+        batch = BatchState.Paused(1, 3, 1_000)
+        compose.waitForIdle()
+        assertTouchTargets("compression paused")
     }
 
     @Test
-    fun `the compress page still works at twice the font size`() {
+    fun `the compare page still works at twice the font size`() {
         RuntimeEnvironment.setFontScale(2f)
-        var opened = 0
-        compress(compressTile, onOpenSummary = { opened++ })
+        var confirmed = 0
+        val state = CompressState(loaded = true, photos = listOf(photo), selected = setOf(photo.path))
+        val summary = Summary(CompressionLevel.BALANCED, listOf(Sample(photo, SampleResult.Ready(File("/none.jpg")))))
+        compose.setContent { AnteaterTheme { CompareContent(state.copy(summary = summary), busy = false, CompareActions(onConfirm = { confirmed++ })) } }
 
-        // The button is pinned below the list, so it needs no scroll.
-        compose.onNodeWithText("Continue with 1 photo").assertIsDisplayed().performClick()
-        assertEquals(1, opened)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Balanced"))
-        compose.onNodeWithText("Balanced").assertIsDisplayed()
+        // The button is pinned below the page, so it needs no scroll.
+        compose.onNode(hasText("Compress 1 photo") and hasClickAction()).assertIsDisplayed().performClick()
+        assertEquals(1, confirmed)
     }
 }

@@ -7,15 +7,12 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -137,7 +134,7 @@ class StorageMapScreenTest {
         app.index.record(MediaRef("/storage/emulated/0/Pictures/vacation.jpg", 5_000_000L, 1L))
         val model = ReviewViewModel(app)
         compose.setContent { App(model) }
-        openStorageMapFromTheBar()
+        openStorageMapFromStorage()
 
         compose.onNodeWithTag("storage_map").performTouchInput { click(Offset(width / 2f, 20f)) }
         compose.onNodeWithText("Exclude this folder").performClick()
@@ -220,16 +217,15 @@ class StorageMapScreenTest {
         compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun openStorageMapFromTheBar() {
-        compose.onNodeWithText("Settings").performClick()
-        awaitText("Keep trashed files for")
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Storage map"))
-        compose.onNodeWithText("Storage map").performClick()
+    private fun openStorageMapFromStorage() {
+        compose.onNodeWithText("Storage").performClick()
+        awaitText("Folders")
+        compose.onNodeWithText("Folders").performClick()
         awaitText("DCIM")
     }
 
     @Test
-    fun `storage map opens from settings and displays indexed folders`() = runBlocking<Unit> {
+    fun `the storage map opens from Storage and displays indexed folders`() = runBlocking<Unit> {
         app.index.record(MediaRef("/storage/emulated/0/DCIM/Camera/IMG_001.jpg", 10_000_000L, 1L))
         app.index.record(MediaRef("/storage/emulated/0/Pictures/vacation.jpg", 5_000_000L, 1L))
         app.index.record(MediaRef("/storage/emulated/0/Old/gone.jpg", 5_000_000L, 1L))
@@ -241,7 +237,7 @@ class StorageMapScreenTest {
             App(model)
         }
 
-        openStorageMapFromTheBar()
+        openStorageMapFromStorage()
 
         compose.onNodeWithText("DCIM").assertIsDisplayed()
         compose.onNodeWithText("Pictures").assertIsDisplayed()
@@ -250,7 +246,7 @@ class StorageMapScreenTest {
     }
 
     @Test
-    fun `back zooms out of a folder, then returns to settings`() = runBlocking<Unit> {
+    fun `back zooms out of a folder, then returns to Storage`() = runBlocking<Unit> {
         app.index.record(MediaRef("/storage/emulated/0/DCIM/Camera/IMG_001.jpg", 10_000_000L, 1L))
         app.index.record(MediaRef("/storage/emulated/0/Pictures/vacation.jpg", 5_000_000L, 1L))
 
@@ -260,7 +256,7 @@ class StorageMapScreenTest {
             App(model)
         }
 
-        openStorageMapFromTheBar()
+        openStorageMapFromStorage()
 
         // Zoom into DCIM: its row selects it, and Show contents opens it.
         compose.onNodeWithText("DCIM").performClick()
@@ -276,10 +272,10 @@ class StorageMapScreenTest {
         compose.onNodeWithText("DCIM").assertIsDisplayed()
         compose.onNodeWithText("Pictures").assertIsDisplayed()
 
-        // At the root Back returns to Settings, which the map belongs to.
+        // At the root Back returns to Storage, which the map belongs to.
         compose.onNodeWithContentDescription("Back").performClick()
-        awaitText("Excluded folders")
-        assertEquals(Screen.Settings, model.state.value.screen)
+        awaitText("Folders")
+        assertEquals(Screen.Storage, model.state.value.screen)
     }
 
     @Test

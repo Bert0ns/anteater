@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -24,15 +25,11 @@ import androidx.work.WorkManager
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
-import io.github.bert0ns.anteater.compress.FrameRateCap
 import io.github.bert0ns.anteater.compress.HdrTransfer
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
-import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
-import io.github.bert0ns.anteater.compress.ResolutionCap
-import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.compress.VideoInfo
 import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.compress.VideoStatus
@@ -60,6 +57,7 @@ import io.github.bert0ns.anteater.trash.Freed
 import io.github.bert0ns.anteater.trash.FreedKind
 import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.trash.TrashedImage
+import io.github.bert0ns.anteater.ui.CleanTab
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.StorageTab
@@ -92,7 +90,10 @@ private fun Gallery.awaitHome(model: ReviewViewModel) = awaitModel(model, "home"
 }
 
 private fun Gallery.clickTab(tab: Int) {
-    described(str(tab))[0].performClick()
+    val label = str(tab)
+    described(label)[0].performClick()
+    // The tab changes after the click returns, and a scene that looks for one of its rows at once can miss it.
+    await(label) { compose.onAllNodes(hasContentDescription(label, substring = true) and isSelected()).fetchSemanticsNodes().isNotEmpty() }
 }
 
 private fun Gallery.clickCategoryRow(name: Int) {
@@ -124,19 +125,30 @@ private fun Gallery.goTo(model: ReviewViewModel, destination: Int, ready: (Revie
     awaitModel(model, "the destination", ready)
 }
 
-/** The map opens from Settings, which it belongs to. */
-private fun Gallery.openMap(model: ReviewViewModel, ready: (ReviewViewModel) -> Boolean) {
-    goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings }
-    scrollTo(str(R.string.storage_map))
-    click(str(R.string.storage_map))
-    awaitModel(model, "the map", ready)
+/** The gear on a phone, the bar's fourth entry on the open Fold. */
+private fun Gallery.openSettings(model: ReviewViewModel) {
+    awaitHome(model)
+    if (compose.onAllNodesWithContentDescription(str(R.string.nav_settings)).fetchSemanticsNodes().isNotEmpty()) {
+        clickDescription(str(R.string.nav_settings))
+    } else {
+        click(str(R.string.nav_settings))
+    }
+    // The rows' figures grow when the counts and the storage arrive.
+    awaitModel(model, "Settings") { it.state.value.screen == Screen.Settings && it.state.value.coverage != null && it.state.value.storage != null }
 }
 
-private fun Gallery.openSpaceFreed(model: ReviewViewModel) {
-    goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings }
-    scrollTo(str(R.string.space_freed))
-    click(str(R.string.space_freed))
-    awaitModel(model, "the space freed") { it.state.value.screen == Screen.SpaceFreed }
+/** A page of Settings, as a tap on its row opens it. */
+private fun Gallery.openSettingsPage(model: ReviewViewModel, page: Screen) {
+    openSettings(model)
+    model.openSettingsPage(page)
+    awaitModel(model, "the page") { it.state.value.screen == page }
+}
+
+/** The map opens from "Folders" on Storage, which it belongs to. */
+private fun Gallery.openMap(model: ReviewViewModel, ready: (ReviewViewModel) -> Boolean) {
+    openStorage(model, StorageTab.PHOTOS)
+    click(str(R.string.storage_folders))
+    awaitModel(model, "the map", ready)
 }
 
 /** A library of videos for Storage: from 1.8 GB down, one that cannot be read and one the gallery has hearted. Returns the one hearted and the unreadable one. */
@@ -253,7 +265,7 @@ private fun Gallery.storagePhotos() {
 /** Three photos of [storagePhotos] on the compare page, one of them compressed at Balanced already. */
 private fun Gallery.comparePhotos() {
     storagePhotos()
-    val model = app(compress = CompressSetup(indexed = true))
+    val model = app(compress = CompressSetup())
     openStorage(model, StorageTab.PHOTOS)
     repeat(3) { tap(cameraName(taken(it))) }
     click(str(R.string.storage_compress, 3))
@@ -356,8 +368,7 @@ private fun Gallery.openFirstTrashDay(model: ReviewViewModel) {
 
 private fun Gallery.openTrash(model: ReviewViewModel) {
     awaitHome(model)
-    // Until #724 the open Fold reaches the trash from a row of Clean's panel, which a folded panel hides.
-    if (compose.onAllNodesWithContentDescription(str(R.string.trash)).fetchSemanticsNodes().isEmpty()) model.openTrash() else clickDescription(str(R.string.trash))
+    model.openTrash()
     awaitModel(model, "the trash") { it.state.value.screen is Screen.Trash }
 }
 
@@ -470,80 +481,6 @@ private fun Gallery.finishCategory(model: ReviewViewModel) {
     compose.mainClock.advanceTimeBy(15_000)
 }
 
-/** A camera roll for the Compress page: from a 200 MP shot to ordinary phone photos, and three that were compressed before. */
-private fun Gallery.cameraRoll(): CompressSetup {
-    val eligible = JpegInfo(JpegStatus.ELIGIBLE, quality = 92)
-    fun marked(level: String) = JpegInfo(JpegStatus.ELIGIBLE, quality = 85, marker = Marker(1, level, "2026-10-21T20:04:00Z"))
-    val photos = listOf(
-        world.compressible("IMG_20261019_181144.jpg", 11, 24.1, 16320, 12240, JpegInfo(JpegStatus.ELIGIBLE, quality = 94, losses = GalleryWorld.reEdited)),
-        world.compressible("IMG_20261011_120533.jpg", 12, 15.2, 8160, 6120, JpegInfo(JpegStatus.ELIGIBLE, quality = 93)),
-        world.compressible("IMG_20260927_093208.jpg", 13, 14.7, 8160, 6120, JpegInfo(JpegStatus.ELIGIBLE, quality = 93, losses = Losses(xmp = true))),
-        world.compressible("IMG_20261024_201457.jpg", 14, 9.8, 4624, 3472, eligible),
-        world.compressible("IMG_20261003_150911.jpg", 15, 7.1, 4000, 3000, eligible),
-        world.compressible("IMG_20261008_112340.jpg", 16, 6.8, 4000, 3000, eligible),
-        world.compressible("IMG_20260921_174502.jpg", 17, 6.2, 4000, 3000, eligible),
-        world.compressible("IMG_20261014_183422.jpg", 18, 5.9, 4000, 3000, eligible),
-        world.compressible("IMG_20261030_082219.jpg", 19, 5.4, 4000, 3000, eligible),
-        world.compressible("IMG_20260915_134008.jpg", 20, 4.8, 4000, 3000, eligible),
-        world.compressible("IMG_20261001_192756.jpg", 21, 4.4, 4000, 3000, eligible),
-        world.compressible("IMG_20260929_101133.jpg", 22, 4.1, 4000, 3000, eligible),
-        world.compressible("IMG_20260918_163845.jpg", 23, 3.9, 4000, 3000, eligible),
-        world.compressible("IMG_20261021_194201.jpg", 24, 3.1, 4000, 3000, marked("balanced")),
-        world.compressible("IMG_20261021_194230.jpg", 25, 2.8, 4000, 3000, marked("high")),
-        world.compressible("IMG_20261021_194302.jpg", 26, 1.4, 3000, 2250, marked("smallest")),
-    )
-    return CompressSetup(photos, favorites = setOf(photos[1].path, photos[7].path))
-}
-
-/** Videos for the Compress page: 4K HLG ones at 60 and 30 fps, a slow motion clip, an HDR10 one, a small one that is not listed and a 1080p one that only just is. */
-private fun Gallery.videoRoll(): CompressSetup {
-    val videos = listOf(
-        world.compressibleVideo("20261019_181144.mp4", 31, 912.0, 114_000),
-        world.compressibleVideo("20261011_120533.mp4", 32, 502.0, 33_000),
-        world.compressibleVideo("20261024_201457.mp4", 33, 301.0, 80_000, frameRate = 30.0),
-        world.compressibleVideo("20261003_150911.mp4", 34, 244.0, 42_700, frameRate = 30.0, transfer = HdrTransfer.SDR, slowMotion = SlowMotion(268, 18_900, 3)),
-        world.compressibleVideo("20261008_112340.mp4", 35, 180.0, 21_000, transfer = HdrTransfer.PQ),
-        world.compressibleVideo("20260921_174502.mp4", 36, 64.0, 60_000, 1920, 1080, 30.0, HdrTransfer.SDR),
-        world.compressibleVideo("20261014_183422.mp4", 37, 44.0, 25_000, 1920, 1080, 30.0, HdrTransfer.SDR),
-    )
-    return CompressSetup(cameraRoll().photos, videos, favorites = setOf(videos[1].path))
-}
-
-private fun Gallery.openVideoTab(model: ReviewViewModel, setup: CompressSetup) {
-    goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-    click(str(R.string.tab_videos))
-    val shown = setup.videos.orEmpty().count { it.listed(ResolutionCap.P1080, FrameRateCap.FPS_60) }
-    if (setup.videos != null) awaitText(plural(R.plurals.compress_videos_heading, shown, shown))
-}
-
-/** Selects the first [count] videos. The button of the first selection covers the last tiles, so each one is scrolled to first. */
-private fun Gallery.selectVideos(setup: CompressSetup, count: Int) {
-    for (video in setup.videos!!.take(count)) {
-        val name = File(video.path).name
-        scrollTo(hasContentDescription(name, substring = true))
-        described(name)[0].performScrollTo().performClick()
-    }
-}
-
-private fun Gallery.openCompress(model: ReviewViewModel, setup: CompressSetup) {
-    goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-    if (setup.photos.isEmpty()) return
-    awaitText(plural(R.plurals.compress_photos_heading, setup.photos.count { it.info.marker == null }, setup.photos.count { it.info.marker == null }))
-    val first = setup.photos.firstOrNull { it.info.marker == null } ?: return
-    await("the photos") { described(File(first.path).name).fetchSemanticsNodes().isNotEmpty() }
-}
-
-private fun Gallery.select(setup: CompressSetup, vararg positions: Int) {
-    for (position in positions) described(File(setup.photos[position].path).name)[0].performClick()
-}
-
-private fun Gallery.summary(setup: CompressSetup, model: ReviewViewModel) {
-    openCompress(model, setup)
-    select(setup, 0, 1, 3)
-    click(plural(R.plurals.compress_continue, 3, 3))
-    awaitText(plural(R.plurals.compress_summary_title, 3, 3))
-}
-
 private fun Gallery.scanRunning(step: String, done: Int, total: Int, leftMs: Long? = null) {
     RunningScanWorker.progress = ScanProgress(step, done, total, leftMs)
     Indexing.scanNow(app)
@@ -573,12 +510,12 @@ private fun Gallery.settings(model: ReviewViewModel) {
         finishedAt = world.clock.now.toEpochMilli() - 5 * 3_600_000L,
         durationMs = 412_000,
     )
-    goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings && it.state.value.coverage != null && it.state.value.storage != null }
+    openSettings(model)
 }
 
 val scenes: List<Scene> = listOf(
     // Clean
-    Scene("clean-results", "Clean, the home with a finished scan", "See how many images each category lists and how much they can free, and when the last scan ran. Open a category, scan again, open the trash from the top bar, or use the bar to go to Compress or Settings.", Variant.review) {
+    Scene("clean-results", "Clean, the home with a finished scan", "See how many images each category lists and how much they can free, and when the last scan ran. Open a category, scan again, open Settings from the gear, or use the bar to go to Storage or the trash.", Variant.review) {
         world.library()
         world.commit()
         app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
@@ -902,19 +839,16 @@ val scenes: List<Scene> = listOf(
         awaitText(str(R.string.undo))
     },
     // Videos
-    Scene("videos-tab", "Clean, the Videos tab", "See how many videos Scan videos has not analysed yet, how many wait for a review and how much space they can free. Start Scan videos, or open the largest videos. The Photos tab is one tap away, and the tab used last opens first.", Variant.wide) {
+    Scene("videos-tab", "Clean, the Videos tab", "See how many videos Scan videos has not analysed yet, how many wait for a review and how much space they can free. Start Scan videos. The Photos tab is one tap away, and the tab used last opens first.", Variant.wide) {
         world.library()
         videoLibrary()
         app.videoScans.ran = true
         val model = app()
         awaitHome(model)
         clickTab(R.string.tab_videos)
-        await("videos tab") {
-            compose.onAllNodesWithText(str(R.string.videos_largest)).fetchSemanticsNodes().isNotEmpty() ||
-                compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitModel(model, "videos tab") { it.state.value.cleanTab == CleanTab.VIDEOS }
     },
-    Scene("videos-tab-categories", "Clean, the Videos tab with its categories", "See the video categories next to Largest videos, each with how many videos it lists and how much space they take. Open one, or start Scan videos.", Variant.full + Variant.foldOpen) {
+    Scene("videos-tab-categories", "Clean, the Videos tab with its categories", "See the video categories, each with how many videos it lists and how much space they take. Open one, or start Scan videos.", Variant.full + Variant.foldOpen) {
         clipsLibrary()
         val model = app()
         awaitHome(model)
@@ -1053,7 +987,7 @@ val scenes: List<Scene> = listOf(
     Scene("storage-compare-videos", "Compress from Storage, two videos", "Compare a few seconds before and after, pause them, choose the resolution and frame rate, read what the sizes become and what is lost, then compress now, schedule it or leave.", storageVariants) {
         storageVideos()
         previewFrames()
-        val model = app(compress = CompressSetup(indexed = true))
+        val model = app(compress = CompressSetup())
         openStorage(model, StorageTab.VIDEOS)
         selectTwoVideos()
         click(str(R.string.storage_compress, 2))
@@ -1063,7 +997,7 @@ val scenes: List<Scene> = listOf(
         storageVideos()
         runBlocking { app.index.setVideo(app.index.storageItems().first { it.file.path.endsWith("VID_20261011_182240.mp4") }.file.path, VideoInfo(VideoStatus.ELIGIBLE, HdrTransfer.PQ)) }
         previewFrames()
-        val model = app(compress = CompressSetup(indexed = true))
+        val model = app(compress = CompressSetup())
         openStorage(model, StorageTab.VIDEOS)
         selectTwoVideos()
         tap("VID_20261011_182240.mp4")
@@ -1095,7 +1029,7 @@ val scenes: List<Scene> = listOf(
     },
     Scene("storage-compare-nothing", "Compress from Storage, a level that takes nothing", "Read why the photo stays as it is at this level, choose a smaller one, or leave.", Variant.base) {
         storagePhotos()
-        val model = app(compress = CompressSetup(indexed = true))
+        val model = app(compress = CompressSetup())
         openStorage(model, StorageTab.PHOTOS)
         tap(cameraName(taken(1)))
         click(str(R.string.storage_compress, 1))
@@ -1275,7 +1209,7 @@ val scenes: List<Scene> = listOf(
         }
         val model = app(world.model(reading))
         awaitHome(model)
-        clickDescription(str(R.string.trash))
+        model.openTrash()
         await("the trash, still reading") { model.state.value.screen is Screen.Trash && model.state.value.loading }
     },
     Scene("trash-items", "Trash grouped by day, nothing selected", "See how much space the trash still takes, when the first files expire, restore a whole day in one tap, open a day, or empty the trash. On the open Fold the days sit in the left panel with Empty the trash at its foot.", Variant.full + Variant.italianFoldClosed + Variant.foldOpen) {
@@ -1357,179 +1291,43 @@ val scenes: List<Scene> = listOf(
         openFirstTrashDay(model)
         openTrashedVideos()
     },
-    // Compress
-    Scene("compress-empty", "Compress, nothing to compress", "Read why the list is empty, or open the sheet of what can be compressed.", Variant.base) {
-        world.commit(scanned = false)
-        val setup = CompressSetup()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        awaitText(str(R.string.compress_none))
-    },
-    Scene("compress-list", "Compress, the list with nothing selected", "Pick photos, change the level, open what can be compressed from the info icon, see the photos compressed before, or open the trash from the top bar.", Variant.full) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-    },
-    Scene("compress-selected", "Compress, three photos selected with the Continue button", "Change the level to see the saving, select more or fewer photos, or continue to the summary.", Variant.wide) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        select(setup, 0, 1, 3)
-        awaitText(plural(R.plurals.compress_continue, 3, 3))
-    },
-    Scene("compress-videos", "Compress, the Videos tab with nothing selected", "Pick the videos to compress, change the resolution and the frame rate, or go back to the photos. The videos worth compressing come largest first, and the hearted one is a favourite in the gallery.", Variant.full) {
-        val setup = videoRoll()
-        openVideoTab(app(compress = setup), setup)
-    },
-    Scene("compress-videos-selected", "Compress, three videos selected with the saving", "Change the resolution or the frame rate and see the saving of the selection and the list change, select more or fewer videos, or continue to the summary.", Variant.wide) {
-        val setup = videoRoll()
-        openVideoTab(app(compress = setup), setup)
-        for (position in 0..2) described(File(setup.videos!![position].path).name)[0].performClick()
-        awaitText(plural(R.plurals.compress_videos_continue, 3, 3))
-    },
-    Scene("compress-videos-before-scan", "Compress, the Videos tab before a video scan", "Read that the videos show up after Scan videos has run on Clean, or go back to the photos.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, videos = null)
-        openVideoTab(app(compress = setup), setup)
-        awaitText(str(R.string.compress_videos_not_scanned))
-    },
-    Scene("compress-videos-none", "Compress, the Videos tab with no video worth compressing", "Read why the list is empty, and lower the resolution or the frame rate to list more.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, videos = listOf(world.compressibleVideo("20261014_183422.mp4", 37, 12.0, 25_000, 1920, 1080, 30.0, HdrTransfer.SDR)))
-        goTo(app(compress = setup), R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        click(str(R.string.tab_videos))
-        awaitText(str(R.string.compress_videos_none))
-    },
-    Scene("compress-videos-summary", "Compress, the summary of videos with the slow motion warning", "Read what the copies lose, that HDR stays HLG and which videos are left as they are, change the settings, then compress or cancel.", Variant.full) {
-        val setup = videoRoll()
-        openVideoTab(app(compress = setup), setup)
-        selectVideos(setup, 5)
-        click(plural(R.plurals.compress_videos_continue, 5, 5))
-        awaitText(plural(R.plurals.compress_video_summary_title, 4, 4))
-    },
-    Scene("compress-videos-summary-end", "Compress, the summary of videos scrolled to what the copies lose", "Read the warning about slow motion and how long the originals stay in the trash, then compress or cancel.", Variant.base) {
-        val setup = videoRoll()
-        openVideoTab(app(compress = setup), setup)
-        selectVideos(setup, 5)
-        click(plural(R.plurals.compress_videos_continue, 5, 5))
-        awaitText(plural(R.plurals.compress_video_summary_title, 4, 4))
-        scrollToEnd(inDialog = true)
-    },
-    Scene("compress-videos-result", "Compress, the result of a batch of videos with Undo", "Read how many videos were compressed and how much space they saved, why the others were left as they are, close the result with Done, or undo the batch.", Variant.base) {
-        val result = BatchResult(5, 3, mapOf(VideoRefusal.NOT_SMALLER to 1, VideoRefusal.LOW_SPACE to 1), 1_480_000_000, emptyList(), mediaType = MediaType.VIDEO)
-        val model = app(compress = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Finished(result))))
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        awaitText(str(R.string.compress_result_done))
-    },
-    Scene("compress-formats", "Compress, the sheet about supported formats", "Read the two short lists of what is compressed and what is not. Close the sheet to go on.", Variant.base) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        clickDescription(str(R.string.compress_formats_open))
+    // Compressions
+    Scene("storage-formats", "Storage, the sheet of what can be compressed", "Read the two short lists of what is compressed and what is not. Close the sheet to go on.", Variant.base) {
+        storageVideos()
+        val model = app()
+        openStorage(model, StorageTab.VIDEOS)
+        described(str(R.string.storage_more))[0].performClick()
+        click(str(R.string.compress_formats_open))
         awaitText(str(R.string.compress_sheet_title))
     },
-    Scene("compress-summary", "Compress, the summary with the level and the before and after slider", "Change the level and see the previews made again, drag the line to compare the original and the compressed copy, pinch to zoom, read the saving, then compress or cancel.", Variant.full) {
-        val setup = cameraRoll()
-        summary(setup, app(compress = setup))
-    },
-    Scene("compress-summary-no-loss", "Compress, the summary of photos that lose nothing that matters", "Read that the date, the place and the camera details stay, in a neutral box with no warning, then compress or cancel.", Variant.base) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        select(setup, 3, 4)
-        click(plural(R.plurals.compress_continue, 2, 2))
-        awaitText(plural(R.plurals.compress_summary_title, 2, 2))
-        scrollToEnd(inDialog = true)
-    },
-    Scene("compress-summary-losses", "Compress, the summary scrolled to what the copy loses", "Read what the compressed copy loses and how long the originals stay in the trash, then compress or cancel.", Variant.base) {
-        val setup = cameraRoll()
-        summary(setup, app(compress = setup))
-        scrollToEnd(inDialog = true)
-    },
-    Scene("compress-full-size", "Compress, a photo at full size from the list", "Swipe through the photos of the page, zoom to the full resolution, select or deselect this photo, or tap to close.", Variant.base) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        described(File(setup.photos[0].path).name)[0].performTouchInput { longClick() }
-        awaitTag("fullSize")
-    },
-    Scene("compress-running", "Compress, a batch running", "Watch how many photos are done and how much space they saved so far, or pause after the photo in progress.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        awaitText(str(R.string.compress_pause))
-    },
-    Scene("compress-queue", "Compress, a queue of batches above the list", "See the batch that runs, one that starts after it and one scheduled for tonight, pause or cancel each, and choose more photos below them for another batch.", Variant.base) {
-        val setup = CompressSetup(
-            cameraRoll().photos,
-            batches = GalleryBatches(
-                BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000),
-                BatchState.Queued(done = 0, total = 3, savedBytes = 0),
-                BatchState.Scheduled(LocalTime.of(23, 0), charging = true, done = 0, total = 20, savedBytes = 0),
-            ),
-        )
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        awaitText(str(R.string.compress_pause))
-    },
-    Scene("compress-paused", "Compress, a paused batch", "Read how many photos are left and how much space the batch saved so far, then resume it, schedule its resume for later, or end it to see the result.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Paused(done = 5, total = 12, savedBytes = 41_300_000)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        awaitText(str(R.string.compress_end_batch))
-    },
-    Scene("compress-paused-schedule", "Compress, the sheet that schedules the resume of a paused batch", "Pick the time the batch goes on after, today or tomorrow, choose whether it waits for the charger, and schedule it.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Paused(done = 5, total = 12, savedBytes = 41_300_000)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+    Scene("storage-compressions-schedule", "Compressions, the sheet that schedules the resume of a paused batch", "Pick the time the batch goes on after, today or tomorrow, choose whether it waits for the charger, and schedule it.", Variant.base) {
+        queue(BatchState.Paused(done = 5, total = 12, savedBytes = 41_300_000))
         click(str(R.string.scan_schedule))
         awaitText(str(R.string.compress_schedule_confirm))
     },
-    Scene("compress-scheduled", "Compress, a batch scheduled for tonight", "Read when the batch starts, that it waits for the charger and how many photos it has, then start it now or cancel it.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Scheduled(LocalTime.of(23, 0), charging = true, done = 0, total = 12, savedBytes = 0)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+    Scene("storage-compressions-resume-scheduled", "Compressions, a paused batch scheduled to resume", "Read when the batch goes on, how many photos are left and how much space it saved so far, then start it now or cancel it to see the result.", Variant.base) {
+        queue(BatchState.Scheduled(LocalTime.of(7, 30), charging = false, done = 5, total = 12, savedBytes = 41_300_000))
         awaitText(str(R.string.compress_start_now))
     },
-    Scene("compress-scheduled-resume", "Compress, a paused batch scheduled to resume", "Read when the batch goes on, how many photos are left and how much space it saved so far, then start it now or cancel it to see the result.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Scheduled(LocalTime.of(7, 30), charging = false, done = 5, total = 12, savedBytes = 41_300_000)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        awaitText(str(R.string.compress_start_now))
-    },
-    Scene("compress-waiting-scan", "Compress, a batch waiting for the scan to end", "Read that the batch starts when the scan ends and which phase the scan is in, or pause it.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.WaitingForScan(total = 12)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+    Scene("storage-compressions-waiting-scan", "Compressions, a batch waiting for the scan to end", "Read that the batch starts when the scan ends and which phase the scan is in, or pause it.", Variant.base) {
+        queue(BatchState.WaitingForScan(total = 12))
         RunningScanWorker.progress = ScanProgress("embedded_detectors", 840, 1_900, 4 * 60_000L)
         Indexing.scanNow(app)
         awaitText(str(R.string.compress_waiting_scan))
         awaitText(str(R.string.scan_phase_classification), substring = true)
     },
-    Scene("compress-result", "Compress, the result of a batch with Undo", "Read how many photos were compressed and how much space they saved, close the result with Done, or undo the batch to bring the originals back.", Variant.wide) {
-        val roll = cameraRoll()
-        val result = BatchResult(12, 10, mapOf(Refusal.NOT_SMALLER to 2), 96_400_000, emptyList())
-        val model = app(compress = CompressSetup(roll.photos, batches = GalleryBatches(BatchState.Finished(result))))
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+    Scene("storage-compressions-videos-result", "Compressions, the result of a batch of videos", "Read how many videos were compressed and how much space they saved, why the others were left as they are, then close the result with Done.", Variant.base) {
+        val result = BatchResult(5, 3, mapOf(VideoRefusal.NOT_SMALLER to 1, VideoRefusal.LOW_SPACE to 1), 1_480_000_000, emptyList(), mediaType = MediaType.VIDEO)
+        queue(videos = true, state = BatchState.Finished(result))
         awaitText(str(R.string.compress_result_done))
     },
-    Scene("compress-result-partial", "Compress, a batch that stopped early with refusals", "Read why some photos were left as they are, how many were not reached, and how many favourites lost their mark, then undo or close.", Variant.base) {
-        val roll = cameraRoll()
+    Scene("storage-compressions-partial", "Compressions, a batch that stopped early with refusals", "Read why some photos were left as they are, how many were not reached, and how many favourites lost their mark, then close the result.", Variant.base) {
         val result = BatchResult(12, 6, mapOf(Refusal.NOT_SMALLER to 2, Refusal.LOW_MEMORY to 1, Refusal.GAIN_MAP_LOST to 1), 52_100_000, emptyList())
-        val model = app(compress = CompressSetup(roll.photos, batches = GalleryBatches(BatchState.Finished(result, favoritesLost = 2))))
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+        queue(BatchState.Finished(result, favoritesLost = 2))
         awaitText(str(R.string.compress_result_done))
-    },
-    Scene("compress-compressed-before", "Compress, the photos compressed before, expanded", "Read which level each photo was compressed at, select one to compress it again, or collapse the section.", Variant.base) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        val heading = plural(R.plurals.compress_already_heading, 3, 3)
-        scrollTo(heading)
-        click(heading)
-        awaitText(str(R.string.compress_already_hint))
-        scrollToEnd()
     },
     // Map
-    Scene("map-root", "Storage map, opened from Settings, the treemap of the whole library", "Read the names on the larger folders, tap a folder to select it and read its size, open it, or go back to Settings.", Variant.full) {
+    Scene("map-root", "Storage map, opened from Folders on Storage, the treemap of the whole library", "Read the names on the larger folders, tap a folder to select it and read its size, open it, or go back to Storage.", Variant.full) {
         world.library(others = true)
         world.commit()
         val model = app()
@@ -1580,50 +1378,80 @@ val scenes: List<Scene> = listOf(
         val today = LocalDate.now()
         val days = listOf(0L to 210_000_000L, 1L to 40_000_000L, 3L to 1_300_000_000L, 5L to 380_000_000L, 12L to 900_000_000L, 40L to 2_100_000_000L, 95L to 650_000_000L)
         app.spaceFreed.add(days.mapIndexed { index, (ago, bytes) -> Freed(today.minusDays(ago), FreedKind.entries[index % FreedKind.entries.size], bytes) })
-        openSpaceFreed(app())
+        openSettingsPage(app(), Screen.SpaceFreed)
     },
     Scene("space-freed-empty", "Space freed, nothing recorded yet", "Read that no space was freed yet and what would show here, or go back to Settings.", Variant.base) {
-        openSpaceFreed(app())
+        openSettingsPage(app(), Screen.SpaceFreed)
     },
     // Settings
-    Scene("settings-top", "Settings, the top: what the user changes", "Choose how long the trash keeps images, remove an excluded folder, open the storage map or the detection thresholds, turn the haptics off, or keep videos out of the night scan.", Variant.full) {
+    Scene("settings-list", "Settings, the four groups", "Read what each setting is set to and open its page, or turn the haptics off. On the open Fold the list sits in the panel with the page of the picked row beside it.", storageVariants) {
         settings(app())
     },
-    Scene("settings-bottom", "Settings, scrolled to the end", "Read how many images and videos are indexed and the space they take, the storage the app takes, delete the analysis data, or read the version and open the website or the source.", Variant.base) {
+    Scene("settings-list-end", "Settings, scrolled to the end", "Open Anteater's data, the language page of Android, the diagnostic report or About.", Variant.base) {
         settings(app())
         scrollToEnd()
     },
-    Scene("settings-scan-status", "Settings, the scans and storage", "Read what the last scan did, how long it took, and how many images each step analysed.", Variant.base) {
-        settings(app())
-        scrollTo(str(R.string.settings_scan_status_hint))
+    Scene("settings-fold-folded", "Settings on the open Fold with the panel folded", "Pick a page from the icons of the narrow strip, or widen the panel again.", Variant.foldOpen) {
+        val model = app()
+        settings(model)
+        compose.onNodeWithTag("foldToggle").performClick()
+        awaitModel(model, "panel folded") { it.state.value.panelFolded }
     },
-    Scene("settings-retention-menu", "Settings, the choices of how long the trash keeps images", "Choose 7, 14, 30, 60 or 90 days.", Variant.base) {
-        settings(app())
-        scrollTo(str(R.string.settings_trash_retention))
-        click(str(R.string.settings_trash_retention))
+    Scene("settings-daily-scan", "Settings, the daily scan", "Turn the daily scan on or off, change its time, and choose whether the night analyses images and videos.", storageVariants) {
+        Indexing.scheduleDaily(app, LocalTime.of(3, 0), charging = true)
+        val model = app()
+        world.library()
+        world.commit()
+        openSettingsPage(model, Screen.DailyScan)
+    },
+    Scene("settings-excluded-folders", "Settings, the excluded folders", "Remove a folder from the list so that it is suggested again.", Variant.base) {
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.ExcludedFolders)
+    },
+    Scene("settings-scan-status", "Settings, the scan status", "Read what the last scan did, how long it took, and how many images each step analysed.", Variant.base + Variant.foldOpen) {
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.ScanStatus)
+        awaitText(str(R.string.settings_scan_status_last))
+    },
+    Scene("settings-retention", "Settings, how long the trash keeps files", "Choose 7, 14, 30, 60 or 90 days.", Variant.wide + Variant.foldOpen) {
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.Retention)
         awaitText(plural(R.plurals.settings_trash_days, 7, 7))
     },
     Scene("settings-retention-confirm", "Settings, the confirmation before a shorter retention deletes trashed photos", "Read how many trashed photos the new retention deletes at the next scan, then delete them or cancel.", Variant.base) {
         val model = app(trashed(this))
         settings(model)
-        scrollTo(str(R.string.settings_trash_retention))
-        click(str(R.string.settings_trash_retention))
+        model.openSettingsPage(Screen.Retention)
         click(plural(R.plurals.settings_trash_days, 7, 7))
         awaitModel(model, "the question") { it.state.value.pendingRetention != null }
     },
+    Scene("settings-app-data", "Settings, Anteater's data", "Delete the analysis data, and read how many files are indexed and the space they and the app take.", Variant.base + Variant.foldOpen) {
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.AppData)
+        awaitText(str(R.string.settings_delete_embeddings))
+    },
     Scene("settings-delete-embeddings", "Settings, the confirmation before deleting the analysis data", "Read that the analysis data comes back at the next scan, then delete it or cancel.", Variant.base) {
-        settings(app())
-        scrollTo(str(R.string.settings_delete_embeddings))
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.AppData)
         click(str(R.string.settings_delete_embeddings))
         awaitText(str(R.string.settings_delete_embeddings_confirm))
+    },
+    Scene("settings-about", "Settings, about the app", "Read the version, and open the website, the privacy policy, the source or the licenses.", Variant.base) {
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.About)
+        awaitText(str(R.string.settings_licenses))
     },
     Scene("thresholds", "Detection thresholds", "Pick a sensitivity preset, move a slider to list more or fewer images in a category, read how many that adds or removes, or reset to the defaults.", Variant.full) {
         world.library()
         world.commit()
         val model = app()
-        goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings }
-        scrollTo(str(R.string.settings_thresholds))
-        click(str(R.string.settings_thresholds))
+        openSettingsPage(model, Screen.Thresholds)
         awaitModel(model, "the thresholds") { it.state.value.screen == Screen.Thresholds && it.state.value.thresholdCounts.isNotEmpty() }
     },
     Scene("diagnostics", "Diagnostic report, opened from Settings", "Read the whole report, then share it as text with another app.", Variant.full) {
@@ -1631,11 +1459,7 @@ val scenes: List<Scene> = listOf(
         world.commit()
         Crashes.forDevice(app).add(IllegalStateException("not in the report", IOException("nor this")), "5.0.1 (50001)")
         val model = app()
-        // The rows above grow when the counts and the storage arrive, and push this one off the screen.
-        goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings && it.state.value.coverage != null && it.state.value.storage != null }
-        scrollTo(str(R.string.diagnostics))
-        click(str(R.string.diagnostics))
-        awaitModel(model, "the report") { it.state.value.screen == Screen.Diagnostics }
+        openSettingsPage(model, Screen.Diagnostics)
     },
     // Permissions
     Scene("permission-all-files", "First run, the screen that asks for All files access", "Open the system settings to grant All files access. Nothing else in the app works before that.", Variant.wide) {

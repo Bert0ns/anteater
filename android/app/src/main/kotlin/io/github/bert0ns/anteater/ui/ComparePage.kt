@@ -294,10 +294,10 @@ private fun PhotoBeforeAfter(sample: Sample, level: CompressionLevel, zoom: Zoom
         SideBySide(
             height,
             before = { modifier ->
-                CompareBox(zoom, line, null, stringResource(R.string.compress_preview_before_description), compare = false, modifier) { TiledImage(original, zoom, Modifier.fillMaxSize(), tiled) }
+                CompareBox(zoom, line, stringResource(R.string.compress_preview_before_description), compare = false, modifier) { TiledImage(original, zoom, Modifier.fillMaxSize(), tiled) }
             },
             after = { modifier ->
-                CompareBox(zoom, line, null, stringResource(R.string.compare_compressed_photo), compare = false, modifier) { if (copy != null) TiledImage(copy, zoom, Modifier.fillMaxSize(), tiled) }
+                CompareBox(zoom, line, stringResource(R.string.compare_compressed_photo), compare = false, modifier) { if (copy != null) TiledImage(copy, zoom, Modifier.fillMaxSize(), tiled) }
             },
             beforeLabel = before,
             afterLabel = compressed,
@@ -305,7 +305,7 @@ private fun PhotoBeforeAfter(sample: Sample, level: CompressionLevel, zoom: Zoom
     } else {
         Box {
             // The photo is fitted, never cropped: the card color fills what it leaves of the box.
-            CompareSlider(original, copy, zoom, line, null, tiled, Modifier.height(height).clip(MaterialTheme.shapes.medium).background(LocalPalette.current.card))
+            CompareSlider(original, copy, zoom, line, tiled, Modifier.height(height).clip(MaterialTheme.shapes.medium).background(LocalPalette.current.card))
             CornerLabels(before, compressed)
         }
     }
@@ -414,7 +414,7 @@ private fun VideoBeforeAfterBox(state: CompressState, item: VideoPreviewItem, pl
                 afterLabel = after,
             )
         } else {
-            VideoCompareSlider(video, playback, zoom, line, Modifier.height(height).clip(MaterialTheme.shapes.medium).background(LocalPalette.current.card), shaped = false)
+            VideoCompareSlider(video, playback, zoom, line, Modifier.height(height).clip(MaterialTheme.shapes.medium).background(LocalPalette.current.card))
             CornerLabels(before, after)
         }
         if (playback != null && playback.ready && !playback.failed) {
@@ -431,7 +431,7 @@ private fun VideoBeforeAfterBox(state: CompressState, item: VideoPreviewItem, pl
 @Composable
 private fun VideoSide(video: CompressibleVideo, playback: PreviewPlayback?, player: Player?, zoom: Zoom, line: MutableFloatState, description: String, modifier: Modifier) {
     val tap = remember(playback, playback?.ready) { if (playback?.ready == true) ({ playback.toggle() }) else null }
-    CompareBox(zoom, line, null, description, compare = false, modifier, tap) {
+    CompareBox(zoom, line, description, compare = false, modifier, tap) {
         ClipStill(video, zoom)
         if (playback != null && player != null) key(player) { PlayerLayer(playback, player, video, zoom) }
     }

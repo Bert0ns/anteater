@@ -26,6 +26,7 @@ import androidx.work.workDataOf
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.MainActivity
+import io.github.bert0ns.anteater.NotificationTap
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.model.MediaRef
@@ -37,7 +38,6 @@ import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.sources.FavoriteRequests
 import io.github.bert0ns.anteater.trash.AppTrash
-import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.HeatLevel
 import io.github.bert0ns.anteater.ui.heatOf
 import kotlinx.coroutines.CancellationException
@@ -952,7 +952,7 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
         manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.compress_channel), NotificationManager.IMPORTANCE_LOW))
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentIntent(MainActivity.opening(context, Destination.Compress))
+            .setContentIntent(MainActivity.opening(context, NotificationTap.Compressions))
             .setOngoing(true)
             .setSilent(true)
             .addAction(0, context.getString(R.string.compress_pause), WorkManager.getInstance(context).createCancelPendingIntent(id))

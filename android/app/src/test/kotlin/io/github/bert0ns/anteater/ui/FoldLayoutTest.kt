@@ -230,7 +230,7 @@ class FoldLayoutTest {
         show {
             val destinations = listOf(
                 FoldDestination("Clean", Destination.Clean.icon, selected == 0) { selected = 0 },
-                FoldDestination("Compress", Destination.Compress.icon, selected == 1) { selected = 1 },
+                FoldDestination("Compress", Destination.Storage.icon, selected == 1) { selected = 1 },
                 FoldDestination("Settings", Icons.Filled.Settings, selected == 2) { selected = 2 },
             )
             FoldScaffold(destinations) {
@@ -273,7 +273,7 @@ class FoldLayoutTest {
             FoldBottomBar(
                 destinations = listOf(
                     FoldDestination("Clean", Destination.Clean.icon, true) {},
-                    FoldDestination("Compress", Destination.Compress.icon, false) {},
+                    FoldDestination("Compress", Destination.Storage.icon, false) {},
                     FoldDestination("Trash", Icons.Filled.Delete, false) {},
                     FoldDestination("Settings", Icons.Filled.Settings, false) {},
                 ),
@@ -373,7 +373,7 @@ class FoldLayoutTest {
             FoldBottomBar(
                 destinations = listOf(
                     FoldDestination("Clean", Destination.Clean.icon, true) {},
-                    FoldDestination("Compress", Destination.Compress.icon, false) {},
+                    FoldDestination("Compress", Destination.Storage.icon, false) {},
                     FoldDestination("Settings", Icons.Filled.Settings, false) {},
                 ),
                 actions = listOf(

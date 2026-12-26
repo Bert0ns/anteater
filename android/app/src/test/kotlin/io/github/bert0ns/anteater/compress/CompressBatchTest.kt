@@ -17,6 +17,7 @@ import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
+import io.github.bert0ns.anteater.NotificationTap
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.assertOpensApp
 import io.github.bert0ns.anteater.index.memoryIndex
@@ -37,7 +38,6 @@ import io.github.bert0ns.anteater.trash.SpaceFreed
 import io.github.bert0ns.anteater.trash.bytesByKind
 import io.github.bert0ns.anteater.trash.copyFileFor
 import io.github.bert0ns.anteater.trash.totalBytes
-import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.HeatLevel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -1294,7 +1294,7 @@ class CompressBatchTest {
         gate.complete(Unit)
         finished()
 
-        assertOpensApp(Destination.Compress, notification.contentIntent)
+        assertOpensApp(NotificationTap.Compressions, notification.contentIntent)
     }
 
     @Test

@@ -20,6 +20,7 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import io.github.bert0ns.anteater.AnteaterApp
+import io.github.bert0ns.anteater.NotificationTap
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.assertOpensApp
 import io.github.bert0ns.anteater.detectors.AnalysisContext
@@ -40,7 +41,6 @@ import io.github.bert0ns.anteater.runtime.floatBuffer
 import io.github.bert0ns.anteater.text.textRuntime
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.ExpiredPurge
-import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.TilePreparing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -884,7 +884,7 @@ class IndexingWorkTest {
         runBlocking { withTimeout(10_000) { Indexing.progress(app).filterNotNull().first() } }
 
         val notification = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.last()
-        assertOpensApp(Destination.Clean, notification.contentIntent)
+        assertOpensApp(NotificationTap.Clean, notification.contentIntent)
     }
 
     @Test

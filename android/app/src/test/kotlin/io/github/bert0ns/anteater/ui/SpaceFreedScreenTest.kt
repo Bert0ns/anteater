@@ -107,7 +107,8 @@ class SpaceFreedScreenTest {
     @Test
     fun `settings shows the total on its row, which opens the screen`() {
         var opened = false
-        compose.setContent { SettingsScreen(spaceFreed = 2_340_000_000, onOpenSpaceFreed = { opened = true }) }
+        val state = ReviewState(spaceFreed = listOf(Freed(today, FreedKind.DELETED_PHOTOS, 2_340_000_000)))
+        compose.setContent { SettingsList(state, null, SettingsActions(onOpen = { opened = it == Screen.SpaceFreed })) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Space freed"))
         compose.onNodeWithText("${size(2_340_000_000)} in all").assertIsDisplayed()
@@ -118,7 +119,7 @@ class SpaceFreedScreenTest {
 
     @Test
     fun `settings says when nothing is freed yet`() {
-        compose.setContent { SettingsScreen(spaceFreed = 0) }
+        compose.setContent { SettingsList(ReviewState(spaceFreed = emptyList()), null, SettingsActions()) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Space freed"))
         compose.onNodeWithText("No space freed yet").assertIsDisplayed()
@@ -130,16 +131,16 @@ class SpaceFreedScreenTest {
         // viewModel() caches the first Application it sees, which is stale after another test class.
         val model = ReviewViewModel(app)
         compose.setContent { App(model) }
-        compose.onNodeWithText("Settings").performClick()
-        awaitText("Keep trashed files for")
+        compose.onNodeWithContentDescription("Settings").performClick()
+        awaitText("Suggestions")
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Space freed"))
         compose.onNodeWithText("${size(5_000_000)} in all").assertIsDisplayed()
 
         compose.onNodeWithText("Space freed").performClick()
         awaitText("${size(5_000_000)} in the last 7 days")
         assertEquals(Screen.SpaceFreed, model.state.value.screen)
-        // A full screen view, so the bar is away.
-        compose.onNodeWithText("Compress").assertDoesNotExist()
+        // A page of Settings, so the bar is away.
+        compose.onNodeWithText("Storage").assertDoesNotExist()
 
         // Freed while the screen was open, as by a scan's purge: the row has it on the way back.
         app.spaceFreed.add(listOf(Freed(LocalDate.now(), FreedKind.DELETED_PHOTOS, 2_000_000)))

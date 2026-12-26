@@ -344,16 +344,14 @@ class ShareThenTrashTest {
         runBlocking { app.index.setReviewState(shared.path, IndexState.KEPT) }
         val kept = runBlocking { app.index.keptSignals(shared.path) }
         val model = model()
-        model.selectDestination(Destination.Compress)
-        settle(model) { it.screen == Screen.Compress }
+        model.selectDestination(Destination.Storage)
+        settle(model) { it.screen == Screen.Storage }
 
         leaveAndReturn(model, arm(model, shared))
         settle(model) { it.lastDecision != null }
-        assertEquals(1, model.state.value.shareChanges)
         model.undo(model.state.value.lastDecision!!)
         settle(model) { it.lastDecision == null }
 
-        assertEquals(2, model.state.value.shareChanges)
         assertEquals(IndexState.KEPT, runBlocking { app.index.reviewState(shared.path) })
         assertEquals(kept, runBlocking { app.index.keptSignals(shared.path) })
     }

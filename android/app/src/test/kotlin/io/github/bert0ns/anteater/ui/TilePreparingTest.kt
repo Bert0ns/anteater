@@ -19,6 +19,7 @@ import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.pipeline.IndexWorker
+import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.ReviewOrder
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -97,13 +98,13 @@ class TilePreparingTest {
     }
 
     @Test
-    fun `it prepares the first two Compress pages, in the list's order`() {
+    fun `it prepares the first two pages of Storage, in the list's order`() {
         assertEquals(ListenableWorker.Result.success(), run())
-        assertEquals(photos.take(2 * COMPRESS_PAGE_SIZE), prepared)
+        assertEquals(photos.take(2 * PAGE_SIZE), prepared)
     }
 
     @Test
-    fun `before the Compress page has shown a tile it has no size, and prepares no photo`() {
+    fun `before Storage has shown a tile it has no size, and prepares no photo`() {
         size = null
         movers = listOf(video(1, UHD))
         assertEquals(ListenableWorker.Result.success(), run())
@@ -117,7 +118,7 @@ class TilePreparingTest {
 
         assertEquals(ListenableWorker.Result.success(), run())
 
-        assertEquals(photos.take(2 * COMPRESS_PAGE_SIZE), prepared)
+        assertEquals(photos.take(2 * PAGE_SIZE), prepared)
         // A video the index has not sized may be larger: making its preview reads its header first.
         assertEquals(listOf(1, 3, 4).map { "/videos/$it.mp4" }, previewed.map { it.video.path })
     }

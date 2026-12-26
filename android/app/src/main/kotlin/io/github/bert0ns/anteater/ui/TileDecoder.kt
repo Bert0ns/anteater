@@ -44,7 +44,7 @@ private const val MB = 1024L * 1024L
  * load. Only the grids use it: the full size views load with Coil's default fetcher and decoder.
  */
 internal fun ImageRequest.Builder.tile(section: String): ImageRequest.Builder {
-    if (section == "Compress.tile") extras[TileCache.COMPRESS_TILE] = true
+    if (section == "Storage.tile") extras[TileCache.STORAGE_TILE] = true
     return fetcherFactory(TileCache.fetcherFactory, Uri::class).decoderFactory(TileDecoder.factory).traced(section)
 }
 

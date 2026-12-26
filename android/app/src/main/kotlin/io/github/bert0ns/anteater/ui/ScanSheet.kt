@@ -218,7 +218,7 @@ internal fun ScanSheet(
     onSchedule: (ScanKind, LocalTime, Boolean) -> Unit,
     onCancelSchedule: (ScanKind) -> Unit,
     onToggleDaily: (Boolean) -> Unit,
-    onChangeDaily: (LocalTime, Boolean) -> Unit,
+    onOpenDaily: () -> Unit,
 ) {
     val palette = LocalPalette.current
     var pickingFor by rememberSaveable { mutableStateOf<ScheduleTarget?>(null) }
@@ -320,7 +320,7 @@ internal fun ScanSheet(
             DailyScanCard(
                 daily = daily,
                 onToggle = onToggleDaily,
-                onEdit = { pickingFor = ScheduleTarget.DAILY },
+                onOpen = onOpenDaily,
             )
         }
     }
@@ -328,15 +328,16 @@ internal fun ScanSheet(
     pickingFor?.let { target ->
         ScheduleTimeSheet(
             target = target,
-            initialTime = if (target == ScheduleTarget.DAILY) daily?.at ?: Indexing.DAILY_DEFAULT else LocalTime.of(23, 0),
-            initialCharging = if (target == ScheduleTarget.DAILY) daily?.charging ?: true else false,
+            initialTime = LocalTime.of(23, 0),
+            initialCharging = false,
             onDismiss = { pickingFor = null },
             onConfirm = { at, charging ->
                 pickingFor = null
                 when (target) {
                     ScheduleTarget.IMAGES -> onSchedule(ScanKind.IMAGES, at, charging)
                     ScheduleTarget.VIDEOS -> onSchedule(ScanKind.VIDEOS, at, charging)
-                    ScheduleTarget.DAILY -> onChangeDaily(at, charging)
+                    // The daily scan's time is picked on its own page.
+                    ScheduleTarget.DAILY -> Unit
                 }
             },
         )
@@ -586,7 +587,7 @@ private fun RunningScanCard(progress: ScanProgress, heat: Heat?, onStop: () -> U
 private fun DailyScanCard(
     daily: DailyScan?,
     onToggle: (Boolean) -> Unit,
-    onEdit: () -> Unit,
+    onOpen: () -> Unit,
 ) {
     val palette = LocalPalette.current
     val subtitle = if (daily == null) {
@@ -610,7 +611,7 @@ private fun DailyScanCard(
             Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
-                .clickable(role = Role.Button, onClick = onEdit)
+                .clickable(role = Role.Button, onClick = onOpen)
                 .semantics(mergeDescendants = true) {}
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,

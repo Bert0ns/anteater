@@ -595,27 +595,26 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `the map opens from settings, belongs to it, and Back at its root returns to settings`() {
+    fun `the map opens from Storage, belongs to it, and Back at its root returns there`() {
         val model = ReviewViewModel(app)
-        model.selectDestination(Destination.Settings)
-        settle(model) { it.state.value.screen == Screen.Settings }
+        model.selectDestination(Destination.Storage)
+        settle(model) { it.state.value.screen == Screen.Storage }
 
         model.openStorageMap()
         settle(model) { it.state.value.screen == Screen.StorageMap }
-        assertEquals(Destination.Settings, model.state.value.screen.destination)
-        assertTrue(model.state.value.screen.coversNavigation)
+        assertEquals(Destination.Storage, model.state.value.destination)
 
         model.back()
-        settle(model) { it.state.value.screen == Screen.Settings }
+        settle(model) { it.state.value.screen == Screen.Storage }
     }
 
     @Test
-    fun `back from the map reads settings again, the analysis data included`() {
+    fun `back from a page of Settings reads the list again, the analysis data included`() {
         val model = ReviewViewModel(app)
         model.selectDestination(Destination.Settings)
         settle(model) { it.state.value.screen == Screen.Settings && it.state.value.embeddingCount == 0 }
-        model.openStorageMap()
-        settle(model) { it.state.value.screen == Screen.StorageMap }
+        model.openSettingsPage(Screen.About)
+        settle(model) { it.state.value.screen == Screen.About }
         runBlocking {
             app.index.record(MediaRef("/sdcard/a.jpg", 1, 1L))
             app.index.setEmbeddings("clip", 1, mapOf("/sdcard/a.jpg" to floatArrayOf(1f)))
@@ -627,11 +626,11 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `Back from compress and settings goes to clean`() {
+    fun `Back from the root of a destination goes to clean`() {
         val model = ReviewViewModel(app)
-        for (destination in listOf(Destination.Compress, Destination.Settings)) {
+        for (destination in listOf(Destination.Storage, Destination.Trash, Destination.Settings)) {
             model.selectDestination(destination)
-            settle(model) { it.state.value.screen.destination == destination }
+            settle(model) { it.state.value.destination == destination }
 
             model.back()
             settle(model) { it.state.value.screen == Screen.Home }
@@ -643,39 +642,29 @@ class ReviewViewModelTest {
         val model = ReviewViewModel(app)
         for (destination in Destination.entries) {
             model.selectDestination(destination)
-            settle(model) { it.state.value.screen.destination == destination }
+            settle(model) { it.state.value.destination == destination }
         }
         assertEquals(Screen.Settings, model.state.value.screen)
     }
 
     @Test
-    fun `full screen views cover the bar and Back returns to the destination they were opened from`() {
+    fun `a page opened over a destination belongs to it, and Back returns there`() {
         blurry("/sdcard/a.jpg", 0.9f)
         val model = ReviewViewModel(app)
 
         model.open(Category.BLURRY)
         settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) }
-        assertEquals(Destination.Clean, model.state.value.screen.destination)
-        assertTrue(model.state.value.screen.coversNavigation)
-        model.back()
-        settle(model) { it.state.value.screen == Screen.Home }
-
-        model.openTrash()
-        settle(model) { it.state.value.screen == Screen.Trash(Destination.Clean) }
-        assertEquals(Destination.Clean, model.state.value.screen.destination)
-        assertTrue(model.state.value.screen.coversNavigation)
+        assertEquals(Destination.Clean, model.state.value.destination)
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
 
         model.selectDestination(Destination.Settings)
         settle(model) { it.state.value.screen == Screen.Settings }
-        model.openThresholds()
+        model.openSettingsPage(Screen.Thresholds)
         settle(model) { it.state.value.screen == Screen.Thresholds }
-        assertEquals(Destination.Settings, model.state.value.screen.destination)
-        assertTrue(model.state.value.screen.coversNavigation)
+        assertEquals(Destination.Settings, model.state.value.destination)
         model.back()
         settle(model) { it.state.value.screen == Screen.Settings }
-        assertFalse(model.state.value.screen.coversNavigation)
     }
 
     @Test
@@ -685,31 +674,11 @@ class ReviewViewModelTest {
         settle(model) { it.state.value.screen == Screen.Settings }
 
         model.openOrganizeDownloads()
-        settle(model) { it.state.value.screen == Screen.OrganizeDownloads(Destination.Settings) }
-        assertEquals(Destination.Settings, model.state.value.screen.destination)
-        assertTrue(model.state.value.screen.coversNavigation)
+        settle(model) { it.state.value.screen == Screen.OrganizeDownloads }
+        assertEquals(Destination.Settings, model.state.value.destination)
 
         model.back()
         settle(model) { it.state.value.screen == Screen.Settings }
-    }
-
-    @Test
-    fun `Organize Downloads opened from the Files tab belongs to Clean, and Back reads the tab again`() {
-        val model = ReviewViewModel(app)
-        model.selectCleanTab(CleanTab.FILES)
-        model.refresh()
-        settle(model) { it.state.value.cleanTab == CleanTab.FILES }
-
-        model.openOrganizeDownloads()
-        settle(model) { it.state.value.screen == Screen.OrganizeDownloads(Destination.Clean) }
-        assertEquals(Destination.Clean, model.state.value.screen.destination)
-        assertTrue(model.state.value.screen.coversNavigation)
-        recordFile("/sdcard/Documents/a.pdf", 10)
-
-        model.back()
-        settle(model) { it.state.value.screen == Screen.Home }
-        assertEquals(CleanTab.FILES, model.state.value.cleanTab)
-        assertEquals(mapOf(FileKind.DOCUMENT to FileCount(1, 10)), model.state.value.fileSummary)
     }
 
     @Test
@@ -738,7 +707,9 @@ class ReviewViewModelTest {
         blurry("/sdcard/b.jpg", 0.6f)
         blurry("/sdcard/c.jpg", 0.45f)
         val model = ReviewViewModel(app)
-        model.openThresholds()
+        model.openSettings()
+        settle(model) { it.state.value.screen == Screen.Settings }
+        model.openSettingsPage(Screen.Thresholds)
         settle(model) { it.state.value.screen == Screen.Thresholds && it.state.value.thresholdCounts.isNotEmpty() }
         assertEquals(3, model.state.value.thresholdCounts[Category.BLURRY])
 
@@ -756,7 +727,7 @@ class ReviewViewModelTest {
 
         model.openSettings()
         settle(model) { it.state.value.screen == Screen.Settings }
-        model.openThresholds()
+        model.openSettingsPage(Screen.Thresholds)
         settle(model) { it.state.value.screen == Screen.Thresholds }
         model.resetThresholds()
         settle(model) { it.state.value.thresholds == THRESHOLDS }
@@ -770,7 +741,7 @@ class ReviewViewModelTest {
         blurry("/sdcard/a.jpg", 0.9f)
         blurry("/sdcard/b.jpg", 0.45f)
         val model = ReviewViewModel(app)
-        model.openThresholds()
+        model.openSettingsPage(Screen.Thresholds)
         settle(model) { it.state.value.screen == Screen.Thresholds && it.state.value.thresholdCounts.isNotEmpty() }
 
         model.applyPreset(Preset.CONSERVATIVE)
@@ -784,7 +755,9 @@ class ReviewViewModelTest {
     @Test
     fun `back from the thresholds returns to settings`() {
         val model = ReviewViewModel(app)
-        model.openThresholds()
+        model.openSettings()
+        settle(model) { it.state.value.screen == Screen.Settings }
+        model.openSettingsPage(Screen.Thresholds)
         settle(model) { it.state.value.screen == Screen.Thresholds }
 
         model.back()
@@ -795,13 +768,13 @@ class ReviewViewModelTest {
     fun `thresholdCounts and defaultCounts update when index changes while on Thresholds screen`() {
         blurry("/sdcard/a.jpg", 0.9f)
         val model = ReviewViewModel(app)
-        model.openThresholds()
+        model.openSettingsPage(Screen.Thresholds)
         settle(model) { it.state.value.screen == Screen.Thresholds && it.state.value.thresholdCounts.isNotEmpty() }
         assertEquals(1, model.state.value.thresholdCounts[Category.BLURRY])
         assertEquals(1, model.state.value.defaultCounts[Category.BLURRY])
 
         blurry("/sdcard/b.jpg", 0.9f)
-        model.openThresholds()
+        model.openSettingsPage(Screen.Thresholds)
         settle(model) { it.state.value.thresholdCounts[Category.BLURRY] == 2 }
 
         assertEquals(2, model.state.value.thresholdCounts[Category.BLURRY])
@@ -1051,13 +1024,13 @@ class ReviewViewModelTest {
         model.openTrash()
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals(Screen.Trash(Destination.Clean), model.state.value.screen)
+        assertEquals(Screen.Trash, model.state.value.screen)
         assertTrue(model.state.value.loading)
         assertTrue(model.state.value.trashed.isEmpty())
 
         release.complete(Unit)
         settle(model) { !it.state.value.loading }
-        assertEquals(Screen.Trash(Destination.Clean), model.state.value.screen)
+        assertEquals(Screen.Trash, model.state.value.screen)
         assertEquals(items, model.state.value.trashed)
     }
 
@@ -1606,7 +1579,7 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `Storage opens again unfiltered and with nothing selected, and Back from it returns to Clean`() {
+    fun `Storage comes back as it was left, and Back from it returns to Clean`() {
         recordFile("/sdcard/a.pdf", 10)
         recordFile("/sdcard/b.zip", 20)
         val model = onStorage(StorageTab.FILES, 2)
@@ -1615,11 +1588,12 @@ class ReviewViewModelTest {
 
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
-        assertEquals(Destination.Clean, model.state.value.screen.destination)
-        onStorage(StorageTab.FILES, 2, model)
+        assertEquals(Destination.Clean, model.state.value.destination)
+        model.selectDestination(Destination.Storage)
+        settle(model) { it.state.value.screen == Screen.Storage && listed(it) == listOf("/sdcard/a.pdf") }
 
-        assertNull(model.storagePage.state.value.kind)
-        assertEquals(emptySet<String>(), selected(model))
+        assertEquals(FileKind.DOCUMENT, model.storagePage.state.value.kind)
+        assertEquals(setOf("/sdcard/a.pdf"), selected(model))
     }
 
     @Test
@@ -1633,7 +1607,7 @@ class ReviewViewModelTest {
         settle(model) { it.state.value.screen == Screen.Storage }
 
         model.openOrganizeDownloads()
-        settle(model) { it.state.value.screen is Screen.OrganizeDownloads }
+        settle(model) { it.state.value.screen == Screen.OrganizeDownloads }
         model.back()
         settle(model) { it.state.value.screen == Screen.Storage }
     }
@@ -2347,16 +2321,17 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `back from the trash returns to the destination it was opened from`() {
+    fun `the trash is a destination, and Back from it goes to Clean from wherever it was opened`() {
         val model = ReviewViewModel(app)
-        for ((destination, screen) in listOf(Destination.Settings to Screen.Settings, Destination.Compress to Screen.Compress, Destination.Clean to Screen.Home)) {
+        for (destination in listOf(Destination.Settings, Destination.Storage, Destination.Clean)) {
             model.selectDestination(destination)
-            settle(model) { it.state.value.screen == screen }
+            settle(model) { it.state.value.destination == destination }
             model.openTrash()
-            settle(model) { it.state.value.screen == Screen.Trash(destination) }
+            settle(model) { it.state.value.screen == Screen.Trash }
+            assertEquals(Destination.Trash, model.state.value.destination)
 
             model.back()
-            settle(model) { it.state.value.screen == screen }
+            settle(model) { it.state.value.screen == Screen.Home }
         }
     }
 
@@ -2442,42 +2417,21 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `Back from a trash opened on Compress returns to Compress, and from Clean to the home`() {
-        val model = ReviewViewModel(app)
-
-        model.selectDestination(Destination.Compress)
-        settle(model) { it.state.value.screen == Screen.Compress }
-        model.openTrash()
-        settle(model) { it.state.value.screen == Screen.Trash(Destination.Compress) }
-        assertEquals(Destination.Compress, model.state.value.screen.destination)
-        model.back()
-        settle(model) { it.state.value.screen == Screen.Compress }
-        assertEquals(Destination.Compress, model.state.value.screen.destination)
-
-        model.selectDestination(Destination.Clean)
-        settle(model) { it.state.value.screen == Screen.Home }
-        model.openTrash()
-        settle(model) { it.state.value.screen == Screen.Trash(Destination.Clean) }
-        model.back()
-        settle(model) { it.state.value.screen == Screen.Home }
-    }
-
-    @Test
     fun `a thresholds reload queued behind another screen does not pull the user back to thresholds`() {
         val release = CompletableDeferred<Unit>()
         val model = ReviewViewModel(app, Review(app.index, SlowTrash(release)))
-        model.openThresholds()
+        model.openSettingsPage(Screen.Thresholds)
         settle(model) { it.state.value.screen == Screen.Thresholds }
 
         model.openTrash() // waits for the trash listing
         shadowOf(Looper.getMainLooper()).idle()
         model.reloadThresholds() // a scan changed phase meanwhile
         release.complete(Unit)
-        settle(model) { it.state.value.screen == Screen.Trash(Destination.Settings) }
+        settle(model) { it.state.value.screen == Screen.Trash }
         Thread.sleep(200)
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals(Screen.Trash(Destination.Settings), model.state.value.screen)
+        assertEquals(Screen.Trash, model.state.value.screen)
     }
 
     @Test
