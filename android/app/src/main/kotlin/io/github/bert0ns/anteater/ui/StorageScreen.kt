@@ -479,15 +479,26 @@ private fun StorageHeader(state: StorageState, actions: StorageActions, openFold
         QueueRow(batches, actions)
         Row(Modifier.fillMaxWidth().padding(start = Spacing.margin, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Filter(state, actions)
-            val order = if (state.tab == StorageTab.AUDIO && state.order != ReviewOrder.SIZE) {
-                state.order.title
-            } else if (state.tab == StorageTab.PHOTOS) {
-                R.string.storage_largest_photos
-            } else {
-                R.string.storage_largest
-            }
+            val dated = state.tab == StorageTab.AUDIO && state.order != ReviewOrder.SIZE
+            val order = stringResource(
+                when {
+                    dated -> state.order.title
+                    state.tab == StorageTab.PHOTOS -> R.string.storage_largest_photos
+                    else -> R.string.storage_largest
+                },
+            )
+            // A filter of the audio or of the files says how much it holds, where the order was.
+            val filtered = when (state.tab) {
+                StorageTab.AUDIO -> state.source?.let { state.files?.bytes(it) }
+                StorageTab.FILES -> state.kind?.let { state.files?.bytes(it) }
+                else -> null
+            }?.let { shortSize(it) }
             Text(
-                stringResource(order),
+                when {
+                    filtered == null -> order
+                    dated -> "$filtered · $order"
+                    else -> filtered
+                },
                 Modifier.weight(1f).padding(horizontal = 12.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

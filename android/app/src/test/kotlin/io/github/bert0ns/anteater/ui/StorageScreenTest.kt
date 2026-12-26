@@ -291,6 +291,23 @@ class StorageScreenTest {
     }
 
     @Test
+    fun `a filter of audio or files shows its size beside the chip`() {
+        val files = listOf(
+            storageFile("/sdcard/a.pdf", 300, MediaType.FILE, kind = FileKind.DOCUMENT),
+            storageFile("/sdcard/b.pdf", 200, MediaType.FILE, kind = FileKind.DOCUMENT),
+            storageFile("/sdcard/c.zip", 100, MediaType.FILE, kind = FileKind.ARCHIVE),
+        )
+        val page = show(files, StorageTab.FILES)
+        compose.onNodeWithText("Largest first").assertExists()
+
+        page.model.setKind(FileKind.DOCUMENT)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("500\u00A0B").assertExists()
+        compose.onNodeWithText("Largest first").assertDoesNotExist()
+    }
+
+    @Test
     fun `a photo's tile says its type, size, state and labels, and opens full size with its own checkbox`() {
         val page = show(listOf(photo("a.jpg", 2_000_000, kept = true, compressed = true, favorite = true)))
 
