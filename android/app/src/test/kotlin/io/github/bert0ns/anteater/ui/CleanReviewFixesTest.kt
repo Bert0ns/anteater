@@ -313,6 +313,30 @@ class CleanReviewFixesTest {
         assertEquals(4000L, model.state.value.categorySessions.getValue(blurry).trashedBytes)
     }
 
+    @Test
+    fun `a review with a changed mark or scrolled survives a tab switch and closing the Fold`() {
+        val b1 = seedPhoto("b1.jpg", Category.BLURRY, 4000)
+        seedPhoto("b2.jpg", Category.BLURRY, 4000)
+        val blurry = Screen.Category(Category.BLURRY)
+        for (edit in listOf<(ReviewViewModel) -> Unit>({ it.toggle(b1) }, { it.saveCategoryScroll(1) })) {
+            val model = model()
+            model.refresh()
+            settle(model) { it.state.value.cleanCategoriesFor(CleanTab.PHOTOS).isNotEmpty() }
+            model.ensureFoldCategory()
+            settle(model) { it.state.value.screen == blurry }
+
+            edit(model)
+            model.selectCleanTab(CleanTab.VIDEOS, openFold = true)
+            settle(model) { it.state.value.screen == Screen.Home }
+            model.selectCleanTab(CleanTab.PHOTOS, openFold = true)
+            settle(model) { it.state.value.screen == blurry }
+            model.collapseFromFold()
+            settle(model) { true }
+
+            assertEquals(blurry, model.state.value.screen)
+        }
+    }
+
     // Point 11: Notification tap on open Fold must navigate to Compress even while Clean shows a Category.
     @Test
     @Config(qualifiers = "en-w750dp-h832dp-xhdpi")

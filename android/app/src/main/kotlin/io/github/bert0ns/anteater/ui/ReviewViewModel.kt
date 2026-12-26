@@ -143,6 +143,9 @@ data class CategorySession(
     val pageCount: Int get() = pageNumber + pagesAfter
     val inProgress: Boolean get() = pagesDone > 0 || handled > 0 || skipped.isNotEmpty()
     val finished: Boolean get() = visit.isNotEmpty() && categoryLeft == 0
+
+    /** The user left work here that no decision records yet: a mark changed, or the page scrolled. */
+    val edited: Boolean get() = firstVisibleItemIndex > 0 || marked != page.flatMap { it.images }.filter { it.suggestTrash && !it.isFavorite }.map { it.image.path }.toSet()
 }
 
 /** What the "Free now" dialog deletes: the trash items [decision] made that are still in the trash. */
@@ -558,7 +561,7 @@ class ReviewViewModel @JvmOverloads constructor(
                 holdEnd = existing.holdEnd,
                 pageTurn = existing.pageTurn,
                 categoryScrollIndex = if (resetSkips) 0 else existing.firstVisibleItemIndex,
-                categoryTouched = touched || existing.inProgress || existing.finished,
+                categoryTouched = touched || existing.inProgress || existing.finished || existing.edited,
             ).showing(livePage, keepMarksOf = prevState)
             return restored.syncingCurrentSession()
         }
