@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater.ui
 
 import android.os.Build
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,12 +24,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -71,7 +70,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -220,6 +218,8 @@ fun StorageScreen(
         StorageHeader(state, actions, openFold, batches, selectPage, Modifier.onSizeChanged { headerPx = it.height })
     }
 
+    // Back leaves the selection first: leaving the page would drop it without a word.
+    BackHandler(enabled = selecting) { actions.onClearSelection() }
     Column(modifier.fillMaxSize()) {
         if (selecting) {
             SelectionBar(state, actions, selectPage, apply)
@@ -686,13 +686,21 @@ private fun Pages(page: Int, count: Int, onPage: (Int) -> Unit) {
 
 /** What a screen reader says after the type and the size: whether it is selected, then what the labels show. */
 @Composable
-private fun spokenMarks(item: StorageItem, selected: Boolean): List<String> = listOfNotNull(
-    stringResource(if (selected) R.string.tile_selected else R.string.storage_not_selected),
-    stringResource(R.string.storage_compressed_other).takeIf { item.compressed },
-    stringResource(R.string.kept_other).takeIf { item.kept },
-    stringResource(R.string.favorite).takeIf { item.favorite },
-    stringResource(R.string.video_unreadable).takeIf { item.unreadable },
-)
+private fun spokenMarks(item: StorageItem, selected: Boolean): List<String> {
+    // In Italian these agree with what they describe, and only the photos are feminine.
+    val photo = item.file.mediaType == MediaType.IMAGE
+    val selection = when {
+        selected -> if (photo) R.string.tile_selected else R.string.video_tile_selected
+        else -> if (photo) R.string.compress_tile_not_selected else R.string.video_tile_not_selected
+    }
+    return listOfNotNull(
+        stringResource(selection),
+        stringResource(if (photo) R.string.storage_compressed else R.string.storage_compressed_other).takeIf { item.compressed },
+        stringResource(if (photo) R.string.storage_kept_photo else R.string.kept_other).takeIf { item.kept },
+        stringResource(if (photo) R.string.favorite else R.string.favorite_video).takeIf { item.favorite },
+        stringResource(R.string.video_unreadable).takeIf { item.unreadable },
+    )
+}
 
 /** One stop for a screen reader, with "Select" or "Deselect" and "Open full size" as its actions, as the tap and the long press. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -743,7 +751,7 @@ private fun StorageTile(item: StorageItem, selected: Boolean, motion: TileMotion
         Box(Modifier.fillMaxSize().then(ring)) {
             when {
                 video -> {
-                    VideoFrame(File(path), "Storage.tile", Modifier.fillMaxSize(), unreadable = item.unreadable)
+                    VideoFrame(File(path), "Videos.tile", Modifier.fillMaxSize(), unreadable = item.unreadable)
                     motion.Over(item.file, item.durationMs, Modifier.fillMaxSize())
                 }
                 item.unreadable -> UnreadableVideo(Modifier.fillMaxSize())

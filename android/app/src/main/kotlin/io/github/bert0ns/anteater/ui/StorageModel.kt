@@ -81,7 +81,7 @@ data class StorageState(
         }
     }
 
-    /** [listed] again from the files, and the selection without what left it. */
+    /** [listed] again from the files, with the selection and the page inside it. */
     internal fun relisted(): StorageState {
         val all = of(tab)
         val shown = when (tab) {
@@ -98,7 +98,8 @@ data class StorageState(
             StorageTab.FILES -> if (kind == null) all else all.filter { it.kind == kind }
         }
         val kept = if (selected.isEmpty()) selected else shown.mapNotNullTo(HashSet()) { item -> item.file.path.takeIf { it in selected } }
-        return copy(listed = shown, selected = kept)
+        // A page the list no longer has is forgotten, so a later scan does not jump back to it.
+        return copy(listed = shown, selected = kept).let { it.copy(page = it.shownPage) }
     }
 }
 
