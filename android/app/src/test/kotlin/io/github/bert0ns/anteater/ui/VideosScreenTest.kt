@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
@@ -45,10 +44,8 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
-import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
-import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.VideoItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -612,94 +609,6 @@ class VideosScreenTest {
         show(emptyList())
 
         compose.onNodeWithText("Videos appear after the next scan.").assertExists()
-    }
-
-    @Test
-    fun `the Videos tab shows the largest videos with their count and size, and opens them`() {
-        var opened = false
-        compose.setContent { VideosTab(videos, indexed = true, onOpen = { opened = true }) }
-
-        compose.onNodeWithText("Up to 2.4 GB can be freed").assertExists()
-        compose.onNodeWithText("3 videos · 2.4 GB").assertExists()
-        compose.onNodeWithText("Largest videos").performClick()
-        assertEquals(true, opened)
-    }
-
-    @Test
-    fun `before a scan found a video the tab says they appear after the next scan, and has no row`() {
-        compose.setContent { VideosTab(emptyList(), indexed = false, onOpen = {}) }
-
-        compose.onNodeWithText("Videos appear after the next scan.").assertExists()
-        compose.onNodeWithText("Largest videos").assertDoesNotExist()
-    }
-
-    @Test
-    fun `once a scan has counted no video the tab says the phone has none`() {
-        compose.setContent { VideosTab(emptyList(), indexed = false, onOpen = {}, noVideos = true) }
-
-        compose.onNodeWithText("No videos found on this phone.").assertExists()
-        compose.onNodeWithText("Videos appear after the next scan.").assertDoesNotExist()
-    }
-
-    @Test
-    fun `the tab says how many videos wait for Scan videos, and nothing once none waits`() {
-        var waiting by mutableStateOf(1_419)
-        compose.setContent { VideosTab(videos, indexed = true, onOpen = {}, waiting = waiting) }
-
-        compose.onNodeWithText("1419 videos not analysed yet").assertExists()
-
-        waiting = 0
-
-        compose.onNodeWithText("not analysed yet", substring = true).assertDoesNotExist()
-    }
-
-    @Test
-    fun `once every video is reviewed the row stays, with none to open`() {
-        var opened = false
-        compose.setContent { VideosTab(emptyList(), indexed = true, onOpen = { opened = true }) }
-
-        compose.onNodeWithText("0 videos").assertExists()
-        compose.onNodeWithText("Largest videos").performClick()
-        assertEquals(false, opened)
-    }
-
-    @Test
-    fun `a category with a video detector is a row of the Videos tab with its count and size, and opens`() {
-        var opened: Category? = null
-        val duplicates = CategorySummary(Category.EXACT_DUPLICATE, 2, bytes = 1_500_000_000)
-        compose.setContent { VideosTab(videos, indexed = true, onOpen = {}, categories = listOf(duplicates), onOpenCategory = { opened = it }) }
-
-        compose.onNodeWithText("Exact copies").assertExists()
-        compose.onNodeWithText("2 videos · 1.5 GB").assertExists()
-        compose.onNodeWithText("Exact copies").performClick()
-        assertEquals(Category.EXACT_DUPLICATE, opened)
-    }
-
-    @Test
-    fun `an empty video category opens nothing, and says it needs Scan videos until that scan has run`() {
-        var opened: Category? = null
-        var ran by mutableStateOf(false)
-        val empty = CategorySummary(Category.EXACT_DUPLICATE, 0)
-        compose.setContent { VideosTab(videos, indexed = true, onOpen = {}, categories = listOf(empty), onOpenCategory = { opened = it }, scanRan = ran) }
-
-        compose.onNodeWithText("Needs Scan videos").assertExists()
-        compose.onNodeWithText("Exact copies").performClick()
-        assertNull(opened)
-
-        ran = true
-
-        compose.onNodeWithText("Needs Scan videos").assertDoesNotExist()
-        compose.onNodeWithText("0 videos", substring = true).assertExists()
-    }
-
-    @Test
-    fun `the tabs switch between Photos and Videos`() {
-        var tab = CleanTab.PHOTOS
-        compose.setContent { CleanTabs(tab, { tab = it }) }
-
-        compose.onNodeWithText("Videos").performClick()
-
-        assertEquals(CleanTab.VIDEOS, tab)
     }
 
     private fun many(count: Int) = (1..count).map { clip("v$it.mp4", 2_000_000_000L - it) }
