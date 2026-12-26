@@ -347,6 +347,7 @@
         <item quantity="other">%d videos</item>
     </plurals>
     <string name="videos_after_scan">Videos appear after the next scan.</string>
+    <string name="videos_none_found">No videos found on this phone.</string>
     <plurals name="videos_waiting">
         <item quantity="one">%d video not analysed yet</item>
         <item quantity="other">%d videos not analysed yet</item>

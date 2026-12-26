@@ -15,6 +15,7 @@ import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.pipeline.ScanProgress
+import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.VideoItem
@@ -89,6 +90,19 @@ class CleanScreenTest {
 
         state = state.copy(cleanLoaded = true, videoScanRan = true)
         compose.onNodeWithText("No videos left to clean").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a phone the last scan found no video on says so instead of offering to scan them`() {
+        show(ReviewState(cleanLoaded = true, cleanTab = CleanTab.VIDEOS, lastScan = ScanReport(0, 0, emptyMap(), emptyList(), videosFound = 0)))
+
+        compose.onNodeWithText("No videos found on this phone.").assertIsDisplayed()
+        compose.onNodeWithText("Scan videos").assertDoesNotExist()
+        compose.onNodeWithContentDescription("to scan", substring = true).assertDoesNotExist()
+
+        // A report from before the scan counted them says nothing either way.
+        state = state.copy(lastScan = ScanReport(0, 0, emptyMap(), emptyList()))
+        compose.onNodeWithText("Scan videos").assertIsDisplayed()
     }
 
     @Test

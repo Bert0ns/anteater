@@ -245,6 +245,13 @@ fun CleanScreen(
  */
 private fun known(state: ReviewState, tab: CleanTab, progress: ScanProgress?): Boolean = state.cleanLoaded && (state.cleanCategoriesFor(tab).isNotEmpty() || progress == null || (progress.kind == ScanKind.VIDEOS) != (tab == CleanTab.VIDEOS))
 
+/** The last scan counted the videos and found none (#411). A report from before it counted them says nothing. */
+private val ReviewState.noVideos: Boolean
+    get() = lastScan?.videosFound == 0 && videos.isEmpty()
+
+private val ReviewState.videosToScan: Boolean
+    get() = cleanLoaded && !videoScanRan && !noVideos
+
 @Composable
 private fun buildCleanTabs(state: ReviewState, progress: ScanProgress?): List<SizeTab> {
     val context = LocalContext.current
@@ -262,7 +269,7 @@ private fun buildCleanTabs(state: ReviewState, progress: ScanProgress?): List<Si
             CleanTab.VIDEOS -> false
         }
         when {
-            state.cleanLoaded && tab == CleanTab.VIDEOS && !state.videoScanRan -> SizeTab(
+            tab == CleanTab.VIDEOS && state.videosToScan -> SizeTab(
                 name = name,
                 detail = toScanText,
                 spoken = stringResource(R.string.clean_tab_spoken_state, name, toScanText),
@@ -415,7 +422,7 @@ private fun CleanPhoneContent(
         SizeTabs(tabs = tabs, selected = tab.ordinal, onSelect = { onSelectTab(CleanTab.entries[it]) })
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                tab == CleanTab.VIDEOS && state.cleanLoaded && !state.videoScanRan -> {
+                tab == CleanTab.VIDEOS && state.videosToScan -> {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Alignment.Center) {
                             VideosUnscannedState(
@@ -461,6 +468,7 @@ private fun CleanPhoneContent(
                                     indexEmpty = state.indexEmpty,
                                     audioIndexed = state.audioIndexed,
                                     filesIndexed = state.filesIndexed,
+                                    noVideos = state.noVideos,
                                     onScan = onScanTab,
                                     compressing = compressing || progress != null,
                                 )
@@ -889,6 +897,7 @@ private fun CleanAllDoneState(
     indexEmpty: Boolean,
     audioIndexed: Boolean,
     filesIndexed: Boolean,
+    noVideos: Boolean,
     onScan: () -> Unit,
     compressing: Boolean,
     modifier: Modifier = Modifier,
@@ -909,6 +918,9 @@ private fun CleanAllDoneState(
             }
             tab == CleanTab.AUDIO && !audioIndexed -> {
                 Text(stringResource(R.string.audio_after_scan), style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center)
+            }
+            tab == CleanTab.VIDEOS && noVideos -> {
+                Text(stringResource(R.string.videos_none_found), style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center)
             }
             tab == CleanTab.FILES && !filesIndexed -> {
                 Text(stringResource(R.string.files_after_scan), style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center)
@@ -972,7 +984,7 @@ private fun CleanFoldContent(
     val tab = state.cleanTab
     val mediaType = tab.mediaType
     val isVideoTab = tab == CleanTab.VIDEOS
-    val unscannedVideos = isVideoTab && state.cleanLoaded && !state.videoScanRan
+    val unscannedVideos = isVideoTab && state.videosToScan
     val known = known(state, tab, progress)
     val liveCategories = state.cleanCategoriesFor(tab)
     val bytes = state.freeableBytesFor(tab)
@@ -1382,6 +1394,7 @@ private fun CleanFoldContent(
                         indexEmpty = state.indexEmpty,
                         audioIndexed = state.audioIndexed,
                         filesIndexed = state.filesIndexed,
+                        noVideos = state.noVideos,
                         onScan = onScanTab,
                         compressing = compressing || progress != null,
                     )

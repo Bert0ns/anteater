@@ -407,6 +407,7 @@
         <item quantity="many">%d di video</item>
     </plurals>
     <string name="videos_after_scan">I video compaiono dopo la prossima scansione.</string>
+    <string name="videos_none_found">Nessun video trovato sul telefono.</string>
     <plurals name="videos_waiting">
         <item quantity="one">%d video non ancora analizzato</item>
         <item quantity="other">%d video non ancora analizzati</item>
