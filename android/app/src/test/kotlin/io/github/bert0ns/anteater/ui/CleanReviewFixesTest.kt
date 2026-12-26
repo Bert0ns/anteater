@@ -292,6 +292,27 @@ class CleanReviewFixesTest {
         assertEquals(1, blurrySession.trashedCount)
     }
 
+    @Test
+    fun `a row still counts a file restored from Trash and put back by that restore's Undo`() {
+        val b1 = seedPhoto("b1.jpg", Category.BLURRY, 4000)
+        val model = model()
+        val blurry = Screen.Category(Category.BLURRY)
+        model.show(Category.BLURRY)
+        model.applyPage(setOf(b1.path), emptySet())
+        settle(model) { it.state.value.categorySessions[blurry]?.trashedCount == 1 }
+
+        model.openTrash()
+        settle(model) { it.state.value.trashed.size == 1 }
+        model.restoreTrashItems(model.state.value.trashed)
+        settle(model) { it.state.value.trashed.isEmpty() }
+        assertEquals(0, model.state.value.categorySessions.getValue(blurry).trashedCount)
+        model.undoRestore(model.state.value.lastRestore!!)
+        settle(model) { it.state.value.trashed.size == 1 }
+
+        assertEquals(1, model.state.value.categorySessions.getValue(blurry).trashedCount)
+        assertEquals(4000L, model.state.value.categorySessions.getValue(blurry).trashedBytes)
+    }
+
     // Point 11: Notification tap on open Fold must navigate to Compress even while Clean shows a Category.
     @Test
     @Config(qualifiers = "en-w750dp-h832dp-xhdpi")

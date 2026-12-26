@@ -1109,7 +1109,6 @@ class ReviewViewModel @JvmOverloads constructor(
 
     /** Updates Clean's trash summary and every saved category's live trashed count from [trashed]. */
     private fun ReviewState.withLiveTrashSummary(trashed: List<TrashedImage>): ReviewState {
-        val inTrash = trashed.associateBy { it.file.path }
         // By original and date: restored in the Trash page and put back by that restore's Undo, a file is in a new item.
         val byOriginal = trashed.associateBy { it.original to it.trashedAt }
         val sessionItems = trashedByCategory.values.flatten().mapNotNull { byOriginal[it.original to it.trashedAt] }
@@ -1125,7 +1124,7 @@ class ReviewViewModel @JvmOverloads constructor(
                 if (session.visit.isEmpty()) {
                     session.copy(trashedCount = 0, trashedBytes = 0)
                 } else {
-                    val live = session.visit.flatMap { it.items }.mapNotNull { inTrash[it.file.path] }.distinctBy { it.file.path }
+                    val live = session.visit.flatMap { it.items }.mapNotNull { byOriginal[it.original to it.trashedAt] }.distinctBy { it.file.path }
                     session.copy(trashedCount = live.size, trashedBytes = live.sumOf { it.original.size })
                 }
             }
