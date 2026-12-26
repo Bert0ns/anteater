@@ -402,7 +402,7 @@ private fun VideoBeforeAfterBox(state: CompressState, item: VideoPreviewItem, pl
                 afterLabel = after,
             )
         } else {
-            VideoCompareSlider(video, playback, zoom, line, Modifier.height(height).clip(MaterialTheme.shapes.medium), shaped = false)
+            VideoCompareSlider(video, playback, zoom, line, Modifier.height(height).clip(MaterialTheme.shapes.medium).background(LocalPalette.current.card), shaped = false)
             CornerLabels(before, after)
         }
         if (playback != null && playback.ready && !playback.failed) {
