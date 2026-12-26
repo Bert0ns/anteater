@@ -793,16 +793,13 @@ class ReviewViewModel @JvmOverloads constructor(
 
     fun back() {
         val from = state.value
-        // "Folders" and "Organize Downloads" opened from Storage go back to it, with its tab, and its files read again.
-        if (from.openedFromStorage && (from.screen is Screen.OrganizeDownloads || from.screen == Screen.StorageMap && from.storageMap.size <= 1)) {
-            queue { it.copy(screen = Screen.Storage, lastExclusion = null) }
-            reloadStorage()
-            return
-        }
         load { state ->
             when {
                 state.screen == Screen.StorageMap && state.storageMap.size > 1 ->
                     state.copy(storageMap = state.storageMap.dropLast(1))
+                // "Folders" and "Organize Downloads" opened from Storage go back to it, with its tab.
+                state.openedFromStorage && (state.screen == Screen.StorageMap || state.screen is Screen.OrganizeDownloads) ->
+                    state.copy(screen = Screen.Storage, lastExclusion = null, openedFromStorage = false)
                 // The map, the thresholds, the freed space, the licenses and the report open from Settings, and go back to it, as does Organize Downloads opened there.
                 state.screen == Screen.Thresholds || state.screen == Screen.StorageMap || state.screen == Screen.OrganizeDownloads(Destination.Settings) || state.screen == Screen.SpaceFreed || state.screen == Screen.Licenses || state.screen == Screen.Diagnostics -> state.copy(screen = Screen.Settings)
                 // The trash opens from the top bar of every destination, and goes back to it.
@@ -814,6 +811,8 @@ class ReviewViewModel @JvmOverloads constructor(
         // Settings comes back read again, as when it opens: a scan, an exclusion or a purge may have changed it meanwhile.
         val toSettings = from.screen == Screen.Thresholds || from.screen == Screen.OrganizeDownloads(Destination.Settings) || from.screen == Screen.SpaceFreed || (from.screen == Screen.StorageMap && from.storageMap.size <= 1) || from.screen == Screen.Licenses || from.screen == Screen.Diagnostics || from.screen == Screen.Trash(Destination.Settings)
         if (toSettings) showSettings(onlyIfOpen = true)
+        // The map and "Organize Downloads" move and exclude files. Reads them again if Back ends on Storage.
+        if (from.openedFromStorage) reloadStorage()
     }
 
     private fun showHome() = load { it.home() }

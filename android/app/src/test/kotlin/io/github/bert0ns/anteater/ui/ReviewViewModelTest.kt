@@ -1566,6 +1566,24 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `two quick Backs from a folder of the map opened from Storage end on Storage`() {
+        recordFile("/sdcard/Family/a.pdf", 10)
+        recordFile("/sdcard/b.zip", 20)
+        val model = onStorage(StorageTab.FILES, 2)
+        model.openStorageMap()
+        settle(model) { it.state.value.storageMap.size == 1 }
+        model.zoomStorageMap(model.state.value.storageMap.single().children.first())
+        settle(model) { it.state.value.storageMap.size == 2 }
+
+        model.refresh() // a change in flight, so both taps wait for it
+        model.back()
+        model.back()
+        settle(model) { it.state.value.screen != Screen.StorageMap }
+
+        assertEquals(Screen.Storage, model.state.value.screen)
+    }
+
+    @Test
     fun `Storage opens again unfiltered and with nothing selected, and Back from it returns to Clean`() {
         recordFile("/sdcard/a.pdf", 10)
         recordFile("/sdcard/b.zip", 20)
