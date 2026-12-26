@@ -33,6 +33,7 @@ import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
+import io.github.bert0ns.anteater.review.Decision
 import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.trash.AppTrash
@@ -467,7 +468,7 @@ class CleanReviewFixesTest {
         seedPhoto("b1.jpg", Category.BLURRY, 4000)
         Robolectric.buildActivity(MainActivity::class.java).use { controller ->
             controller.setup()
-            await("open Fold panel") { compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty() }
+            await("Trash row") { compose.onAllNodesWithText("Trash").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Trash").assertIsDisplayed().performClick()
             await("trash opened") { controller.get().model.state.value.screen is Screen.Trash }
         }
@@ -570,6 +571,43 @@ class CleanReviewFixesTest {
         model.show(Category.NEAR_DUPLICATE)
 
         assertEquals(setOf(c2.path), model.state.value.marked)
+    }
+
+    @Test
+    fun `an Undo dismissed or deleted for good from another page does not come back with its category`() {
+        val model = model()
+        fun trashOneKeepOne(category: Category): Decision {
+            val name = category.name.lowercase()
+            seedPhoto("${name}1.jpg", category, 4000)
+            val kept = seedPhoto("${name}2.jpg", category, 4000)
+            model.show(category)
+            model.toggle(kept)
+            settle(model) { kept.path !in it.state.value.marked }
+            val marked = model.state.value.marked
+            model.applyPage(marked, setOf(kept.path))
+            settle(model) { it.state.value.lastDecision != null }
+            model.selectDestination(Destination.Compress)
+            settle(model) { it.state.value.screen == Screen.Compress }
+            return model.state.value.lastDecision!!
+        }
+        fun returnTo(category: Category) {
+            model.selectDestination(Destination.Clean)
+            settle(model) { it.state.value.screen == Screen.Category(category) }
+        }
+
+        model.dismissUndo(trashOneKeepOne(Category.BLURRY))
+        settle(model) { it.state.value.lastDecision == null }
+        returnTo(Category.BLURRY)
+
+        assertNull(model.state.value.lastDecision)
+
+        model.askFreeNow(trashOneKeepOne(Category.SCREENSHOT))
+        settle(model) { it.state.value.freeNow != null }
+        model.confirmFreeNow()
+        settle(model) { it.state.value.freeNow == null }
+        returnTo(Category.SCREENSHOT)
+
+        assertNull(model.state.value.lastDecision)
     }
 
     @Test

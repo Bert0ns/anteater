@@ -1506,9 +1506,8 @@ class ReviewViewModel @JvmOverloads constructor(
         val asked = state.freeNow ?: return@load state
         review.purgeItems(asked.items)
         val trashed = review.trashed()
-        val updated = state.copy(
+        val updated = state.withoutUndo(asked.decision).copy(
             freeNow = null,
-            lastDecision = state.lastDecision.takeUnless { it == asked.decision },
             selected = state.selected - asked.items.map { it.file.path }.toSet(),
         ).withLiveTrashSummary(trashed)
         if (state.screen == Screen.Storage) storagePage.reload()
@@ -1516,7 +1515,13 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /** Dismisses [decision], the one the snackbar shows, and only while it is still the last one: a late dismiss must not drop the Undo of the next apply. */
-    fun dismissUndo(decision: Decision) = queue { if (it.lastDecision == decision) it.copy(lastDecision = null) else it }
+    fun dismissUndo(decision: Decision) = queue { it.withoutUndo(decision) }
+
+    /** The Undo of [decision] is gone, dismissed or deleted for good: no saved category brings it back. */
+    private fun ReviewState.withoutUndo(decision: Decision) = copy(
+        lastDecision = lastDecision.takeUnless { it == decision },
+        categorySessions = categorySessions.mapValues { (_, session) -> if (session.lastDecision == decision) session.copy(lastDecision = null) else session },
+    )
 
     /** Dismisses [images], the ones the snackbar shows, and only while they are still the last. */
     fun dismissStayedInTrash(images: List<MediaRef>) = queue { if (it.stayedInTrash == images) it.copy(stayedInTrash = emptyList(), stayedElsewhere = emptyList()) else it }
