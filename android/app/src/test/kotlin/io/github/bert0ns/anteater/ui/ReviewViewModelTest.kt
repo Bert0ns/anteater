@@ -110,6 +110,16 @@ class ReviewViewModelTest {
 
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
+        // Reopening within the same process keeps skips and page (#723).
+        model.open(Category.BLURRY)
+        settle(model) { paths(it) == listOf("/sdcard/b.jpg") }
+        assertEquals(1, model.state.value.remaining)
+
+        // Leaving the end page clears the category's session so skipped candidates return on reopen.
+        model.skip(shownIds(model))
+        settle(model) { it.state.value.end != null }
+        model.leaveEnd(CleanTab.PHOTOS)
+        settle(model) { it.state.value.screen == Screen.Home }
         model.open(Category.BLURRY)
         settle(model) { paths(it).size == PAGE_SIZE }
         assertEquals(PAGE_SIZE + 1, model.state.value.remaining)
@@ -157,9 +167,10 @@ class ReviewViewModelTest {
 
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
+        // Reopening preserves the page and skipped groups (#723).
         model.open(Category.BLURRY)
-        settle(model) { paths(it).size == PAGE_SIZE }
-        assertEquals(listOf(1, 3, all), position())
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) && !it.state.value.loading }
+        assertEquals(listOf(2, 3, all), position())
     }
 
     @Test
@@ -2752,6 +2763,145 @@ class ReviewViewModelTest {
 
         assertEquals(2, model.state.value.trashed.size)
         assertEquals(setOf(keep.file.path), model.state.value.selected)
+    }
+
+    @Test
+    fun `leaving a review for another destination or category and returning keeps marks, page, skips, scroll and Undo`() {
+        repeat(PAGE_SIZE) { blurry("/sdcard/b$it.jpg", 0.9f) }
+        blurry("/sdcard/b_next.jpg", 0.5f)
+        blurry("/sdcard/b_next2.jpg", 0.4f)
+        runBlocking {
+            val s = MediaRef("/sdcard/s0.jpg", 5000, 1L)
+            app.index.recordAll(listOf(s))
+            app.index.setSignals(s.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.95f)))
+        }
+        val model = ReviewViewModel(app, Review(app.index, RecordingTrash()))
+
+        model.open(Category.BLURRY)
+        settle(model) { paths(it).size == PAGE_SIZE }
+        model.skip(shownIds(model))
+        settle(model) { paths(it) == listOf("/sdcard/b_next.jpg", "/sdcard/b_next2.jpg") }
+        model.toggle(MediaRef("/sdcard/b_next.jpg", 1000, 1L))
+        model.saveCategoryScroll(5)
+        settle(model) { "/sdcard/b_next.jpg" !in it.state.value.marked && it.state.value.categoryScrollIndex == 5 }
+
+        // Move to another category, then to Settings, then back to Clean and Blurry.
+        model.open(Category.SCREENSHOT)
+        settle(model) { it.state.value.screen == Screen.Category(Category.SCREENSHOT) }
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.state.value.screen == Screen.Settings }
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.state.value.screen == Screen.Category(Category.SCREENSHOT) }
+
+        model.open(Category.BLURRY)
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) && !it.state.value.loading }
+        assertEquals(listOf("/sdcard/b_next.jpg", "/sdcard/b_next2.jpg"), paths(model))
+        assertEquals(setOf("/sdcard/b_next2.jpg"), model.state.value.marked)
+        assertEquals(2, model.state.value.pageNumber)
+        assertEquals(5, model.state.value.categoryScrollIndex)
+        assertEquals(PAGE_SIZE, model.state.value.skipped.size)
+    }
+
+    @Test
+    fun `returning to a saved category drops files that disappeared or were trashed elsewhere`() {
+        blurry("/sdcard/a.jpg", 0.9f)
+        blurry("/sdcard/b.jpg", 0.8f)
+        blurry("/sdcard/c.jpg", 0.7f)
+        val model = ReviewViewModel(app, Review(app.index, RecordingTrash()))
+
+        model.open(Category.BLURRY)
+        settle(model) { paths(it).size == 3 }
+        // Keep b.jpg, leave a.jpg and c.jpg marked.
+        model.toggle(MediaRef("/sdcard/b.jpg", 1000, 1L))
+        settle(model) { it.state.value.marked == setOf("/sdcard/a.jpg", "/sdcard/c.jpg") }
+
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.state.value.screen == Screen.Settings }
+
+        // While away, a.jpg is trashed elsewhere and c.jpg disappears from the index.
+        runBlocking {
+            app.index.setReviewState("/sdcard/a.jpg", ReviewState.TRASHED)
+            app.index.forget(listOf("/sdcard/c.jpg"))
+        }
+
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) && !it.state.value.loading }
+        assertEquals(listOf("/sdcard/b.jpg"), paths(model))
+        assertEquals(emptySet<String>(), model.state.value.marked)
+        assertEquals(1, model.state.value.categoryLeft)
+    }
+
+    @Test
+    fun `category Undo restores only that visit's files even after switching categories in the middle`() {
+        val dir = folder.newFolder("DCIM", "UndoIsolation")
+        val bFile = File(dir, "b1.jpg").apply { writeBytes(ByteArray(1000) { 1 }) }
+        val sFile = File(dir, "s1.jpg").apply { writeBytes(ByteArray(2000) { 2 }) }
+        val bRef = bFile.toMediaRef()
+        val sRef = sFile.toMediaRef()
+        runBlocking {
+            app.index.recordAll(listOf(bRef, sRef))
+            app.index.setSignals(bRef.path, "blur", 1, listOf(Signal("blur", 1, Category.BLURRY, 0.9f)))
+            app.index.setSignals(sRef.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.95f)))
+        }
+        val trash = AppTrash({ listOf(folder.root) })
+        val model = ReviewViewModel(app, Review(app.index, trash))
+
+        // Trash Blurry completely -> reaches its end page.
+        model.open(Category.BLURRY)
+        settle(model) { paths(it) == listOf(bRef.path) }
+        applyShown(model)
+        settle(model) { it.state.value.end != null }
+
+        // Switch to Screenshot and trash it too.
+        model.open(Category.SCREENSHOT)
+        settle(model) { paths(it) == listOf(sRef.path) }
+        applyShown(model)
+        settle(model) { it.state.value.end != null }
+
+        // Switch back to finished Blurry and Undo Blurry's visit.
+        model.open(Category.BLURRY)
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) && it.state.value.end != null }
+        model.undoCategory(model.state.value.pageTurn)
+        settle(model) { it.state.value.end == null && paths(it) == listOf(bRef.path) }
+
+        // Blurry is restored; Screenshot stays in the trash.
+        assertTrue(bFile.exists())
+        assertFalse(sFile.exists())
+        runBlocking {
+            assertEquals(ReviewState.UNREVIEWED, app.index.reviewState(bRef.path))
+            assertEquals(ReviewState.TRASHED, app.index.reviewState(sRef.path))
+            assertEquals(listOf(sRef.path), trash.trashed().map { it.original.path })
+        }
+    }
+
+    @Test
+    fun `clean row order stays stable during a scan and re-sorts heaviest first after`() {
+        runBlocking {
+            val b = MediaRef("/sdcard/b1.jpg", 5_000, 1L)
+            val s = MediaRef("/sdcard/s1.jpg", 2_000, 1L)
+            app.index.recordAll(listOf(b, s))
+            app.index.setSignals(b.path, "blur", 1, listOf(Signal("blur", 1, Category.BLURRY, 0.9f)))
+            app.index.setSignals(s.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.9f)))
+        }
+        val model = ReviewViewModel(app)
+        model.refresh(scanning = true)
+        settle(model) { it.state.value.cleanCategoriesFor(CleanTab.PHOTOS).size == 2 }
+        assertEquals(listOf(Category.BLURRY, Category.SCREENSHOT), model.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
+
+        // Screenshot grows heavier mid-scan: row order stays stable while scanning.
+        runBlocking {
+            val big = MediaRef("/sdcard/s2.jpg", 50_000, 2L)
+            app.index.recordAll(listOf(big))
+            app.index.setSignals(big.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.9f)))
+        }
+        model.refresh(scanning = true)
+        settle(model) { it.state.value.freeableBytes == 57_000L }
+        assertEquals(listOf(Category.BLURRY, Category.SCREENSHOT), model.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
+
+        // Once the scan finishes, rows sort heaviest first.
+        model.refresh(scanning = false)
+        settle(model) { it.state.value.stableCategoryOrder.isEmpty() }
+        assertEquals(listOf(Category.SCREENSHOT, Category.BLURRY), model.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
     }
 }
 

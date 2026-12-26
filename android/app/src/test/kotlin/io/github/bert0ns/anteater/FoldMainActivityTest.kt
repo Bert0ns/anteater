@@ -129,23 +129,34 @@ class FoldMainActivityTest {
 
     @Test
     @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
-    fun `on open Fold, a review page hides destinations in the bottom bar while keeping page actions`() {
+    fun `on open Fold, destinations stay beside a review page and leaving and returning loses nothing`() {
         seedBlurry(6)
         Robolectric.buildActivity(MainActivity::class.java).use { controller ->
             controller.setup()
-            await("home categories") { compose.onAllNodesWithText("Blurry").fetchSemanticsNodes().isNotEmpty() }
-            assertEquals(3, compose.onAllNodesWithTag("foldDestination").fetchSemanticsNodes().size)
-
-            compose.onNodeWithText("Blurry").performClick()
-            await("review page") {
-                controller.get().model.state.value.screen is Screen.Category &&
-                    compose.onAllNodesWithText("Skip").fetchSemanticsNodes().isNotEmpty()
+            val activity = controller.get()
+            await("open Fold review page") {
+                activity.model.state.value.screen is Screen.Category &&
+                    compose.onAllNodesWithText("Trash 6, keep 0").fetchSemanticsNodes().isNotEmpty()
             }
 
-            // Destinations stay hidden on coversNavigation pages until #723/#724 preserve per-category state.
-            assertEquals(0, compose.onAllNodesWithTag("foldDestination").fetchSemanticsNodes().size)
+            // Destinations stay visible beside Clean's review pages on the open Fold (#723).
+            assertEquals(3, compose.onAllNodesWithTag("foldDestination").fetchSemanticsNodes().size)
             compose.onNodeWithText("Skip").assertIsDisplayed()
             compose.onNodeWithText("Trash 6, keep 0").assertIsDisplayed()
+
+            // Change a mark, switch to Settings and back to Clean: marks and page are preserved.
+            compose.onAllNodesWithContentDescription("Marked for the trash", substring = true)[0].performClick()
+            await("mark changed") { compose.onAllNodesWithText("Trash 5, keep 1").fetchSemanticsNodes().isNotEmpty() }
+
+            compose.onNodeWithText("Settings").performClick()
+            await("settings open") { activity.model.state.value.screen == Screen.Settings }
+
+            compose.onNodeWithText("Clean").performClick()
+            await("back to review page") {
+                activity.model.state.value.screen is Screen.Category &&
+                    compose.onAllNodesWithText("Trash 5, keep 1").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Trash 5, keep 1").assertIsDisplayed()
         }
     }
 
@@ -428,6 +439,36 @@ class FoldMainActivityTest {
             compose.onNodeWithTag("fullSize").assertIsDisplayed()
             changeSize(controller, 411, 960)
             compose.onNodeWithTag("fullSize").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `closing the Fold from an untouched category returns to Clean list, and folding the panel keeps the scan sheet reachable`() {
+        seedBlurry(4)
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val activity = controller.get()
+            await("open Fold auto-selected category") {
+                activity.model.state.value.screen == Screen.Category(Category.BLURRY) &&
+                    compose.onAllNodesWithText("Trash 4, keep 0").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Fold the panel, open the type menu, and open the Scan sheet from it.
+            compose.onNodeWithTag("foldToggle").performClick()
+            await("panel folded") { activity.model.state.value.panelFolded }
+            compose.onNodeWithTag("foldTypeCell").performClick()
+            await("type menu open") { compose.onAllNodesWithText("Scan").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Scan").performClick()
+            await("scan sheet open") { compose.onAllNodesWithTag("scanSheet").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Photos, audio and files").assertIsDisplayed()
+
+            // Close the Fold without touching the category: returns to the Clean list and keeps the open Scan sheet.
+            changeSize(controller, 411, 960)
+            await("back to Clean list") {
+                activity.model.state.value.screen == Screen.Home
+            }
+            compose.onNodeWithTag("scanSheet").assertIsDisplayed()
         }
     }
 }
