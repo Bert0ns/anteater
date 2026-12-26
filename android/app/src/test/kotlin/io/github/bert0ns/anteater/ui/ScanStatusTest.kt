@@ -153,7 +153,7 @@ class ScanStatusTest {
 
         compose.onNodeWithText("Scan videos").assertDoesNotExist()
         compose.onNodeWithText("Analyzing the images, stage 3 of 5").assertExists()
-        compose.onNodeWithText("12 / 100").assertExists()
+        compose.onNodeWithText("12 of 100", substring = true).assertExists()
         compose.onNodeWithText("Stop scanning").assertExists()
     }
 
@@ -191,13 +191,13 @@ class ScanStatusTest {
         progress = ScanProgress(VIDEO_METADATA_STEP, 40, 1_400, kind = ScanKind.VIDEOS)
 
         compose.onNodeWithText("Reading the videos, stage 2 of 4").assertExists()
-        compose.onNodeWithText("40 / 1,400").assertExists()
+        compose.onNodeWithText("40 of 1,400", substring = true).assertExists()
         compose.onNodeWithText("Stop scanning").assertExists()
 
         progress = ScanProgress(VIDEO_FRAMES_STEP, 3, 1_400, kind = ScanKind.VIDEOS)
 
         compose.onNodeWithText("Looking at the frames, stage 3 of 4").assertExists()
-        compose.onNodeWithText("3 / 1,400").assertExists()
+        compose.onNodeWithText("3 of 1,400", substring = true).assertExists()
     }
 
     @Test
@@ -291,13 +291,13 @@ class ScanStatusTest {
             }
         }
 
-        compose.onNodeWithText("About 12 min left in this step", substring = true).assertExists()
+        compose.onNodeWithText("about 12 min for this step", substring = true).assertExists()
 
         progress = ScanProgress("embedded_detectors", 12, 100, leftMs = 95 * 60_000L)
-        compose.onNodeWithText("About 1 h 35 min left in this step", substring = true).assertExists()
+        compose.onNodeWithText("about 1 h 35 min for this step", substring = true).assertExists()
 
         progress = ScanProgress("detectors", 99, 100, leftMs = 59_000)
-        compose.onNodeWithText("Less than a minute left in this step", substring = true).assertExists()
+        compose.onNodeWithText("< 1 min for this step", substring = true).assertExists()
 
         progress = ScanProgress("detectors", 1, 100)
         compose.onNodeWithText("left", substring = true).assertDoesNotExist()

@@ -609,7 +609,7 @@ private fun CleanPhoneTopBar(
                 bottomLine = when {
                     progress.waiting -> stringResource(R.string.scan_starting)
                     progress.total > 0 -> listOfNotNull(
-                        "${numberFormat.format(progress.done)} / ${numberFormat.format(progress.total)}",
+                        stringResource(R.string.scan_count_of, numberFormat.format(progress.done), numberFormat.format(progress.total)),
                         progress.leftMs?.let { formatShortTimeLeft(resources, it) },
                     ).joinToString(", ")
                     else -> stringResource(R.string.scan_progress_open, progress.done)

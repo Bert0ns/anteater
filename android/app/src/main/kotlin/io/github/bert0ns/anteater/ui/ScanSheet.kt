@@ -547,10 +547,9 @@ private fun RunningScanCard(progress: ScanProgress, heat: Heat?, onStop: () -> U
                 color = palette.text,
                 trackColor = palette.track,
             )
-            val countText = "${numberFormat.format(progress.done)} / ${numberFormat.format(progress.total)}"
-            val leftText = progress.leftMs?.let { Indexing.timeLeft(resources, it) }
+            val countText = stringResource(R.string.scan_count_of, numberFormat.format(progress.done), numberFormat.format(progress.total))
             Text(
-                listOfNotNull(countText, leftText).joinToString(", "),
+                progress.leftMs?.let { stringResource(R.string.scan_sheet_count_left, countText, formatShortTimeLeft(resources, it)) } ?: countText,
                 style = MaterialTheme.typography.bodyMedium,
             )
         } else {
