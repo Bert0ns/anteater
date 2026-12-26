@@ -1371,7 +1371,10 @@ class ReviewViewModelTest {
     }
 
     /** A file that exists, for a group of copies: a best copy that is not on the phone has nothing suggested beside it. */
-    private fun onPhone(name: String): String = File(folder.root, name).apply { parentFile!!.mkdirs(); createNewFile() }.path
+    private fun onPhone(name: String): String = File(folder.root, name).apply {
+        parentFile!!.mkdirs()
+        createNewFile()
+    }.path
 
     private fun duplicateClips(best: String, copy: String) = runBlocking {
         for ((path, role) in listOf(best to Role.BEST, copy to Role.INFERIOR)) {

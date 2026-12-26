@@ -1359,6 +1359,7 @@ class ReviewViewModel @JvmOverloads constructor(
             if (granted) {
                 // In turn with the reads of Storage, so one that started before the change cannot put the old heart back.
                 queue {
+                    changeCount++ // a read of Clean's figures that is running has the old heart
                     storagePage.setFavorite(image.path, favorite)
                     it.copy(page = it.page.withFavorite(image.path, favorite), videos = it.videos.map { item -> if (item.video.path == image.path) item.copy(isFavorite = favorite) else item })
                 }
@@ -1506,6 +1507,10 @@ class ReviewViewModel @JvmOverloads constructor(
             return@load undone.afterShareChange()
         }
         if (state.screen == Screen.Storage) return@load undone.also { storagePage.reload() }
+        if (state.screen is Screen.Trash) {
+            val trashed = review.trashed()
+            return@load undone.withTrashed(trashed).withLiveTrashSummary(trashFigures(trashed))
+        }
         val category = (state.screen as? Screen.Category)?.category
         if (category == null) {
             refreshPanelInBackground()

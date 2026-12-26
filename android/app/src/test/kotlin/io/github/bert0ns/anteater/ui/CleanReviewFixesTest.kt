@@ -30,6 +30,7 @@ import io.github.bert0ns.anteater.Permissions
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
@@ -41,6 +42,7 @@ import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.ExpiredPurge
 import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.trash.TrashedImage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -886,5 +888,61 @@ class CleanReviewFixesTest {
 
         assertTrue(model.state.value.copiesGone)
         assertTrue(File(c1.path).exists() && File(c2.path).exists())
+    }
+
+    @Test
+    fun `Undo on the Trash page reads its list again`() {
+        val b1 = seedPhoto("b1.jpg", Category.BLURRY, 4000)
+        val model = model()
+        model.show(Category.BLURRY)
+        model.applyPage(setOf(b1.path), emptySet())
+        settle(model) { it.state.value.lastDecision != null }
+        model.openTrash()
+        settle(model) { it.state.value.trashed.size == 1 }
+
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { it.state.value.lastDecision == null }
+
+        assertEquals(emptyList<TrashedImage>(), model.state.value.trashed)
+    }
+
+    @Test
+    fun `a heart given while Clean's figures are being read stays`() {
+        seedPhoto("b1.jpg", Category.BLURRY, 4000)
+        val video = File(folder.root, "clip.mp4").apply { writeBytes(ByteArray(10)) }.toMediaRef(MediaType.VIDEO)
+        runBlocking { app.index.record(video) }
+        val favorites = mutableSetOf<String>()
+        var gate: CompletableDeferred<Unit>? = null
+        var waiting = false
+        val appTrash = AppTrash({ listOf(folder.root) })
+        // The panel's read ends with the trash: held there, it has read the videos without the heart.
+        val trash = object : Trash by appTrash {
+            override suspend fun trashed(): List<TrashedImage> {
+                gate?.let {
+                    waiting = true
+                    it.await()
+                }
+                return appTrash.trashed()
+            }
+        }
+        val model = ReviewViewModel(app, Review(app.index, trash, favorites = { favorites.toSet() })) { path, _ -> favorites.add(path) }
+        model.refresh()
+        settle(model) { it.state.value.videos.size == 1 }
+        model.show(Category.BLURRY)
+
+        val held = CompletableDeferred<Unit>()
+        gate = held
+        model.refresh() // with a category open, read outside the lock
+        await("the read waits") { waiting }
+        gate = null
+        model.setFavorite(video, true)
+        await("the heart") { model.state.value.videos.single().isFavorite }
+        held.complete(Unit)
+        repeat(50) {
+            Thread.sleep(10)
+            settle(model) { true }
+        }
+
+        assertTrue(model.state.value.videos.single().isFavorite)
     }
 }

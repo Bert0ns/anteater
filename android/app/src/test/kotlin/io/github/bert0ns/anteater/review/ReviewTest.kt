@@ -745,6 +745,19 @@ class ReviewTest {
     }
 
     @Test
+    fun `undo does not say an image already restored from the trash stayed there`() = test {
+        val bad = image("bad.jpg", blurry(0.9f))
+        val worse = image("worse.jpg", blurry(0.95f))
+        val decision = apply(listOf(bad, worse), emptyList())
+        restore(listOf(bad))
+
+        assertEquals(emptyList<MediaRef>(), undo(decision))
+
+        assertTrue(File(bad.path).exists() && File(worse.path).exists())
+        assertEquals(ReviewState.KEPT, index.reviewState(bad.path)) // as the trash page left it
+    }
+
+    @Test
     fun `restoring from the trash keeps the image`() = test {
         val image = image("a.jpg", blurry(0.9f))
         apply(listOf(image), emptyList())
