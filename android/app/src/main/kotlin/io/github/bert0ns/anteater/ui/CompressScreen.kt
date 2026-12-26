@@ -668,7 +668,7 @@ private fun FrameRateCap.title() = stringResource(R.string.compress_frame_rate_f
 
 /**
  * The Videos tab: the two caps, and the videos worth compressing under them, largest first, in the tiles and the full size
- * view of "Largest videos" (§8): every tile moves, and a long press opens the video full size, where it plays.
+ * view of the videos of Storage (§8): every tile moves, and a long press opens the video full size, where it plays.
  */
 @Composable
 private fun VideosPicker(state: CompressState, actions: VideoActions, grid: LazyGridState, loops: LoopPlayers, modifier: Modifier) {
@@ -680,7 +680,7 @@ private fun VideosPicker(state: CompressState, actions: VideoActions, grid: Lazy
         shown.map { VideoItem(MediaRef(it.path, it.size, it.mtimeNs, MediaType.VIDEO), it.durationMs, unreadable = false, isFavorite = it.path in state.favorites, pixels = it.width.toLong() * it.height) }
     }
     var fullSize by remember { mutableStateOf<VideoItem?>(null) }
-    // Every video moves, looping its first seconds, as in "Largest videos": these are large videos too.
+    // Every video moves, looping its first seconds, as on Storage: these are large videos too.
     val movers = remember(items) { items.map { Mover(it.video, it.pixels, it.durationMs, LONG_LOOP_MS) } }
     // The summary covers the grid as the full size view does, so nothing plays or decodes behind it.
     val motion = rememberTileMotion(grid, movers, fullSize != null || state.videoSummary, rememberCanPlay(true), loops)

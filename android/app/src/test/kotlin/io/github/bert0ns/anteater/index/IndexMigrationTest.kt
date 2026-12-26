@@ -23,7 +23,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
-import java.time.DayOfWeek
 
 private const val NAME = "migration-test.sqlite"
 
@@ -325,7 +324,7 @@ class IndexMigrationTest {
         }
 
         ImageIndex.open(context, NAME).use {
-            runBlocking { assertEquals(listOf("/Music/song.mp3"), it.largestAudio(null, null, DayOfWeek.MONDAY, null, 50).map { audio -> audio.ref.path }) }
+            runBlocking { assertEquals(listOf("/Music/song.mp3"), it.storageItems().map { item -> item.file.path }) }
         }
         context.openOrCreateDatabase(NAME, Context.MODE_PRIVATE, null).use {
             it.rawQuery("SELECT name FROM sqlite_master WHERE name = 'images_by_size'", null).use { cursor -> assertEquals(1, cursor.count) }

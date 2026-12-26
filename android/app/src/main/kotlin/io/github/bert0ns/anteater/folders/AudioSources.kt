@@ -1,8 +1,8 @@
-// Where an audio file came from, by its folder and name (docs/design.md §6.8). Written as SQL, so "Largest audio" can filter and page
+// Where an audio file came from, by its folder and name (docs/design.md §6.8). Written as SQL, so the index can filter and count
 // in the index without storing a signal. Android only.
 package io.github.bert0ns.anteater.folders
 
-/** The source chips of "Largest audio". */
+/** The sources the audio of Storage can be filtered by. */
 enum class AudioSource { VOICE_NOTES, CHAT, OTHER }
 
 /** The folders WhatsApp and WhatsApp Business record voice notes in, lowercase. */

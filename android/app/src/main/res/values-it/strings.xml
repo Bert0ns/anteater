@@ -422,15 +422,11 @@
         <item quantity="other">%d video non ancora analizzati</item>
         <item quantity="many">%d di video non ancora analizzati</item>
     </plurals>
-    <string name="videos_none_left">Non ci sono altri video da rivedere.</string>
     <!-- The Files tab of Clean and "Largest files" (docs/design.md §6.7, §8). -->
     <string name="files_largest">File più grandi</string>
     <string name="files_after_scan">I file compaiono dopo la prossima scansione.</string>
-    <string name="files_none_left">Non ci sono altri file da rivedere.</string>
-    <string name="files_hint">Tocca un file per selezionarlo, tienilo premuto per vederlo a schermo intero. Nessun file è selezionato in anticipo.</string>
     <string name="audio_largest">Audio più grandi</string>
     <string name="audio_after_scan">L\'audio compare dopo la prossima scansione.</string>
-    <string name="audio_none_left">Non c\'è altro audio da rivedere.</string>
     <string name="audio_source_voice_notes">Messaggi vocali</string>
     <string name="audio_source_chat">Audio delle chat</string>
     <string name="audio_order_size">Prima i più grandi</string>
@@ -443,11 +439,6 @@
     <string name="open_with_failed">Impossibile aprire questo file</string>
     <string name="file_pdf_page">Pagina %1$d di %2$d</string>
     <string name="file_text_cut">Viene mostrato solo l\'inizio del file</string>
-    <plurals name="files_trash">
-        <item quantity="one">Cestina %1$d file, %2$s</item>
-        <item quantity="other">Cestina %1$d file, %2$s</item>
-        <item quantity="many">Cestina %1$d di file, %2$s</item>
-    </plurals>
     <string name="file_kind_all">Tutti</string>
     <string name="file_kind_document">Documenti</string>
     <string name="file_kind_archive">Archivi</string>
@@ -457,13 +448,6 @@
     <string name="videos_category_needs_scan">Richiede Scansiona i video</string>
     <string name="review_done_videos">Non ci sono altri video da controllare. Quelli saltati tornano quando riapri questa categoria.</string>
     <string name="review_done_files">Non ci sono altri file da rivedere. Quelli saltati tornano quando riapri questa categoria.</string>
-    <string name="videos_hint">Tocca un video per selezionarlo, tienilo premuto per vederlo a schermo intero. Nessun video è selezionato in anticipo.</string>
-    <plurals name="videos_trash">
-        <item quantity="one">Cestina %1$d video, %2$s</item>
-        <item quantity="other">Cestina %1$d video, %2$s</item>
-        <item quantity="many">Cestina %1$d di video, %2$s</item>
-    </plurals>
-    <string name="videos_keep">Tieni</string>
     <string name="video_tile_selected">Selezionato</string>
     <string name="video_tile_not_selected">Non selezionato</string>
     <plurals name="videos_summary_title">
@@ -1310,7 +1294,6 @@
     </plurals>
     <string name="storage_kind_photo">Foto</string>
     <string name="storage_kind_video">Video</string>
-    <string name="storage_not_selected">Non selezionato</string>
     <string name="storage_compressed">Compressa</string>
     <string name="storage_compressed_other">Compresso</string>
     <string name="storage_kept_photo">Tenuta</string>

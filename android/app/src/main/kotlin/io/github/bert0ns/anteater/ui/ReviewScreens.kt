@@ -426,7 +426,7 @@ fun CategoryScreen(
     onReviewAgain: () -> Unit = {},
 ) {
     val videos = mediaType == MediaType.VIDEO
-    // Files have no picture: rows and a full size view as in "Largest files".
+    // Files have no picture: rows and a full size view as on Storage.
     val files = mediaType !in PHOTOS_AND_VIDEOS
     // Audio rows play in the list's one player, with the mini-player above the buttons (#624).
     val playback = if (mediaType == MediaType.AUDIO) rememberAudioPlayback(advance = true) else null
@@ -741,7 +741,7 @@ fun CategoryScreen(
     }
 }
 
-/** The files of a file category at full size, as "Largest files" opens them, with the reasons each was flagged. [audio] plays them in [AudioFullSize]. */
+/** The files of a file category at full size, as Storage opens them, with the reasons each was flagged. [audio] plays them in [AudioFullSize]. */
 @Composable
 private fun FileCategoryFullSize(
     items: List<ReviewItem>,
@@ -830,7 +830,7 @@ private fun FullSize(
             if (video) {
                 val file = File(current.image.path)
                 val key = "${current.image.path}|${current.image.size}|${current.image.mtimeNs}"
-                // The index's length when it has one, as in "Largest videos"; else the retriever's, unless the file cannot be read.
+                // The index's length when it has one, as on Storage; else the retriever's, unless the file cannot be read.
                 val length = current.durationMs ?: if (current.unreadable) null else rememberLengthMillis(file, key)
                 VideoControls(playback, file, "Review.fullSize", length, current.unreadable)
                 Text(videoDetails(current.image.size, length?.let(::formatLength)), color = Color.White, style = MaterialTheme.typography.bodyMedium)

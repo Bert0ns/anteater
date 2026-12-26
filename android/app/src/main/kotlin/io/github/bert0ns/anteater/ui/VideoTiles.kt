@@ -1,4 +1,4 @@
-// What a video's tile shows, on the trash screen, on "Largest videos" and in the review (docs/design.md §8, §9): a frame, the length and the size, and a clip playing or a slideshow of its frames.
+// What a video's tile shows, on the trash screen, on Storage and in the review (docs/design.md §8, §9): a frame, the length and the size, and a clip playing or a slideshow of its frames.
 package io.github.bert0ns.anteater.ui
 
 import android.content.Context

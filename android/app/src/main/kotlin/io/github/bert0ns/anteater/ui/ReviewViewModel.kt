@@ -123,7 +123,7 @@ data class ReviewState(
     val indexEmpty: Boolean = false,
     /** The tab of Clean the home shows, the one used last. */
     val cleanTab: CleanTab = CleanTab.PHOTOS,
-    /** "Largest videos": every video not reviewed, largest first. Read with the home and again when the page opens. */
+    /** Every video not reviewed, largest first, for the Videos tab. Read with the home. */
     val videos: List<VideoItem> = emptyList(),
     /** The categories with a video detector and their figures, the rows of the Videos tab. */
     val videoCategories: List<CategorySummary> = emptyList(),
@@ -135,7 +135,7 @@ data class ReviewState(
     val videosWaiting: Int = 0,
     /** Paths of the videos selected on "Largest videos". Nothing is selected for the user. */
     /**
-     * What "Largest files" holds by kind. Read when the Files tab shows and after a scan or a change on it, never by the
+     * What the Files tab counts, by kind. Read when the Files tab shows and after a scan or a change on it, never by the
      * reload of the other tabs, which do not read file rows (#597 decision 8).
      */
     val fileSummary: Map<FileKind, FileCount> = emptyMap(),
@@ -143,7 +143,7 @@ data class ReviewState(
     val fileCategories: List<CategorySummary> = emptyList(),
     /** The index holds a file, reviewed or not: before that, the Files tab says files appear after the next scan. */
     val filesIndexed: Boolean = false,
-    /** What "Largest audio" holds by source, read as [fileSummary] is, for the Audio tab. */
+    /** What the Audio tab counts, by source, read as [fileSummary] is, for the Audio tab. */
     val audioSummary: Map<AudioSource, FileCount> = emptyMap(),
     /** The categories of the Audio tab, read with [audioSummary]. */
     val audioCategories: List<CategorySummary> = emptyList(),
@@ -736,7 +736,7 @@ class ReviewViewModel @JvmOverloads constructor(
         it.withThresholds()
     }
 
-    /** "Largest videos" read again, with whether the index holds any video at all and how many wait for "Scan videos". The selection keeps the videos still listed. */
+    /** The videos of the Videos tab read again, with whether the index holds any video at all and how many wait for "Scan videos". The selection keeps the videos still listed. */
     private suspend fun ReviewState.withVideos(): ReviewState {
         val videos = review.largestVideos()
         return copy(videoScanRan = withContext(Dispatchers.IO) { app.videoScans.ran }, videos = videos, videosIndexed = videos.isNotEmpty() || app.index.hasVideos(), videosWaiting = app.index.videosWaiting())
@@ -846,7 +846,7 @@ class ReviewViewModel @JvmOverloads constructor(
 
     /**
      * Makes [image], a photo or a video, a gallery favourite, or takes the mark off, once the user agreed to the system dialog.
-     * One marked for the trash on a page, or selected on "Largest videos", is left alone, as the screen offers no heart for it:
+     * One marked for the trash on a page, or selected on Storage, is left alone, as the screen offers no heart for it:
      * the marks of the screen that shows count, not those another screen left behind. The page or the list on screen is not
      * read again: it keeps its items and marks, and only the heart changes. A ranking built later reads the favourites again by itself.
      */

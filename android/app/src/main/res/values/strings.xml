@@ -361,16 +361,12 @@
         <item quantity="one">%d video not analysed yet</item>
         <item quantity="other">%d videos not analysed yet</item>
     </plurals>
-    <string name="videos_none_left">No more videos to review.</string>
     <!-- The Files tab of Clean and "Largest files" (docs/design.md §6.7, §8). -->
     <string name="files_largest">Largest files</string>
     <string name="files_after_scan">Files appear after the next scan.</string>
-    <string name="files_none_left">No more files to review.</string>
-    <string name="files_hint">Tap a file to select it, hold to see full size. Nothing is selected for you.</string>
     <!-- The Audio tab of Clean and "Largest audio" (docs/design.md §6.8, §8). -->
     <string name="audio_largest">Largest audio</string>
     <string name="audio_after_scan">Audio appears after the next scan.</string>
-    <string name="audio_none_left">No more audio to review.</string>
     <string name="audio_source_voice_notes">Voice notes</string>
     <string name="audio_source_chat">Chat audio</string>
     <string name="audio_order_size">Largest first</string>
@@ -382,10 +378,6 @@
     <string name="open_with_failed">Can\'t open this file</string>
     <string name="file_pdf_page">Page %1$d of %2$d</string>
     <string name="file_text_cut">Only the start of the file is shown</string>
-    <plurals name="files_trash">
-        <item quantity="one">Trash %1$d file, %2$s</item>
-        <item quantity="other">Trash %1$d files, %2$s</item>
-    </plurals>
     <string name="file_kind_all">All</string>
     <string name="file_kind_document">Documents</string>
     <string name="file_kind_archive">Archives</string>
@@ -395,12 +387,6 @@
     <string name="videos_category_needs_scan">Needs Scan videos</string>
     <string name="review_done_videos">No more videos to review. Skipped ones come back when you open this category again.</string>
     <string name="review_done_files">No more files to review. Skipped ones come back when you open this category again.</string>
-    <string name="videos_hint">Tap a video to select it, hold it to see it full size. Nothing is selected for you.</string>
-    <plurals name="videos_trash">
-        <item quantity="one">Trash %1$d video, %2$s</item>
-        <item quantity="other">Trash %1$d videos, %2$s</item>
-    </plurals>
-    <string name="videos_keep">Keep</string>
     <string name="video_tile_selected">Selected</string>
     <string name="video_tile_not_selected">Not selected</string>
     <plurals name="videos_summary_title">
@@ -1165,7 +1151,6 @@
     </plurals>
     <string name="storage_kind_photo">Photo</string>
     <string name="storage_kind_video">Video</string>
-    <string name="storage_not_selected">Not selected</string>
     <string name="storage_compressed">Compressed</string>
     <string name="storage_compressed_other">Compressed</string>
     <string name="storage_kept_photo">Kept</string>

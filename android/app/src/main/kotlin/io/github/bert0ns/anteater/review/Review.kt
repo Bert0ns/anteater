@@ -19,7 +19,6 @@ import io.github.bert0ns.anteater.folders.isHidden
 import io.github.bert0ns.anteater.index.AudioTotal
 import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.index.ImageIndex
-import io.github.bert0ns.anteater.index.IndexedAudio
 import io.github.bert0ns.anteater.index.StorageItem
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
@@ -60,7 +59,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 import java.util.Locale
 
@@ -70,13 +68,10 @@ private val FAVORITE_SIGNAL = Signal("favorite", 1, Protection.FAVORITE, 1f)
 /** Images shown at once: a few screens of thumbnails, reviewed and applied together. */
 const val PAGE_SIZE = 48
 
-/** Files shown at once in "Largest files" (docs/design.md §8): rows, not tiles, so more of them fit. */
+/** Audio files or files shown at once on Storage (docs/design.md §8): rows, not tiles, so more of them fit. */
 const val FILE_PAGE_SIZE = 50
 
-/** Rows "Largest files" reads at once, past the ones in excluded and hidden folders. */
-private const val FILE_READ = 200
-
-/** Videos shown at once in a review of single videos and in "Largest videos" (docs/design.md §8, #457): a screen or two of tiles. */
+/** Videos shown at once in a review of single videos and on Storage (docs/design.md §8, #457): a screen or two of tiles. */
 const val VIDEO_PAGE_SIZE = 16
 
 /** The video reviews laid out as "Short clips" is: one video a group, [VIDEO_PAGE_SIZE] a page, in 2 or 4 columns. */
@@ -149,21 +144,12 @@ data class ReviewItem(
 )
 
 /**
- * A video in "Largest videos" (docs/design.md §6.5). [durationMs] and [pixels], its width times its height, are null until
+ * A video as the Videos tab counts it and its full size view shows it (docs/design.md §6.5). [durationMs] and [pixels], its width times its height, are null until
  * the video steps have read the file, and an [unreadable] one stays in the list: the screen shows a placeholder and says so.
  */
 data class VideoItem(val video: MediaRef, val durationMs: Long?, val unreadable: Boolean, val isFavorite: Boolean, val pixels: Long? = null)
 
-/** A file in "Largest files" (docs/design.md §6.7). */
-data class FileItem(val file: MediaRef, val kind: FileKind)
-
-/**
- * An audio file in "Largest audio" (docs/design.md §6.8): [date] is the day, week or month it is listed under, null when listed
- * by size, and [durationMs] is null until the normal scan has read it (§4).
- */
-data class AudioItem(val file: MediaRef, val date: LocalDate? = null, val durationMs: Long? = null)
-
-/** How many files "Largest files" holds of a kind, or "Largest audio" of a source, and their size. */
+/** How many unreviewed files there are of a kind, or audio files of a source, and their size. */
 data class FileCount(val count: Int, val bytes: Long)
 
 data class CategorySummary(val category: Category, val count: Int, val hasDetector: Boolean = true, val bytes: Long = 0)
@@ -358,52 +344,7 @@ class Review(
         return if (taken && video.listed(ResolutionCap.P1080, FrameRateCap.FPS_60)) video.saving(ResolutionCap.P1080, FrameRateCap.FPS_60) else 0
     }
 
-    /**
-     * The first [limit] files of "Largest files" (docs/design.md §6.7): every unreviewed file of [kind] (any when null) outside the
-     * excluded and the hidden folders, flagged or not, largest first and then by path. Read in chunks, so a page is one read or a few.
-     */
-    suspend fun largestFiles(kind: FileKind? = null, limit: Int = FILE_PAGE_SIZE): List<FileItem> = withContext(Dispatchers.Default) {
-        visible(limit, { it: Pair<MediaRef, FileKind> -> it.first.path }) { after, count -> index.largestFiles(kind, after?.first, count) }.map { (ref, kind) -> FileItem(ref, kind) }
-    }
-
-    /**
-     * The first [limit] files of "Largest audio" (docs/design.md §6.8): every unreviewed audio file of [source] (any when null)
-     * outside the excluded and the hidden folders, largest first and then by path, or by the day, week or month of [order]. With
-     * [after], the last file of a page, the files that come after it in that order: the next page costs what the first does.
-     */
-    suspend fun largestAudio(source: AudioSource? = null, order: ReviewOrder = ReviewOrder.SIZE, limit: Int = FILE_PAGE_SIZE, after: AudioItem? = null): List<AudioItem> = withContext(Dispatchers.Default) {
-        val period = when (order) {
-            ReviewOrder.DAY -> ChronoUnit.DAYS
-            ReviewOrder.WEEK -> ChronoUnit.WEEKS
-            ReviewOrder.MONTH -> ChronoUnit.MONTHS
-            ReviewOrder.OFF, ReviewOrder.SIZE -> null
-        }
-        val firstDay = firstDayOfWeek()
-        visible(limit, { it: IndexedAudio -> it.ref.path }, after?.let { IndexedAudio(it.file, it.date) }) { last, count -> index.largestAudio(source, period, firstDay, last, count) }.map { AudioItem(it.ref, it.date, it.durationMs) }
-    }
-
-    /**
-     * The first [limit] rows of a list the index pages, outside the excluded and the hidden folders: [read] gives the rows after
-     * the last one of the read before, and [start] names the row the first read comes after. The hidden folders are matched here (docs/design.md §4), so SQL alone cannot page.
-     */
-    private suspend fun <T> visible(limit: Int, path: (T) -> String, start: T? = null, read: suspend (after: T?, count: Int) -> List<T>): List<T> {
-        val excluded = index.excludedFolders()
-        val roots = roots()
-        val shown = shownHidden()
-        // A far page is one read when nothing is left out.
-        val count = maxOf(FILE_READ, limit)
-        val page = mutableListOf<T>()
-        var after = start
-        while (page.size < limit) {
-            val rows = read(after, count)
-            page += rows.filterNot { isExcluded(path(it), excluded) || isHidden(path(it), roots, shown) }.take(limit - page.size)
-            if (rows.size < count) break
-            after = rows.last()
-        }
-        return page
-    }
-
-    /** What "Largest audio" holds by source, from one aggregate query. A source with no file is left out. */
+    /** The unreviewed audio by source, from one aggregate query. A source with no file is left out. */
     suspend fun audioSummary(): Map<AudioSource, FileCount> = withContext(Dispatchers.Default) {
         outsideExcludedAndHidden(index.audioTotals(unreviewedOnly = true)) { it.folder }
             .groupBy { it.source }
@@ -421,7 +362,7 @@ class Review(
         return totals.filterNot { isExcluded("${folder(it)}/", excluded) || isHidden("${folder(it)}/", roots, shown) }
     }
 
-    /** What "Largest files" holds by kind, from one aggregate query (#597 decision 8). A kind with no file is left out. */
+    /** The unreviewed files by kind, from one aggregate query (#597 decision 8). A kind with no file is left out. */
     suspend fun fileSummary(): Map<FileKind, FileCount> = withContext(Dispatchers.Default) {
         outsideExcludedAndHidden(index.unreviewedFileTotals()) { it.folder }
             .groupBy { it.kind }
