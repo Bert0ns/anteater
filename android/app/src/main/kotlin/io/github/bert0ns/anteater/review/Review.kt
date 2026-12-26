@@ -597,7 +597,7 @@ class Review(
      */
     suspend fun undo(decision: Decision): List<MediaRef> = withContext(NonCancellable) {
         // Restored from the Trash page meanwhile: back in its folder, so it did not stay in the trash.
-        val back = decision.items.filter { !it.file.isFile && File(it.original.path).isFile }.map { it.original }
+        val back = withContext(Dispatchers.IO) { decision.items.filter { !it.file.isFile && File(it.original.path).isFile }.map { it.original } }
         // By item, not by path: an equal file trashed at another time stays where it is.
         val restored = trash.restoreItems(decision.items).map { it.item.original }
         restored.forEach {

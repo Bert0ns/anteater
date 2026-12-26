@@ -1313,7 +1313,7 @@ class ReviewViewModel @JvmOverloads constructor(
      */
     private suspend fun ReviewState.home(): ReviewState {
         val lastScan = withContext(Dispatchers.IO) { app.lastScan.report }
-        return copy(screen = Screen.Home, page = emptyList(), visit = emptyList(), end = null, holdEnd = false, lastDecision = null, lastExclusion = null, skipped = emptySet(), indexEmpty = photosUnscanned(lastScan), lastScan = lastScan)
+        return copy(screen = Screen.Home, page = emptyList(), marked = emptySet(), onPhone = emptySet(), visit = emptyList(), end = null, holdEnd = false, lastDecision = null, lastExclusion = null, skipped = emptySet(), indexEmpty = photosUnscanned(lastScan), lastScan = lastScan)
             .withCleanData()
     }
 
@@ -1386,10 +1386,12 @@ class ReviewViewModel @JvmOverloads constructor(
         val items = state.page.flatMap { group -> group.images }
         val confirmed = items.filter { it.isFavorite }.map { it.image.path }
         if (screen.mediaType in PHOTOS_AND_VIDEOS && !confirmed.containsAll(review.favoritesAmong(items.filter { it.image.path in toTrash }.map { it.image }))) {
-            return@load state.showing(pageFor(category, state), keepMarksOf = state).copy(favoriteAppeared = true)
+            return@load state.showing(pageFor(category, state), keepMarksOf = state).copy(favoriteAppeared = true).syncingCurrentSession()
         }
         // The last guard: the page may have been on screen while the gallery or a scan took the copies it kept.
-        if (state.wouldLoseEveryCopy(toTrash)) return@load state.showing(pageFor(category, state), keepMarksOf = state).copy(copiesGone = true)
+        if (state.wouldLoseEveryCopy(toTrash)) {
+            return@load state.showing(pageFor(category, state), keepMarksOf = state).copy(copiesGone = true).syncingCurrentSession()
+        }
         val decision = review.applyPage(state.page, toTrash)
         remember(screen, decision)
         val next = state.showing(pageFor(category, state))
@@ -1658,6 +1660,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val keptDay = trashDay?.takeIf { day -> days.any { it.date == day } }
         copy(
             trashed = trashed,
+            selected = selected intersect trashed.mapTo(HashSet()) { it.file.path }, // what left the trash is not selected
             trashDays = days,
             trashExpiry = expiry,
             trashNow = now,
@@ -1763,10 +1766,13 @@ class ReviewViewModel @JvmOverloads constructor(
             // A copy that has just become the best one does not keep its old mark.
             if (path in known) path in before.marked && !(item.isBest && path !in wasBest) else path in suggested
         }.map { it.image.path }
-        // A single image is not a group of copies: there is no other copy to lose.
+        if (copies.any { it in onPhone && it !in marked }) return marked
+        // Every copy left is marked. That holds only if the user marked them all, and none has gone since.
         val had = old.flatMapTo(HashSet()) { it.copies() }
-        val lost = (had + copies).size > 1 && had.any { it in before.onPhone && !(it in copies && it in onPhone) }
-        return if (lost && copies.none { it in onPhone && it !in marked }) emptyList() else marked
+        val lost = had.any { it in before.onPhone && !(it in copies && it in onPhone) }
+        val automatic = marked.any { it in onPhone && it !in before.marked }
+        // A single image is not a group of copies: there is no other copy to lose.
+        return if ((had + copies).size > 1 && (lost || automatic)) emptyList() else marked
     }
 
     /** Every copy of the group the review knows of: the listed ones, and a best copy it does not list. */

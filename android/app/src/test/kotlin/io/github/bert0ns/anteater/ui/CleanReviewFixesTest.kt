@@ -833,6 +833,7 @@ class CleanReviewFixesTest {
         assertTrue(model.state.value.copiesGone)
         assertTrue(File(c1.path).exists() && File(c2.path).exists())
         assertNull(model.state.value.lastDecision)
+        assertEquals(emptySet<String>(), model.state.value.categorySessions.getValue(Screen.Category(Category.NEAR_DUPLICATE)).marked)
     }
 
     @Test
@@ -899,11 +900,14 @@ class CleanReviewFixesTest {
         settle(model) { it.state.value.lastDecision != null }
         model.openTrash()
         settle(model) { it.state.value.trashed.size == 1 }
+        model.select(model.state.value.trashed.single())
+        settle(model) { it.state.value.selected.size == 1 }
 
         model.undo(model.state.value.lastDecision!!)
         settle(model) { it.state.value.lastDecision == null }
 
         assertEquals(emptyList<TrashedImage>(), model.state.value.trashed)
+        assertEquals(emptySet<String>(), model.state.value.selected) // or the page stays selecting nothing
     }
 
     @Test
@@ -944,5 +948,60 @@ class CleanReviewFixesTest {
         }
 
         assertTrue(model.state.value.videos.single().isFavorite)
+    }
+
+    @Test
+    fun `an Undo that brings a copy back does not finish marking a group the user marked the rest of`() {
+        val (best, c1, c2) = seedCopies()
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+        assertTrue(File(c1.path).delete())
+        model.confirm() // c2 goes to the trash, c1 cannot: the group stays
+        settle(model) { it.state.value.lastDecision != null && it.shown() == setOf(best.path, c1.path) }
+        model.mark(best)
+        model.selectDestination(Destination.Compress)
+        settle(model) { it.state.value.screen == Screen.Compress }
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { it.state.value.lastDecision == null }
+
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.state.value.screen == Screen.Category(Category.NEAR_DUPLICATE) && it.shown().size == 3 }
+
+        assertEquals(emptySet<String>(), model.state.value.marked)
+    }
+
+    @Test
+    fun `a newly scanned copy does not finish marking a group, and marks made by hand stay`() {
+        val (best, c1) = seedCopies()
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+        model.mark(best)
+
+        val c3 = File(folder.root, "DCIM/Camera/c3.jpg").apply { writeBytes(ByteArray(2000)) }.toMediaRef()
+        runBlocking { app.index.recordAll(listOf(c3)) }
+        near(c3, Role.INFERIOR)
+        model.leaveAndReturn()
+
+        assertEquals(4, model.shown().size)
+        assertEquals(emptySet<String>(), model.state.value.marked)
+
+        model.shown().forEach { path -> model.mark(model.state.value.page.single().images.first { it.image.path == path }.image) }
+        model.leaveAndReturn()
+
+        assertEquals(model.shown(), model.state.value.marked)
+        assertTrue(c1.path in model.state.value.marked)
+    }
+
+    @Test
+    fun `the home drops the marks of the page with the page`() {
+        seedCopies()
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Home }
+
+        assertEquals(emptySet<String>(), model.state.value.marked)
+        assertEquals(emptySet<String>(), model.state.value.onPhone)
     }
 }

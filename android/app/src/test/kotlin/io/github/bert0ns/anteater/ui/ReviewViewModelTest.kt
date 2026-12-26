@@ -1149,6 +1149,8 @@ class ReviewViewModelTest {
         assertEquals(setOf("/sdcard/a.jpg"), model.state.value.page.flatMap { it.images }.filter { it.isFavorite }.map { it.image.path }.toSet())
         assertEquals(toTrash, model.state.value.marked) // the page is back as it was, with its marks
         assertTrue(model.state.value.favoriteAppeared) // and a snackbar says why
+        val saved = model.state.value.categorySessions.getValue(Screen.Category(Category.BLURRY))
+        assertEquals(model.state.value.page, saved.page) // the category keeps the heart too
         model.dismissFavoriteAppeared()
         settle(model) { !it.state.value.favoriteAppeared }
 
