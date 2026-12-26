@@ -19,6 +19,7 @@ import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.trash.AppTrash
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -446,11 +447,12 @@ class CategoryEndViewModelTest {
         apply()
         settle { state().end != null }
 
-        assertEquals(photos.drop(PAGE_SIZE).map { it.path }.toSet(), state().end!!.trashed.map { it.original.path }.toSet())
+        // The category kept its visit while the user was away (#723), and only that: the video is Storage's.
+        assertEquals(photos.map { it.path }.toSet(), state().end!!.trashed.map { it.original.path }.toSet())
 
         undoCategory()
 
-        assertEquals(fromCategory + clip.path, inTrash())
+        assertEquals(setOf(clip.path), inTrash())
     }
 
     @Test
