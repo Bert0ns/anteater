@@ -9,6 +9,8 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -80,13 +82,28 @@ private fun Gallery.awaitModel(model: ReviewViewModel, what: String, condition: 
 /** The screens of Storage that the redesign asks for: phones, the Fold closed and open, the three text sizes and both themes. */
 private val storageVariants = (Variant.review + Variant.italianFoldClosed + Variant.foldOpen).distinct()
 
-private fun Gallery.awaitHome(model: ReviewViewModel) = awaitModel(model, "home") { it.state.value.screen == Screen.Home && it.state.value.categories.isNotEmpty() }
+private fun Gallery.awaitHome(model: ReviewViewModel) = awaitModel(model, "home") {
+    (it.state.value.screen == Screen.Home || it.state.value.screen is Screen.Category) &&
+        (it.state.value.categories.isNotEmpty() || it.state.value.videoCategories.isNotEmpty() || it.state.value.audioCategories.isNotEmpty() || it.state.value.fileCategories.isNotEmpty())
+}
+
+private fun Gallery.clickTab(tab: Int) {
+    described(str(tab))[0].performClick()
+}
+
+private fun Gallery.clickCategoryRow(name: Int) {
+    val label = str(name)
+    if (compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty()) {
+        described(label)[0].performClick()
+    } else {
+        scrollTo(label)
+        click(label)
+    }
+}
 
 private fun Gallery.openCategory(model: ReviewViewModel, name: Int) {
     awaitHome(model)
-    // On a phone on its side the row is under the fold of the list.
-    scrollTo(str(name))
-    click(str(name))
+    clickCategoryRow(name)
     awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
     awaitText(applyText(model))
 }
@@ -370,10 +387,9 @@ private fun Gallery.videoCopies() {
 /** Opens a category of the Audio or Files tab, [tab]. */
 private fun Gallery.openFileCategory(model: ReviewViewModel, tab: Int, name: Int) {
     awaitHome(model)
-    click(str(tab))
+    clickTab(tab)
     awaitModel(model, "the categories") { model.state.value.run { fileCategories + audioCategories }.any { it.count > 0 } }
-    scrollTo(str(name))
-    click(str(name))
+    clickCategoryRow(name)
     awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
     awaitText(applyText(model))
 }
@@ -492,7 +508,8 @@ private fun Gallery.summary(setup: CompressSetup, model: ReviewViewModel) {
 private fun Gallery.scanRunning(step: String, done: Int, total: Int, leftMs: Long? = null) {
     RunningScanWorker.progress = ScanProgress(step, done, total, leftMs)
     Indexing.scanNow(app)
-    awaitNoText(str(R.string.scan_now))
+    val stopPrefix = str(R.string.scan_btn_stop_spoken, 1, 5).substringBefore(",")
+    await("scan running") { described(stopPrefix).fetchSemanticsNodes().isNotEmpty() }
 }
 
 /** 03:12 this morning, when the nightly scan ends. */
@@ -522,13 +539,16 @@ private fun Gallery.settings(model: ReviewViewModel) {
 
 val scenes: List<Scene> = listOf(
     // Clean
-    Scene("clean-results", "Clean, the home with a finished scan", "See how many images each category lists and how much they can free, and when the last scan ran. Open a category, scan again, open the trash from the top bar, or use the bar to go to Compress or Settings.", Variant.full + Variant.italianFoldClosed) {
+    Scene("clean-results", "Clean, the home with a finished scan", "See how many images each category lists and how much they can free, and when the last scan ran. Open a category, scan again, open the trash from the top bar, or use the bar to go to Compress or Settings.", Variant.review) {
         world.library()
         world.commit()
         app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
         val model = app()
         awaitHome(model)
-        awaitText(str(R.string.scan_last, ""), substring = true)
+        await("clean ready") {
+            compose.onAllNodesWithTag("cleanStart").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty()
+        }
     },
     Scene("clean-first-run", "Clean, first run with nothing scanned", "Start the first scan with Scan now. The categories are empty until it ends.", Variant.base) {
         world.commit(scanned = false)
@@ -536,7 +556,7 @@ val scenes: List<Scene> = listOf(
         awaitModel(model, "an empty index") { it.state.value.indexEmpty }
         awaitText(str(R.string.scan_empty))
     },
-    Scene("clean-scanning", "Clean, a scan running in its detector phase", "Watch the phase, the count and the time left. Stop the scan, open a category that already has candidates, or leave the app while the scan goes on.", Variant.wide) {
+    Scene("clean-scanning", "Clean, a scan running in its detector phase", "Watch the phase, the count and the time left. Stop the scan, open a category that already has candidates, or leave the app while the scan goes on.", Variant.review) {
         world.library()
         world.commit()
         val model = app()
@@ -548,6 +568,100 @@ val scenes: List<Scene> = listOf(
         val model = app()
         awaitModel(model, "an empty index") { it.state.value.indexEmpty }
         scanRunning("scan", 1_230, 0)
+    },
+    Scene("clean-scan-sheet", "Clean, the scan sheet open", "Start or schedule a photo or video scan, or toggle the daily scan.", Variant.full + Variant.foldOpen) {
+        world.library()
+        world.commit()
+        app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
+        val model = app()
+        awaitHome(model)
+        if (compose.onAllNodesWithTag("cleanScanHeader").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("cleanScanHeader").performClick()
+        } else {
+            described(str(R.string.scan_date_spoken, "").substringBefore(":"))[0].performClick()
+        }
+        await("scan sheet") { compose.onAllNodesWithTag("scanSheet").fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("clean-scan-sheet-running", "Clean, the scan sheet while a scan runs", "Read the stage, the count and the time left, or stop the scan.", Variant.base + Variant.foldOpen) {
+        world.library()
+        world.commit()
+        val model = app()
+        awaitHome(model)
+        scanRunning("detectors", 4_320, 10_220, 11 * 60_000L)
+        if (compose.onAllNodesWithTag("cleanScanHeader").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("cleanScanHeader").performClick()
+        } else {
+            described(str(R.string.scan_open_sheet_action))[0].performClick()
+        }
+        await("scan sheet") { compose.onAllNodesWithTag("scanSheet").fetchSemanticsNodes().isNotEmpty() }
+        awaitText(str(R.string.scan_sheet_running_title))
+    },
+    Scene("clean-after-cleanup", "Clean, after trashing a category", "On phone, Continue and the trash summary row appear. On the open Fold, the finished category stays in the panel with a check.", Variant.full + Variant.foldOpen) {
+        repeat(4) { world.picture(CAMERA, "IMG_2026101${it}_120000.jpg", GalleryPictures.scene(400 + it), 4_200_000L, taken(it), world.signal(Category.BLURRY, 0.9f - it * 0.02f)) }
+        repeat(4) { world.picture(SCREENSHOTS, "Screenshot_2026101${it}_120000.png", GalleryPictures.screenshot(500 + it), 2_100_000L, taken(it), world.signal(Category.SCREENSHOT, 0.9f - it * 0.02f)) }
+        world.commit()
+        app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
+        val model = app()
+        openCategory(model, R.string.category_blurry)
+        click(applyText(model))
+        awaitModel(model, "end of blurry") { it.state.value.end != null }
+        if (compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty()) {
+            described(str(R.string.category_screenshot))[0].performClick()
+            awaitModel(model, "screenshot open") { it.state.value.screen == Screen.Category(Category.SCREENSHOT) }
+        } else {
+            model.back()
+            awaitModel(model, "back to clean") { it.state.value.screen == Screen.Home }
+            awaitText(str(R.string.clean_continue))
+        }
+    },
+    Scene("clean-fold-folded", "Clean on open Fold with the panel folded", "See the folded 72 dp strip with the type cell and thumbnails beside the review grid.", Variant.foldOpen) {
+        app.panel.folded = true
+        world.library()
+        world.commit()
+        val model = app()
+        awaitHome(model)
+        await("folded type cell") { compose.onAllNodesWithTag("foldTypeCell").fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("clean-fold-folded-scanning", "Clean on open Fold with the panel folded during a scan", "The scan button becomes a stop button inside a filling ring with minutes left.", Variant.foldOpen) {
+        app.panel.folded = true
+        world.library()
+        world.commit()
+        val model = app()
+        awaitHome(model)
+        scanRunning("detectors", 4_320, 10_220, 11 * 60_000L)
+    },
+    Scene("clean-fold-type-menu", "Clean on open Fold with the folded type menu open", "Switch type or open the scan sheet while the panel is folded.", Variant.foldOpen) {
+        app.panel.folded = true
+        world.library()
+        world.commit()
+        app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
+        val model = app()
+        awaitHome(model)
+        compose.onNodeWithTag("foldTypeCell").performClick()
+        awaitText(str(R.string.clean_fold_menu_scan))
+    },
+    Scene("clean-videos-unscanned", "Clean, Videos tab before the first video scan", "Start Scan videos or schedule it for tonight.", Variant.full + Variant.foldOpen) {
+        world.library()
+        world.commit()
+        val model = app()
+        awaitHome(model)
+        clickTab(R.string.tab_videos)
+        awaitText(str(R.string.clean_videos_unscanned_title))
+    },
+    Scene("clean-audio", "Clean, Audio tab with its categories", "See audio categories sorted heaviest first.", Variant.base) {
+        shortAudio()
+        val model = app()
+        awaitHome(model)
+        clickTab(R.string.tab_audio)
+        awaitText(str(R.string.category_short_audio))
+    },
+    Scene("clean-files", "Clean, Files tab with its categories", "See file categories sorted heaviest first.", Variant.base) {
+        installers()
+        fileCopies()
+        val model = app()
+        awaitHome(model)
+        clickTab(R.string.tab_files)
+        awaitText(str(R.string.category_installed_apk))
     },
     // Review
     Scene("review-near-duplicates", "Review of Similar copies, groups with their best copy", "Compare each best copy with its copies, tap a photo to flip its mark, hold one to see it full size, trash the marked ones or skip the page.", Variant.review) {
@@ -603,9 +717,8 @@ val scenes: List<Scene> = listOf(
         videoCopies()
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
-        scrollTo(str(R.string.category_near_duplicate))
-        click(str(R.string.category_near_duplicate))
+        clickTab(R.string.tab_videos)
+        clickCategoryRow(R.string.category_near_duplicate)
         awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
         awaitText(applyText(model))
     },
@@ -744,35 +857,41 @@ val scenes: List<Scene> = listOf(
     Scene("videos-tab", "Clean, the Videos tab", "See how many videos Scan videos has not analysed yet, how many wait for a review and how much space they can free. Start Scan videos, or open the largest videos. The Photos tab is one tap away, and the tab used last opens first.", Variant.wide) {
         world.library()
         videoLibrary()
+        app.videoScans.ran = true
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
-        awaitText(str(R.string.videos_largest))
+        clickTab(R.string.tab_videos)
+        await("videos tab") {
+            compose.onAllNodesWithText(str(R.string.videos_largest)).fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty()
+        }
     },
-    Scene("videos-tab-categories", "Clean, the Videos tab with its categories", "See the video categories next to Largest videos, each with how many videos it lists and how much space they take. Open one, or start Scan videos.", Variant.base) {
+    Scene("videos-tab-categories", "Clean, the Videos tab with its categories", "See the video categories next to Largest videos, each with how many videos it lists and how much space they take. Open one, or start Scan videos.", Variant.full + Variant.foldOpen) {
         clipsLibrary()
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
-        awaitText(str(R.string.videos_largest))
+        clickTab(R.string.tab_videos)
+        await("video categories") {
+            compose.onAllNodesWithText(str(R.string.category_short_clips)).fetchSemanticsNodes().isNotEmpty() ||
+                described(str(R.string.category_short_clips)).fetchSemanticsNodes().isNotEmpty()
+        }
     },
     Scene("review-short-clips", "Review of Short clips, a page of tiles with a frame, the length and the size", "Tap a clip to keep it or mark it for the trash, hold one to see it full size, trash the marked ones or skip the page.", Variant.base) {
         clipsLibrary()
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
-        scrollTo(str(R.string.category_short_clips))
-        click(str(R.string.category_short_clips))
+        clickTab(R.string.tab_videos)
+        clickCategoryRow(R.string.category_short_clips)
         awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
         awaitText(applyText(model))
     },
-    Scene("videos-tab-before-scan", "Clean, the Videos tab before a scan has found a video", "Read that videos appear after the next scan, and start Scan videos to look for them.", Variant.base) {
+    Scene("videos-tab-before-scan", "Clean, the Videos tab before the first video scan", "Start Scan videos or schedule it for tonight.", Variant.base) {
         world.library()
         world.commit()
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
-        awaitText(str(R.string.videos_after_scan))
+        clickTab(R.string.tab_videos)
+        awaitText(str(R.string.clean_videos_unscanned_title))
     },
     Scene("videos-tab-no-videos", "Clean, the Videos tab once a scan found no video", "Read that the phone has no video. Scan videos looks again.", Variant.base) {
         world.library()
@@ -780,7 +899,7 @@ val scenes: List<Scene> = listOf(
         app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight())
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
+        clickTab(R.string.tab_videos)
         awaitText(str(R.string.videos_none_found))
     },
     Scene("videos-tab-scanning", "Clean, a photo scan running, seen from the Videos tab", "Watch the photo scan's phase and count from either tab and stop it. Scan videos comes back when it ends.", Variant.base) {
@@ -788,20 +907,19 @@ val scenes: List<Scene> = listOf(
         videoLibrary()
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
-        RunningScanWorker.progress = ScanProgress("detectors", 4_320, 10_220, 11 * 60_000L)
-        Indexing.scanNow(app)
-        awaitText(str(R.string.scan_stop))
+        clickTab(R.string.tab_videos)
+        scanRunning("detectors", 4_320, 10_220, 11 * 60_000L)
     },
     Scene("videos-tab-video-scan", "Clean, Scan videos reading the videos", "Watch the video scan's own phases, its count and the time left, and stop it. What it finished stays.", Variant.wide) {
         world.library()
         videoLibrary()
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
+        clickTab(R.string.tab_videos)
         RunningScanWorker.progress = ScanProgress(VIDEO_METADATA_STEP, 312, 1_419, 9 * 60_000L)
         Indexing.scanVideos(app)
-        awaitText(str(R.string.scan_stop))
+        val stopPrefix = str(R.string.scan_btn_stop_spoken, 1, 4).substringBefore(",")
+        await("video scan running") { described(stopPrefix).fetchSemanticsNodes().isNotEmpty() }
     },
     Scene("clean-video-scan", "Clean, the Photos tab while Scan videos runs", "Read that the video scan is running, follow its phase and stop it. Scan now comes back when it ends.", Variant.base) {
         world.library()
@@ -810,7 +928,8 @@ val scenes: List<Scene> = listOf(
         awaitHome(model)
         RunningScanWorker.progress = ScanProgress("scan", 3_870, 0)
         Indexing.scanVideos(app)
-        awaitText(str(R.string.scan_stop))
+        val stopPrefix = str(R.string.scan_btn_stop_spoken, 1, 4).substringBefore(",")
+        await("video scan running") { described(stopPrefix).fetchSemanticsNodes().isNotEmpty() }
     },
     Scene("clean-scan-waiting", "Clean, the Photos tab while a Scan videos waits to start", "Read that a video scan is about to start, as after the phone restarted in the middle of one, and stop it. Scan now comes back when it ends.", Variant.base) {
         world.library()
@@ -820,23 +939,27 @@ val scenes: List<Scene> = listOf(
         // A request WorkManager put back after its process was killed: it waits, here for its delay, to start again.
         val request = OneTimeWorkRequestBuilder<IndexWorker>().addTag(Indexing.TAG).addTag(Indexing.VIDEO_TAG).setInitialDelay(Duration.ofHours(1)).build()
         WorkManager.getInstance(app).enqueueUniqueWork(Indexing.WORK, ExistingWorkPolicy.KEEP, request)
-        awaitText(str(R.string.scan_stop))
+        val stopPrefix = str(R.string.scan_btn_stop_spoken, 1, 4).substringBefore(",")
+        await("scan waiting") { described(stopPrefix).fetchSemanticsNodes().isNotEmpty() }
     },
     Scene("clean-scan-schedule", "Clean, the sheet that schedules a photo scan", "Pick the time the scan starts after, today or tomorrow, choose whether it waits for the charger, and schedule it.", Variant.base) {
         world.library()
         world.commit()
         val model = app()
         awaitHome(model)
-        click(str(R.string.scan_schedule))
+        compose.onNodeWithTag("cleanScanHeader").performClick()
+        await("scan sheet") { compose.onAllNodesWithTag("scanSheet").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText(str(R.string.scan_schedule))[0].performClick()
         awaitText(str(R.string.scan_schedule_confirm))
     },
-    Scene("clean-scan-scheduled", "Clean, the Photos tab with a scan scheduled for tonight", "Read when the scheduled scan starts and that it waits for the charger, cancel it, or scan now anyway.", Variant.base) {
+    Scene("clean-scan-scheduled", "Clean, the scan sheet with a scan scheduled for tonight", "Read when the scheduled scan starts and that it waits for the charger, cancel it, or scan now anyway.", Variant.base) {
         world.library()
         world.commit()
         val model = app()
         awaitHome(model)
-        Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.IMAGES, charging = true)
-        await("the scheduled scan") { described(str(R.string.scan_schedule_cancel_images)).fetchSemanticsNodes().isNotEmpty() }
+        Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.VIDEOS, charging = true)
+        compose.onNodeWithTag("cleanScanHeader").performClick()
+        await("the scheduled scan") { described(str(R.string.scan_schedule_cancel_videos)).fetchSemanticsNodes().isNotEmpty() }
     },
     Scene("storage-videos", "Storage, the videos with nothing selected", "Read how full the phone is and what each type holds, look at the videos from the largest, filter them, open Folders, tap one to select it or hold it to see it full size.", storageVariants) {
         storageVideos()

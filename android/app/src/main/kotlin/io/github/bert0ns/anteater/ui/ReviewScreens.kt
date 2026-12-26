@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -63,10 +62,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -77,6 +74,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -128,7 +126,6 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
-import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
 import io.github.bert0ns.anteater.review.ReviewOrder
@@ -169,41 +166,6 @@ fun categoryName(category: Category, mediaType: MediaType = MediaType.IMAGE): St
         Category.INSTALLED_APK -> R.string.category_installed_apk
     },
 )
-
-@Composable
-fun CategoryList(categories: List<CategorySummary>, freeableBytes: Long, onOpen: (Category) -> Unit, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxSize()) {
-        if (freeableBytes > 0) {
-            item {
-                Text(
-                    stringResource(R.string.freeable_total, Formatter.formatShortFileSize(LocalContext.current, freeableBytes)),
-                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        }
-        items(categories, key = { it.category }) { summary ->
-            val canOpen = summary.hasDetector && summary.count > 0
-            ListItem(
-                headlineContent = { Text(categoryName(summary.category)) },
-                supportingContent = {
-                    Text(
-                        if (!summary.hasDetector) {
-                            stringResource(R.string.category_coming_soon)
-                        } else {
-                            // The header says once what the numbers are: images to review and the space they can free.
-                            val count = pluralStringResource(R.plurals.category_images, summary.count, summary.count)
-                            if (summary.count == 0) count else stringResource(R.string.scan_joined, count, Formatter.formatShortFileSize(LocalContext.current, summary.bytes))
-                        },
-                    )
-                },
-                // Greyed out like a disabled button: there is nothing to open.
-                modifier = Modifier.clickable(enabled = canOpen) { onOpen(summary.category) }.alpha(if (canOpen) 1f else 0.5f),
-            )
-            HorizontalDivider()
-        }
-    }
-}
 
 /** The control of the category screen's top bar: one menu with the review order to choose. */
 @Composable
@@ -424,6 +386,10 @@ fun CategoryScreen(
     onNext: (Category) -> Unit = {},
     onLeave: (CleanTab) -> Unit = {},
     onReviewAgain: () -> Unit = {},
+    showBack: Boolean = !isOpenFold(),
+    initialScrollIndex: Int = 0,
+    onScrollChanged: (Int) -> Unit = {},
+    onTouch: () -> Unit = {},
 ) {
     val videos = mediaType == MediaType.VIDEO
     // Files have no picture: rows and a full size view as on Storage.
@@ -491,13 +457,27 @@ fun CategoryScreen(
     }
     // Takes, or a group whose best copy is in the trash or a sticker, have nothing marked: a tap marks.
     val hint = reviewHint(category, mediaType, nothingMarked = images.none { it.suggestTrash && !it.isFavorite })
-    // A new grouping reorders the page: start at its top instead of in the middle of it.
-    val grid = rememberLazyGridState()
-    LaunchedEffect(reviewOrder, pageTurn) { grid.scrollToItem(0) }
+    // A new grouping or page turn reorders/replaces the page: start at its top, while returning to a saved category keeps its scroll index.
+    val grid = key(category, mediaType) { rememberLazyGridState(initialFirstVisibleItemIndex = initialScrollIndex) }
+    var lastOrder by remember(category, mediaType) { mutableStateOf(reviewOrder) }
+    var lastTurn by remember(category, mediaType) { mutableIntStateOf(pageTurn) }
+    LaunchedEffect(reviewOrder, pageTurn) {
+        if (reviewOrder != lastOrder || pageTurn != lastTurn) {
+            grid.scrollToItem(0)
+            lastOrder = reviewOrder
+            lastTurn = pageTurn
+        }
+    }
+    LaunchedEffect(grid) {
+        snapshotFlow { grid.firstVisibleItemIndex }.drop(1).collect { index ->
+            onScrollChanged(index)
+            if (index > 0) onTouch()
+        }
+    }
     // So does the next page, or its first groups, already marked, would sit above the screen (#704): the one after an apply,
     // which can still hold a group of the last, and any page with other groups. One that only lost some keeps its place.
     val groups = page.map { it.id }.toSet()
-    var shownGroups by remember { mutableStateOf(groups) }
+    var shownGroups by remember(category, mediaType) { mutableStateOf(groups) }
     LaunchedEffect(groups) {
         if (groups.none { it in shownGroups }) grid.scrollToItem(0)
         shownGroups = groups
@@ -519,6 +499,8 @@ fun CategoryScreen(
                 if (!files && category != null) ReviewOrderMenu(reviewOrder, ReviewOrder.optionsFor(category), onSelect = onReviewOrder)
             },
             focusedTurn = focusedTurn,
+            showBack = showBack,
+            focusKey = Triple(category, mediaType, pageTurn),
         )
     }
     val hintText: @Composable (Modifier) -> Unit = { textModifier ->
@@ -542,7 +524,7 @@ fun CategoryScreen(
                             if (favorites > 0) askFavorites = true else apply()
                         }
                     },
-                    PageAction(stringResource(R.string.skip), ActionStyle.OTHER, onClick = skip),
+                    PageAction(stringResource(R.string.skip), ActionStyle.OTHER, enabled = !loading, onClick = skip),
                 ),
                 Modifier.onSizeChanged { actionsHeight = with(density) { it.height.toDp() } },
             )

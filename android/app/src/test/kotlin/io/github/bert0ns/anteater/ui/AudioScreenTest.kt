@@ -2,7 +2,6 @@ package io.github.bert0ns.anteater.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
@@ -21,7 +20,6 @@ import io.github.bert0ns.anteater.index.StorageItem
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
-import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
@@ -186,41 +184,5 @@ class AudioScreenTest {
         compose.waitForIdle()
         assertEquals(setOf(copy.path), trashed)
         assertEquals(emptyList<String>(), player.paths)
-    }
-
-    @Test
-    fun `the tab says audio comes with the next scan until some is indexed, then counts it`() {
-        var indexed by mutableStateOf(false)
-        compose.setContent { AudioTab(summary, indexed, {}) }
-
-        compose.onNodeWithText("Audio appears after the next scan.").assertExists()
-        compose.onNodeWithText("Largest audio").assertDoesNotExist()
-
-        indexed = true
-        compose.onNodeWithText("Up to 5.2 MB can be freed").assertExists()
-        compose.onNodeWithText("2 audio files · 5.2 MB").assertExists()
-    }
-
-    @Test
-    fun `the tab lists the categories under largest audio, and a tap on one opens it`() {
-        val opened = mutableListOf<Category>()
-        compose.setContent { AudioTab(summary, true, {}, categories = listOf(CategorySummary(Category.EXACT_DUPLICATE, 3, bytes = 2_000))) { opened += it } }
-
-        compose.onNodeWithText("3 audio files · 2.0 kB").assertExists()
-        compose.onNodeWithText("Exact copies").performClick()
-
-        assertEquals(listOf(Category.EXACT_DUPLICATE), opened)
-    }
-
-    @Test
-    fun `Clean has the tabs Photos, Videos, Audio and Files`() {
-        var tab = CleanTab.PHOTOS
-        compose.setContent { CleanTabs(tab, { tab = it }) }
-
-        val tabs = listOf("Photos", "Videos", "Audio", "Files").map { compose.onNodeWithText(it).fetchSemanticsNode().positionInRoot.x }
-        compose.onNodeWithText("Audio").performClick()
-
-        assertEquals(tabs.sorted(), tabs)
-        assertEquals(CleanTab.AUDIO, tab)
     }
 }

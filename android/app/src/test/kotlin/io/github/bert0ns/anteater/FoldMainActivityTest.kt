@@ -3,12 +3,15 @@ package io.github.bert0ns.anteater
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.MediaStore
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -24,11 +27,16 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Constraints
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
+import io.github.bert0ns.anteater.pipeline.IndexWorker
+import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.sources.FakeFavoriteMedia
@@ -129,23 +137,34 @@ class FoldMainActivityTest {
 
     @Test
     @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
-    fun `on open Fold, a review page hides destinations in the bottom bar while keeping page actions`() {
+    fun `on open Fold, destinations stay beside a review page and leaving and returning loses nothing`() {
         seedBlurry(6)
         Robolectric.buildActivity(MainActivity::class.java).use { controller ->
             controller.setup()
-            await("home categories") { compose.onAllNodesWithText("Blurry").fetchSemanticsNodes().isNotEmpty() }
-            assertEquals(3, compose.onAllNodesWithTag("foldDestination").fetchSemanticsNodes().size)
-
-            compose.onNodeWithText("Blurry").performClick()
-            await("review page") {
-                controller.get().model.state.value.screen is Screen.Category &&
-                    compose.onAllNodesWithText("Skip").fetchSemanticsNodes().isNotEmpty()
+            val activity = controller.get()
+            await("open Fold review page") {
+                activity.model.state.value.screen is Screen.Category &&
+                    compose.onAllNodesWithText("Trash 6, keep 0").fetchSemanticsNodes().isNotEmpty()
             }
 
-            // Destinations stay hidden on coversNavigation pages until #723/#724 preserve per-category state.
-            assertEquals(0, compose.onAllNodesWithTag("foldDestination").fetchSemanticsNodes().size)
+            // Destinations stay visible beside Clean's review pages on the open Fold (#723).
+            assertEquals(3, compose.onAllNodesWithTag("foldDestination").fetchSemanticsNodes().size)
             compose.onNodeWithText("Skip").assertIsDisplayed()
             compose.onNodeWithText("Trash 6, keep 0").assertIsDisplayed()
+
+            // Change a mark, switch to Settings and back to Clean: marks and page are preserved.
+            compose.onAllNodesWithContentDescription("Marked for the trash", substring = true)[0].performClick()
+            await("mark changed") { compose.onAllNodesWithText("Trash 5, keep 1").fetchSemanticsNodes().isNotEmpty() }
+
+            compose.onNodeWithText("Settings").performClick()
+            await("settings open") { activity.model.state.value.screen == Screen.Settings }
+
+            compose.onNodeWithText("Clean").performClick()
+            await("back to review page") {
+                activity.model.state.value.screen is Screen.Category &&
+                    compose.onAllNodesWithText("Trash 5, keep 1").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("Trash 5, keep 1").assertIsDisplayed()
         }
     }
 
@@ -189,12 +208,19 @@ class FoldMainActivityTest {
             assertSame("activity must not recreate on close", activity, controller.get())
             compose.onNodeWithTag("fullSize").assertIsDisplayed()
 
-            // Close full size viewer: page, mark and scrolled position are still there.
+            // Close full size viewer: page, mark and scrolled position are still there, and no Fold panel on closed screen.
             compose.onAllNodesWithContentDescription("Close")[0].performClick()
             await("full size closed") { compose.onAllNodesWithTag("fullSize").fetchSemanticsNodes().isEmpty() }
+            assertEquals(0, compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().size)
             compose.onNodeWithText("Trash 35, keep 1").assertIsDisplayed()
             val scrollAfter = compose.onAllNodes(hasScrollAction())[0].fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
             assertTrue("scroll position should survive unfold/rotate/close ($scrollAfter)", scrollAfter > 0f)
+
+            // Unfold again: foldPanel must appear on screen beside the review page.
+            changeSize(controller, 750, 832)
+            await("foldPanel on unfold") { compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("foldPanel").assertIsDisplayed()
+            compose.onNodeWithText("Trash 35, keep 1").assertIsDisplayed()
         }
     }
 
@@ -428,6 +454,82 @@ class FoldMainActivityTest {
             compose.onNodeWithTag("fullSize").assertIsDisplayed()
             changeSize(controller, 411, 960)
             compose.onNodeWithTag("fullSize").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `closing the Fold from an untouched category returns to Clean list, and folding the panel keeps the scan sheet reachable`() {
+        seedBlurry(4)
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val activity = controller.get()
+            await("open Fold auto-selected category") {
+                activity.model.state.value.screen == Screen.Category(Category.BLURRY) &&
+                    compose.onAllNodesWithText("Trash 4, keep 0").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            // Fold the panel, open the type menu, and open the Scan sheet from it.
+            compose.onNodeWithTag("foldToggle").performClick()
+            await("panel folded") { activity.model.state.value.panelFolded }
+            compose.onNodeWithTag("foldTypeCell").performClick()
+            await("type menu open") { compose.onAllNodesWithText("Scan").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Scan").performClick()
+            await("scan sheet open") { compose.onAllNodesWithTag("scanSheet").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Photos, audio and files").assertIsDisplayed()
+
+            // Close the Fold without touching the category: returns to the Clean list and keeps the open Scan sheet.
+            changeSize(controller, 411, 960)
+            await("back to Clean list") {
+                activity.model.state.value.screen == Screen.Home
+            }
+            compose.onNodeWithTag("scanSheet").assertIsDisplayed()
+            compose.onNodeWithTag("cleanStart").assertExists()
+            assertEquals(0, compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().size)
+
+            // And open again, from the Clean list: the panel is back beside the category.
+            changeSize(controller, 750, 832)
+            await("foldPanel on unfold") { compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(0, compose.onAllNodesWithTag("cleanStart").fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `a tap on another category of the panel moves focus to its title`() {
+        seedBlurry(4)
+        val shot = File(folder.root, "shot.png").apply { writeBytes(ByteArray(10)) }.toMediaRef()
+        runBlocking {
+            app.index.record(shot)
+            app.index.setSignals(shot.path, "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 0.9f)))
+        }
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            await("open Fold review page") { compose.onAllNodesWithText("Trash 4, keep 0").fetchSemanticsNodes().isNotEmpty() }
+
+            compose.onNodeWithContentDescription("Screenshots, ", substring = true).performClick()
+            await("focused title") { compose.onAllNodes(hasText("Screenshots") and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    @Test
+    fun `the heat warning of a scan that starts after the screen is shown reaches the scan sheet`() {
+        seedBlurry(4)
+        shadowOf(app.getSystemService(PowerManager::class.java)).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_SEVERE)
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            await("home categories") { compose.onAllNodesWithText("Blurry").fetchSemanticsNodes().isNotEmpty() }
+
+            // A scan that waits to start is enough: its constraint is never met here.
+            val waiting = OneTimeWorkRequestBuilder<IndexWorker>()
+                .setConstraints(Constraints.Builder().setRequiresCharging(true).build())
+                .addTag(Indexing.TAG)
+                .build()
+            WorkManager.getInstance(app).enqueue(waiting).result.get()
+            await("running scan in the header") { compose.onAllNodesWithText("Starting…").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("cleanScanHeader").performClick()
+
+            await("heat warning") { compose.onAllNodesWithText(app.getString(R.string.scan_heat_slow)).fetchSemanticsNodes().isNotEmpty() }
         }
     }
 }

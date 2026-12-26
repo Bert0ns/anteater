@@ -35,19 +35,12 @@
     <string name="scan_schedule_cancel_images">Cancel the scheduled photo scan</string>
     <string name="scan_schedule_cancel_videos">Cancel the scheduled video scan</string>
     <string name="daily_scan">Daily scan</string>
-    <string name="daily_scan_window">Every day between %1$s and %2$s</string>
-    <string name="daily_scan_window_charging">Every day between %1$s and %2$s, while charging</string>
     <string name="daily_scan_hint">Every day, the scan starts between this time and 4 hours later, once the battery is not low.</string>
-    <string name="daily_scan_change">Change</string>
-    <string name="daily_scan_change_description">Change the daily scan</string>
     <string name="daily_scan_save">Save</string>
-    <string name="daily_scan_turn_off">Turn off</string>
-    <string name="daily_scan_turn_off_description">Turn off the daily scan</string>
     <string name="settings_daily_scan_hint">Scans new images and empties the expired trash every day, at the time shown on Clean.</string>
     <string name="scan_empty">No images found yet. Tap Scan now to look for them. The first time takes about 15 to 20 minutes for 10,000 images, and you can leave the app. Then Anteater scans again every day at the time shown below, unless you turn that off.</string>
     <string name="scan_last">Last scan: %1$s</string>
     <string name="scan_step_scan">Files found: %1$d so far</string>
-    <string name="scan_step">%1$s: %2$d of %3$d</string>
     <string name="scan_left_minutes">About %1$d min left in this step</string>
     <string name="scan_left_hours">About %1$d h %2$d min left in this step</string>
     <string name="scan_left_under_a_minute">Less than a minute left in this step</string>
@@ -67,12 +60,10 @@
     <string name="category_empty_temporary">Empty and temporary files</string>
     <string name="category_short_audio">Short audio</string>
     <string name="category_installed_apk">Installed APKs</string>
-    <string name="category_coming_soon">Coming soon</string>
     <plurals name="candidates">
         <item quantity="one">%d image to review</item>
         <item quantity="other">%d images to review</item>
     </plurals>
-    <string name="freeable_total">Up to %1$s can be freed</string>
     <plurals name="category_images">
         <item quantity="one">%d image</item>
         <item quantity="other">%d images</item>
@@ -384,7 +375,6 @@
     <string name="file_kind_apk">APKs</string>
     <string name="file_kind_other">Other</string>
     <!-- A category of the Videos tab, and its review page (docs/design.md §8). -->
-    <string name="videos_category_needs_scan">Needs Scan videos</string>
     <string name="review_done_videos">No more videos to review. Skipped ones come back when you open this category again.</string>
     <string name="review_done_files">No more files to review. Skipped ones come back when you open this category again.</string>
     <string name="video_tile_selected">Selected</string>
@@ -946,7 +936,6 @@
         <item quantity="other">%d originals stayed in the trash, because other files took their place. Restore them from the trash.</item>
     </plurals>
     <string name="compress_scan_blocked">A compression is running. Scan now comes back when it ends.</string>
-    <string name="compress_scan_videos_blocked">A compression is running. Scan videos comes back when it ends.</string>
     <string name="compress_undoing">Putting the originals back. This waits for a scan or a compression that is running, which can take minutes.</string>
     <string name="compress_videos_not_scanned">No videos read yet. Run Scan videos on Clean and they show up here.</string>
     <string name="compress_videos_none">No videos to compress with these settings. A video shows up when its bitrate is well above what the settings give it, so lower settings list more.</string>
@@ -1167,4 +1156,71 @@
     <string name="storage_queue_pause">Pause the compression</string>
     <string name="storage_queue_resume">Resume the compression</string>
     <string name="favorite_off_selected_photo">Unavailable while the photo is selected. Deselect it first.</string>
+
+    <!-- Clean page and scan sheet (#723) -->
+    <string name="clean_tab_done">all done</string>
+    <string name="clean_tab_to_scan">to scan</string>
+    <string name="clean_tab_waiting" translatable="false">…</string>
+    <string name="clean_tab_spoken">%1$s, %2$s to free</string>
+    <string name="clean_tab_spoken_state">%1$s, %2$s</string>
+    <string name="clean_freeable_photos">From photos you can free up to</string>
+    <string name="clean_freeable_videos">From videos you can free up to</string>
+    <string name="clean_freeable_audio">From audio you can free up to</string>
+    <string name="clean_freeable_files">From files you can free up to</string>
+    <string name="clean_freeable_more_photos">From photos you can still free</string>
+    <string name="clean_freeable_more_videos">From videos you can still free</string>
+    <string name="clean_freeable_more_audio">From audio you can still free</string>
+    <string name="clean_freeable_more_files">From files you can still free</string>
+    <string name="clean_start">Start</string>
+    <string name="clean_continue">Continue</string>
+    <string name="clean_trash_summary">%1$s in the trash.</string>
+    <string name="clean_trash_deletes">Today\'s files delete on %1$s.</string>
+    <string name="clean_trash_deletes_vowel">Today\'s files delete on %1$s.</string>
+    <string name="clean_row_spoken">%1$s, %2$s, %3$s.</string>
+    <string name="clean_panel_subtitle" translatable="false">%1$s · %2$s</string>
+    <string name="clean_panel_progress_spoken">%1$s. Page %2$d of %3$d, %4$s left.</string>
+    <string name="clean_panel_done">%1$d in the trash</string>
+    <string name="clean_panel_done_spoken">%1$s. Done, %2$s in the trash.</string>
+    <string name="clean_fold_type_spoken">Type: %1$s, %2$s. Opens a menu</string>
+    <string name="clean_fold_menu_scan">Scan</string>
+    <string name="clean_videos_unscanned_title">Videos haven\'t been scanned yet</string>
+    <string name="clean_videos_unscanned_body">They have a separate scan, slower than the photo scan. You can start it now or schedule it for tonight. After that it updates every night.</string>
+    <string name="clean_videos_unscanned_header">How much you can free from videos</string>
+    <string name="clean_videos_unscanned_after">Shown after the scan</string>
+    <string name="clean_videos_not_searched_f">Not searched yet</string>
+    <string name="clean_videos_not_searched_m">Not searched yet</string>
+    <string name="clean_all_done_photos">No photos left to clean</string>
+    <string name="clean_all_done_videos">No videos left to clean</string>
+    <string name="clean_all_done_audio">No audio left to clean</string>
+    <string name="clean_all_done_files">No files left to clean</string>
+    <string name="scan_sheet_title">Scan</string>
+    <string name="scan_sheet_running_title">Scan in progress</string>
+    <string name="scan_photos_audio_files">Photos, audio and files</string>
+    <string name="scan_videos_slower">It is slower.</string>
+    <string name="scan_last_label">Last scan</string>
+    <string name="scan_last_videos_label">Last video scan</string>
+    <string name="scan_video_short_label">Video scan</string>
+    <string name="scan_never">never done</string>
+    <string name="scan_today">today, %1$s</string>
+    <string name="scan_yesterday">yesterday, %1$s</string>
+    <string name="scan_bar_phase">%1$s (%2$d of %3$d)</string>
+    <string name="scan_sheet_stage">%1$s, stage %2$d of %3$d</string>
+    <string name="scan_count_of">%1$s of %2$s</string>
+    <string name="scan_sheet_count_left">%1$s, %2$s for this step.</string>
+    <string name="scan_fold_stage">Stage %1$d of %2$d</string>
+    <string name="scan_about_minutes">about %1$d min</string>
+    <string name="scan_about_hours">about %1$d h %2$d min</string>
+    <string name="scan_under_minute">&lt; 1 min</string>
+    <string name="scan_short_minutes">%1$d min</string>
+    <string name="scan_running_hint">You can leave the app or review what it already found. Videos scan separately, once this finishes.</string>
+    <string name="scan_running_hint_videos">You can leave the app or review what it already found.</string>
+    <string name="scan_daily_off">Off</string>
+    <string name="scan_daily_window_short">Between %1$s and %2$s</string>
+    <string name="scan_daily_window_short_charging">Between %1$s and %2$s, while charging</string>
+    <string name="scan_btn_photos_spoken">Scan photos, audio and files</string>
+    <string name="scan_btn_videos_spoken">Scan videos</string>
+    <string name="scan_btn_stop_spoken">Stop the scan, stage %1$d of %2$d</string>
+    <string name="scan_btn_stop_time_spoken">Stop the scan, stage %1$d of %2$d, %3$s</string>
+    <string name="scan_date_spoken">Last scan: %1$s. Opens the scan sheet</string>
+    <string name="scan_open_sheet_action">Open the scan sheet</string>
 </resources>

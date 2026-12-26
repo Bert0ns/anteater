@@ -104,8 +104,15 @@ class AccessibilityTest {
 
     @Test
     fun `the home screen has targets of 48 dp`() {
+        val state = ReviewState(
+            cleanLoaded = true,
+            categories = listOf(CategorySummary(Category.BLURRY, 3, bytes = 3_000_000), CategorySummary(Category.DOCUMENT, 0)),
+            freeableBytes = 3_000_000,
+        )
         compose.setContent {
-            CategoryList(listOf(CategorySummary(Category.BLURRY, 3, bytes = 3_000_000), CategorySummary(Category.DOCUMENT, 0)), 3_000_000, {})
+            AnteaterTheme {
+                CleanScreen(state, null, null, false, emptyList(), null, false, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, { _, _ -> }, {}, {})
+            }
         }
 
         assertTouchTargets("home")
@@ -230,11 +237,18 @@ class AccessibilityTest {
     fun `the home screen still works at twice the font size`() {
         RuntimeEnvironment.setFontScale(2f)
         var opened: Category? = null
+        val state = ReviewState(
+            cleanLoaded = true,
+            categories = listOf(CategorySummary(Category.BLURRY, 3, bytes = 3_000_000)),
+            freeableBytes = 3_000_000,
+        )
         compose.setContent {
-            CategoryList(listOf(CategorySummary(Category.BLURRY, 3, bytes = 3_000_000)), 3_000_000, { opened = it })
+            AnteaterTheme {
+                CleanScreen(state, null, null, false, emptyList(), null, false, {}, { cat, _ -> opened = cat }, {}, {}, {}, { _, _, _ -> }, {}, {}, { _, _ -> }, {}, {})
+            }
         }
 
-        compose.onNodeWithText("Blurry").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Blurry").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(Category.BLURRY, opened)
     }
 
@@ -303,7 +317,13 @@ class AccessibilityTest {
     @Test
     fun `the tabs of Clean scroll into reach at twice the font size, each label on one line and with targets of 48 dp`() {
         RuntimeEnvironment.setFontScale(2f)
-        compose.setContent { Box(Modifier.padding(16.dp)) { CleanTabs(CleanTab.PHOTOS, {}) } }
+        val tabs = listOf(
+            SizeTab("Photos", "2.8 GB"),
+            SizeTab("Videos", "to scan"),
+            SizeTab("Audio", "30 MB"),
+            SizeTab("Files", "212 MB"),
+        )
+        compose.setContent { AnteaterTheme { Box(Modifier.padding(16.dp)) { SizeTabs(tabs, 0, {}) } } }
 
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
         for (tab in listOf("Photos", "Videos", "Audio", "Files")) {
