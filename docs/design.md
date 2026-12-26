@@ -663,6 +663,11 @@ The design also changes four smaller decisions elsewhere in this document:
 
 Three destinations at the bottom on the phone and on the closed Fold: Clean, Storage and Trash. Settings opens from a gear in the top bar. On the open Fold all four are at the left of one bar at the bottom ([the open Fold](#the-open-fold)).
 
+- Changing destination loses nothing: marks, selections, filters, scroll positions and a pending Undo are there on the way back (#724).
+- Back from Storage and Trash goes to Clean, and so does Back from Settings picked in the open Fold's bar. Settings opened from the gear goes back to the page under it.
+- A tap on a notification opens its page over the current one, and Back returns there, so it never drops a selection or a review in progress. The scan's notification leads to Clean and the compression's to the queue. A notification that names a page of 5.x opens Clean.
+- On the open Fold a page of Settings is beside the list, so Back leaves Settings instead of going to the list.
+
 #### Clean
 
 - Four tabs, always in this order: Photos, Videos, Audio, Files. Each says how much it can free. The total, the list and Start belong to the open tab, and the app reopens on the tab used last. Start reads Continue once a part of the type is done.
@@ -714,7 +719,7 @@ Three destinations at the bottom on the phone and on the closed Fold: Clean, Sto
 - "Compress" shows when at least one selected file can get smaller, and says how many ("Compress 2 of 3"). A photo already compressed counts if a smaller level exists. Otherwise "Keep" takes its place, as for audio and files.
 - The menu selects the whole page, marks the selection as kept and says what can be compressed and why not.
 - A selection spans the pages of a list, and the count and size on the buttons are of all of it. Another tab or filter clears it, so it never holds a file the list does not show, and Back clears it before it leaves the page. Another sort order keeps it. It spans pages because freeing space often takes files from several, and the alternative, one apply for each page, costs a confirmation and a wait each time (#720).
-- What compressing a file saves is computed while the list is read, off the main thread, so the figure on the button is never late: a photo at Balanced, or at Smallest once compressed at Balanced, and a video under the caps the Compress page starts with. Only photos can say "Compressed": a compressed video carries no marker (§9).
+- What compressing a file saves is computed while the list is read, off the main thread, so the figure on the button is never late: a photo at Balanced, or at Smallest once compressed at Balanced, and a video under the caps the compare page starts with. Only photos can say "Compressed": a compressed video carries no marker (§9).
 - Audio and Files have one filter menu with the size of each kind. An active filter fills the chip and shows its size. Photos and Videos have a filter too: All, To review, Compressible.
 - Files marked as kept stay in the list, labelled "Kept".
 - Running compressions are one row that opens the queue. The row exists until "Done".
@@ -732,7 +737,6 @@ Three destinations at the bottom on the phone and on the closed Fold: Clean, Sto
 - On the open Fold the two versions are side by side with one zoom, in place of the line.
 - An Undo can leave originals in the trash after its batch, and Storage's row to it, are gone. Unless the queue page is open to say so, a snackbar does, once (#721).
 - The queue's cards say what the 5.x panels said. A waiting card has no estimated saving and a queued one no "Cancel", both in the drawing: a batch stores no estimate, and the queue cannot cancel a batch that has not started (#721).
-- Until the new navigation (#724), Storage's compression keeps its own state, apart from the 5.x Compress page's.
 
 #### Trash
 
@@ -763,7 +767,6 @@ The sizes were measured on the maintainer's Fold7 (SM-F966B, Android 17, default
 - Marks, page, skips, scroll index, visit Undo and selection are kept for each category in `ReviewViewModel` for the lifetime of the app process (never written to disk), so leaving a review for another destination, another category or the list and coming back loses nothing. Leaving an end page via its "Back to Clean" or other-type button clears that category's session; moving away with Back or Next keeps it so finished rows on the open Fold still open their end page with Undo. Opening a category again, from its row or from another category, when all that is left in it was skipped brings the skipped files back and keeps the visit's Undo; coming back from another destination or from Trash leaves the page as it was. Whenever a saved category is shown again, its page is read fresh from the index and its visit Undo is checked against the live trash, so files that disappeared, changed or were trashed elsewhere are neither shown nor counted; marks stay only for files still on the page. A group of copies goes by what is on the phone when its page shows: nothing is suggested while its best copy is missing, a group with every copy left marked comes back with nothing marked if it lost a copy since its marks or if one of those marks is new and automatic, so only marking by hand completes a group, and a copy that has become the best one loses its old mark. Confirming a page trashes nothing, and says why, if it would take every copy of a group still on the phone only because the ones the page kept have gone since it showed them; marking every copy on purpose still trashes them all. The trash button applies only to the page on screen.
 - Rows are heaviest first when the user comes to Clean. While the list is on screen they keep their order, during a scan and when it ends, so no row moves under a tap: a new category goes to the end, and a finished one keeps its place.
 - A tab says nothing about what it holds before Clean has read the index, or, while it has no category, while the scan that fills it runs: "…" in its label, no empty state and no "0 B".
-- Until the bottom bar gets Storage and Trash (#724), the list and the open panel end with temporary rows to the old lists, and the open panel with Trash too.
 - Trash has the days in the panel and "Empty the trash" at its foot. It always asks, and it is off while files are selected, so it cannot be taken for "Delete 3". An empty trash has no panel. Settings has its entries in the panel, and each one needs a page, also haptic feedback, which on the phone is only a switch.
 - Folders does not fold, because every icon would be the same. A back arrow takes the place of the panel icon.
 - Storage has no list and detail, so no panel. "Folders" is at the right of the first line, and while files are selected that line becomes ×, the total and the menu. Photos are in four columns of 176 dp, audio in two columns read across.
