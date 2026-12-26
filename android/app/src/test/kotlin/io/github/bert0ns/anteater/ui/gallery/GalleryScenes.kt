@@ -1,9 +1,13 @@
 package io.github.bert0ns.anteater.ui.gallery
 
+import android.app.usage.StorageStatsManager
+import android.os.Looper
+import android.os.storage.StorageManager
 import android.text.format.Formatter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,9 +30,12 @@ import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
 import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.SlowMotion
+import io.github.bert0ns.anteater.compress.VideoInfo
 import io.github.bert0ns.anteater.compress.VideoRefusal
+import io.github.bert0ns.anteater.compress.VideoStatus
 import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.diagnostics.Crashes
+import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
@@ -51,8 +58,10 @@ import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.trash.TrashedImage
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
+import io.github.bert0ns.anteater.ui.StorageTab
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.io.IOException
 import java.time.Duration
@@ -67,6 +76,9 @@ const val NOTES = "Notes: every picture is drawn in code and the numbers are mad
     "The dark images are the app in night mode, with its dark color scheme."
 
 private fun Gallery.awaitModel(model: ReviewViewModel, what: String, condition: (ReviewViewModel) -> Boolean) = await(what) { !model.state.value.loading && condition(model) }
+
+/** The screens of Storage that the redesign asks for: phones, the Fold closed and open, the three text sizes and both themes. */
+private val storageVariants = (Variant.review + Variant.italianFoldClosed + Variant.foldOpen).distinct()
 
 private fun Gallery.awaitHome(model: ReviewViewModel) = awaitModel(model, "home") { it.state.value.screen == Screen.Home && it.state.value.categories.isNotEmpty() }
 
@@ -106,7 +118,7 @@ private fun Gallery.openSpaceFreed(model: ReviewViewModel) {
     awaitModel(model, "the space freed") { it.state.value.screen == Screen.SpaceFreed }
 }
 
-/** A library of videos for "Largest videos": from 1.8 GB down, one that cannot be read and one the gallery has hearted. Returns the one hearted and the unreadable one. */
+/** A library of videos for Storage: from 1.8 GB down, one that cannot be read and one the gallery has hearted. Returns the one hearted and the unreadable one. */
 private fun Gallery.videoLibrary(): Pair<MediaRef, MediaRef> {
     val clips = listOf(
         Triple("VID_20261019_201512.mp4", 1_820_000_000L, 612_000L),
@@ -181,16 +193,73 @@ private fun Gallery.clipsLibrary() {
     app.videoScans.ran = true
 }
 
-/** Opens "Largest videos" from the Videos tab of the home. */
-private fun Gallery.openVideos(model: ReviewViewModel) {
+/** Opens Storage on [tab] and waits for its files. */
+private fun Gallery.openStorage(model: ReviewViewModel, tab: StorageTab) {
+    shadowOf(app.getSystemService(StorageStatsManager::class.java)).setStorageDeviceFreeAndTotalBytes(StorageManager.UUID_DEFAULT, 107_000_000_000L, 256_000_000_000L)
     awaitHome(model)
-    click(str(R.string.tab_videos))
-    click(str(R.string.videos_largest))
-    awaitModel(model, "the videos") { it.state.value.screen == Screen.Videos && it.state.value.videos.isNotEmpty() }
-    await("the tiles") { described("VID_").fetchSemanticsNodes().isNotEmpty() }
+    model.openStorage(tab)
+    awaitModel(model, "Storage") { it.state.value.screen == Screen.Storage && it.storagePage.state.value.loaded }
 }
 
-/** Audio for "Largest audio" and the trash: voice notes, chat audio, music and a recording, and a `.wma` the player cannot play. */
+/** [videoLibrary] with the lengths and formats the video steps find, so that most of its videos can get smaller. */
+private fun Gallery.storageVideos(): Pair<MediaRef, MediaRef> {
+    val (hearted, unreadable) = videoLibrary()
+    runBlocking {
+        val videos = app.index.storageItems().map { it.file }.filter { it.mediaType == MediaType.VIDEO && it.path != unreadable.path }
+        videos.forEachIndexed { index, video ->
+            val large = index % 4 != 3
+            app.index.setVideoMetadata(video.path, VideoMetadata(if (large) 3840 else 1280, if (large) 2160 else 720, video.size / 3_000, 30.0, if (large) 40_000_000L else 3_000_000L, true, "video/hevc", false))
+            app.index.setVideo(video.path, VideoInfo(VideoStatus.ELIGIBLE))
+        }
+    }
+    return hearted to unreadable
+}
+
+/** Photos for Storage: large ones that can get smaller, one compressed already, one kept and one the gallery has hearted. */
+private fun Gallery.storagePhotos() {
+    val photos = (0 until 11).map { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.scene(1_400 + it), 24_000_000L - it * 1_900_000L, taken(it)) }
+    world.commit()
+    runBlocking {
+        photos.forEachIndexed { index, photo ->
+            val marker = if (index == 1) Marker(1, "balanced", null) else null
+            app.index.setJpegBeforeScan(photo.path, JpegInfo(JpegStatus.ELIGIBLE, quality = 95, marker = marker), 8000, 6000)
+        }
+        app.index.setReviewState(photos[3].path, ReviewState.KEPT)
+    }
+    world.favorites += photos[2].path
+}
+
+/** Files for Storage: documents, archives, installers, one of them of an app already on the phone. */
+private fun Gallery.storageFiles() {
+    world.file("Download", "backup-2025.zip", 1_480_000_000L, taken(0))
+    world.file("Download", "ubuntu-24.04-desktop-arm64-with-a-rather-long-name.iso", 920_000_000L, taken(1))
+    world.file("Download", "messaggi.apk", 86_000_000L, taken(2), world.signal(Category.INSTALLED_APK, 1f))
+    world.file("Documents", "Tesi di laurea.pdf", 41_000_000L, taken(3))
+    world.file("Download", "game-setup.apk", 33_000_000L, taken(4))
+    world.file("Documents", "presentazione.pptx", 18_000_000L, taken(5))
+    world.file("Download", "dati.csv", 6_400_000L, taken(6))
+    world.commit()
+}
+
+private fun Gallery.tap(name: String) = compose.onNodeWithTag(name).performClick()
+
+private fun Gallery.hold(name: String) = compose.onNodeWithTag(name).performTouchInput { longClick() }
+
+/** Selects the two large videos of [videoLibrary] that the trash scenes move. */
+private fun Gallery.selectTwoVideos() {
+    tap("VID_20261019_201512.mp4")
+    tap("VID_20260926_153008.mp4")
+    awaitText(str(R.string.storage_trash, 2))
+}
+
+/** The video of [videoLibrary] at [name], at full size and playing. */
+private fun Gallery.playAtFullSize(name: String) {
+    hold(name)
+    awaitTag("fullSize")
+    await("the video plays") { described(str(R.string.video_pause)).fetchSemanticsNodes().isNotEmpty() }
+}
+
+/** Audio for Storage and the trash: voice notes, chat audio, music and a recording, and a `.wma` the player cannot play. */
 private fun Gallery.audioLibrary(): List<MediaRef> {
     val files = listOf(
         Triple("Music", "Live at the Roundhouse.wav", 412_000_000L),
@@ -206,13 +275,11 @@ private fun Gallery.audioLibrary(): List<MediaRef> {
     return refs
 }
 
-/** Opens "Largest audio" from the Audio tab of the home. */
-private fun Gallery.openAudio(model: ReviewViewModel) {
-    awaitHome(model)
-    click(str(R.string.tab_audio))
-    click(str(R.string.audio_largest))
-    awaitModel(model, "the audio") { it.state.value.screen == Screen.Audio && it.state.value.audio.isNotEmpty() }
-    awaitText("Live at the Roundhouse.wav")
+/** [audioLibrary] with the lengths the audio steps find. */
+private fun Gallery.storageAudio() {
+    val seconds = listOf(2_480L, 5_712L, 3_852L, 246L, 95L, 872L, 590L)
+    val refs = audioLibrary()
+    runBlocking { refs.zip(seconds).forEach { (ref, length) -> app.index.setDuration(ref.path, length * 1_000) } }
 }
 
 /** The trash with the audio of [audioLibrary] in it, open on its day. */
@@ -638,7 +705,7 @@ val scenes: List<Scene> = listOf(
         compose.mainClock.advanceTimeBy(1_000)
         finishCategory(model)
     },
-    Scene("review-snackbar-free-now", "Review, the snackbar after a page that trashed more than 1 GB", "Read how much went to the trash, free that space now or undo the page. The photos here are made larger than real ones. A page of videos reaches 1 GB much sooner, as videos-largest-snackbar-free-now shows.", Variant.base) {
+    Scene("review-snackbar-free-now", "Review, the snackbar after a page that trashed more than 1 GB", "Read how much went to the trash, free that space now or undo the page. The photos here are made larger than real ones. A page of videos reaches 1 GB much sooner, as storage-videos-snackbar-free-now shows.", Variant.base) {
         bigPage(world)
         val model = app()
         openCategory(model, R.string.category_blurry)
@@ -771,113 +838,173 @@ val scenes: List<Scene> = listOf(
         Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.IMAGES, charging = true)
         await("the scheduled scan") { described(str(R.string.scan_schedule_cancel_images)).fetchSemanticsNodes().isNotEmpty() }
     },
-    Scene("videos-largest", "Largest videos, the list with nothing selected", "Look at the videos from the largest, with their length and size, one with a heart from the gallery and one that cannot be read. Tap a video to select it, hold one to see it full size.", Variant.full) {
-        videoLibrary()
-        openVideos(app())
+    Scene("storage-videos", "Storage, the videos with nothing selected", "Read how full the phone is and what each type holds, look at the videos from the largest, filter them, open Folders, tap one to select it or hold it to see it full size.", storageVariants) {
+        storageVideos()
+        openStorage(app(), StorageTab.VIDEOS)
+        awaitTag("VID_20261019_201512.mp4")
     },
-    Scene("videos-largest-selected", "Largest videos, two videos selected", "Read how many videos and how many GB the main button moves to the trash, trash them, or keep them instead.", Variant.wide) {
-        videoLibrary()
+    Scene("storage-videos-selected", "Storage, two videos selected", "Read how many videos and how many GB are selected, compress the ones that can get smaller with what that saves, move them to the trash, or cancel the selection.", storageVariants) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performClick()
-        described("VID_20260926")[0].performClick()
-        awaitText(plural(R.plurals.videos_trash, 2, 2, Formatter.formatShortFileSize(app, 1_820_000_000L + 1_110_000_000L).replace(' ', '\u00A0')))
+        openStorage(model, StorageTab.VIDEOS)
+        selectTwoVideos()
     },
-    Scene("videos-largest-favorite", "Largest videos, the confirmation when a favourite is selected", "Read that one of the videos is a favourite in the gallery, then move it to the trash anyway or cancel.", Variant.base) {
-        videoLibrary()
+    Scene("storage-videos-menu", "Storage, the menu of a selection", "Select the whole page, mark the files as kept, or read what can be compressed.", Variant.base + Variant.italianFold) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261011")[0].performClick()
-        click(plural(R.plurals.videos_trash, 1, 1, Formatter.formatShortFileSize(app, 1_460_000_000L).replace(' ', '\u00A0')))
-        awaitText(plural(R.plurals.videos_summary_title, 1, 1))
+        openStorage(model, StorageTab.VIDEOS)
+        selectTwoVideos()
+        described(str(R.string.storage_more))[0].performClick()
+        awaitText(str(R.string.storage_mark_kept))
     },
-    Scene("videos-largest-full-size", "Largest videos, a video at full size", "The video starts playing, muted, as the view opens, and the sound icon says it is off. Pause it with a tap, drag the seek bar, jump to one of the five frames, unmute it, select it with the checkbox, swipe to the next one, which stops this one and plays that, or close the view. Robolectric draws no video, so the picture stays the frame.", Variant.base) {
-        videoLibrary()
-        val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performTouchInput { longClick() }
-        awaitTag("fullSize")
-        await("the video plays") { described(str(R.string.video_pause)).fetchSemanticsNodes().isNotEmpty() }
+    Scene("storage-photos", "Storage, the photos with their labels", "See which photos are compressed, kept or favourites, and tap to select.", Variant.wide + Variant.italianFoldClosed) {
+        storagePhotos()
+        openStorage(app(), StorageTab.PHOTOS)
     },
-    Scene("videos-largest-paused", "Largest videos, a video paused at full size", "Play the video again with the button over the frame or the one in the bar, or tap the picture.", Variant.base) {
-        videoLibrary()
+    Scene("storage-photos-filter", "Storage, the photos that can get smaller", "Read that a filter is on, change it, or select among what it shows.", Variant.base) {
+        storagePhotos()
         val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performTouchInput { longClick() }
-        awaitTag("fullSize")
-        await("the video plays") { described(str(R.string.video_pause)).fetchSemanticsNodes().isNotEmpty() }
+        openStorage(model, StorageTab.PHOTOS)
+        clickDescription(str(R.string.filter_description_plain, str(R.string.storage_filter_all_photos)))
+        click(str(R.string.storage_filter_compressible))
+    },
+    Scene("storage-photos-recompress", "Storage, a selection with a photo compressed already", "Read that one photo would be compressed a second time, then compress, trash or cancel.", Variant.wide) {
+        storagePhotos()
+        val model = app()
+        openStorage(model, StorageTab.PHOTOS)
+        tap(cameraName(taken(0)))
+        tap(cameraName(taken(1)))
+        awaitText(str(R.string.storage_compress, 2))
+    },
+    Scene("storage-audio", "Storage, the audio with nothing selected", "Look at the audio files from the largest, filter them by source, sort them by date, play one with the button at the start of its row, tap a row to select it, hold it or tap the corner to see it full size.", storageVariants) {
+        storageAudio()
+        openStorage(app(), StorageTab.AUDIO)
+        awaitTag("Live at the Roundhouse.wav")
+    },
+    Scene("storage-audio-selected", "Storage, two audio files selected", "Keep them, trash them, or cancel the selection.", Variant.wide) {
+        storageAudio()
+        val model = app()
+        openStorage(model, StorageTab.AUDIO)
+        tap("Live at the Roundhouse.wav")
+        tap("Summer road trip.mp3")
+        awaitText(str(R.string.storage_keep, 2))
+    },
+    Scene("storage-audio-filter", "Storage, the sources of the audio", "Read how much each source holds and pick one.", Variant.base) {
+        storageAudio()
+        val model = app()
+        openStorage(model, StorageTab.AUDIO)
+        described(str(R.string.filter_description, str(R.string.file_kind_all), ""))[0].performClick()
+        awaitText(str(R.string.audio_source_voice_notes))
+    },
+    Scene("storage-audio-filtered", "Storage, the voice notes only", "Read how much the voice notes hold, select among them, or go back to every source from the filter.", Variant.wide) {
+        storageAudio()
+        val model = app()
+        openStorage(model, StorageTab.AUDIO)
+        model.storagePage.setSource(AudioSource.VOICE_NOTES)
+        compose.waitForIdle()
+        awaitTag("PTT-20261019-WA0003.opus")
+    },
+    Scene("storage-files", "Storage, the files with nothing selected", "Open Organize Downloads, filter the files by kind, tap one to select it, or hold it to see it full size.", storageVariants) {
+        storageFiles()
+        openStorage(app(), StorageTab.FILES)
+        awaitTag("backup-2025.zip")
+    },
+    Scene("storage-queue", "Storage, a compression running", "Read how far the batch is and what it saved, pause it, or open the queue.", Variant.wide) {
+        storageVideos()
+        val model = app(compress = CompressSetup(batches = GalleryBatches(BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000))))
+        openStorage(model, StorageTab.VIDEOS)
+    },
+    Scene("storage-page-end", "Storage, the end of a page", "Go to the next or the previous page. The selection of another page stays.", Variant.base) {
+        repeat(20) { world.video(CAMERA, "VID_202610${10 + it}_120000.mp4", 900_000_000L - it * 30_000_000L, taken(it)) }
+        world.commit()
+        val model = app()
+        openStorage(model, StorageTab.VIDEOS)
+        scrollToEnd()
+    },
+    Scene("storage-videos-favorite", "Storage, the confirmation when a favourite is selected", "Read that one of the videos is a favourite in the gallery, then move it to the trash anyway or cancel.", Variant.base) {
+        storageVideos()
+        val model = app()
+        openStorage(model, StorageTab.VIDEOS)
+        tap("VID_20261011_182240.mp4")
+        click(str(R.string.storage_trash, 1))
+        awaitText(plural(R.plurals.storage_favorites_title, 1, 1))
+    },
+    Scene("storage-videos-full-size", "Storage, a video at full size", "The video starts playing, muted, as the view opens, and the sound icon says it is off. Pause it with a tap, drag the seek bar, jump to one of the five frames, unmute it, select it with the checkbox, swipe to the next one, which stops this one and plays that, or close the view. Robolectric draws no video, so the picture stays the frame.", Variant.base) {
+        storageVideos()
+        val model = app()
+        openStorage(model, StorageTab.VIDEOS)
+        playAtFullSize("VID_20261019_201512.mp4")
+    },
+    Scene("storage-videos-paused", "Storage, a video paused at full size", "Play the video again with the button over the frame or the one in the bar, or tap the picture.", Variant.base) {
+        storageVideos()
+        val model = app()
+        openStorage(model, StorageTab.VIDEOS)
+        playAtFullSize("VID_20261019_201512.mp4")
         described(str(R.string.video_pause))[0].performClick()
         await("the video pauses") { described(str(R.string.video_play)).fetchSemanticsNodes().isNotEmpty() }
     },
-    Scene("videos-largest-play-failed", "Largest videos, a video that fails to play", "Read that the video cannot be played. The frame stays, and the video can still be selected, kept or trashed.", Variant.base) {
-        videoLibrary()
+    Scene("storage-videos-play-failed", "Storage, a video that fails to play", "Read that the video cannot be played. The frame stays, and the video can still be selected, kept or trashed.", Variant.base) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performTouchInput { longClick() }
+        openStorage(model, StorageTab.VIDEOS)
+        hold("VID_20261019_201512.mp4")
         awaitTag("fullSize")
         await("the video plays") { players.made.isNotEmpty() }
-        players.made.single().fail()
+        players.made.single { it.builtOn == Looper.getMainLooper().thread }.fail() // the tiles have players of their own
         awaitText(str(R.string.video_play_failed))
     },
-    Scene("videos-largest-unreadable-full-size", "Largest videos, a video that cannot be read at full size", "Read that the video cannot be read. It stays in the list so it can still be kept or trashed.", Variant.base) {
-        videoLibrary()
+    Scene("storage-videos-unreadable-full-size", "Storage, a video that cannot be read at full size", "Read that the video cannot be read. It stays in the list so it can still be kept or trashed.", Variant.base) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261003")[0].performTouchInput { longClick() }
+        openStorage(model, StorageTab.VIDEOS)
+        scrollTo(hasTestTag("VID_20261003_214437.mp4"))
+        hold("VID_20261003_214437.mp4")
         awaitTag("fullSize")
     },
-    Scene("videos-largest-snackbar-free-now", "Largest videos, the snackbar after trashing more than 1 GB", "Read how much went to the trash, free that space now or undo. The videos left the list.", Variant.base) {
-        videoLibrary()
+    Scene("storage-videos-snackbar-free-now", "Storage, the snackbar after trashing more than 1 GB", "Read how much went to the trash, free that space now or undo. The videos left the list.", Variant.base) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performClick()
-        described("VID_20260926")[0].performClick()
-        click(plural(R.plurals.videos_trash, 2, 2, Formatter.formatShortFileSize(app, 1_820_000_000L + 1_110_000_000L).replace(' ', '\u00A0')))
+        openStorage(model, StorageTab.VIDEOS)
+        selectTwoVideos()
+        click(str(R.string.storage_trash, 2))
         awaitText(str(R.string.undo))
         awaitText(freeNowLabel(model))
     },
-    Scene("videos-largest-empty", "Largest videos, nothing left to review", "Read that no video is left to review. A scan brings new ones.", Variant.base) {
-        val kept = world.video(CAMERA, "VID_20261019_201512.mp4", 640_000_000L, taken(0))
+    Scene("storage-empty", "Storage, before a scan found a video", "Read that videos appear after the next scan, go to another tab, or go back.", Variant.base) {
+        world.picture(CAMERA, cameraName(taken(0)), GalleryPictures.scene(1_500), 3_000_000L, taken(0))
         world.commit()
-        runBlocking { app.index.setReviewState(kept.path, ReviewState.KEPT) }
         val model = app()
-        awaitHome(model)
-        model.openVideos()
-        awaitText(str(R.string.videos_none_left))
+        openStorage(model, StorageTab.VIDEOS)
+        awaitText(str(R.string.videos_after_scan))
     },
-    Scene("videos-largest-favorite-appeared", "Largest videos, the list back after a selected video became a favourite", "Read why nothing went to the trash, find the new heart, then trash it again or keep it.", Variant.base) {
-        videoLibrary()
+    Scene("storage-videos-favorite-appeared", "Storage, the list back after a selected video became a favourite", "Read why nothing went to the trash, find the new heart, then trash it again or keep it.", Variant.base) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performClick()
-        world.favorites += model.state.value.videoSelected.first() // hearted in the gallery while the list was open
-        click(plural(R.plurals.videos_trash, 1, 1, Formatter.formatShortFileSize(app, 1_820_000_000L).replace(' ', '\u00A0')))
+        openStorage(model, StorageTab.VIDEOS)
+        tap("VID_20261019_201512.mp4")
+        world.favorites += model.storagePage.state.value.selected.first() // hearted in the gallery while the list was open
+        click(str(R.string.storage_trash, 1))
         awaitText(str(R.string.favorite_appeared_videos_snackbar))
     },
     // Trash
-    Scene("audio-largest", "Largest audio, the list with nothing selected", "Look at the audio files from the largest, filter them by source with the chips, play one with the button at the start of its row, tap a row to select it, hold one to see it full size.", Variant.full) {
-        audioLibrary()
-        openAudio(app())
-    },
-    Scene("audio-largest-playing", "Largest audio, a file playing in the mini-player", "Pause or play the file from its row or from the bar above the buttons, drag the seek bar, change the speed between 1x, 1.5x and 2x, or stop it with the X. The next file plays when this one ends.", Variant.wide) {
-        audioLibrary()
-        openAudio(app())
-        described(str(R.string.audio_play_file, "Lecture 2026-10-14.m4a"))[0].performClick()
+    Scene("storage-audio-playing", "Storage, a file playing in the mini-player", "Pause or play the file from its row or from the bar above the buttons, drag the seek bar, change the speed between 1x, 1.5x and 2x, or stop it with the X. The next file plays when this one ends.", Variant.wide) {
+        storageAudio()
+        openStorage(app(), StorageTab.AUDIO)
+        compose.onNodeWithTag("play Lecture 2026-10-14.m4a", useUnmergedTree = true).performClick()
         await("the mini-player") { described(str(R.string.audio_stop)).fetchSemanticsNodes().isNotEmpty() }
         described(str(R.string.video_speed_label, "1x"))[0].performClick()
         val comma = java.text.DecimalFormatSymbols.getInstance(app.resources.configuration.locales[0]).decimalSeparator
         await("the speed") { described(str(R.string.video_speed_label, "1${comma}5x")).fetchSemanticsNodes().isNotEmpty() }
     },
-    Scene("audio-largest-cant-play", "Largest audio, a file the app cannot play", "Read that the file cannot be played, open it in another app with Open with, or stop with the X. It can still be selected, kept or trashed.", Variant.base) {
-        audioLibrary()
-        openAudio(app())
-        described(str(R.string.audio_play_file, "Old mixtape.wma"))[0].performClick()
-        awaitText(str(R.string.audio_cant_play))
+    Scene("storage-audio-cant-play", "Storage, a file the app cannot play", "Read that the file cannot be played. It can still be selected, kept or trashed, and opened in another app from its full size view.", Variant.base) {
+        storageAudio()
+        openStorage(app(), StorageTab.AUDIO)
+        awaitTag("Old mixtape.wma")
     },
-    Scene("audio-largest-full-size", "Largest audio, a file at full size", "Nothing plays until a tap: play it with the button in the bar or a tap on the page, drag the seek bar, change the speed, which stays for the next files, select it with the checkbox, open it in another app, never suggest its folder again, swipe to the next one, which stops this one, or close the view.", Variant.base) {
-        audioLibrary()
-        openAudio(app())
-        compose.onNodeWithText("Live at the Roundhouse.wav").performTouchInput { longClick() }
+    Scene("storage-audio-full-size", "Storage, a file at full size", "Nothing plays until a tap: play it with the button in the bar or a tap on the page, drag the seek bar, change the speed, which stays for the next files, select it with the checkbox, open it in another app, never suggest its folder again, swipe to the next one, which stops this one, or close the view.", Variant.base) {
+        storageAudio()
+        openStorage(app(), StorageTab.AUDIO)
+        hold("Live at the Roundhouse.wav")
         awaitTag("fullSize")
         described(str(R.string.audio_play))[0].performClick()
         await("the audio plays") { described(str(R.string.audio_pause)).fetchSemanticsNodes().isNotEmpty() }

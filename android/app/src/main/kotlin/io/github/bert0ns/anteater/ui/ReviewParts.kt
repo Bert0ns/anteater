@@ -179,7 +179,7 @@ internal fun ExpandMark(onClick: () -> Unit, modifier: Modifier = Modifier) {
     // The clearing comes before the click in the chain, or the click stays as a stop of its own with no name.
     Box(modifier.size(48.dp).clearAndSetSemantics { testTag = "expand" }.clickable(onClick = onClick).padding(MarkInset), Alignment.BottomEnd) {
         Box(Modifier.size(28.dp).background(ExpandGround, CircleShape), Alignment.Center) {
-            Icon(ExpandIcon, null, Modifier.size(16.dp), tint = Color.White)
+            Icon(OpenInFullIcon, null, Modifier.size(16.dp), tint = Color.White)
         }
     }
 }
@@ -187,7 +187,7 @@ internal fun ExpandMark(onClick: () -> Unit, modifier: Modifier = Modifier) {
 private val ExpandGround = Color(0xFF0A0C0E).copy(alpha = 0.66f)
 
 /** Two arrows going apart, the "open in full" of Material. The core icon set has none and the extended one is large. */
-private val ExpandIcon: ImageVector = materialIcon("Expand") {
+internal val OpenInFullIcon: ImageVector = materialIcon("Expand") {
     materialPath {
         moveTo(21f, 11f)
         verticalLineTo(3f)
@@ -313,14 +313,14 @@ internal fun CategoryRow(item: ReviewItem, marked: Boolean, playback: AudioPlayb
         if (!largeText) Text(size, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         if (marked) TrashMark() else KeptMark()
         Box(Modifier.size(48.dp).clearAndSetSemantics { testTag = "expand" }.clickable(onClick = onOpen), Alignment.Center) {
-            Icon(ExpandIcon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(OpenInFullIcon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
 /** A length in words, as a screen reader says it: "1 second", "2 minutes, 5 seconds". */
 @Composable
-private fun spokenLength(millis: Long): String {
+internal fun spokenLength(millis: Long): String {
     val seconds = (millis.coerceAtLeast(1000) / 1000).toInt()
     val minutes = seconds / 60
     val rest = seconds % 60

@@ -4,10 +4,6 @@ import android.content.Context
 import android.os.Looper
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.down
@@ -39,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** The bar of a video's full size view hides while it plays and on a swipe (#473), through "Largest videos", whose view the review and the trash share. */
+/** The bar of a video's full size view hides while it plays and on a swipe (#473), through the videos of Storage, whose view the review and the trash share. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36]) // Compose tests reach InputManager.getInstance, which SDK 37 removed
 class VideoBarTest {
@@ -56,18 +52,9 @@ class VideoBarTest {
             val manager = ApplicationProvider.getApplicationContext<Context>().getSystemService(AccessibilityManager::class.java)
             shadowOf(manager).setTouchExplorationEnabled(true)
         }
-        compose.setContent {
-            var selected by remember { mutableStateOf(emptySet<String>()) }
-            CompositionLocalProvider(LocalPlayerFactory provides players.factory) {
-                VideosScreen(
-                    listOf(clip("one.mp4"), clip("two.mp4")),
-                    selected,
-                    onToggle = { selected = if (it in selected) selected - it else selected + it },
-                    onApply = { _, _ -> },
-                )
-            }
-        }
-        compose.onNodeWithContentDescription("one.mp4", substring = true).performTouchInput { longClick() }
+        val storage = StorageHarness(listOf(clip("one.mp4").stored(), clip("two.mp4").stored()), StorageTab.VIDEOS)
+        compose.setContent { CompositionLocalProvider(LocalPlayerFactory provides players.factory) { storage.Page() } }
+        compose.onNodeWithTag("one.mp4").performTouchInput { longClick() }
         compose.waitForIdle()
     }
 

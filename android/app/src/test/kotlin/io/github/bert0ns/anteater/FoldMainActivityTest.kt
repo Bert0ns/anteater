@@ -8,15 +8,18 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
@@ -30,8 +33,10 @@ import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.sources.FakeFavoriteMedia
 import io.github.bert0ns.anteater.trash.AppTrash
+import io.github.bert0ns.anteater.ui.MediaFilter
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
+import io.github.bert0ns.anteater.ui.StorageTab
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -382,6 +387,47 @@ class FoldMainActivityTest {
             compose.onNodeWithText("Restore 1").assertIsDisplayed()
             val scrollAfter = compose.onNodeWithTag("trashGrid").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
             assertTrue("trash scroll should survive unfold/rotate/close ($scrollAfter)", scrollAfter > 0f)
+        }
+    }
+
+    @Test
+    fun `Storage keeps its tab, filter, selection, scroll and full size view as the Fold opens, turns and closes`() {
+        // More photos than any of these sizes shows at once, so there is a place to keep.
+        val photos = seedBlurry(40).sortedByDescending { it.size }
+        fun name(i: Int) = File(photos[i].path).name
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val activity = controller.get()
+            val model = activity.model
+            fun storage() = model.storagePage.state.value
+            await("home ready") { !model.state.value.loading }
+            model.openStorage(StorageTab.PHOTOS)
+            await("the photos") { compose.onAllNodesWithTag(name(0)).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithContentDescription("Filter: All").performClick()
+            compose.onNodeWithText("To review").performClick()
+            compose.onNodeWithTag(name(0)).performClick()
+            await("selected") { compose.onAllNodesWithText("Trash 1").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(hasScrollToIndexAction()).performScrollToKey(photos[24].path)
+            compose.waitForIdle()
+
+            for ((width, height) in listOf(750 to 832, 832 to 750, 411 to 960)) {
+                changeSize(controller, width, height)
+                assertSame("activity must not recreate at $width x $height", activity, controller.get())
+                assertEquals(Screen.Storage, model.state.value.screen)
+                assertEquals(StorageTab.PHOTOS, storage().tab)
+                assertEquals(MediaFilter.TO_REVIEW, storage().filter)
+                assertEquals(setOf(photos[0].path), storage().selected)
+                compose.onNodeWithText("Trash 1").assertIsDisplayed()
+                compose.onNodeWithTag(name(0)).assertDoesNotExist() // still scrolled down
+                compose.onNodeWithTag(name(24)).assertIsDisplayed()
+            }
+
+            compose.onNodeWithTag(name(24)).performTouchInput { longClick() }
+            await("full size open") { compose.onAllNodesWithTag("fullSize").fetchSemanticsNodes().isNotEmpty() }
+            changeSize(controller, 750, 832)
+            compose.onNodeWithTag("fullSize").assertIsDisplayed()
+            changeSize(controller, 411, 960)
+            compose.onNodeWithTag("fullSize").assertIsDisplayed()
         }
     }
 }

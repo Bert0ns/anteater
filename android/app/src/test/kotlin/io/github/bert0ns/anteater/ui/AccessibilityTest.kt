@@ -24,6 +24,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -47,9 +48,7 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
-import io.github.bert0ns.anteater.review.AudioItem
 import io.github.bert0ns.anteater.review.CategorySummary
-import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
 import io.github.bert0ns.anteater.review.ReviewOrder
@@ -320,20 +319,21 @@ class AccessibilityTest {
     }
 
     @Test
-    fun `largest audio still works at twice the font size`() {
+    fun `the audio of Storage still works at twice the font size`() {
         RuntimeEnvironment.setFontScale(2f)
         val song = MediaRef("/sdcard/Music/a rather long name of a song.mp3", 5_000_000, 0, MediaType.AUDIO)
-        var kept = 0
-        compose.setContent { AudioScreen(listOf(AudioItem(song)), mapOf(AudioSource.OTHER to FileCount(1, song.size)), null, ReviewOrder.SIZE, 0, setOf(song.path), {}, {}, {}, { _, _ -> kept++ }, {}) }
+        val page = StorageHarness(listOf(storageFile(song.path, song.size, MediaType.AUDIO, source = AudioSource.OTHER)), StorageTab.AUDIO)
+        page.model.toggle(song.path)
+        compose.setContent { page.Page() }
 
-        for (chip in listOf("All", "Voice notes", "Chat audio", "Other")) compose.onNodeWithText(chip).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("a rather long name", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Keep 1").assertIsDisplayed()
+        compose.onNodeWithContentDescription("a rather long name", substring = true).assertIsDisplayed()
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        val keep = compose.onNodeWithText("Keep").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val keep = compose.onNodeWithText("Keep 1").fetchSemanticsNode().boundsInRoot
         assertTrue("$keep inside the screen", keep.right <= screen.right && keep.bottom <= screen.bottom)
-        assertTouchTargets("largest audio, at twice the font size")
-        compose.onNodeWithText("Keep").performClick()
-        assertEquals(1, kept)
+        assertTouchTargets("the audio of Storage, at twice the font size")
+        compose.onNodeWithText("Keep 1").performClick()
+        assertEquals(true, page.applied != null && page.trashed == false)
     }
 
     @Test
@@ -373,10 +373,9 @@ class AccessibilityTest {
         shadowOf(ApplicationProvider.getApplicationContext<Context>().getSystemService(AccessibilityManager::class.java)).setTouchExplorationEnabled(true)
         val players = Players()
         val video = VideoItem(MediaRef("/sdcard/Movies/one.mp4", 1_000_000, 0, MediaType.VIDEO), 61_000, false, false)
-        compose.setContent {
-            CompositionLocalProvider(LocalPlayerFactory provides players.factory) { VideosScreen(listOf(video), emptySet(), onToggle = {}, onApply = { _, _ -> }) }
-        }
-        compose.onNodeWithContentDescription("one.mp4", substring = true).performTouchInput { longClick() }
+        val page = StorageHarness(listOf(video.stored()), StorageTab.VIDEOS)
+        compose.setContent { CompositionLocalProvider(LocalPlayerFactory provides players.factory) { page.Page() } }
+        compose.onNodeWithTag("one.mp4").performTouchInput { longClick() }
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Faster").assertIsDisplayed()

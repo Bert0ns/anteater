@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
@@ -18,12 +17,13 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -35,7 +35,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -64,8 +64,9 @@ import org.robolectric.shadows.ShadowToast
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
+/** The videos of Storage, and the Videos tab of Clean that leads to them. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36]) // Compose tests reach InputManager.getInstance, which SDK 37 removed
+@Config(sdk = [36], qualifiers = "w411dp-h891dp") // Compose tests reach InputManager.getInstance, which SDK 37 removed
 class VideosScreenTest {
     @get:Rule
     val compose = createComposeRule()
@@ -74,64 +75,62 @@ class VideosScreenTest {
 
     private val videos = listOf(clip("big.mp4", 1_500_000_000), clip("middle.mp4", 800_000_000), clip("small.mp4", 90_000_000))
 
-    /** The screen with a selection of its own, and what it was asked to apply. */
-    private class Applied(var paths: Set<String>? = null, var trash: Boolean? = null)
-
     private var players = Players()
     private val previews = FakeClips()
+    private lateinit var page: StorageHarness
 
     /** The players of the full size view, made on the main thread, and not the tiles' loops, made on theirs. */
     private val viewPlayers get() = players.made.filter { it.builtOn == Looper.getMainLooper().thread }
 
-    private fun show(items: List<VideoItem>, applied: Applied = Applied(), owner: LifecycleOwner? = null) {
+    private fun show(items: List<VideoItem>, owner: LifecycleOwner? = null, canPlay: Boolean = true): StorageHarness {
+        page = StorageHarness(items.map { it.stored() }, StorageTab.VIDEOS)
         compose.setContent {
-            var selected by remember { mutableStateOf(emptySet<String>()) }
             val locals = listOfNotNull(LocalPlayerFactory provides players.factory, LocalClips provides { previews }, owner?.let { LocalLifecycleOwner provides it })
-            CompositionLocalProvider(*locals.toTypedArray()) {
-                VideosScreen(items, selected, onToggle = { selected = if (it in selected) selected - it else selected + it }, onApply = { paths, trash ->
-                    applied.paths = paths
-                    applied.trash = trash
-                })
-            }
+            CompositionLocalProvider(*locals.toTypedArray()) { page.Page(canPlay = canPlay) }
         }
+        return page
     }
 
-    private fun tile(name: String) = compose.onNodeWithContentDescription(name, substring = true)
+    private fun tile(name: String) = compose.onNodeWithTag(name)
+
+    private val tiles get() = compose.onAllNodesWithContentDescription("Video,", substring = true)
+
+    /** Scrolls down to the page controls. */
+    private fun toPages() = compose.onNode(hasScrollToIndexAction()).performScrollToKey("pages")
 
     @Test
-    fun `a tile says its name, length and size, and nothing is selected to begin with`() {
+    fun `a tile says its type, length and size, and nothing is selected to begin with`() {
         show(videos)
 
-        compose.onNodeWithText("3 videos · 2.4 GB").assertExists()
+        compose.onNodeWithContentDescription("Videos, 2.4\u00A0GB").assertExists() // the tab
         tile("big.mp4").assertIsNotSelected()
-        compose.onNodeWithContentDescription("big.mp4. Video, 01:01, 1.5 GB. Not selected").assertExists()
+        compose.onNodeWithContentDescription("Video, 1 minute, 1 second, 1.5 GB. Not selected").assertExists()
         compose.onNodeWithText("Trash", substring = true).assertDoesNotExist()
     }
 
     @Test
     fun `a tap selects, and the main button says how many videos and how many GB it moves`() {
-        val applied = Applied()
-        show(videos, applied)
+        show(videos)
 
         tile("big.mp4").performClick()
         tile("middle.mp4").performClick()
 
         tile("big.mp4").assertIsSelected()
-        compose.onNodeWithText("Trash 2 videos, 2.3 GB").performClick()
-        assertEquals(setOf("/sdcard/Movies/big.mp4", "/sdcard/Movies/middle.mp4"), applied.paths)
-        assertEquals(true, applied.trash)
+        compose.onNodeWithText("2.3\u00A0GB").assertExists() // the button's second line
+        compose.onNodeWithText("Trash 2").performClick()
+        assertEquals(setOf("/sdcard/Movies/big.mp4", "/sdcard/Movies/middle.mp4"), page.applied)
+        assertEquals(true, page.trashed)
     }
 
     @Test
     fun `Keep applies the selection as a keep`() {
-        val applied = Applied()
-        show(videos, applied)
+        show(videos)
 
         tile("small.mp4").performClick()
-        compose.onNodeWithText("Keep").performClick()
+        compose.onNodeWithText("Keep 1").performClick()
 
-        assertEquals(setOf("/sdcard/Movies/small.mp4"), applied.paths)
-        assertEquals(false, applied.trash)
+        assertEquals(setOf("/sdcard/Movies/small.mp4"), page.applied)
+        assertEquals(false, page.trashed)
     }
 
     @Test
@@ -415,13 +414,12 @@ class VideosScreenTest {
 
     @Test
     fun `a video earlier in the list leaving does not stop the one that plays`() {
-        var items by mutableStateOf(videos)
-        compose.setContent { CompositionLocalProvider(LocalPlayerFactory provides players.factory) { VideosScreen(items, emptySet(), onToggle = {}, onApply = { _, _ -> }) } }
+        show(videos)
         openFullSize("middle.mp4")
         compose.waitForIdle()
         assertTrue(viewPlayers.single().playing)
 
-        items = items.filter { it.video.path != "/sdcard/Movies/big.mp4" } // the pager's index of the playing video shifts
+        page.files = page.files.filter { it.file.path != "/sdcard/Movies/big.mp4" } // the pager's index of the playing video shifts
         compose.waitForIdle()
 
         assertEquals(listOf("/sdcard/Movies/middle.mp4"), viewPlayers.single().paths)
@@ -461,14 +459,13 @@ class VideosScreenTest {
 
     @Test
     fun `a video that leaves the list while it plays is stopped, and the page that takes its place plays`() {
-        var items by mutableStateOf(videos)
-        compose.setContent { CompositionLocalProvider(LocalPlayerFactory provides players.factory) { VideosScreen(items, emptySet(), onToggle = {}, onApply = { _, _ -> }) } }
+        show(videos)
         openFullSize("big.mp4")
         compose.onNodeWithTag("fullSize").performTouchInput { swipeLeft() }
         compose.waitForIdle()
         assertEquals(listOf("/sdcard/Movies/middle.mp4"), viewPlayers.single().paths)
 
-        items = items.filter { it.video.path != "/sdcard/Movies/middle.mp4" }
+        page.files = page.files.filter { it.file.path != "/sdcard/Movies/middle.mp4" }
         compose.waitForIdle()
 
         // The page that takes its place is the one the pager rests on, so it plays, and the removed video is gone.
@@ -505,30 +502,27 @@ class VideosScreenTest {
 
     @Test
     fun `a favourite keeps its place, shows a heart and asks before the trash takes it`() {
-        val applied = Applied()
-        show(listOf(clip("big.mp4", 1_500_000_000, favorite = true), clip("small.mp4", 90_000_000)), applied)
+        show(listOf(clip("big.mp4", 1_500_000_000, favorite = true), clip("small.mp4", 90_000_000)))
 
-        compose.onNodeWithContentDescription("big.mp4. Video, 01:01, 1.5 GB. Not selected. Favourite").assertExists()
+        compose.onNodeWithContentDescription("Video, 1 minute, 1 second, 1.5 GB. Not selected. Favourite").assertExists()
         tile("big.mp4").performClick()
-        compose.onNodeWithText("Trash 1 video", substring = true).performClick()
+        compose.onNodeWithText("Trash 1").performClick()
 
-        assertNull(applied.paths) // asked first
+        assertNull(page.applied) // asked first
         compose.onNodeWithText("Move to trash anyway").performClick()
-        assertEquals(setOf("/sdcard/Movies/big.mp4"), applied.paths)
-        assertEquals(true, applied.trash)
+        assertEquals(setOf("/sdcard/Movies/big.mp4"), page.applied)
+        assertEquals(true, page.trashed)
     }
 
-    /** The screen with a list of its own, as the view model holds it: a heart flips the flag of its video in place. */
+    /** The page with a heart that flips the flag of its video in place, as the view model does. */
     private fun showHearts(requests: MutableList<Pair<String, Boolean>>, start: List<VideoItem>, inGallery: Boolean = true) {
+        page = StorageHarness(start.map { it.stored() }, StorageTab.VIDEOS)
+        val actions = page.actions.copy(onFavorite = { video, favorite ->
+            requests += video.path to favorite
+            page.model.setFavorite(video.path, favorite)
+        })
         compose.setContent {
-            var items by remember { mutableStateOf(start) }
-            var selected by remember { mutableStateOf(emptySet<String>()) }
-            CompositionLocalProvider(LocalPlayerFactory provides players.factory, LocalCanFavorite provides { inGallery }) {
-                VideosScreen(items, selected, onToggle = { selected = if (it in selected) selected - it else selected + it }, onApply = { _, _ -> }, onFavorite = { video, favorite ->
-                    requests += video.path to favorite
-                    items = items.map { if (it.video == video) it.copy(isFavorite = favorite) else it }
-                })
-            }
+            CompositionLocalProvider(LocalPlayerFactory provides players.factory, LocalCanFavorite provides { inGallery }) { page.Page(actions) }
         }
     }
 
@@ -596,14 +590,13 @@ class VideosScreenTest {
 
     @Test
     fun `cancelling the favourite dialog trashes nothing`() {
-        val applied = Applied()
-        show(listOf(clip("big.mp4", 1_500_000_000, favorite = true)), applied)
+        show(listOf(clip("big.mp4", 1_500_000_000, favorite = true)))
 
         tile("big.mp4").performClick()
-        compose.onNodeWithText("Trash 1 video", substring = true).performClick()
+        compose.onNodeWithText("Trash 1").performClick()
         compose.onNodeWithText("Cancel").performClick()
 
-        assertNull(applied.paths)
+        assertNull(page.applied)
     }
 
     @Test
@@ -611,14 +604,14 @@ class VideosScreenTest {
         show(listOf(clip("broken.mp4", 700_000_000, durationMs = null, unreadable = true)))
 
         compose.onNodeWithText("Can't be read").assertExists()
-        compose.onNodeWithContentDescription("broken.mp4. Video, 700 MB. Can't be read. Not selected").assertExists()
+        compose.onNodeWithContentDescription("Video, 700 MB. Not selected. Can't be read").assertExists()
     }
 
     @Test
-    fun `with nothing left it says so`() {
+    fun `with no video it says they appear after a scan`() {
         show(emptyList())
 
-        compose.onNodeWithText("No more videos to review.").assertExists()
+        compose.onNodeWithText("Videos appear after the next scan.").assertExists()
     }
 
     @Test
@@ -712,47 +705,44 @@ class VideosScreenTest {
     private fun many(count: Int) = (1..count).map { clip("v$it.mp4", 2_000_000_000L - it) }
 
     private fun columns(): Int {
-        val tops = compose.onAllNodesWithContentDescription(".mp4", substring = true).fetchSemanticsNodes().map { it.boundsInRoot.top }
+        val tops = tiles.fetchSemanticsNodes().map { it.boundsInRoot.top }
         return tops.count { it == tops.min() }
     }
 
     @Test
     fun `largest videos shows 16 a page, and the next page keeps the selection`() {
         show(many(20))
-        compose.onAllNodesWithText("1 to 16 of 20").onFirst().assertExists()
         tile("v17.mp4").assertDoesNotExist()
         tile("v1.mp4").performClick()
+        toPages()
+        compose.onNodeWithText("Page 1 of 2").assertExists()
 
-        compose.onAllNodesWithContentDescription("Next page").onFirst().performClick()
+        compose.onNodeWithContentDescription("Next page").performClick()
         compose.waitForIdle()
 
-        compose.onAllNodesWithText("17 to 20 of 20").onFirst().assertExists()
         tile("v17.mp4").assertExists()
         tile("v1.mp4").assertDoesNotExist()
-        compose.onNodeWithText("Trash 1 video", substring = true).assertExists()
+        compose.onNodeWithText("Trash 1").assertExists()
     }
 
     @Test
     fun `trashing the whole last page shows the page before, which stays when the list grows again`() {
-        var items by mutableStateOf(many(20))
-        compose.setContent {
-            var selected by remember { mutableStateOf(emptySet<String>()) }
-            CompositionLocalProvider(LocalPlayerFactory provides players.factory) {
-                VideosScreen(items, selected, onToggle = { selected = if (it in selected) selected - it else selected + it }, onApply = { paths, _ ->
-                    items = items.filterNot { it.video.path in paths }
-                    selected = emptySet()
-                })
-            }
+        show(many(20))
+        page.apply = { paths, _ ->
+            val left = page.files.filterNot { it.file.path in paths }
+            page.model.clearSelection()
+            page.files = left
         }
-        compose.onAllNodesWithContentDescription("Next page").onFirst().performClick()
+        toPages()
+        compose.onNodeWithContentDescription("Next page").performClick()
         compose.waitForIdle()
         for (n in 17..20) tile("v$n.mp4").performClick()
 
-        compose.onNodeWithText("Trash 4 videos", substring = true).performClick()
+        compose.onNodeWithText("Trash 4").performClick()
         compose.waitForIdle()
         tile("v1.mp4").assertExists() // the list fits one page now
 
-        items = many(20) // a scan finds them again
+        page.files = many(20).map { it.stored() } // a scan finds them again
         compose.waitForIdle()
         tile("v1.mp4").assertExists()
         tile("v17.mp4").assertDoesNotExist() // still the first page, not the one that was emptied
@@ -761,8 +751,9 @@ class VideosScreenTest {
     @Test
     fun `a rotation keeps the scroll of the page where it was`() {
         val restore = StateRestorationTester(compose)
-        restore.setContent { CompositionLocalProvider(LocalPlayerFactory provides players.factory) { VideosScreen(many(16), emptySet(), onToggle = {}, onApply = { _, _ -> }) } }
-        compose.onNode(hasScrollAction()).performScrollToIndex(10)
+        page = StorageHarness(many(16).map { it.stored() }, StorageTab.VIDEOS)
+        restore.setContent { CompositionLocalProvider(LocalPlayerFactory provides players.factory) { page.Page() } }
+        compose.onNode(hasScrollToIndexAction()).performScrollToKey("/sdcard/Movies/v13.mp4")
         compose.waitForIdle()
         tile("v1.mp4").assertDoesNotExist()
 
@@ -770,31 +761,31 @@ class VideosScreenTest {
         compose.waitForIdle()
 
         tile("v1.mp4").assertDoesNotExist()
-        tile("v11.mp4").assertExists()
+        tile("v13.mp4").assertExists()
     }
 
     @Test
     fun `the next page starts at its top`() {
         show(many(40))
-        compose.onNode(hasScrollAction()).performScrollToIndex(14)
+        toPages()
+
+        compose.onNodeWithContentDescription("Next page").performClick()
         compose.waitForIdle()
 
-        compose.onAllNodesWithContentDescription("Next page").onFirst().performClick()
-        compose.waitForIdle()
-
-        tile("v17.mp4").assertExists()
+        tile("v17.mp4").assertIsDisplayed()
     }
 
     @Test
     fun `a list that fits one page has no page controls`() {
         show(many(16))
 
+        compose.onNode(hasScrollToIndexAction()).performScrollToKey("/sdcard/Movies/v16.mp4")
+
         compose.onAllNodesWithContentDescription("Next page").assertCountEquals(0)
     }
 
     @Test
-    @Config(qualifiers = "w500dp-h900dp")
-    fun `largest videos has 2 columns on a compact width`() {
+    fun `videos have 2 columns on a phone`() {
         show(many(8))
 
         assertEquals(2, columns())
@@ -802,7 +793,7 @@ class VideosScreenTest {
 
     @Test
     @Config(qualifiers = "w800dp-h1280dp")
-    fun `largest videos has 4 columns on a medium width`() {
+    fun `videos have 4 columns on a wide screen`() {
         show(many(8))
 
         assertEquals(4, columns())
@@ -829,7 +820,7 @@ class VideosScreenTest {
 
         assertEquals(listOf("/sdcard/Movies/v1.mp4", "/sdcard/Movies/v2.mp4"), loops.flatMap { it.paths }.sorted()) // the tiles of one frame start in no set order
         assertTrue(loops.all { it.endMs == LONG_LOOP_MS && it.muted && it.repeating })
-        assertEquals(compose.onAllNodesWithContentDescription(".mp4", substring = true).fetchSemanticsNodes().size - LOOPING_CLIPS, slideshows)
+        assertEquals(tiles.fetchSemanticsNodes().size - LOOPING_CLIPS, slideshows)
     }
 
     @Test
@@ -845,14 +836,10 @@ class VideosScreenTest {
 
     @Test
     fun `a hot phone or battery saver turns the loops of largest videos into slideshows`() {
-        compose.setContent {
-            CompositionLocalProvider(LocalPlayerFactory provides players.factory) {
-                VideosScreen(many(8), emptySet(), onToggle = {}, onApply = { _, _ -> }, canPlay = false)
-            }
-        }
+        show(many(8), canPlay = false)
         settle()
 
         assertTrue(loops.isEmpty())
-        assertEquals(compose.onAllNodesWithContentDescription(".mp4", substring = true).fetchSemanticsNodes().size, slideshows)
+        assertEquals(tiles.fetchSemanticsNodes().size, slideshows)
     }
 }

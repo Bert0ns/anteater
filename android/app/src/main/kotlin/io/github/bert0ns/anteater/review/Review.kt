@@ -3,6 +3,12 @@
 package io.github.bert0ns.anteater.review
 
 import androidx.tracing.trace
+import io.github.bert0ns.anteater.compress.CompressibleImage
+import io.github.bert0ns.anteater.compress.CompressibleVideo
+import io.github.bert0ns.anteater.compress.CompressionLevel
+import io.github.bert0ns.anteater.compress.FrameRateCap
+import io.github.bert0ns.anteater.compress.HdrTransfer
+import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.showBeforeScan
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
@@ -13,7 +19,7 @@ import io.github.bert0ns.anteater.folders.isHidden
 import io.github.bert0ns.anteater.index.AudioTotal
 import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.index.ImageIndex
-import io.github.bert0ns.anteater.index.IndexedAudio
+import io.github.bert0ns.anteater.index.StorageItem
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.IndexedMedia
@@ -53,7 +59,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 import java.util.Locale
 
@@ -63,13 +68,10 @@ private val FAVORITE_SIGNAL = Signal("favorite", 1, Protection.FAVORITE, 1f)
 /** Images shown at once: a few screens of thumbnails, reviewed and applied together. */
 const val PAGE_SIZE = 48
 
-/** Files shown at once in "Largest files" (docs/design.md §8): rows, not tiles, so more of them fit. */
+/** Audio files or files shown at once on Storage (docs/design.md §8): rows, not tiles, so more of them fit. */
 const val FILE_PAGE_SIZE = 50
 
-/** Rows "Largest files" reads at once, past the ones in excluded and hidden folders. */
-private const val FILE_READ = 200
-
-/** Videos shown at once in a review of single videos and in "Largest videos" (docs/design.md §8, #457): a screen or two of tiles. */
+/** Videos shown at once in a review of single videos and on Storage (docs/design.md §8, #457): a screen or two of tiles. */
 const val VIDEO_PAGE_SIZE = 16
 
 /** The video reviews laid out as "Short clips" is: one video a group, [VIDEO_PAGE_SIZE] a page, in 2 or 4 columns. */
@@ -142,21 +144,12 @@ data class ReviewItem(
 )
 
 /**
- * A video in "Largest videos" (docs/design.md §6.5). [durationMs] and [pixels], its width times its height, are null until
+ * A video as the Videos tab counts it and its full size view shows it (docs/design.md §6.5). [durationMs] and [pixels], its width times its height, are null until
  * the video steps have read the file, and an [unreadable] one stays in the list: the screen shows a placeholder and says so.
  */
 data class VideoItem(val video: MediaRef, val durationMs: Long?, val unreadable: Boolean, val isFavorite: Boolean, val pixels: Long? = null)
 
-/** A file in "Largest files" (docs/design.md §6.7). */
-data class FileItem(val file: MediaRef, val kind: FileKind)
-
-/**
- * An audio file in "Largest audio" (docs/design.md §6.8): [date] is the day, week or month it is listed under, null when listed
- * by size, and [durationMs] is null until the normal scan has read it (§4).
- */
-data class AudioItem(val file: MediaRef, val date: LocalDate? = null, val durationMs: Long? = null)
-
-/** How many files "Largest files" holds of a kind, or "Largest audio" of a source, and their size. */
+/** How many unreviewed files there are of a kind, or audio files of a source, and their size. */
 data class FileCount(val count: Int, val bytes: Long)
 
 data class CategorySummary(val category: Category, val count: Int, val hasDetector: Boolean = true, val bytes: Long = 0)
@@ -184,9 +177,9 @@ data class RestoreDecision(
 )
 
 /**
- * What applying a page did, so it can be undone. [previous] holds what each image in [kept] had before, and [items] the
+ * What applying a page did, so it can be undone. [previous] holds what each image to trash or keep had before, and [items] the
  * trash items the page made, which name exactly what "Free now" may delete (docs/design.md §9). [afterShare]: no page, but
- * one file trashed after a share ([Review.trashShared]), whose [previous] entry is the trashed file's.
+ * one file trashed after a share ([Review.trashShared]).
  */
 data class Decision(
     val trashed: List<MediaRef>,
@@ -318,51 +311,40 @@ class Review(
     }
 
     /**
-     * The first [limit] files of "Largest files" (docs/design.md §6.7): every unreviewed file of [kind] (any when null) outside the
-     * excluded and the hidden folders, flagged or not, largest first and then by path. Read in chunks, so a page is one read or a few.
+     * What Storage lists (docs/design.md §8): every file outside the excluded folders and not in the trash, kept ones included,
+     * largest first, with what compressing each photo or video would save. Files and audio leave out the hidden folders
+     * too (§4). A photo or video a batch still has to do ([held]) can't be compressed a second time.
      */
-    suspend fun largestFiles(kind: FileKind? = null, limit: Int = FILE_PAGE_SIZE): List<FileItem> = withContext(Dispatchers.Default) {
-        visible(limit, { it: Pair<MediaRef, FileKind> -> it.first.path }) { after, count -> index.largestFiles(kind, after?.first, count) }.map { (ref, kind) -> FileItem(ref, kind) }
-    }
-
-    /**
-     * The first [limit] files of "Largest audio" (docs/design.md §6.8): every unreviewed audio file of [source] (any when null)
-     * outside the excluded and the hidden folders, largest first and then by path, or by the day, week or month of [order]. With
-     * [after], the last file of a page, the files that come after it in that order: the next page costs what the first does.
-     */
-    suspend fun largestAudio(source: AudioSource? = null, order: ReviewOrder = ReviewOrder.SIZE, limit: Int = FILE_PAGE_SIZE, after: AudioItem? = null): List<AudioItem> = withContext(Dispatchers.Default) {
-        val period = when (order) {
-            ReviewOrder.DAY -> ChronoUnit.DAYS
-            ReviewOrder.WEEK -> ChronoUnit.WEEKS
-            ReviewOrder.MONTH -> ChronoUnit.MONTHS
-            ReviewOrder.OFF, ReviewOrder.SIZE -> null
-        }
-        val firstDay = firstDayOfWeek()
-        visible(limit, { it: IndexedAudio -> it.ref.path }, after?.let { IndexedAudio(it.file, it.date) }) { last, count -> index.largestAudio(source, period, firstDay, last, count) }.map { AudioItem(it.ref, it.date, it.durationMs) }
-    }
-
-    /**
-     * The first [limit] rows of a list the index pages, outside the excluded and the hidden folders: [read] gives the rows after
-     * the last one of the read before, and [start] names the row the first read comes after. The hidden folders are matched here (docs/design.md §4), so SQL alone cannot page.
-     */
-    private suspend fun <T> visible(limit: Int, path: (T) -> String, start: T? = null, read: suspend (after: T?, count: Int) -> List<T>): List<T> {
+    suspend fun storage(sdk: Int, heicEncoder: Boolean, hdrEncoder: () -> Boolean, held: Set<String>): List<StorageItem> = withContext(Dispatchers.Default) {
         val excluded = index.excludedFolders()
         val roots = roots()
         val shown = shownHidden()
-        // A far page is one read when nothing is left out.
-        val count = maxOf(FILE_READ, limit)
-        val page = mutableListOf<T>()
-        var after = start
-        while (page.size < limit) {
-            val rows = read(after, count)
-            page += rows.filterNot { isExcluded(path(it), excluded) || isHidden(path(it), roots, shown) }.take(limit - page.size)
-            if (rows.size < count) break
-            after = rows.last()
-        }
-        return page
+        val favorites = favorites()
+        val photos = index.compressible(sdk, heicEncoder).associate { it.path to savingOf(it) }
+        val hdr = hdrEncoder()
+        val videos = index.compressibleVideos().orEmpty().associate { it.path to savingOf(it, hdr) }
+        index.storageItems()
+            .filterNot { item -> isExcluded(item.file.path, excluded) || item.file.mediaType !in PHOTOS_AND_VIDEOS && isHidden(item.file.path, roots, shown) }
+            .map { item ->
+                val path = item.file.path
+                item.copy(favorite = path in favorites, saving = if (path in held) 0 else photos[path] ?: videos[path] ?: 0)
+            }
     }
 
-    /** What "Largest audio" holds by source, from one aggregate query. A source with no file is left out. */
+    /** At "Balanced", or at "Smallest" once compressed at "Balanced": a photo at "Smallest" has no smaller level left (§8). */
+    private fun savingOf(photo: CompressibleImage): Long = when (photo.info.marker?.level) {
+        CompressionLevel.SMALLEST.id -> 0
+        CompressionLevel.BALANCED.id -> photo.saving(CompressionLevel.SMALLEST)
+        else -> photo.saving(CompressionLevel.BALANCED)
+    }
+
+    /** Under the caps the Compress page starts with, and only for a video its batch would take (§9). */
+    private fun savingOf(video: CompressibleVideo, hdrEncoder: Boolean): Long {
+        val taken = video.transfer == HdrTransfer.SDR || video.transfer == HdrTransfer.HLG && hdrEncoder
+        return if (taken && video.listed(ResolutionCap.P1080, FrameRateCap.FPS_60)) video.saving(ResolutionCap.P1080, FrameRateCap.FPS_60) else 0
+    }
+
+    /** The unreviewed audio by source, from one aggregate query. A source with no file is left out. */
     suspend fun audioSummary(): Map<AudioSource, FileCount> = withContext(Dispatchers.Default) {
         outsideExcludedAndHidden(index.audioTotals(unreviewedOnly = true)) { it.folder }
             .groupBy { it.source }
@@ -380,7 +362,7 @@ class Review(
         return totals.filterNot { isExcluded("${folder(it)}/", excluded) || isHidden("${folder(it)}/", roots, shown) }
     }
 
-    /** What "Largest files" holds by kind, from one aggregate query (#597 decision 8). A kind with no file is left out. */
+    /** The unreviewed files by kind, from one aggregate query (#597 decision 8). A kind with no file is left out. */
     suspend fun fileSummary(): Map<FileKind, FileCount> = withContext(Dispatchers.Default) {
         outsideExcludedAndHidden(index.unreviewedFileTotals()) { it.folder }
             .groupBy { it.kind }
@@ -554,24 +536,31 @@ class Review(
 
     /**
      * Moves [toTrash] to the trash and keeps [toKeep]. A file that changed or went missing since
-     * its scan stays where it is and in the review: it is listed in [Decision.failed]. The files and the
-     * rows change together even if the caller's scope ends meanwhile, and so do [undo] and [restore].
+     * its scan stays where it is and in the review: it is listed in [Decision.failed]. One to keep that is
+     * gone from disk and from the index is left out. The files and the rows change together even if the
+     * caller's scope ends meanwhile, and so do [undo] and [restore].
      */
     suspend fun apply(toTrash: List<MediaRef>, toKeep: List<MediaRef>): Decision = withContext(NonCancellable) {
-        // Read first: a row that is missing fails before any file moves.
-        val previous = toKeep.associate { it.path to PreviousReview(index.reviewState(it.path), index.keptSignals(it.path), index.keptDetectors(it.path)) }
-        val items = trash.moveToTrash(toTrash)
+        // Read first: a file on disk without a row fails here, before any file moves. One that is gone from disk
+        // too, deleted in the gallery and then forgotten by a scan, has no entry and is not touched.
+        val previous = (toTrash + toKeep).mapNotNull {
+            try {
+                it.path to PreviousReview(index.reviewState(it.path), index.keptSignals(it.path), index.keptDetectors(it.path))
+            } catch (e: NoSuchElementException) {
+                if (File(it.path).exists()) throw e
+                null
+            }
+        }.toMap()
+        val items = trash.moveToTrash(toTrash.filter { it.path in previous })
         val moved = items.map { it.original }
+        val kept = toKeep.filter { it.path in previous }
         moved.forEach { index.setReviewState(it.path, ReviewState.TRASHED) }
-        toKeep.forEach { index.setReviewState(it.path, ReviewState.KEPT) }
-        Decision(moved, toKeep, toTrash - moved.toSet(), previous, items)
+        kept.forEach { index.setReviewState(it.path, ReviewState.KEPT) }
+        Decision(moved, kept, toTrash - moved.toSet(), previous, items)
     }
 
-    /** Trashes one file the user shared, wherever it was listed. Unlike a page's, its [undo] puts back the review it had. */
-    suspend fun trashShared(image: MediaRef): Decision = withContext(NonCancellable) {
-        val before = PreviousReview(index.reviewState(image.path), index.keptSignals(image.path), index.keptDetectors(image.path))
-        apply(listOf(image), emptyList()).copy(previous = mapOf(image.path to before), afterShare = true)
-    }
+    /** Trashes one file the user shared, wherever it was listed. */
+    suspend fun trashShared(image: MediaRef): Decision = apply(listOf(image), emptyList()).copy(afterShare = true)
 
     /**
      * Trashes the marked images of the page, keeps the unselected members that are not candidates
@@ -588,9 +577,8 @@ class Review(
     }
 
     /**
-     * Puts every image of a decision back as it was before: trashed ones in their folder and unreviewed (one trashed after
-     * a share in the state it had), kept ones in the state and with the kept signals they had, so a keep made for a new signal is undone
-     * for that signal too. A kept image the index no longer has is left out: the scan forgot it or changed
+     * Puts every image of a decision back as it was before: trashed ones in their folder, and trashed and kept ones in the
+     * state and with the kept signals they had, so a keep made for a new signal is undone for that signal too. A kept image the index no longer has is left out: the scan forgot it or changed
      * it, and writing the old size back would reset it. Returns the images that stayed in the trash because
      * their path is taken.
      */

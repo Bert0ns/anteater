@@ -19,6 +19,7 @@ import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.ReviewState
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
+import io.github.bert0ns.anteater.ui.StorageTab
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert
@@ -149,10 +150,9 @@ class MainActivityTest {
             settle(model) { it.marked != unmarked }
             assertTapsChangeNothing(controller, model)
 
-            model.openVideos()
-            settle(model) { it.screen == Screen.Videos && it.videos.isNotEmpty() }
-            model.toggleVideo(video.path)
-            settle(model) { it.videoSelected == setOf(video.path) }
+            model.openStorage(StorageTab.VIDEOS)
+            settle(model) { it.screen == Screen.Storage && model.storagePage.state.value.shown.isNotEmpty() }
+            model.storagePage.toggle(video.path)
             assertTapsChangeNothing(controller, model)
         }
     }
@@ -174,13 +174,14 @@ class MainActivityTest {
 
     private fun assertTapsChangeNothing(controller: ActivityController<MainActivity>, model: ReviewViewModel) {
         val before = model.state.value
+        val selected = model.storagePage.state.value.selected
         for (destination in listOf(Destination.Clean, Destination.Compress)) {
             controller.newIntent(tapped(destination))
             settle(model)
             val after = model.state.value
             assertEquals(before.screen, after.screen)
             assertEquals(before.marked, after.marked)
-            assertEquals(before.videoSelected, after.videoSelected)
+            assertEquals(selected, model.storagePage.state.value.selected)
         }
     }
 

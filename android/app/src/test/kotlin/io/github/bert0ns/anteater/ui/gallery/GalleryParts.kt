@@ -307,7 +307,7 @@ private fun Gallery.chipPage() {
                 Caption(name)
                 Row(Modifier.background(MaterialTheme.colorScheme.surface).padding(horizontal = Spacing.margin), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     FilterMenuChip(options, selected, {})
-                    Text(if (selected == 0) words("Largest first", "Dal più grande") else options[selected].size, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (selected == 0) words("Largest first", "Dal più grande") else options[selected].size.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

@@ -422,15 +422,11 @@
         <item quantity="other">%d video non ancora analizzati</item>
         <item quantity="many">%d di video non ancora analizzati</item>
     </plurals>
-    <string name="videos_none_left">Non ci sono altri video da rivedere.</string>
     <!-- The Files tab of Clean and "Largest files" (docs/design.md §6.7, §8). -->
     <string name="files_largest">File più grandi</string>
     <string name="files_after_scan">I file compaiono dopo la prossima scansione.</string>
-    <string name="files_none_left">Non ci sono altri file da rivedere.</string>
-    <string name="files_hint">Tocca un file per selezionarlo, tienilo premuto per vederlo a schermo intero. Nessun file è selezionato in anticipo.</string>
     <string name="audio_largest">Audio più grandi</string>
     <string name="audio_after_scan">L\'audio compare dopo la prossima scansione.</string>
-    <string name="audio_none_left">Non c\'è altro audio da rivedere.</string>
     <string name="audio_source_voice_notes">Messaggi vocali</string>
     <string name="audio_source_chat">Audio delle chat</string>
     <string name="audio_order_size">Prima i più grandi</string>
@@ -443,11 +439,6 @@
     <string name="open_with_failed">Impossibile aprire questo file</string>
     <string name="file_pdf_page">Pagina %1$d di %2$d</string>
     <string name="file_text_cut">Viene mostrato solo l\'inizio del file</string>
-    <plurals name="files_trash">
-        <item quantity="one">Cestina %1$d file, %2$s</item>
-        <item quantity="other">Cestina %1$d file, %2$s</item>
-        <item quantity="many">Cestina %1$d di file, %2$s</item>
-    </plurals>
     <string name="file_kind_all">Tutti</string>
     <string name="file_kind_document">Documenti</string>
     <string name="file_kind_archive">Archivi</string>
@@ -457,13 +448,6 @@
     <string name="videos_category_needs_scan">Richiede Scansiona i video</string>
     <string name="review_done_videos">Non ci sono altri video da controllare. Quelli saltati tornano quando riapri questa categoria.</string>
     <string name="review_done_files">Non ci sono altri file da rivedere. Quelli saltati tornano quando riapri questa categoria.</string>
-    <string name="videos_hint">Tocca un video per selezionarlo, tienilo premuto per vederlo a schermo intero. Nessun video è selezionato in anticipo.</string>
-    <plurals name="videos_trash">
-        <item quantity="one">Cestina %1$d video, %2$s</item>
-        <item quantity="other">Cestina %1$d video, %2$s</item>
-        <item quantity="many">Cestina %1$d di video, %2$s</item>
-    </plurals>
-    <string name="videos_keep">Tieni</string>
     <string name="video_tile_selected">Selezionato</string>
     <string name="video_tile_not_selected">Non selezionato</string>
     <plurals name="videos_summary_title">
@@ -1155,6 +1139,8 @@
     <string name="compress_video_compare_alone">Estratto compresso.</string>
     <string name="compress_video_preview_hint">Tocca per riprodurre o mettere in pausa. Pizzica per ingrandire, trascina per spostare il video, tocca due volte per vedere tutto il video.</string>
     <string name="filter_description">Filtro: %1$s, %2$s</string>
+    <string name="filter_description_plain">Filtro: %1$s</string>
+    <string name="filter_description_plain_on">Filtro: %1$s, attivo</string>
     <string name="filter_description_on">Filtro: %1$s, %2$s, attivo</string>
     <string name="filter_open">aprire il menu</string>
     <string name="fold_panel_collapse">Riduci l\'elenco</string>
@@ -1235,4 +1221,94 @@
         <item quantity="other">Annulla e rimetti %d file</item>
         <item quantity="many">Annulla e rimetti %d di file</item>
     </plurals>
+
+    <string name="storage">Spazio</string>
+    <string name="storage_folders">Cartelle</string>
+    <string name="storage_in_use">%1$s usati su %2$s. App e sistema %3$s.</string>
+    <string name="storage_filter_all_photos">Tutte</string>
+    <string name="storage_filter_to_review">Da rivedere</string>
+    <string name="storage_filter_compressible">Comprimibili</string>
+    <string name="storage_filter_empty">Niente con questo filtro.</string>
+    <string name="storage_photos_after_scan">Le foto compaiono dopo la prossima scansione.</string>
+    <string name="storage_largest">Dal più grande</string>
+    <string name="storage_largest_photos">Dalla più grande</string>
+    <string name="storage_more">Altre opzioni</string>
+    <string name="storage_select_page">Seleziona tutta la pagina</string>
+    <string name="storage_mark_kept">Segna come tenuti</string>
+    <string name="storage_mark_kept_photos">Segna come tenute</string>
+    <string name="storage_clear_selection">Annulla la selezione</string>
+    <string name="storage_page">Pagina %1$,d di %2$,d</string>
+    <string name="storage_compress">Comprimi %1$,d</string>
+    <string name="storage_compress_of">Comprimi %1$,d di %2$,d</string>
+    <string name="storage_saves">risparmi circa %1$s</string>
+    <plurals name="storage_second_time">
+        <item quantity="one">%1$,d per la seconda volta</item>
+        <item quantity="many">%1$,d per la seconda volta</item>
+        <item quantity="other">%1$,d per la seconda volta</item>
+    </plurals>
+    <string name="storage_keep">Tieni %1$,d</string>
+    <string name="storage_trash">Cestina %1$,d</string>
+    <plurals name="storage_count_photos">
+        <item quantity="one">%1$,d foto</item>
+        <item quantity="many">%1$,d foto</item>
+        <item quantity="other">%1$,d foto</item>
+    </plurals>
+    <plurals name="storage_count_audio">
+        <item quantity="one">%1$,d audio</item>
+        <item quantity="many">%1$,d audio</item>
+        <item quantity="other">%1$,d audio</item>
+    </plurals>
+    <plurals name="storage_selected_photos">
+        <item quantity="one">%1$,d foto selezionata, %2$s</item>
+        <item quantity="many">%1$,d foto selezionate, %2$s</item>
+        <item quantity="other">%1$,d foto selezionate, %2$s</item>
+    </plurals>
+    <plurals name="storage_selected_videos">
+        <item quantity="one">%1$,d video selezionato, %2$s</item>
+        <item quantity="many">%1$,d video selezionati, %2$s</item>
+        <item quantity="other">%1$,d video selezionati, %2$s</item>
+    </plurals>
+    <plurals name="storage_selected_audio">
+        <item quantity="one">%1$,d audio selezionato, %2$s</item>
+        <item quantity="many">%1$,d audio selezionati, %2$s</item>
+        <item quantity="other">%1$,d audio selezionati, %2$s</item>
+    </plurals>
+    <plurals name="storage_selected_files">
+        <item quantity="one">%1$,d file selezionato, %2$s</item>
+        <item quantity="many">%1$,d file selezionati, %2$s</item>
+        <item quantity="other">%1$,d file selezionati, %2$s</item>
+    </plurals>
+    <plurals name="storage_favorites_title">
+        <item quantity="one">Spostare %1$,d file nel cestino?</item>
+        <item quantity="many">Spostare %1$,d file nel cestino?</item>
+        <item quantity="other">Spostare %1$,d file nel cestino?</item>
+    </plurals>
+    <plurals name="storage_favorites_body">
+        <item quantity="one">%1$s. Restano nel cestino per %2$d giorno, così li puoi ripristinare.</item>
+        <item quantity="many">%1$s. Restano nel cestino per %2$d giorni, così li puoi ripristinare.</item>
+        <item quantity="other">%1$s. Restano nel cestino per %2$d giorni, così li puoi ripristinare.</item>
+    </plurals>
+    <plurals name="storage_favorites_body_one">
+        <item quantity="one">%1$s. Resta nel cestino per %2$d giorno, così lo puoi ripristinare.</item>
+        <item quantity="many">%1$s. Resta nel cestino per %2$d giorni, così lo puoi ripristinare.</item>
+        <item quantity="other">%1$s. Resta nel cestino per %2$d giorni, così lo puoi ripristinare.</item>
+    </plurals>
+    <plurals name="storage_favorites_among">
+        <item quantity="one">%1$,d è tra i preferiti.</item>
+        <item quantity="many">%1$,d sono tra i preferiti.</item>
+        <item quantity="other">%1$,d sono tra i preferiti.</item>
+    </plurals>
+    <string name="storage_kind_photo">Foto</string>
+    <string name="storage_kind_video">Video</string>
+    <string name="storage_compressed">Compressa</string>
+    <string name="storage_compressed_other">Compresso</string>
+    <string name="storage_kept_photo">Tenuta</string>
+    <string name="storage_row_document">Documento</string>
+    <string name="storage_row_archive">Archivio</string>
+    <string name="storage_apk_installed">APK, già installato</string>
+    <string name="storage_queue_paused">In pausa, %1$,d di %2$,d</string>
+    <string name="storage_queue_finished">Compressione finita</string>
+    <string name="storage_queue_pause">Metti in pausa la compressione</string>
+    <string name="storage_queue_resume">Riprendi la compressione</string>
+    <string name="favorite_off_selected_photo">Non disponibile finché la foto è selezionata. Deselezionala prima.</string>
 </resources>

@@ -40,7 +40,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.lang.reflect.Modifier
-import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -174,6 +173,27 @@ class ImageIndexTest {
         setReviewState(trashedFile.path, ReviewState.TRASHED)
 
         assertEquals(listOf(NOTES), notTrashedFiles())
+    }
+
+    @Test
+    fun `Storage reads the source of an audio file as the counts do`() = test {
+        val paths = listOf(
+            "/s/WhatsApp/Media/WhatsApp Voice Notes/202601/a.opus",
+            "/s/WhatsApp Business/Media/WhatsApp Business Voice Notes/b.opus",
+            "/s/Download/PTT-20260103-WA0002.opus",
+            "/s/Lower/ptt-20261399-x.m4a", // no such date, and still a voice note's name
+            "/s/Short/PTT-2026010-WA0002.opus",
+            "/s/Named/PTT-song.mp3",
+            "/s/WhatsApp/Media/WhatsApp Audio/c.m4a",
+            "/s/Telegram/Telegram Audio/d.mp3",
+            "/s/Music/whatsapp voice notes.mp3", // the name of the file, not of a folder
+            "/s/Music/signal.mp3",
+        )
+        paths.forEach { record(MediaRef(it, 1, 1L, MediaType.AUDIO)) }
+
+        val counted = audioTotals().associate { it.folder to it.source }
+
+        assertEquals(paths.associateWith { counted.getValue(File(it).parent!!) }, storageItems().associate { it.file.path to it.source })
     }
 
     @Test
@@ -1624,9 +1644,8 @@ class ImageIndexTest {
         "unreviewedVideos" to { unreviewedVideos() },
         "hasVideos" to { hasVideos() },
         "hasFiles" to { hasFiles() },
-        "largestFiles" to { largestFiles(null, null, 50) },
         "unreviewedFileTotals" to { unreviewedFileTotals() },
-        "largestAudio" to { largestAudio(null, null, DayOfWeek.MONDAY, null, 50) },
+        "storageItems" to { storageItems() },
         "audioTotals" to { audioTotals() },
         "hasAudio" to { hasAudio() },
         "hasVideosAbove" to { hasVideosAbove(1920L * 1080) },
@@ -1640,21 +1659,6 @@ class ImageIndexTest {
         "flaggedFiles" to { flaggedFiles(MediaType.FILE, setOf(Category.INSTALLED_APK)) },
         "getVersion" to { version },
     )
-
-    @Test
-    fun `the size order of largest audio reads its index and sorts nothing, from the top and from a cursor`() = test {
-        val cursor = IndexedAudio(MediaRef("/sdcard/a.mp3", 10, 0, MediaType.AUDIO), null)
-        for (after in listOf(null, cursor)) {
-            val query = largestAudioQuery(null, null, DayOfWeek.MONDAY, after, 50)
-            val args = if (after == null) arrayOf<Any>(50) else arrayOf<Any>(10, 10, "/sdcard/a.mp3", 50)
-            val plan = database.openHelper.readableDatabase.query("EXPLAIN QUERY PLAN ${query.sql}", args).use { c ->
-                generateSequence { if (c.moveToNext()) c.getString(c.getColumnIndexOrThrow("detail")) else null }.joinToString("; ")
-            }
-
-            assertTrue(plan, "images_by_size" in plan)
-            assertTrue(plan, "TEMP B-TREE" !in plan)
-        }
-    }
 
     @Test
     fun `every public method is known as a read or a write`() {

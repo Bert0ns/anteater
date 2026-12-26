@@ -64,12 +64,14 @@ class LanguageTest {
     @Config(qualifiers = "it")
     fun `a favourite video is Preferito, and its dialog agrees with video in the masculine`() {
         val clip = VideoItem(MediaRef("/sdcard/Movies/clip.mp4", 1_500_000_000, 0, MediaType.VIDEO), 61_000, unreadable = false, isFavorite = true)
-        compose.setContent { CompositionLocalProvider(LocalPlayerFactory provides Players().factory) { VideosScreen(listOf(clip), setOf(clip.video.path), {}, { _, _ -> }) } }
+        val page = StorageHarness(listOf(clip.stored()), StorageTab.VIDEOS)
+        page.model.toggle(clip.video.path)
+        compose.setContent { CompositionLocalProvider(LocalPlayerFactory provides Players().factory) { page.Page() } }
 
-        compose.onNodeWithContentDescription("clip.mp4. Video, 01:01, 1,5 GB. Selezionato. Preferito").assertExists()
-        compose.onNode(hasText("Cestina 1 video", substring = true)).performClick()
-        compose.onNodeWithText("1 di questi è tra i preferiti della galleria. Spostarlo comunque nel cestino?").assertExists()
-        compose.onNodeWithText("In tutto 1,5", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Video, 1 minuto, 1 secondo, 1,5 GB. Selezionato. Preferito").assertExists()
+        compose.onNodeWithText("Cestina 1").performClick()
+        compose.onNodeWithText("Spostare 1 file nel cestino?").assertExists()
+        compose.onNodeWithText("1 è tra i preferiti.").assertExists()
     }
 
     @Test

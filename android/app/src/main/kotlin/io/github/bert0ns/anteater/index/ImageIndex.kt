@@ -26,8 +26,9 @@ import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.files.audioOrFile
 import io.github.bert0ns.anteater.folders.AUDIO_SOURCE_SQL
 import io.github.bert0ns.anteater.folders.AudioSource
-import io.github.bert0ns.anteater.folders.VOICE_NOTE_DATE_SQL
+import io.github.bert0ns.anteater.folders.audioSource
 import io.github.bert0ns.anteater.folders.isExcluded
+import io.github.bert0ns.anteater.folders.voiceNoteDate
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -49,25 +50,41 @@ import org.json.JSONObject
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.concurrent.atomic.AtomicLong
 import io.github.bert0ns.anteater.files.fileKind as kindOf
 
 /** The [count] files of one [kind] that sit directly in [folder], and their [bytes]. */
 data class FileTotal(val folder: String, val kind: FileKind, val count: Int, val bytes: Long)
 
-/** A video as "Largest videos" lists it. [pixels] is its width times its height, null until the video steps have read them. */
-/** An audio file, and the first day of the day, week or month it is listed under in "Largest audio", null when listed by size. */
-data class IndexedAudio(val ref: MediaRef, val date: LocalDate?, val durationMs: Long? = null)
-
 /** The audio of one [source] in one [folder]. */
 data class AudioTotal(val folder: String, val source: AudioSource, val count: Int, val bytes: Long)
 
 data class IndexedVideo(val ref: MediaRef, val unreadable: Boolean, val durationMs: Long?, val pixels: Long? = null)
+
+/** A file that takes space, as the Storage page lists it (docs/design.md §8): anything indexed and not in the trash. */
+data class StorageItem(
+    val file: MediaRef,
+    val kept: Boolean = false,
+    val unreadable: Boolean = false,
+    val durationMs: Long? = null,
+    val pixels: Long? = null,
+    /** The kind of a [MediaType.FILE]. */
+    val kind: FileKind? = null,
+    /** A photo with the marker: compressed once already. A video gets no marker (§9). */
+    val compressed: Boolean = false,
+    val installedApk: Boolean = false,
+    /** The source and the day of an audio file, by its name or else its modification time. */
+    val source: AudioSource? = null,
+    val day: LocalDate? = null,
+    val favorite: Boolean = false,
+    /** What compressing it would save: 0 when it cannot get smaller. */
+    val saving: Long = 0,
+)
 
 /** Methods taking a path throw [NoSuchElementException] for an image that was never recorded. */
 class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
@@ -650,20 +667,30 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      */
     suspend fun unreviewedVideos(): List<IndexedVideo> = dao.unreviewedVideos().map { IndexedVideo(MediaRef(it.path, it.size, it.mtimeNs, MediaType.of(it.mediaType)), it.unreadable, it.durationMs, it.pixels) }
 
-    /** Up to [limit] unreviewed files of [kind] (any when null) that come after [after] in the order of "Largest files", largest first. */
-    suspend fun largestFiles(kind: FileKind?, after: MediaRef?, limit: Int): List<Pair<MediaRef, FileKind>> = dao.largestFiles(kind?.value, after?.size ?: Long.MAX_VALUE, after?.path.orEmpty(), limit).map { MediaRef(it.path, it.size, it.mtimeNs, MediaType.FILE) to (it.fileKind?.let(FileKind::of) ?: FileKind.OTHER) }
+    /** Every file that is not in the trash, kept ones included, largest first and then by path. */
+    suspend fun storageItems(): List<StorageItem> {
+        val zone = ZoneId.systemDefault()
+        return dao.storageItems(storageQuery()).map {
+            val type = MediaType.of(it.mediaType)
+            val audio = type == MediaType.AUDIO
+            StorageItem(
+                MediaRef(it.path, it.size, it.mtimeNs, type),
+                kept = it.reviewState == ReviewState.KEPT.value,
+                unreadable = it.unreadable,
+                durationMs = it.durationMs,
+                pixels = it.pixels,
+                kind = if (type == MediaType.FILE) it.fileKind?.let(FileKind::of) ?: FileKind.OTHER else null,
+                compressed = it.compressed,
+                installedApk = it.installedApk,
+                source = if (audio) audioSource(it.path) else null,
+                // The one in a voice note's name, or else the modification time's.
+                day = if (audio) voiceNoteDate(it.path) ?: Instant.ofEpochMilli(it.mtimeNs / 1_000_000).atZone(zone).toLocalDate() else null,
+            )
+        }
+    }
 
     /** The unreviewed files by folder and kind, for the Files tab (docs/design.md §8). */
     suspend fun unreviewedFileTotals(): List<FileTotal> = dao.unreviewedFileTotals().map(::fileTotal)
-
-    /**
-     * Up to [limit] unreviewed audio files of [source] (any when null) that come after [after] in the order of "Largest audio":
-     * largest first, then by path. With a [period] of days, weeks or months, the newest period comes first and that order holds
-     * inside it. The day of a file is the one in its voice note name when it has one, since a restored backup resets the mtime,
-     * and its mtime's otherwise. It only orders the list (D5).
-     */
-    suspend fun largestAudio(source: AudioSource?, period: ChronoUnit?, firstDayOfWeek: DayOfWeek, after: IndexedAudio?, limit: Int): List<IndexedAudio> = dao.largestAudio(largestAudioQuery(source, period, firstDayOfWeek, after, limit))
-        .map { IndexedAudio(MediaRef(it.path, it.size, it.mtimeNs, MediaType.AUDIO), it.bucket.takeIf(String::isNotEmpty)?.let(LocalDate::parse), it.durationMs) }
 
     /**
      * The audio by folder and source, trash left out, and only the unreviewed with [unreviewedOnly]: what the Audio tab, Settings and
@@ -929,41 +956,13 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     }
 }
 
-/**
- * The query of [ImageIndex.largestAudio]. The size order walks `images_by_size` from the row [after] names, so a far page costs
- * what the first does. A date order computes the period of every row, so it reads all the audio, whichever the page.
- */
-internal fun largestAudioQuery(source: AudioSource?, period: ChronoUnit?, firstDayOfWeek: DayOfWeek, after: IndexedAudio?, limit: Int): SimpleSQLiteQuery {
-    // A name's date counts only when it is a real one: SQLite before 3.46 gives `2026-02-31` back as it is.
-    val day = "coalesce(CASE WHEN date($VOICE_NOTE_DATE_SQL, '+0 days') = $VOICE_NOTE_DATE_SQL THEN $VOICE_NOTE_DATE_SQL END, " +
-        "date(mtime_ns / 1000000000, 'unixepoch', 'localtime'), '1970-01-01')"
-    val bucket = when (period) {
-        null -> "''"
-        ChronoUnit.DAYS -> day
-        // SQLite's %w counts the days from Sunday, 0.
-        ChronoUnit.WEEKS -> "date($day, '-' || ((strftime('%w', $day) - ${firstDayOfWeek.value % 7} + 7) % 7) || ' days')"
-        ChronoUnit.MONTHS -> "substr($day, 1, 7) || '-01'"
-        else -> error("Largest audio has no period of $period")
-    }
-    val args = mutableListOf<Any>()
-    var sql = "SELECT path, size, mtime_ns, duration_ms, $bucket AS bucket FROM images WHERE media_type = 'audio' AND review_state = 'unreviewed'"
-    if (source != null) {
-        sql += " AND ($AUDIO_SOURCE_SQL) = ?"
-        args.add(source.name)
-    }
-    if (after != null && period == null) {
-        // The first condition is what the index seeks to.
-        sql += " AND size <= ? AND (size < ? OR path > ?)"
-        args.addAll(listOf(after.ref.size, after.ref.size, after.ref.path))
-    } else if (after != null) {
-        val last = after.date.toString()
-        sql = "SELECT * FROM ($sql) WHERE bucket < ? OR (bucket = ? AND (size < ? OR (size = ? AND path > ?)))"
-        args.addAll(listOf(last, last, after.ref.size, after.ref.size, after.ref.path))
-    }
-    args.add(limit)
-    val order = if (period == null) "size DESC, path" else "bucket DESC, size DESC, path"
-    return SimpleSQLiteQuery("$sql ORDER BY $order LIMIT ?", args.toTypedArray())
-}
+/** The query of [ImageIndex.storageItems]. */
+private fun storageQuery() = SimpleSQLiteQuery(
+    "SELECT path, size, mtime_ns, media_type, review_state, unreadable, duration_ms, width * height AS pixels, file_kind, " +
+        "EXISTS(SELECT 1 FROM jpegs j WHERE j.path = images.path AND j.compressed) AS compressed, " +
+        "EXISTS(SELECT 1 FROM signals s WHERE s.path = images.path AND s.category = '${Category.INSTALLED_APK.value}') AS installed_apk " +
+        "FROM images WHERE review_state != 'trashed' ORDER BY size DESC, path",
+)
 
 /** The lab writes Python's `isoformat()`: seconds always, no fraction for EXIF times. */
 private val ISO_SECONDS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")

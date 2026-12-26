@@ -123,7 +123,7 @@ open class TilePrepareWorker(context: Context, parameters: WorkerParameters) : C
     }
 
     /**
-     * The moving tiles of the first page of each video grid, in the order the screens show them: "Largest videos", then the
+     * The moving tiles of the first page of each video grid, in the order the screens show them: the videos of Storage, then the
      * video reviews in the order of the videos' list. Those the index knows are up to 1080p loop their file and need nothing,
      * and when every video is one of them it ranks nothing.
      */

@@ -282,6 +282,22 @@ class CompressViewModel @JvmOverloads constructor(
 
     fun chooseTab(tab: CompressTab) = mutableState.update { it.copy(tab = tab) }
 
+    /**
+     * Opens the page with [paths] selected and nothing else, for "Compress" on Storage (docs/design.md §8). The videos' caps
+     * go back to the ones Storage counted them with. The page's own read drops what it does not list.
+     */
+    fun select(tab: CompressTab, paths: Set<String>) {
+        closeSummary()
+        closeVideoSummary()
+        mutableState.update { state ->
+            if (tab == CompressTab.VIDEOS) {
+                state.copy(tab = tab, videoSelected = paths, resolution = ResolutionCap.P1080, frameRate = FrameRateCap.FPS_60)
+            } else {
+                state.copy(tab = tab, selected = paths, compressedExpanded = state.compressedExpanded || state.compressed.any { it.path in paths })
+            }
+        }
+    }
+
     fun toggleVideo(path: String) = mutableState.update { it.copy(videoSelected = if (path in it.videoSelected) it.videoSelected - path else it.videoSelected + path) }
 
     fun selectAllVideos(select: Boolean) = mutableState.update { it.copy(videoSelected = if (select) it.videos.mapTo(HashSet()) { video -> video.path } else emptySet()) }

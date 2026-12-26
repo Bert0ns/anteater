@@ -24,8 +24,8 @@ import io.github.bert0ns.anteater.files.isAudioExtension
 import io.github.bert0ns.anteater.model.MediaType
 
 /**
- * Every photo or video step reads its media type only, never the file rows (docs/design.md §4). The second index is the order of
- * the largest lists, so a page of "Largest audio" reads its own rows and sorts none (§6.8).
+ * Every photo or video step reads its media type only, never the file rows (docs/design.md §4). The second index is by size
+ * within a type, the order of Storage (§8).
  */
 @Entity(
     tableName = "images",
@@ -286,28 +286,12 @@ data class StoredFlaggedFile(
     @ColumnInfo(name = "duration_ms") val durationMs: Long? = null,
 )
 
-data class StoredFile(
-    val path: String,
-    val size: Long,
-    @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
-    @ColumnInfo(name = "file_kind") val fileKind: String?,
-)
-
 /** A file or audio row's path and size, and the media type and kind it was recorded with. */
 data class StoredKind(
     val path: String,
     val size: Long,
     @ColumnInfo(name = "media_type") val mediaType: String,
     @ColumnInfo(name = "file_kind") val fileKind: String?,
-)
-
-data class StoredAudio(
-    val path: String,
-    val size: Long,
-    @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
-    @ColumnInfo(name = "duration_ms") val durationMs: Long?,
-    /** The first day of the period the file is listed under, as `YYYY-MM-DD`, or empty with no period. */
-    val bucket: String,
 )
 
 data class StoredDuration(val path: String, @ColumnInfo(name = "duration_ms") val durationMs: Long)
@@ -327,6 +311,20 @@ data class StoredVideo(
     @ColumnInfo(name = "duration_ms") val durationMs: Long?,
     /** Its width times its height, null until the video steps have read them. */
     val pixels: Long?,
+)
+
+data class StoredStorageItem(
+    val path: String,
+    val size: Long,
+    @ColumnInfo(name = "mtime_ns") val mtimeNs: Long,
+    @ColumnInfo(name = "media_type") val mediaType: String,
+    @ColumnInfo(name = "review_state") val reviewState: String,
+    val unreadable: Boolean,
+    @ColumnInfo(name = "duration_ms") val durationMs: Long?,
+    val pixels: Long?,
+    @ColumnInfo(name = "file_kind") val fileKind: String?,
+    val compressed: Boolean,
+    @ColumnInfo(name = "installed_apk") val installedApk: Boolean,
 )
 
 data class StoredMetadata(
@@ -476,15 +474,6 @@ interface IndexDao {
     )
     fun flaggedKeptSignals(mediaType: String, categories: List<String>): List<KeptSignalRow>
 
-    /** Unreviewed files of [kind] (any when null) after ([size], [path]) in the order of "Largest files": largest first, then by path. */
-    @Query(
-        """SELECT path, size, mtime_ns, file_kind FROM images
-           WHERE media_type = 'file' AND review_state = 'unreviewed' AND (:kind IS NULL OR file_kind = :kind)
-           AND (size < :size OR (size = :size AND path > :path))
-           ORDER BY size DESC, path LIMIT :limit""",
-    )
-    suspend fun largestFiles(kind: String?, size: Long, path: String, limit: Int): List<StoredFile>
-
     /** The unreviewed files by folder and kind, as [fileTotals] sums the files not in the trash. */
     @Query(
         """SELECT rtrim(rtrim(path, replace(path, '/', '')), '/') AS folder, file_kind, count(*) AS count, sum(size) AS bytes
@@ -492,9 +481,8 @@ interface IndexDao {
     )
     suspend fun unreviewedFileTotals(): List<StoredFileTotal>
 
-    /** Raw, since the source rules are SQL built from the folder lists ([io.github.bert0ns.anteater.folders.AUDIO_SOURCE_SQL]). */
     @RawQuery
-    suspend fun largestAudio(query: SupportSQLiteQuery): List<StoredAudio>
+    suspend fun storageItems(query: SupportSQLiteQuery): List<StoredStorageItem>
 
     @RawQuery
     suspend fun audioTotals(query: SupportSQLiteQuery): List<StoredAudioTotal>
