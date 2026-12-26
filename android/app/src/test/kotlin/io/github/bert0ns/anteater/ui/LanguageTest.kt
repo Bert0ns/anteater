@@ -64,6 +64,8 @@ class LanguageTest {
         compose.onNodeWithText("Sfocate").assertExists()
         compose.onNodeWithText("1 foto").assertExists()
         compose.onNodeWithText("3 foto").assertExists()
+        compose.onNodeWithText("1,0 MB").assertExists()
+        compose.onNodeWithText("3,0 MB").assertExists()
         compose.onAllNodesWithText("Blurry").assertCountEquals(0)
     }
 
