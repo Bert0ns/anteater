@@ -26,8 +26,9 @@ import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.files.audioOrFile
 import io.github.bert0ns.anteater.folders.AUDIO_SOURCE_SQL
 import io.github.bert0ns.anteater.folders.AudioSource
-import io.github.bert0ns.anteater.folders.VOICE_NOTE_DATE_SQL
+import io.github.bert0ns.anteater.folders.audioSource
 import io.github.bert0ns.anteater.folders.isExcluded
+import io.github.bert0ns.anteater.folders.voiceNoteDate
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -49,8 +50,10 @@ import org.json.JSONObject
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.atomic.AtomicLong
 import io.github.bert0ns.anteater.files.fileKind as kindOf
@@ -665,20 +668,25 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     suspend fun unreviewedVideos(): List<IndexedVideo> = dao.unreviewedVideos().map { IndexedVideo(MediaRef(it.path, it.size, it.mtimeNs, MediaType.of(it.mediaType)), it.unreadable, it.durationMs, it.pixels) }
 
     /** Every file that is not in the trash, kept ones included, largest first and then by path. */
-    suspend fun storageItems(): List<StorageItem> = dao.storageItems(storageQuery()).map {
-        val type = MediaType.of(it.mediaType)
-        StorageItem(
-            MediaRef(it.path, it.size, it.mtimeNs, type),
-            kept = it.reviewState == ReviewState.KEPT.value,
-            unreadable = it.unreadable,
-            durationMs = it.durationMs,
-            pixels = it.pixels,
-            kind = if (type == MediaType.FILE) it.fileKind?.let(FileKind::of) ?: FileKind.OTHER else null,
-            compressed = it.compressed,
-            installedApk = it.installedApk,
-            source = it.source?.let(AudioSource::valueOf),
-            day = it.day?.let(LocalDate::parse),
-        )
+    suspend fun storageItems(): List<StorageItem> {
+        val zone = ZoneId.systemDefault()
+        return dao.storageItems(storageQuery()).map {
+            val type = MediaType.of(it.mediaType)
+            val audio = type == MediaType.AUDIO
+            StorageItem(
+                MediaRef(it.path, it.size, it.mtimeNs, type),
+                kept = it.reviewState == ReviewState.KEPT.value,
+                unreadable = it.unreadable,
+                durationMs = it.durationMs,
+                pixels = it.pixels,
+                kind = if (type == MediaType.FILE) it.fileKind?.let(FileKind::of) ?: FileKind.OTHER else null,
+                compressed = it.compressed,
+                installedApk = it.installedApk,
+                source = if (audio) audioSource(it.path) else null,
+                // The one in a voice note's name, or else the modification time's.
+                day = if (audio) voiceNoteDate(it.path) ?: Instant.ofEpochMilli(it.mtimeNs / 1_000_000).atZone(zone).toLocalDate() else null,
+            )
+        }
     }
 
     /** The unreviewed files by folder and kind, for the Files tab (docs/design.md §8). */
@@ -948,17 +956,11 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     }
 }
 
-/** The day of an audio file: its voice note name's, or else its modification time's. A name's date counts only when it is a real one: SQLite before 3.46 gives `2026-02-31` back as it is. */
-private val AUDIO_DAY_SQL = "coalesce(CASE WHEN date($VOICE_NOTE_DATE_SQL, '+0 days') = $VOICE_NOTE_DATE_SQL THEN $VOICE_NOTE_DATE_SQL END, " +
-    "date(mtime_ns / 1000000000, 'unixepoch', 'localtime'), '1970-01-01')"
-
 /** The query of [ImageIndex.storageItems]. */
 private fun storageQuery() = SimpleSQLiteQuery(
     "SELECT path, size, mtime_ns, media_type, review_state, unreadable, duration_ms, width * height AS pixels, file_kind, " +
         "EXISTS(SELECT 1 FROM jpegs j WHERE j.path = images.path AND j.compressed) AS compressed, " +
-        "EXISTS(SELECT 1 FROM signals s WHERE s.path = images.path AND s.category = '${Category.INSTALLED_APK.value}') AS installed_apk, " +
-        "CASE WHEN media_type = 'audio' THEN $AUDIO_SOURCE_SQL END AS source, " +
-        "CASE WHEN media_type = 'audio' THEN $AUDIO_DAY_SQL END AS day " +
+        "EXISTS(SELECT 1 FROM signals s WHERE s.path = images.path AND s.category = '${Category.INSTALLED_APK.value}') AS installed_apk " +
         "FROM images WHERE review_state != 'trashed' ORDER BY size DESC, path",
 )
 

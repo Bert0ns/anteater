@@ -176,6 +176,27 @@ class ImageIndexTest {
     }
 
     @Test
+    fun `Storage reads the source of an audio file as the counts do`() = test {
+        val paths = listOf(
+            "/s/WhatsApp/Media/WhatsApp Voice Notes/202601/a.opus",
+            "/s/WhatsApp Business/Media/WhatsApp Business Voice Notes/b.opus",
+            "/s/Download/PTT-20260103-WA0002.opus",
+            "/s/Lower/ptt-20261399-x.m4a", // no such date, and still a voice note's name
+            "/s/Short/PTT-2026010-WA0002.opus",
+            "/s/Named/PTT-song.mp3",
+            "/s/WhatsApp/Media/WhatsApp Audio/c.m4a",
+            "/s/Telegram/Telegram Audio/d.mp3",
+            "/s/Music/whatsapp voice notes.mp3", // the name of the file, not of a folder
+            "/s/Music/signal.mp3",
+        )
+        paths.forEach { record(MediaRef(it, 1, 1L, MediaType.AUDIO)) }
+
+        val counted = audioTotals().associate { it.folder to it.source }
+
+        assertEquals(paths.associateWith { counted.getValue(File(it).parent!!) }, storageItems().associate { it.file.path to it.source })
+    }
+
+    @Test
     fun `fileTotals sums the files by folder and kind, leaving out photos, videos and the trash`() = test {
         val trashedFile = MediaRef("/docs/old.pdf", 12, 2, MediaType.FILE)
         recordAll(

@@ -325,8 +325,6 @@ data class StoredStorageItem(
     @ColumnInfo(name = "file_kind") val fileKind: String?,
     val compressed: Boolean,
     @ColumnInfo(name = "installed_apk") val installedApk: Boolean,
-    val source: String?,
-    val day: String?,
 )
 
 data class StoredMetadata(
