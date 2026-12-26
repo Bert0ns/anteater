@@ -1,6 +1,7 @@
 package io.github.bert0ns.anteater.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -12,7 +13,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import io.github.bert0ns.anteater.compress.Batch
 import io.github.bert0ns.anteater.compress.BatchState
@@ -22,6 +25,7 @@ import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.review.ReviewOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -239,6 +243,51 @@ class StorageScreenTest {
         tile("p22.jpg").performClick()
         compose.waitForIdle()
         assertEquals(scrolled, top("p22.jpg"), 1f)
+    }
+
+    @Test
+    fun `the room made for the first selection does not follow to the next page`() {
+        val page = show((1..60).map { photo("p$it.jpg", 1_000_000L - it) })
+        tile("p5.jpg").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToKey("pages")
+
+        compose.onNodeWithContentDescription("Next page").performClick()
+        compose.waitForIdle()
+
+        assertEquals(1, page.state.shownPage)
+        val top = tile("p49.jpg").fetchSemanticsNode().boundsInRoot.top
+        val underTheBar = compose.onNodeWithContentDescription("Cancel selection").fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue("$top under $underTheBar", top - underTheBar < 24)
+    }
+
+    @Test
+    fun `the row that leads to Organize Downloads leaves no room behind on another tab`() {
+        show((1..40).map { photo("p$it.jpg", 1_000_000L - it) } + storageFile("/sdcard/a.pdf", 1, MediaType.FILE), StorageTab.FILES).model.selectTab(StorageTab.PHOTOS)
+        compose.waitForIdle()
+        fun top() = tile("p5.jpg").fetchSemanticsNode().boundsInRoot.top
+        val before = top()
+
+        tile("p5.jpg").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.waitForIdle()
+
+        assertEquals(before, top(), 1f)
+    }
+
+    @Test
+    fun `the first selection of a file does not move it on a short window either`() {
+        RuntimeEnvironment.setQualifiers("w891dp-h411dp")
+        show((1..40).map { storageFile("/sdcard/f$it.pdf", 1_000_000L - it, MediaType.FILE) }, StorageTab.FILES)
+        // Scrolled by less than the row that leads to Organize Downloads is tall: the room above the files has to make up for it.
+        compose.onNode(hasScrollToIndexAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 20f) }
+        compose.waitForIdle()
+        fun top() = tile("f1.pdf").fetchSemanticsNode().boundsInRoot.top
+        val before = top()
+
+        tile("f1.pdf").performClick()
+        compose.waitForIdle()
+
+        assertEquals(before, top(), 1f)
     }
 
     @Test

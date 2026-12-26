@@ -165,7 +165,8 @@ fun StorageScreen(
     var askFavorites by rememberSaveable { mutableStateOf(false) }
     var headerPx by rememberSaveable { mutableIntStateOf(0) }
     var organizePx by rememberSaveable { mutableIntStateOf(0) }
-    var gapPx by rememberSaveable { mutableIntStateOf(0) }
+    // Room made for one list: another one, or another page of it, starts with none.
+    var gapPx by rememberSaveable(tab, state.filter, state.source, state.kind, state.order, state.shownPage) { mutableIntStateOf(0) }
     val barPx = with(LocalDensity.current) { SELECTION_BAR_HEIGHT.roundToPx() }
     // A new list starts at its top; a rotation or the Fold opening keeps the first visible file.
     val grid = rememberSaveable(tab, state.filter, state.source, state.kind, state.order, state.shownPage, saver = LazyGridState.Saver) { LazyGridState() }
@@ -184,8 +185,10 @@ fun StorageScreen(
         val visible = grid.layoutInfo.visibleItemsInfo
         val anchor = visible.firstOrNull { it.key == path } ?: visible.firstOrNull { item -> shown.any { it.file.path == item.key } } ?: return
         val removed = (if (short) 0 else headerPx) - barPx
-        // The empty first item takes the place of what left above, so there is room to scroll back into at the top.
-        gapPx = if (short) (headerPx - barPx).coerceAtLeast(0) else (removed + organizePx).coerceAtLeast(0)
+        // The empty first item takes the place of what left above, so there is room to scroll back into at the top: the
+        // header, short windows included where it is in the list, and the row that leads to "Organize Downloads".
+        val organize = if (tab == StorageTab.FILES && !openFold) organizePx else 0
+        gapPx = (headerPx - barPx + organize).coerceAtLeast(0)
         grid.requestScrollToItem(anchor.index, -(anchor.offset.y + removed))
     }
 
