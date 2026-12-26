@@ -9,6 +9,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -355,7 +356,8 @@ private fun Gallery.openFirstTrashDay(model: ReviewViewModel) {
 
 private fun Gallery.openTrash(model: ReviewViewModel) {
     awaitHome(model)
-    clickDescription(str(R.string.trash))
+    // Until #724 the open Fold reaches the trash from a row of Clean's panel, which a folded panel hides.
+    if (compose.onAllNodesWithContentDescription(str(R.string.trash)).fetchSemanticsNodes().isEmpty()) model.openTrash() else clickDescription(str(R.string.trash))
     awaitModel(model, "the trash") { it.state.value.screen is Screen.Trash }
 }
 
