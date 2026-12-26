@@ -397,6 +397,43 @@ class CleanReviewFixesTest {
     }
 
     @Test
+    fun `point 10 - a row counts nothing in the trash once Free now deleted its files`() {
+        val b1 = seedPhoto("b1.jpg", Category.BLURRY, 4000)
+        val model = ReviewViewModel(app, Review(app.index, AppTrash({ listOf(folder.root) })))
+        val blurry = Screen.Category(Category.BLURRY)
+
+        model.open(Category.BLURRY)
+        settle(model) { it.state.value.page.size == 1 }
+        model.applyPage(setOf(b1.path), emptySet())
+        settle(model) { it.state.value.categorySessions[blurry]?.trashedCount == 1 }
+        model.askFreeNow(model.state.value.lastDecision!!)
+        settle(model) { it.state.value.freeNow != null }
+        model.confirmFreeNow()
+        settle(model) { it.state.value.freeNow == null }
+
+        assertEquals(0, model.state.value.categorySessions.getValue(blurry).trashedCount)
+    }
+
+    @Test
+    fun `a category left for Storage from the panel comes back with its marks`() {
+        val b1 = seedPhoto("b1.jpg", Category.BLURRY, 4000)
+        seedPhoto("b2.jpg", Category.BLURRY, 4000)
+        val model = ReviewViewModel(app)
+        model.open(Category.BLURRY)
+        settle(model) { it.state.value.page.size == 2 }
+        model.toggle(b1)
+        settle(model) { b1.path !in it.state.value.marked }
+        val marked = model.state.value.marked
+
+        model.openStorage(StorageTab.PHOTOS)
+        settle(model) { it.state.value.screen == Screen.Storage }
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) }
+
+        assertEquals(marked, model.state.value.marked)
+    }
+
+    @Test
     fun `point 10 - the panel's rows follow a folder excluded from the review page`() {
         val away = seedPhoto("b1.jpg", Category.BLURRY, 4000, parent = "Pictures/Memes")
         seedPhoto("s1.jpg", Category.SCREENSHOT, 2000)
