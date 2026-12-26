@@ -321,19 +321,20 @@ class ShareThenTrashTest {
     }
 
     @Test
-    fun `a video shared from Largest videos leaves the list, and Undo brings it back`() {
+    fun `a video shared from Storage leaves the list, and Undo brings it back`() {
         val video = clip("a.mp4")
         val model = model()
-        model.openVideos()
-        settle(model) { it.videos.size == 1 }
+        fun listed() = model.storagePage.state.value.listed.size
+        model.openStorage(StorageTab.VIDEOS)
+        settle(model) { listed() == 1 }
 
         leaveAndReturn(model, arm(model, video))
         settle(model) { it.lastDecision != null }
         assertFalse(File(video.path).exists())
-        assertEquals(0, model.state.value.videos.size)
+        assertEquals(0, listed())
 
         model.undo(model.state.value.lastDecision!!)
-        settle(model) { it.videos.size == 1 }
+        settle(model) { listed() == 1 }
         assertTrue(File(video.path).exists())
     }
 

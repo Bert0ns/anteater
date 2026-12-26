@@ -24,7 +24,6 @@ import io.github.bert0ns.anteater.pipeline.Stats
 import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.review.Decision
-import io.github.bert0ns.anteater.review.FILE_PAGE_SIZE
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
@@ -1199,107 +1198,129 @@ class ReviewViewModelTest {
         assertEquals(emptyList<String>(), videoPaths(model))
     }
 
+    /** A view model on Storage, open on [tab] with its files read. */
+    private fun onStorage(tab: StorageTab, count: Int, model: ReviewViewModel = ReviewViewModel(app)): ReviewViewModel {
+        model.openStorage(tab)
+        settle(model) { listed(it).size == count }
+        return model
+    }
+
+    private fun listed(model: ReviewViewModel) = model.storagePage.state.value.listed.map { it.file.path }
+
+    private fun selected(model: ReviewViewModel) = model.storagePage.state.value.selected
+
+    private fun hearts(model: ReviewViewModel, tab: StorageTab) = model.storagePage.state.value.of(tab).filter { it.favorite }.map { it.file.path }
+
     @Test
-    fun `largest videos opens with nothing selected, a tap selects and a second tap unselects`() {
+    fun `Storage opens on the tab asked for with every file, largest first, and nothing selected`() {
         clip("/sdcard/a.mp4", 10)
         clip("/sdcard/b.mp4", 20)
-        val model = ReviewViewModel(app)
-        model.openVideos()
-        settle(model) { videoPaths(it).size == 2 }
+        runBlocking { app.index.setReviewState("/sdcard/a.mp4", ReviewState.KEPT) }
 
-        assertEquals(Screen.Videos, model.state.value.screen)
-        assertEquals(emptySet<String>(), model.state.value.videoSelected)
-        model.toggleVideo("/sdcard/a.mp4")
-        model.toggleVideo("/sdcard/gone.mp4") // not on the list: nothing to flip
-        settle(model) { it.state.value.videoSelected.isNotEmpty() }
-        assertEquals(setOf("/sdcard/a.mp4"), model.state.value.videoSelected)
-        model.toggleVideo("/sdcard/a.mp4")
-        settle(model) { it.state.value.videoSelected.isEmpty() }
+        val model = onStorage(StorageTab.VIDEOS, 2)
+
+        assertEquals(Screen.Storage, model.state.value.screen)
+        assertEquals(listOf("/sdcard/b.mp4", "/sdcard/a.mp4"), listed(model))
+        assertEquals(emptySet<String>(), selected(model))
     }
 
     @Test
-    fun `trashing the selected videos moves them, takes them off the list and offers Undo, which brings them back`() {
+    fun `trashing the selected files moves them through the trash, takes them off Storage and offers Undo, which brings them back`() {
         clip("/sdcard/a.mp4", 10)
         clip("/sdcard/b.mp4", 20)
         val trash = RecordingTrash()
-        val model = ReviewViewModel(app, Review(app.index, trash))
-        model.openVideos()
-        settle(model) { videoPaths(it).size == 2 }
-        model.toggleVideo("/sdcard/b.mp4")
-        settle(model) { it.state.value.videoSelected.isNotEmpty() }
+        val model = onStorage(StorageTab.VIDEOS, 2, ReviewViewModel(app, Review(app.index, trash)))
+        model.storagePage.toggle("/sdcard/b.mp4")
 
-        model.applyVideos(setOf("/sdcard/b.mp4"), trash = true)
+        model.applyStorage(setOf("/sdcard/b.mp4"), trash = true)
+        model.applyStorage(setOf("/sdcard/b.mp4"), trash = true) // a double tap
         settle(model) { it.state.value.lastDecision != null }
 
         assertEquals(listOf("/sdcard/b.mp4"), trash.moves.single().map { it.path })
-        assertEquals(listOf("/sdcard/a.mp4"), videoPaths(model))
-        assertEquals(emptySet<String>(), model.state.value.videoSelected)
+        assertEquals(listOf("/sdcard/a.mp4"), listed(model))
+        assertEquals(emptySet<String>(), selected(model))
 
         model.undo(model.state.value.lastDecision!!)
-        settle(model) { videoPaths(it).size == 2 }
+        settle(model) { listed(it).size == 2 }
 
-        assertEquals(listOf("/sdcard/b.mp4", "/sdcard/a.mp4"), videoPaths(model))
+        assertEquals(listOf("/sdcard/b.mp4", "/sdcard/a.mp4"), listed(model))
+        assertEquals(emptySet<String>(), selected(model))
     }
 
     @Test
-    fun `keeping the selected videos marks them kept and takes them off the list, trashing nothing`() {
-        clip("/sdcard/a.mp4", 10)
-        clip("/sdcard/b.mp4", 20)
+    fun `keeping the selected files marks them kept, trashing nothing, and they stay on Storage`() {
+        recordFile("/sdcard/a.pdf", 10)
+        recordFile("/sdcard/b.zip", 20)
         val trash = RecordingTrash()
-        val model = ReviewViewModel(app, Review(app.index, trash))
-        model.openVideos()
-        settle(model) { videoPaths(it).size == 2 }
-        model.toggleVideo("/sdcard/b.mp4")
-        settle(model) { it.state.value.videoSelected.isNotEmpty() }
+        val model = onStorage(StorageTab.FILES, 2, ReviewViewModel(app, Review(app.index, trash)))
+        model.storagePage.toggle("/sdcard/b.zip")
 
-        model.applyVideos(setOf("/sdcard/b.mp4"), trash = false)
+        model.applyStorage(setOf("/sdcard/b.zip"), trash = false)
         settle(model) { it.state.value.lastDecision != null }
 
         assertEquals(emptyList<MediaRef>(), trash.moves.flatten())
-        assertEquals(listOf("/sdcard/a.mp4"), videoPaths(model))
-        runBlocking { assertEquals(ReviewState.KEPT, app.index.reviewState("/sdcard/b.mp4")) }
+        assertEquals(listOf("/sdcard/b.zip", "/sdcard/a.pdf"), listed(model))
+        assertEquals(listOf(true, false), model.storagePage.state.value.listed.map { it.kept })
+        assertEquals(emptySet<String>(), selected(model))
+
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { m -> m.storagePage.state.value.listed.none { it.kept } }
     }
 
     @Test
     fun `a selection the user did not see does nothing`() {
         clip("/sdcard/a.mp4", 10)
+        clip("/sdcard/b.mp4", 20)
         val trash = RecordingTrash()
-        val model = ReviewViewModel(app, Review(app.index, trash))
-        model.openVideos()
-        settle(model) { videoPaths(it).size == 1 }
+        val model = onStorage(StorageTab.VIDEOS, 2, ReviewViewModel(app, Review(app.index, trash)))
 
-        model.applyVideos(setOf("/sdcard/a.mp4"), trash = true) // nothing is selected
+        model.applyStorage(setOf("/sdcard/a.mp4"), trash = true) // nothing is selected
+        model.storagePage.toggle("/sdcard/a.mp4")
+        model.applyStorage(setOf("/sdcard/a.mp4", "/sdcard/b.mp4"), trash = true) // more than is selected
 
         settle(model) { true }
         assertEquals(emptyList<List<MediaRef>>(), trash.moves)
     }
 
     @Test
-    fun `a video that became a favourite since the list was read is not trashed until the user has seen it`() {
+    fun `a file that left the phone leaves the selection, so it is not in what gets trashed`() {
+        clip("/sdcard/a.mp4", 10)
+        clip("/sdcard/b.mp4", 20)
+        val trash = RecordingTrash()
+        val model = onStorage(StorageTab.VIDEOS, 2, ReviewViewModel(app, Review(app.index, trash)))
+        model.storagePage.toggle("/sdcard/a.mp4")
+        model.storagePage.toggle("/sdcard/b.mp4")
+
+        runBlocking { app.index.forget(listOf("/sdcard/a.mp4")) }
+        model.reloadStorage()
+        settle(model) { listed(it).size == 1 }
+
+        assertEquals(setOf("/sdcard/b.mp4"), selected(model))
+    }
+
+    @Test
+    fun `a file that became a favourite since the list was read is not trashed until the user has seen it`() {
         clip("/sdcard/a.mp4", 10)
         var favorites = emptySet<String>()
         val trash = RecordingTrash()
-        val model = ReviewViewModel(app, Review(app.index, trash, favorites = { favorites }))
-        model.openVideos()
-        settle(model) { videoPaths(it).size == 1 }
-        model.toggleVideo("/sdcard/a.mp4")
-        settle(model) { it.state.value.videoSelected.isNotEmpty() }
+        val model = onStorage(StorageTab.VIDEOS, 1, ReviewViewModel(app, Review(app.index, trash, favorites = { favorites })))
+        model.storagePage.toggle("/sdcard/a.mp4")
         favorites = setOf("/sdcard/a.mp4") // hearted in the gallery meanwhile
 
-        model.applyVideos(setOf("/sdcard/a.mp4"), trash = true)
+        model.applyStorage(setOf("/sdcard/a.mp4"), trash = true)
         settle(model) { it.state.value.favoriteAppeared }
 
         assertEquals(emptyList<List<MediaRef>>(), trash.moves)
-        assertEquals(listOf(true), model.state.value.videos.map { it.isFavorite })
-        assertEquals(setOf("/sdcard/a.mp4"), model.state.value.videoSelected) // the selection stays, so the next tap asks
+        assertEquals(listOf("/sdcard/a.mp4"), hearts(model, StorageTab.VIDEOS))
+        assertEquals(setOf("/sdcard/a.mp4"), selected(model)) // the selection stays, so the next tap asks
 
-        model.applyVideos(setOf("/sdcard/a.mp4"), trash = true) // now the screen's dialog has asked about the heart
+        model.applyStorage(setOf("/sdcard/a.mp4"), trash = true) // now the screen's dialog has asked about the heart
         settle(model) { it.state.value.lastDecision != null }
 
         assertEquals(listOf("/sdcard/a.mp4"), trash.moves.single().map { it.path })
     }
 
-    /** A view model on the list of [clips], whose favourite requests the user answers with [granted] and the gallery records. */
+    /** A view model on the videos of Storage, whose favourite requests the user answers with [granted] and the gallery records. */
     private fun withVideoFavorites(clips: List<String>, favorites: MutableSet<String>, asked: MutableList<Pair<String, Boolean>>, granted: Boolean = true): ReviewViewModel {
         clips.forEachIndexed { i, path -> clip(path, 100L - i) }
         val model = ReviewViewModel(app, Review(app.index, RecordingTrash(), favorites = { favorites.toSet() })) { path, favorite ->
@@ -1307,57 +1328,52 @@ class ReviewViewModelTest {
             if (granted) if (favorite) favorites += path else favorites -= path
             granted
         }
-        model.openVideos()
-        settle(model) { videoPaths(it).size == clips.size }
-        return model
+        return onStorage(StorageTab.VIDEOS, clips.size, model)
     }
 
-    private fun videoHearts(model: ReviewViewModel) = model.state.value.videos.filter { it.isFavorite }.map { it.video.path }
+    private fun video(model: ReviewViewModel, index: Int) = model.storagePage.state.value.listed[index].file
 
     @Test
-    fun `hearting a video of the list shows the heart and keeps the list and the selection`() {
+    fun `hearting a video of Storage shows the heart and keeps the list and the selection`() {
         val asked = mutableListOf<Pair<String, Boolean>>()
         val model = withVideoFavorites(listOf("/sdcard/a.mp4", "/sdcard/b.mp4"), mutableSetOf(), asked)
-        model.toggleVideo("/sdcard/b.mp4")
-        settle(model) { it.state.value.videoSelected.isNotEmpty() }
-        val video = model.state.value.videos[0].video
+        model.storagePage.toggle("/sdcard/b.mp4")
 
-        model.setFavorite(video, true)
-        settle(model) { videoHearts(it).isNotEmpty() }
+        model.setFavorite(video(model, 0), true)
+        settle(model) { hearts(it, StorageTab.VIDEOS).isNotEmpty() }
 
-        assertEquals(listOf(video.path to true), asked)
-        assertEquals(listOf("/sdcard/a.mp4"), videoHearts(model))
-        assertEquals(listOf("/sdcard/a.mp4", "/sdcard/b.mp4"), videoPaths(model))
-        assertEquals(setOf("/sdcard/b.mp4"), model.state.value.videoSelected)
+        assertEquals(listOf("/sdcard/a.mp4" to true), asked)
+        assertEquals(listOf("/sdcard/a.mp4"), hearts(model, StorageTab.VIDEOS))
+        assertEquals(listOf("/sdcard/a.mp4", "/sdcard/b.mp4"), listed(model))
+        assertEquals(setOf("/sdcard/b.mp4"), selected(model))
     }
 
     @Test
-    fun `a favourite video of the list loses its heart when the user takes it off`() {
+    fun `a favourite video of Storage loses its heart when the user takes it off`() {
         val asked = mutableListOf<Pair<String, Boolean>>()
         val model = withVideoFavorites(listOf("/sdcard/a.mp4"), mutableSetOf("/sdcard/a.mp4"), asked)
-        assertEquals(listOf("/sdcard/a.mp4"), videoHearts(model))
+        assertEquals(listOf("/sdcard/a.mp4"), hearts(model, StorageTab.VIDEOS))
 
-        model.setFavorite(model.state.value.videos.single().video, false)
-        settle(model) { videoHearts(it).isEmpty() }
+        model.setFavorite(video(model, 0), false)
+        settle(model) { hearts(it, StorageTab.VIDEOS).isEmpty() }
 
         assertEquals(listOf("/sdcard/a.mp4" to false), asked)
     }
 
     @Test
-    fun `a video selected for the trash is not asked about, and a declined request changes nothing`() {
+    fun `a file selected on Storage is not asked about, and a declined request changes nothing`() {
         val asked = mutableListOf<Pair<String, Boolean>>()
         val model = withVideoFavorites(listOf("/sdcard/a.mp4", "/sdcard/b.mp4"), mutableSetOf(), asked, granted = false)
-        model.toggleVideo("/sdcard/a.mp4")
-        settle(model) { it.state.value.videoSelected.isNotEmpty() }
+        model.storagePage.toggle("/sdcard/a.mp4")
 
-        model.setFavorite(model.state.value.videos[0].video, true)
+        model.setFavorite(video(model, 0), true)
         settle(model) { true }
         assertEquals(emptyList<Pair<String, Boolean>>(), asked)
 
-        val before = model.state.value
-        model.setFavorite(model.state.value.videos[1].video, true)
+        val before = model.storagePage.state.value
+        model.setFavorite(video(model, 1), true)
         settle(model) { asked.isNotEmpty() }
-        assertEquals(before, model.state.value)
+        assertEquals(before, model.storagePage.state.value)
     }
 
     private fun duplicateClips(best: String, copy: String) = runBlocking {
@@ -1368,7 +1384,7 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `a video marked on a page the user left can be hearted on the list`() {
+    fun `a video marked on a page the user left can be hearted on Storage`() {
         duplicateClips("/sdcard/DCIM/clip.mp4", "/sdcard/Download/clip.mp4")
         val asked = mutableListOf<Pair<String, Boolean>>()
         val model = ReviewViewModel(app, Review(app.index, RecordingTrash())) { path, favorite ->
@@ -1380,14 +1396,13 @@ class ReviewViewModelTest {
         assertEquals(setOf("/sdcard/Download/clip.mp4"), model.state.value.marked) // the copy starts marked
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
-        model.openVideos()
-        settle(model) { videoPaths(it).size == 2 }
+        onStorage(StorageTab.VIDEOS, 2, model)
 
-        model.setFavorite(model.state.value.videos.first { it.video.path == "/sdcard/Download/clip.mp4" }.video, true)
-        settle(model) { videoHearts(it).isNotEmpty() }
+        model.setFavorite(model.storagePage.state.value.listed.first { it.file.path == "/sdcard/Download/clip.mp4" }.file, true)
+        settle(model) { hearts(it, StorageTab.VIDEOS).isNotEmpty() }
 
         assertEquals(listOf("/sdcard/Download/clip.mp4" to true), asked)
-        assertEquals(listOf("/sdcard/Download/clip.mp4"), videoHearts(model))
+        assertEquals(listOf("/sdcard/Download/clip.mp4"), hearts(model, StorageTab.VIDEOS))
     }
 
     @Test
@@ -1413,21 +1428,23 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `a favourite made on the list is no surprise at the apply`() {
+    fun `a favourite made on Storage is no surprise at the apply`() {
         val trash = RecordingTrash()
         clip("/sdcard/a.mp4", 10)
         val favorites = mutableSetOf<String>()
-        val model = ReviewViewModel(app, Review(app.index, trash, favorites = { favorites.toSet() })) { path, favorite ->
-            if (favorite) favorites += path else favorites -= path
-            true
-        }
-        model.openVideos()
-        settle(model) { videoPaths(it).size == 1 }
-        model.setFavorite(model.state.value.videos.single().video, true)
-        settle(model) { videoHearts(it).isNotEmpty() }
-        model.toggleVideo("/sdcard/a.mp4") // the user selects it after hearting it, and the dialog asks about the heart
+        val model = onStorage(
+            StorageTab.VIDEOS,
+            1,
+            ReviewViewModel(app, Review(app.index, trash, favorites = { favorites.toSet() })) { path, favorite ->
+                if (favorite) favorites += path else favorites -= path
+                true
+            },
+        )
+        model.setFavorite(video(model, 0), true)
+        settle(model) { hearts(it, StorageTab.VIDEOS).isNotEmpty() }
+        model.storagePage.toggle("/sdcard/a.mp4") // the user selects it after hearting it, and the dialog asks about the heart
 
-        model.applyVideos(setOf("/sdcard/a.mp4"), trash = true)
+        model.applyStorage(setOf("/sdcard/a.mp4"), trash = true)
         settle(model) { it.state.value.lastDecision != null }
 
         assertFalse(model.state.value.favoriteAppeared)
@@ -1435,8 +1452,6 @@ class ReviewViewModelTest {
     }
 
     private fun recordFile(path: String, size: Long) = runBlocking { app.index.record(MediaRef(path, size, 1L, MediaType.FILE)) }
-
-    private fun filePaths(model: ReviewViewModel) = model.state.value.files.map { it.file.path }
 
     @Test
     fun `the files are read when the Files tab opens, and the other tabs' reload leaves them alone`() {
@@ -1456,22 +1471,20 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `excluding a folder from largest files takes its files off the list, and Undo brings them back`() {
+    fun `excluding a folder from Storage takes its files off the list, and Undo brings them back`() {
         recordFile("/sdcard/Family/a.pdf", 10)
         recordFile("/sdcard/b.zip", 20)
-        val model = ReviewViewModel(app)
-        model.openFiles()
-        settle(model) { filePaths(it).size == 2 }
-        model.toggleFile("/sdcard/b.zip")
+        val model = onStorage(StorageTab.FILES, 2)
+        model.storagePage.toggle("/sdcard/b.zip")
 
         model.excludeFolder(MediaRef("/sdcard/Family/a.pdf", 10, 1L, MediaType.FILE))
-        settle(model) { filePaths(it) == listOf("/sdcard/b.zip") }
+        settle(model) { it.state.value.lastExclusion != null && listed(it) == listOf("/sdcard/b.zip") }
         assertEquals("/sdcard/Family", model.state.value.lastExclusion)
-        assertEquals(setOf("/sdcard/b.zip"), model.state.value.fileSelected)
+        assertEquals(setOf("/sdcard/b.zip"), selected(model))
 
         model.undoExclusion()
-        settle(model) { filePaths(it).size == 2 }
-        assertEquals(setOf("/sdcard/b.zip"), model.state.value.fileSelected)
+        settle(model) { listed(it).size == 2 }
+        assertEquals(setOf("/sdcard/b.zip"), selected(model))
     }
 
     @Test
@@ -1499,8 +1512,6 @@ class ReviewViewModelTest {
 
     private fun recordAudio(path: String, size: Long) = runBlocking { app.index.record(MediaRef(path, size, 1L, MediaType.AUDIO)) }
 
-    private fun audioPaths(model: ReviewViewModel) = model.state.value.audio.map { it.file.path }
-
     @Test
     fun `the audio is read when the Audio tab opens, and the other tabs' reload leaves it alone`() {
         recordAudio("/sdcard/Music/a.mp3", 10)
@@ -1514,7 +1525,6 @@ class ReviewViewModelTest {
         settle(model) { it.state.value.audioIndexed }
 
         assertEquals(mapOf(AudioSource.OTHER to FileCount(1, 10)), model.state.value.audioSummary)
-        assertEquals(emptyList<String>(), audioPaths(model))
     }
 
     @Test
@@ -1543,201 +1553,49 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `largest audio filters by source, trashes the selection and undoes it`() {
+    fun `the order of the audio on Storage is remembered`() {
         recordAudio("/sdcard/Music/song.mp3", 10)
-        recordAudio("/sdcard/Download/PTT-20260101-WA0001.opus", 20)
-        val model = ReviewViewModel(app)
-        model.openAudio()
-        settle(model) { audioPaths(it).size == 2 }
-        assertEquals(Screen.Audio, model.state.value.screen)
-        model.toggleAudio("/sdcard/Music/song.mp3")
-        model.toggleAudio("/sdcard/Download/PTT-20260101-WA0001.opus")
-        settle(model) { it.state.value.audioSelected.size == 2 }
+        val model = onStorage(StorageTab.AUDIO, 1)
+        assertEquals(ReviewOrder.SIZE, model.storagePage.state.value.order)
 
-        model.setAudioSource(AudioSource.VOICE_NOTES)
-        settle(model) { audioPaths(it).size == 1 }
-        assertEquals(setOf("/sdcard/Download/PTT-20260101-WA0001.opus"), model.state.value.audioSelected)
+        model.setStorageOrder(ReviewOrder.MONTH)
+        assertEquals(ReviewOrder.MONTH, model.storagePage.state.value.order)
 
-        model.applyAudio(model.state.value.audioSelected, trash = false)
-        settle(model) { audioPaths(it).isEmpty() }
-        model.undo(model.state.value.lastDecision!!)
-        settle(model) { audioPaths(it).size == 1 }
+        val reopened = onStorage(StorageTab.AUDIO, 1)
+        assertEquals(ReviewOrder.MONTH, reopened.storagePage.state.value.order)
+    }
+
+    @Test
+    fun `Storage opens again unfiltered and with nothing selected, and Back from it returns to Clean`() {
+        recordFile("/sdcard/a.pdf", 10)
+        recordFile("/sdcard/b.zip", 20)
+        val model = onStorage(StorageTab.FILES, 2)
+        model.storagePage.setKind(FileKind.DOCUMENT)
+        model.storagePage.toggle("/sdcard/a.pdf")
 
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
-        model.openAudio()
-        settle(model) { audioPaths(it).size == 2 }
-        assertNull(model.state.value.audioSource)
-        assertEquals(emptySet<String>(), model.state.value.audioSelected)
+        assertEquals(Destination.Clean, model.state.value.screen.destination)
+        onStorage(StorageTab.FILES, 2, model)
+
+        assertNull(model.storagePage.state.value.kind)
+        assertEquals(emptySet<String>(), selected(model))
     }
 
     @Test
-    fun `largest audio pages forward and back, and a page that empties shows the one before`() {
-        // 51 files, larger first by number: the second page holds the smallest alone.
-        for (n in 1..51) recordAudio("/sdcard/Music/%02d.mp3".format(n), 1000L - n)
-        val model = ReviewViewModel(app)
-        model.openAudio()
-        settle(model) { audioPaths(it).size == 50 }
-
-        model.showAudioPage(1)
-        model.showAudioPage(1) // a second tap on the same arrow
-        settle(model) { audioPaths(it) == listOf("/sdcard/Music/51.mp3") }
-        assertEquals(1, model.state.value.audioPage)
-
-        model.showAudioPage(0)
-        settle(model) { audioPaths(it).size == 50 }
-        assertEquals(0, model.state.value.audioPage)
-        model.showAudioPage(1)
-        settle(model) { audioPaths(it).size == 1 }
-
-        model.toggleAudio("/sdcard/Music/51.mp3")
-        settle(model) { it.state.value.audioSelected.size == 1 }
-        model.applyAudio(model.state.value.audioSelected, trash = false)
-        settle(model) { audioPaths(it).size == 50 }
-        assertEquals(0, model.state.value.audioPage)
-    }
-
-    @Test
-    fun `excluding a folder on a later page of largest audio counts the pages again`() {
-        for (n in 1..60) recordAudio("/sdcard/Big/%02d.mp3".format(n), 1000L - n)
-        for (n in 1..60) recordAudio("/sdcard/Small/%02d.mp3".format(n), 100L - n)
-        val model = ReviewViewModel(app)
-        model.openAudio()
-        settle(model) { audioPaths(it).size == 50 }
-        model.showAudioPage(1)
-        settle(model) { it.state.value.audioPage == 1 }
-
-        model.excludeFolder(MediaRef("/sdcard/Big/01.mp3", 999, 1L, MediaType.AUDIO))
-        settle(model) { it.state.value.lastExclusion != null }
-
-        // The 60 files left make two pages, and this one is still the second.
-        assertEquals(1, model.state.value.audioPage)
-        assertEquals((51..60).map { "/sdcard/Small/%02d.mp3".format(it) }, audioPaths(model))
-    }
-
-    @Test
-    fun `undoing a page of largest audio from the next page counts the pages again`() {
-        fun path(n: Int) = "/sdcard/Music/%03d.mp3".format(n)
-        for (n in 1..120) recordAudio(path(n), 1000L - n)
-        val model = ReviewViewModel(app)
-        model.openAudio()
-        settle(model) { audioPaths(it).size == 50 }
-        for (n in 1..10) model.toggleAudio(path(n))
-        settle(model) { it.state.value.audioSelected.size == 10 }
-        model.applyAudio(model.state.value.audioSelected, trash = false)
-        settle(model) { audioPaths(it).first() == path(11) }
-        model.showAudioPage(1)
-        settle(model) { audioPaths(it).first() == path(61) }
-
-        model.undo(model.state.value.lastDecision!!)
-        settle(model) { it.state.value.lastDecision == null }
-
-        // The 10 files back on the first page push the second one back by 10, with none skipped.
-        assertEquals(1, model.state.value.audioPage)
-        assertEquals((51..100).map(::path), audioPaths(model))
-    }
-
-    @Test
-    fun `the order of largest audio is remembered`() {
-        recordAudio("/sdcard/Music/song.mp3", 10)
-        val model = ReviewViewModel(app)
-        model.openAudio()
-        settle(model) { audioPaths(it).size == 1 }
-        assertEquals(ReviewOrder.SIZE, model.state.value.audioOrder)
-
-        model.setAudioOrder(ReviewOrder.MONTH)
-        settle(model) { it.state.value.audio.single().date != null }
-
-        val reopened = ReviewViewModel(app)
-        reopened.openAudio()
-        settle(reopened) { audioPaths(it).size == 1 }
-        assertEquals(ReviewOrder.MONTH, reopened.state.value.audioOrder)
-    }
-
-    @Test
-    fun `excluding a folder from largest audio takes its audio off the list, and Undo brings it back`() {
-        recordAudio("/sdcard/Family/a.mp3", 10)
-        recordAudio("/sdcard/b.mp3", 20)
-        val model = ReviewViewModel(app)
-        model.openAudio()
-        settle(model) { audioPaths(it).size == 2 }
-
-        model.excludeFolder(MediaRef("/sdcard/Family/a.mp3", 10, 1L, MediaType.AUDIO))
-        settle(model) { audioPaths(it) == listOf("/sdcard/b.mp3") }
-
-        model.undoExclusion()
-        settle(model) { audioPaths(it).size == 2 }
-    }
-
-    @Test
-    fun `largest files opens on All with nothing selected, and a filter drops the files it hides from the selection`() {
+    fun `Back from the folders and from Organize Downloads returns to Storage`() {
         recordFile("/sdcard/a.pdf", 10)
-        recordFile("/sdcard/b.zip", 20)
-        val model = ReviewViewModel(app)
-        model.openFiles()
-        settle(model) { filePaths(it).size == 2 }
-        assertEquals(Screen.Files, model.state.value.screen)
-        assertEquals(emptySet<String>(), model.state.value.fileSelected)
-        model.toggleFile("/sdcard/a.pdf")
-        model.toggleFile("/sdcard/b.zip")
-        settle(model) { it.state.value.fileSelected.size == 2 }
+        val model = onStorage(StorageTab.FILES, 1)
 
-        model.setFileKind(FileKind.DOCUMENT)
-        settle(model) { filePaths(it) == listOf("/sdcard/a.pdf") }
-        assertEquals(setOf("/sdcard/a.pdf"), model.state.value.fileSelected)
-
+        model.openStorageMap()
+        settle(model) { it.state.value.screen == Screen.StorageMap }
         model.back()
-        settle(model) { it.state.value.screen == Screen.Home }
-        model.openFiles()
-        settle(model) { filePaths(it).size == 2 }
-        assertNull(model.state.value.fileKind)
-        assertEquals(emptySet<String>(), model.state.value.fileSelected)
-    }
+        settle(model) { it.state.value.screen == Screen.Storage }
 
-    @Test
-    fun `keeping the selected files marks them kept and takes them off the list, and Undo brings them back`() {
-        recordFile("/sdcard/a.pdf", 10)
-        recordFile("/sdcard/b.zip", 20)
-        val trash = RecordingTrash()
-        val model = ReviewViewModel(app, Review(app.index, trash))
-        model.openFiles()
-        settle(model) { filePaths(it).size == 2 }
-        model.toggleFile("/sdcard/b.zip")
-        settle(model) { it.state.value.fileSelected.isNotEmpty() }
-
-        model.applyFiles(setOf("/sdcard/b.zip"), trash = false)
-        settle(model) { it.state.value.lastDecision != null }
-
-        assertEquals(emptyList<MediaRef>(), trash.moves.flatten())
-        assertEquals(listOf("/sdcard/a.pdf"), filePaths(model))
-        runBlocking { assertEquals(ReviewState.KEPT, app.index.reviewState("/sdcard/b.zip")) }
-
-        model.undo(model.state.value.lastDecision!!)
-        settle(model) { filePaths(it).size == 2 }
-    }
-
-    @Test
-    fun `trashing the selected files moves them, takes them off the list and offers Undo, which brings them back`() {
-        recordFile("/sdcard/a.pdf", 10)
-        recordFile("/sdcard/b.zip", 20)
-        val trash = RecordingTrash()
-        val model = ReviewViewModel(app, Review(app.index, trash))
-        model.openFiles()
-        settle(model) { filePaths(it).size == 2 }
-        model.toggleFile("/sdcard/b.zip")
-        settle(model) { it.state.value.fileSelected.isNotEmpty() }
-
-        model.applyFiles(setOf("/sdcard/b.zip"), trash = true)
-        settle(model) { it.state.value.lastDecision != null }
-
-        assertEquals(listOf("/sdcard/b.zip"), trash.moves.single().map { it.path })
-        assertEquals(listOf("/sdcard/a.pdf"), filePaths(model))
-        assertEquals(mapOf(FileKind.DOCUMENT to FileCount(1, 10)), model.state.value.fileSummary)
-
-        model.undo(model.state.value.lastDecision!!)
-        settle(model) { filePaths(it).size == 2 }
-
-        assertEquals(listOf("/sdcard/b.zip", "/sdcard/a.pdf"), filePaths(model))
+        model.openOrganizeDownloads()
+        settle(model) { it.state.value.screen is Screen.OrganizeDownloads }
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Storage }
     }
 
     @Test
@@ -1779,42 +1637,6 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `largest files pages through the list 50 at a time`() {
-        repeat(FILE_PAGE_SIZE + 1) { recordFile("/sdcard/f$it.bin", 1000L - it) }
-        val model = ReviewViewModel(app)
-        model.openFiles()
-        settle(model) { filePaths(it).size == FILE_PAGE_SIZE }
-
-        model.showFilePage(1)
-        settle(model) { filePaths(it) == listOf("/sdcard/f$FILE_PAGE_SIZE.bin") }
-        assertEquals(FILE_PAGE_SIZE + 1, model.state.value.fileSummary.values.sumOf { it.count })
-    }
-
-    @Test
-    fun `emptying the last page of largest files shows the one before, and the active chip keeps the page`() {
-        repeat(FILE_PAGE_SIZE + 1) { recordFile("/sdcard/f$it.bin", 1000L - it) }
-        val last = "/sdcard/f$FILE_PAGE_SIZE.bin"
-        val model = ReviewViewModel(app)
-        model.openFiles()
-        settle(model) { filePaths(it).size == FILE_PAGE_SIZE }
-        model.showFilePage(1)
-        settle(model) { filePaths(it) == listOf(last) }
-        model.toggleFile(last)
-        settle(model) { it.state.value.fileSelected.isNotEmpty() }
-
-        model.setFileKind(null) // the chip already on: the page and the selection stay
-        settle(model) { true }
-        assertEquals(1, model.state.value.filePage)
-        assertEquals(setOf(last), model.state.value.fileSelected)
-
-        model.applyFiles(setOf(last), trash = false)
-        settle(model) { it.state.value.lastDecision != null }
-
-        assertEquals(0, model.state.value.filePage)
-        assertEquals(FILE_PAGE_SIZE, filePaths(model).size)
-    }
-
-    @Test
     fun `Clean opens on the tab the user used last`() {
         val model = ReviewViewModel(app)
         model.selectCleanTab(CleanTab.VIDEOS)
@@ -1822,22 +1644,6 @@ class ReviewViewModelTest {
 
         val reopened = ReviewViewModel(app)
         settle(reopened) { it.state.value.cleanTab == CleanTab.VIDEOS }
-    }
-
-    @Test
-    fun `Back from largest videos returns to the home, with nothing selected`() {
-        clip("/sdcard/a.mp4", 10)
-        val model = ReviewViewModel(app)
-        model.openVideos()
-        settle(model) { videoPaths(it).size == 1 }
-        model.toggleVideo("/sdcard/a.mp4")
-        settle(model) { it.state.value.videoSelected.isNotEmpty() }
-
-        model.back()
-        settle(model) { it.state.value.screen == Screen.Home }
-
-        assertEquals(emptySet<String>(), model.state.value.videoSelected)
-        assertEquals(Destination.Clean, model.state.value.screen.destination)
     }
 
     /** A view model on a page of [count] blurry images, whose favourite requests the user answers with [granted] and the gallery records. */
