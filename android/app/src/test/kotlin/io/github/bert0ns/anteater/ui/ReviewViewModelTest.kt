@@ -1209,7 +1209,7 @@ class ReviewViewModelTest {
 
     private fun selected(model: ReviewViewModel) = model.storagePage.state.value.selected
 
-    private fun hearts(model: ReviewViewModel, tab: StorageTab) = model.storagePage.state.value.of(tab).filter { it.favorite }.map { it.file.path }
+    private fun hearts(model: ReviewViewModel, tab: StorageTab) = model.storagePage.state.value.let { page -> page.of(tab).filter { page.hearts[it.file.path] ?: it.favorite }.map { it.file.path } }
 
     @Test
     fun `Storage opens on the tab asked for with every file, largest first, and nothing selected`() {
@@ -1581,6 +1581,20 @@ class ReviewViewModelTest {
         settle(model) { it.state.value.screen != Screen.StorageMap }
 
         assertEquals(Screen.Storage, model.state.value.screen)
+    }
+
+    @Test
+    fun `a scan that ends after the user left Storage does not read its files`() {
+        recordFile("/sdcard/a.pdf", 10)
+        val model = onStorage(StorageTab.FILES, 1)
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Home }
+        recordFile("/sdcard/b.zip", 20)
+
+        model.reloadStorage()
+        settle(model) { true }
+
+        assertEquals(listOf("/sdcard/a.pdf"), listed(model))
     }
 
     @Test

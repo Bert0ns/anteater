@@ -417,10 +417,16 @@ class ReviewViewModel @JvmOverloads constructor(
         reloadStorage()
     }
 
-    fun reloadStorage() = load {
-        storagePage.reload()
-        it
+    /** Reads Storage's files again, if it shows. A newer call, and leaving the page, stop the read of an older one. */
+    fun reloadStorage() {
+        storageRead?.cancel()
+        storageRead = load {
+            if (it.screen == Screen.Storage) storagePage.reload()
+            it
+        }
     }
+
+    private var storageRead: Job? = null
 
     fun setStorageOrder(order: ReviewOrder) {
         storagePage.setOrder(order)
@@ -432,8 +438,9 @@ class ReviewViewModel @JvmOverloads constructor(
      * As on the videos, a favourite the gallery marked since the list was read stops the trash (§6.2).
      */
     fun applyStorage(paths: Set<String>, trash: Boolean) = load { state ->
-        val chosen = storagePage.state.value.chosen
-        if (state.screen != Screen.Storage || paths.isEmpty() || paths != storagePage.state.value.selected) return@load state
+        val page = storagePage.state.value
+        val chosen = page.chosen
+        if (state.screen != Screen.Storage || paths.isEmpty() || paths != page.selected) return@load state
         val files = chosen.map { it.file }
         if (trash) {
             val confirmed = chosen.filter { it.favorite }.map { it.file.path }
@@ -443,7 +450,7 @@ class ReviewViewModel @JvmOverloads constructor(
             }
         }
         val decision = if (trash) review.apply(files, emptyList()) else review.apply(emptyList(), files)
-        storagePage.reload(clearSelection = true)
+        storagePage.reload(acted = paths)
         state.copy(lastDecision = decision)
     }
 
@@ -793,6 +800,8 @@ class ReviewViewModel @JvmOverloads constructor(
 
     fun back() {
         val from = state.value
+        // Leaving Storage does not wait for a read of its files to end.
+        if (from.screen == Screen.Storage) storageRead?.cancel()
         load { state ->
             when {
                 state.screen == Screen.StorageMap && state.storageMap.size > 1 ->
@@ -862,8 +871,11 @@ class ReviewViewModel @JvmOverloads constructor(
                 false
             }
             if (granted) {
-                storagePage.setFavorite(image.path, favorite)
-                queue { it.copy(page = it.page.withFavorite(image.path, favorite), videos = it.videos.map { item -> if (item.video.path == image.path) item.copy(isFavorite = favorite) else item }) }
+                // In turn with the reads of Storage, so one that started before the change cannot put the old heart back.
+                queue {
+                    storagePage.setFavorite(image.path, favorite)
+                    it.copy(page = it.page.withFavorite(image.path, favorite), videos = it.videos.map { item -> if (item.video.path == image.path) item.copy(isFavorite = favorite) else item })
+                }
             }
         }
     }

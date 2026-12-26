@@ -59,7 +59,7 @@ internal class StorageHarness(
         reload()
     }
 
-    fun reload(clearSelection: Boolean = false) = runBlocking { model.reload(clearSelection) }
+    fun reload(acted: Set<String> = emptySet()) = runBlocking { model.reload(acted) }
 
     val state get() = model.state.value
 

@@ -587,18 +587,12 @@ private fun Filter(state: StorageState, actions: StorageActions) {
         }
         StorageTab.AUDIO -> {
             val choices = listOf(null) + AudioSource.entries
-            val all = state.of(state.tab)
-            val options = choices.map { source ->
-                FilterOption(sourceName(source), shortSize(all.sumOf { if (source == null || it.source == source) it.file.size else 0 }))
-            }
+            val options = choices.map { FilterOption(sourceName(it), shortSize(state.files?.bytes(it) ?: 0)) }
             FilterMenuChip(options, choices.indexOf(state.source), { actions.onSource(choices[it]) })
         }
         StorageTab.FILES -> {
             val choices = listOf(null) + FileKind.entries
-            val all = state.of(state.tab)
-            val options = choices.map { kind ->
-                FilterOption(kindName(kind), shortSize(all.sumOf { if (kind == null || it.kind == kind) it.file.size else 0 }))
-            }
+            val options = choices.map { FilterOption(kindName(it), shortSize(state.files?.bytes(it) ?: 0)) }
             FilterMenuChip(options, choices.indexOf(state.kind), { actions.onKind(choices[it]) })
         }
     }

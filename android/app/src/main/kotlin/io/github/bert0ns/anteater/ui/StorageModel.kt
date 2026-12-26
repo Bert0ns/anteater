@@ -8,6 +8,7 @@ import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.index.StorageItem
 import io.github.bert0ns.anteater.model.MediaType
+import io.github.bert0ns.anteater.review.AUDIO_ORDERS
 import io.github.bert0ns.anteater.review.FILE_PAGE_SIZE
 import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.ReviewOrder
@@ -36,14 +37,83 @@ enum class MediaFilter { ALL, TO_REVIEW, COMPRESSIBLE }
 /** The bytes of the phone's storage. */
 data class DeviceStorage(val usedBytes: Long, val totalBytes: Long)
 
+/** The day, week or month a file of [day] is listed under in [order], or null when the order has none. */
+private fun periodOf(day: LocalDate?, order: ReviewOrder, firstDayOfWeek: DayOfWeek): LocalDate? = day?.let {
+    when (order) {
+        ReviewOrder.DAY -> it
+        ReviewOrder.WEEK -> it.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
+        ReviewOrder.MONTH -> it.withDayOfMonth(1)
+        ReviewOrder.OFF, ReviewOrder.SIZE -> null
+    }
+}
+
+/**
+ * Every file of Storage, with each list a tab can show and every size it says, worked out once per read and off the main
+ * thread. A library has tens of thousands of files, so choosing what to see and selecting only look things up here.
+ * [items] come largest first.
+ */
+class StorageFiles(items: List<StorageItem>, firstDayOfWeek: DayOfWeek) {
+    private val byType = items.groupBy { it.file.mediaType }
+    private val byPath = items.associateBy { it.file.path }
+    private val media = listOf(StorageTab.PHOTOS, StorageTab.VIDEOS).associateWith { tab ->
+        val all = of(tab)
+        mapOf(MediaFilter.ALL to all, MediaFilter.TO_REVIEW to all.filterNot { it.kept }, MediaFilter.COMPRESSIBLE to all.filter { it.saving > 0 })
+    }
+
+    /** By order, then by source, null for all. */
+    private val audio = AUDIO_ORDERS.associateWith { order ->
+        val all = of(StorageTab.AUDIO)
+        // A stable sort: the files of one period stay largest first.
+        val sorted = if (order == ReviewOrder.SIZE) all else all.sortedByDescending { periodOf(it.day, order, firstDayOfWeek) }
+        mapOf<AudioSource?, List<StorageItem>>(null to sorted) + sorted.groupBy { it.source }
+    }
+    private val files = mapOf<FileKind?, List<StorageItem>>(null to of(StorageTab.FILES)) + of(StorageTab.FILES).groupBy { it.kind }
+    private val tabBytes = StorageTab.entries.associateWith { of(it).total() }
+    private val sourceBytes = audio.getValue(ReviewOrder.SIZE).mapValues { it.value.total() }
+    private val kindBytes = files.mapValues { it.value.total() }
+
+    private fun List<StorageItem>.total() = sumOf { it.file.size }
+
+    fun of(tab: StorageTab): List<StorageItem> = byType[tab.mediaType].orEmpty()
+
+    fun item(path: String): StorageItem? = byPath[path]
+
+    fun bytes(tab: StorageTab): Long = tabBytes.getValue(tab)
+
+    fun bytes(source: AudioSource?): Long = sourceBytes[source] ?: 0
+
+    fun bytes(kind: FileKind?): Long = kindBytes[kind] ?: 0
+
+    fun listed(state: StorageState): List<StorageItem> = when (state.tab) {
+        StorageTab.PHOTOS, StorageTab.VIDEOS -> media.getValue(state.tab).getValue(state.filter)
+        StorageTab.AUDIO -> (audio[state.order] ?: audio.getValue(ReviewOrder.SIZE))[state.source].orEmpty()
+        StorageTab.FILES -> files[state.kind].orEmpty()
+    }
+
+    /** Whether [listed] holds [path], without reading it through. */
+    fun lists(state: StorageState, path: String): Boolean {
+        val item = byPath[path] ?: return false
+        if (item.file.mediaType != state.tab.mediaType) return false
+        return when (state.tab) {
+            StorageTab.PHOTOS, StorageTab.VIDEOS -> when (state.filter) {
+                MediaFilter.ALL -> true
+                MediaFilter.TO_REVIEW -> !item.kept
+                MediaFilter.COMPRESSIBLE -> item.saving > 0
+            }
+            StorageTab.AUDIO -> state.source == null || item.source == state.source
+            StorageTab.FILES -> state.kind == null || item.kind == state.kind
+        }
+    }
+}
+
 /**
  * The page of Storage on screen. The selection is by path, spans the pages of a list, and is always part of [listed]:
  * another tab or filter clears it, so the count and size on the buttons are what a tap acts on.
  */
 data class StorageState(
     val tab: StorageTab = StorageTab.VIDEOS,
-    /** Every file by type, largest first; null until read. */
-    val files: Map<MediaType, List<StorageItem>>? = null,
+    /** Null until read. */
+    val files: StorageFiles? = null,
     val device: DeviceStorage? = null,
     val filter: MediaFilter = MediaFilter.ALL,
     val source: AudioSource? = null,
@@ -52,54 +122,43 @@ data class StorageState(
     val firstDayOfWeek: DayOfWeek = DayOfWeek.MONDAY,
     val page: Int = 0,
     val selected: Set<String> = emptySet(),
-    /** What the tab and its filter show, in order. [StorageModel] keeps it. */
-    val listed: List<StorageItem> = emptyList(),
+    /** The hearts the gallery changed since the files were read. */
+    val hearts: Map<String, Boolean> = emptyMap(),
 ) {
     val loaded: Boolean get() = files != null
 
-    fun of(tab: StorageTab): List<StorageItem> = files?.get(tab.mediaType).orEmpty()
+    /** What the tab and its filter show, in order. */
+    val listed: List<StorageItem> get() = files?.listed(this).orEmpty()
 
-    fun bytes(tab: StorageTab): Long = of(tab).sumOf { it.file.size }
+    fun of(tab: StorageTab): List<StorageItem> = files?.of(tab).orEmpty()
+
+    fun bytes(tab: StorageTab): Long = files?.bytes(tab) ?: 0
 
     val pageCount: Int get() = maxOf(1, (listed.size + tab.pageSize - 1) / tab.pageSize)
     val shownPage: Int get() = page.coerceIn(0, pageCount - 1)
-    val shown: List<StorageItem> get() = listed.drop(shownPage * tab.pageSize).take(tab.pageSize)
+    val shown: List<StorageItem>
+        get() {
+            val all = listed
+            val from = shownPage * tab.pageSize
+            return all.subList(from, minOf(from + tab.pageSize, all.size)).map(::hearted)
+        }
 
     /** The selected files, on every page: exactly what a trash, a keep or a compression takes. */
-    val chosen: List<StorageItem> by lazy { if (selected.isEmpty()) emptyList() else listed.filter { it.file.path in selected } }
+    val chosen: List<StorageItem> by lazy { selected.mapNotNull { files?.item(it) }.map(::hearted).sortedByDescending { it.file.size } }
 
     /** The part of the selection that can get smaller. The savings were computed with the list, so this cannot be late. */
     val compressible: List<StorageItem> get() = chosen.filter { it.saving > 0 }
 
     /** The day, week or month [item] is listed under when the audio is sorted by date. */
-    fun period(item: StorageItem): LocalDate? = item.day?.let {
-        when (order) {
-            ReviewOrder.DAY -> it
-            ReviewOrder.WEEK -> it.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
-            ReviewOrder.MONTH -> it.withDayOfMonth(1)
-            ReviewOrder.OFF, ReviewOrder.SIZE -> null
-        }
-    }
+    fun period(item: StorageItem): LocalDate? = periodOf(item.day, order, firstDayOfWeek)
 
-    /** [listed] again from the files, with the selection and the page inside it. */
-    internal fun relisted(): StorageState {
-        val all = of(tab)
-        val shown = when (tab) {
-            StorageTab.PHOTOS, StorageTab.VIDEOS -> when (filter) {
-                MediaFilter.ALL -> all
-                MediaFilter.TO_REVIEW -> all.filterNot { it.kept }
-                MediaFilter.COMPRESSIBLE -> all.filter { it.saving > 0 }
-            }
-            StorageTab.AUDIO -> {
-                val of = if (source == null) all else all.filter { it.source == source }
-                // A stable sort: the files of one period stay largest first.
-                if (order == ReviewOrder.SIZE || order == ReviewOrder.OFF) of else of.sortedByDescending { period(it) }
-            }
-            StorageTab.FILES -> if (kind == null) all else all.filter { it.kind == kind }
-        }
-        val kept = if (selected.isEmpty()) selected else shown.mapNotNullTo(HashSet()) { item -> item.file.path.takeIf { it in selected } }
+    private fun hearted(item: StorageItem) = hearts[item.file.path]?.let { item.copy(favorite = it) } ?: item
+
+    /** The selection inside the list and the page inside its pages, after either changed. */
+    internal fun settled(): StorageState {
+        val kept = if (selected.isEmpty()) selected else selected.filterTo(HashSet()) { files?.lists(this, it) == true }
         // A page the list no longer has is forgotten, so a later scan does not jump back to it.
-        return copy(listed = shown, selected = kept).let { it.copy(page = it.shownPage) }
+        return copy(selected = kept).let { it.copy(page = it.shownPage) }
     }
 }
 
@@ -119,11 +178,15 @@ class StorageModel(
         mutableState.value = StorageState(tab = tab, order = order, firstDayOfWeek = firstDayOfWeek)
     }
 
-    /** Reads the files again. A selected file that left the list leaves the selection; [clearSelection] after it was acted on. */
-    suspend fun reload(clearSelection: Boolean = false) {
-        val files = read().groupBy { it.file.mediaType }
+    /**
+     * Reads the files again. A selected file that left the list leaves the selection, and so do those just [acted] on.
+     * What was chosen while the read ran stays: a read that arrives late undoes no tap.
+     */
+    suspend fun reload(acted: Set<String> = emptySet()) {
+        val firstDayOfWeek = state.value.firstDayOfWeek
+        val files = withContext(Dispatchers.Default) { StorageFiles(read(), firstDayOfWeek) }
         val storage = device()
-        mutableState.update { it.copy(files = files, device = storage, selected = if (clearSelection) emptySet() else it.selected).relisted() }
+        mutableState.update { it.copy(files = files, device = storage, hearts = emptyMap(), selected = it.selected - acted).settled() }
     }
 
     fun selectTab(tab: StorageTab) = change { if (tab == it.tab) it else it.copy(tab = tab, filter = MediaFilter.ALL, source = null, kind = null).fromTheTop() }
@@ -135,7 +198,7 @@ class StorageModel(
     fun setKind(kind: FileKind?) = change { if (kind == it.kind) it else it.copy(kind = kind).fromTheTop() }
 
     /** The same files in another order, so the selection stays. */
-    fun setOrder(order: ReviewOrder) = change { if (order == it.order) it else it.copy(order = order, page = 0).relisted() }
+    fun setOrder(order: ReviewOrder) = change { if (order == it.order) it else it.copy(order = order, page = 0) }
 
     fun showPage(page: Int) = change { it.copy(page = page.coerceIn(0, it.pageCount - 1)) }
 
@@ -143,7 +206,7 @@ class StorageModel(
     fun toggle(path: String) = change { state ->
         when {
             path in state.selected -> state.copy(selected = state.selected - path)
-            state.listed.any { it.file.path == path } -> state.copy(selected = state.selected + path)
+            state.files?.lists(state, path) == true -> state.copy(selected = state.selected + path)
             else -> state
         }
     }
@@ -153,11 +216,9 @@ class StorageModel(
     fun clearSelection() = change { it.copy(selected = emptySet()) }
 
     /** The heart of [path] after the gallery changed it, without reading the files again. */
-    fun setFavorite(path: String, favorite: Boolean) = change { state ->
-        state.copy(files = state.files?.mapValues { (_, items) -> items.map { if (it.file.path == path) it.copy(favorite = favorite) else it } }).relisted()
-    }
+    fun setFavorite(path: String, favorite: Boolean) = change { it.copy(hearts = it.hearts + (path to favorite)) }
 
-    private fun StorageState.fromTheTop() = copy(page = 0, selected = emptySet()).relisted()
+    private fun StorageState.fromTheTop() = copy(page = 0, selected = emptySet()).settled()
 
     private inline fun change(crossinline change: (StorageState) -> StorageState) = mutableState.update { change(it) }
 }
