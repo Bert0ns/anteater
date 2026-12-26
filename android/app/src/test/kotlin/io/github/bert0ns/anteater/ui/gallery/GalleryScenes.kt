@@ -852,7 +852,7 @@ val scenes: List<Scene> = listOf(
                 compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty()
         }
     },
-    Scene("videos-tab-categories", "Clean, the Videos tab with its categories", "See the video categories, each with how many videos it lists and how much space they take. Open one, or start Scan videos.", Variant.full + Variant.foldOpen) {
+    Scene("videos-tab-categories", "Clean, the Videos tab with its categories", "See the video categories next to Largest videos, each with how many videos it lists and how much space they take. Open one, or start Scan videos.", Variant.full + Variant.foldOpen) {
         clipsLibrary()
         val model = app()
         awaitHome(model)
@@ -879,15 +879,14 @@ val scenes: List<Scene> = listOf(
         clickTab(R.string.tab_videos)
         awaitText(str(R.string.clean_videos_unscanned_title))
     },
-    Scene("videos-tab-no-videos", "Clean, the Videos tab once a scan found no video", "Read that no videos are left to clean.", Variant.base) {
+    Scene("videos-tab-no-videos", "Clean, the Videos tab once a scan found no video", "Read that the phone has no video. Scan videos looks again.", Variant.base) {
         world.library()
         world.commit()
-        app.videoScans.ran = true
         app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight())
         val model = app()
         awaitHome(model)
         clickTab(R.string.tab_videos)
-        awaitText(str(R.string.clean_all_done_videos))
+        awaitText(str(R.string.videos_none_found))
     },
     Scene("videos-tab-scanning", "Clean, a photo scan running, seen from the Videos tab", "Watch the photo scan's phase and count from either tab and stop it. Scan videos comes back when it ends.", Variant.base) {
         world.library()
