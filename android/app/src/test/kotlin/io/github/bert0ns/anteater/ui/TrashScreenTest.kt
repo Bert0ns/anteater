@@ -369,7 +369,10 @@ class TrashScreenTest {
             }
         }
 
-        compose.onNodeWithContentDescription("clip.mp4. Video, 01:42, 412 MB").performTouchInput { longClick() }
+        // The length is read off the main thread, so a slow machine draws the tile without it first.
+        val tile = "clip.mp4. Video, 01:42, 412 MB"
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription(tile).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription(tile).performTouchInput { longClick() }
         compose.waitForIdle()
         assertEquals(listOf(playable.file.path), players.made.single().paths)
         assertTrue(players.made.single().playing)
