@@ -342,6 +342,8 @@ class CompressSetup(
     val retentionDays: Int = 30,
     /** The lists come from the index, as for "Compress" on Storage, and each video has a clip to play. */
     val indexed: Boolean = false,
+    /** Reading the list fails. */
+    val unreadable: Boolean = false,
 ) {
     /** A store that hands the app's `viewModel()` call the Compress view model of this scene, with the batch and photos above. */
     fun owner(app: AnteaterApp, world: GalleryWorld): ViewModelStoreOwner = object : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
@@ -351,7 +353,7 @@ class CompressSetup(
                 CompressViewModel(
                     app,
                     batches,
-                    photos = { if (indexed) app.index.compressible(Build.VERSION.SDK_INT, heicEncoder = true) else photos },
+                    photos = { if (unreadable) error("no index") else if (indexed) app.index.compressible(Build.VERSION.SDK_INT, heicEncoder = true) else photos },
                     favorites = { this@CompressSetup.favorites },
                     videos = { if (indexed) app.index.compressibleVideos() else videos },
                     encodesHlg = { true },

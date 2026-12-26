@@ -60,6 +60,7 @@ import io.github.bert0ns.anteater.trash.TrashedImage
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.StorageTab
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.robolectric.Shadows.shadowOf
@@ -923,6 +924,40 @@ val scenes: List<Scene> = listOf(
         selectTwoVideos()
         click(str(R.string.storage_compress, 2))
         await("the comparison plays") { described(str(R.string.video_pause)).fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("storage-compare-mixed", "Compress from Storage, three videos of which one is HDR10", "Read that one of the three stays as it is and why, compare the other two, then compress them, schedule it or leave.", storageVariants) {
+        storageVideos()
+        runBlocking { app.index.setVideo(app.index.storageItems().first { it.file.path.endsWith("VID_20261011_182240.mp4") }.file.path, VideoInfo(VideoStatus.ELIGIBLE, HdrTransfer.PQ)) }
+        previewFrames()
+        val model = app(compress = CompressSetup(indexed = true))
+        openStorage(model, StorageTab.VIDEOS)
+        selectTwoVideos()
+        tap("VID_20261011_182240.mp4")
+        click(str(R.string.storage_compress_of, 2, 3))
+        await("the comparison plays") { described(str(R.string.video_pause)).fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("storage-compare-unreadable", "Compress from Storage, a list that cannot be read", "Read that the files could not be read, then try again or leave.", Variant.base) {
+        storagePhotos()
+        val model = app(compress = CompressSetup(unreadable = true))
+        openStorage(model, StorageTab.PHOTOS)
+        tap(cameraName(taken(0)))
+        click(str(R.string.storage_compress, 1))
+        awaitText(str(R.string.compare_list_failed))
+    },
+    Scene("storage-undo-stayed", "Storage, after an Undo that left an original in the trash", "Read that one original stayed in the trash and where to restore it, or close the message.", Variant.wide) {
+        storagePhotos()
+        val original = MediaRef("/sdcard/DCIM/Camera/a.jpg", 1, 1)
+        val finished = BatchState.Finished(BatchResult(total = 1, compressed = 1, refused = emptyMap(), savedBytes = 4_000_000, originals = listOf(original)))
+        val scan = CompletableDeferred<Unit>()
+        val model = app(compress = CompressSetup(batches = GalleryBatches(finished, stayed = listOf(original), scan = scan)))
+        openStorage(model, StorageTab.PHOTOS)
+        model.openOverStorage(Screen.Compressions)
+        click(str(R.string.compress_result_undo))
+        // Back on Storage while the Undo still waits for a scan.
+        model.back()
+        awaitModel(model, "Storage") { it.state.value.screen == Screen.Storage }
+        scan.complete(Unit)
+        awaitText(app.resources.getQuantityString(R.plurals.compress_undo_stayed, 1, 1))
     },
     Scene("storage-compare-nothing", "Compress from Storage, a level that takes nothing", "Read why the photo stays as it is at this level, choose a smaller one, or leave.", Variant.base) {
         storagePhotos()

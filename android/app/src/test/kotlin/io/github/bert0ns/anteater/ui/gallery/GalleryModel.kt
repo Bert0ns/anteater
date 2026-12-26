@@ -10,6 +10,7 @@ import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.ui.CompressBatches
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -98,8 +99,16 @@ fun indexOf(entries: List<String>): String = buildString {
 }
 
 /** Stands in for the queue of batches: it holds the batches the scene wants and does nothing else. */
-class GalleryBatches(vararg initial: BatchState, mediaType: MediaType = MediaType.IMAGE) : CompressBatches {
-    override val state: StateFlow<List<Batch>> = MutableStateFlow(initial.mapIndexed { index, it -> Batch(index + 1L, (it as? BatchState.Finished)?.result?.mediaType ?: mediaType, it) })
+class GalleryBatches(
+    vararg initial: BatchState,
+    mediaType: MediaType = MediaType.IMAGE,
+    /** What an Undo leaves in the trash. */
+    private val stayed: List<MediaRef> = emptyList(),
+    /** What an Undo waits for, as for a running scan. */
+    private val scan: CompletableDeferred<Unit>? = null,
+) : CompressBatches {
+    private val list = MutableStateFlow(initial.mapIndexed { index, it -> Batch(index + 1L, (it as? BatchState.Finished)?.result?.mediaType ?: mediaType, it) })
+    override val state: StateFlow<List<Batch>> = list
 
     override fun start(paths: List<String>, level: CompressionLevel, schedule: BatchSchedule?) = false
 
@@ -119,7 +128,11 @@ class GalleryBatches(vararg initial: BatchState, mediaType: MediaType = MediaTyp
 
     override fun dismiss(id: Long) = Unit
 
-    override suspend fun undo(result: BatchResult): List<MediaRef> = emptyList()
+    override suspend fun undo(result: BatchResult): List<MediaRef> {
+        scan?.await()
+        list.value = list.value.filterNot { (it.state as? BatchState.Finished)?.result == result }
+        return stayed
+    }
 
     override fun held() = emptySet<String>()
 }
