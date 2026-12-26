@@ -1,4 +1,5 @@
-// The state of the Compress page (docs/design.md §8): the photos and videos to pick, the settings, the summaries and their previews.
+// The state of compressing (docs/design.md §8), for the Compress page and for the compare page Storage opens: the photos and videos,
+// the settings, the summaries and their previews.
 package io.github.bert0ns.anteater.ui
 
 import android.app.Application
@@ -82,12 +83,31 @@ data class Sample(val photo: CompressibleImage, val preview: SampleResult)
 /** The summary before confirming, with the photos it compares, largest first. */
 data class Summary(val level: CompressionLevel, val samples: List<Sample>)
 
+/**
+ * The files selected on Storage that the list lacks, and why (§8): a batch has still to do them, no scan has read them, or
+ * they are of a kind no batch takes.
+ */
+data class StorageOthers(val inQueue: Int = 0, val unread: Int = 0, val unsupported: Int = 0) {
+    val total: Int get() = inQueue + unread + unsupported
+}
+
+/** How many of the photos selected on Storage the level leaves as they are, and why (§8). The last three are [StorageOthers]'. */
+data class PhotoSkips(val compressedAlready: Int = 0, val noSaving: Int = 0, val inQueue: Int = 0, val unread: Int = 0, val unsupported: Int = 0) {
+    val total: Int get() = compressedAlready + noSaving + inQueue + unread + unsupported
+}
+
+/** A photo compressed once is taken again only by a level smaller than its own, so it never loses quality for nothing. */
+private fun CompressibleImage.compressedAt(level: CompressionLevel) = CompressionLevel.entries.find { it.id == info.marker?.level }?.let { level <= it } == true
+
 /** The two tabs of the Compress page (docs/design.md §8). */
 enum class CompressTab { PHOTOS, VIDEOS }
 
-/** How many of the selected videos a batch leaves out, and why (§9). [belowMargin]: not worth compressing under the caps the summary has now. */
-data class VideoSkips(val pq: Int = 0, val noHdrEncoder: Int = 0, val belowMargin: Int = 0) {
-    val total: Int get() = pq + noHdrEncoder + belowMargin
+/**
+ * How many of the selected videos a batch leaves out, and why (§9). [belowMargin]: not worth compressing under the caps the
+ * summary has now. The last three are [StorageOthers]', so zero outside a selection made on Storage.
+ */
+data class VideoSkips(val pq: Int = 0, val noHdrEncoder: Int = 0, val belowMargin: Int = 0, val inQueue: Int = 0, val unread: Int = 0, val unsupported: Int = 0) {
+    val total: Int get() = pq + noHdrEncoder + belowMargin + inQueue + unread + unsupported
 }
 
 /** The preview clip of one of the videos the summary compares. */
@@ -115,6 +135,13 @@ data class CompressState(
     /** The photos that carry the marker: compressed once already. */
     val compressed: List<CompressibleImage> = emptyList(),
     val favorites: Set<String> = emptySet(),
+    /** The selection was made on Storage, for the compare page: only the photos that get smaller are compressed. */
+    val fromStorage: Boolean = false,
+    /** Everything selected on Storage, whatever can be done with it: [selected] and [videoSelected] are the part the list has. */
+    val storageSelection: Set<String> = emptySet(),
+    val others: StorageOthers = StorageOthers(),
+    /** The list could not be read, and there is none to show. */
+    val failed: Boolean = false,
     val selected: Set<String> = emptySet(),
     /** Balanced until the user moves the slider (§8). Photos, unlike the level, are never preselected. */
     val level: CompressionLevel = CompressionLevel.BALANCED,
@@ -125,6 +152,8 @@ data class CompressState(
     val summary: Summary? = null,
     /** Originals the last Undo could not put back, because a file other than the copy took their path. */
     val stayedInTrash: Int = 0,
+    /** How many of [stayedInTrash] the user has not been told of yet. */
+    val stayedUntold: Int = 0,
     /** An undo is on: it may be waiting for a scan or a batch to end. */
     val undoing: Boolean = false,
     val retentionDays: Int = 30,
@@ -153,14 +182,24 @@ data class CompressState(
 
     /** The videos of the selection a batch does not compress, and why. */
     val videoSkips: VideoSkips
-        get() = VideoSkips(
-            pq = selectedVideos.count { it.transfer == HdrTransfer.PQ },
-            noHdrEncoder = selectedVideos.count { it.transfer == HdrTransfer.HLG && !hdrEncoder },
-            belowMargin = allVideos.count { it.path in videoSelected && !it.listed(resolution, frameRate) },
-        )
+        get() {
+            val chosen = allVideos.filter { it.path in videoSelected }
+            return VideoSkips(
+                pq = chosen.count { it.transfer == HdrTransfer.PQ },
+                noHdrEncoder = chosen.count { it.transfer == HdrTransfer.HLG && !hdrEncoder },
+                // HDR comes first: no cap would make the batch take such a video.
+                belowMargin = chosen.count { it.taken() && !it.listed(resolution, frameRate) },
+                inQueue = others.inQueue,
+                unread = others.unread,
+                unsupported = others.unsupported,
+            )
+        }
+
+    /** Whether the phone keeps this video's colours in a copy. */
+    private fun CompressibleVideo.taken() = transfer == HdrTransfer.SDR || (transfer == HdrTransfer.HLG && hdrEncoder)
 
     /** The selection the batch gets: the rest would only be refused, and the result would count it. */
-    val videosToCompress: List<CompressibleVideo> get() = selectedVideos.filter { it.transfer == HdrTransfer.SDR || (it.transfer == HdrTransfer.HLG && hdrEncoder) }
+    val videosToCompress: List<CompressibleVideo> get() = selectedVideos.filter { it.taken() }
 
     fun estimatedVideoSaving(): Long = videosToCompress.sumOf { it.saving(resolution, frameRate) }
 
@@ -170,18 +209,37 @@ data class CompressState(
     /** Largest first, as the batch runs them, whichever section a photo is in. */
     val selectedPhotos: List<CompressibleImage> get() = (photos + compressed).filter { it.path in selected }.sortedWith(compareByDescending<CompressibleImage> { it.size }.thenBy { it.path })
 
+    private fun photosAt(level: CompressionLevel) = if (fromStorage) selectedPhotos.filter { !it.compressedAt(level) && it.saving(level) > 0 } else selectedPhotos
+
+    /** The photos a batch at the chosen level gets: every count and size before confirming is theirs. */
+    val photosToCompress: List<CompressibleImage> get() = photosAt(level)
+
+    val photoSkips: PhotoSkips
+        get() {
+            val left = selectedPhotos - photosToCompress.toSet()
+            val already = left.count { it.compressedAt(level) }
+            return PhotoSkips(already, left.size - already, others.inQueue, others.unread, others.unsupported)
+        }
+
+    /** How many of the photos the level leaves as they are "Smallest" would take. */
+    val takenBySmallest: Int get() = (photosAt(CompressionLevel.SMALLEST) - photosToCompress.toSet()).size
+
+    /** The level the compare page opens with: the chosen one, or the first that takes something of this selection. */
+    internal fun openingLevel() = (listOf(level) + CompressionLevel.entries).firstOrNull { photosAt(it).isNotEmpty() } ?: level
+
     /** The photos the summary compares. */
-    val comparedPhotos: List<CompressibleImage> get() = selectedPhotos.compared()
+    val comparedPhotos: List<CompressibleImage> get() = photosToCompress.compared()
 
     /** The videos the summary compares. */
     val comparedVideos: List<CompressibleVideo> get() = videosToCompress.compared()
 
-    fun estimatedSaving(level: CompressionLevel): Long = selectedPhotos.sumOf { it.saving(level) }
+    fun estimatedSaving(level: CompressionLevel): Long = photosAt(level).sumOf { it.saving(level) }
 
     /** The Revert and Live focus data stay in a copy of the original's size and are lost only by a photo the level makes smaller. */
     fun lossCounts(level: CompressionLevel): LossCounts {
-        val resized = selectedPhotos.filter { it.resizedAt(level) }.map { it.info.losses }
-        val losses = selectedPhotos.map { it.info.losses }
+        val taken = photosAt(level)
+        val resized = taken.filter { it.resizedAt(level) }.map { it.info.losses }
+        val losses = taken.map { it.info.losses }
         return LossCounts(resized.count { it.reEdit }, resized.count { it.depthMap }, losses.count { it.xmp }, losses.count { it.c2pa })
     }
 }
@@ -205,6 +263,12 @@ class CompressViewModel @JvmOverloads constructor(
     videoPreview: (suspend (MediaRef, ResolutionCap, FrameRateCap, File) -> VideoPreview)? = null,
     /** A new file for each clip, named like a compressed copy so only the trash may delete it. */
     private val videoPreviewFile: () -> File = { copyFileFor(File(application.cacheDir, "preview"), MediaType.VIDEO) },
+    /** Whether a file selected on Storage is still the one the index lists, by its size. */
+    private val present: (String, Long) -> Boolean = { path, size -> File(path).length() == size },
+    /** Whether a file selected on Storage that the list lacks is still on the phone. */
+    private val exists: (String) -> Boolean = { File(it).exists() },
+    /** The photos and videos no scan has read yet, so no list has them. */
+    private val unread: suspend () -> Set<String> = { (application as AnteaterApp).index.let { index -> (index.jpegsToRead() + index.videosToRead()).mapTo(HashSet()) { it.path } } },
 ) : AndroidViewModel(application) {
     private val mutableState = MutableStateFlow(CompressState())
     val state: StateFlow<CompressState> = mutableState.asStateFlow()
@@ -213,10 +277,19 @@ class CompressViewModel @JvmOverloads constructor(
     private val makePreview = preview ?: (application as AnteaterApp).let { Compressor.forDevice(it, it.trash, it.index)::preview }
     private val makeVideoPreview = videoPreview ?: (application as AnteaterApp).let { VideoCompressor.forDevice(it, it.trash, it.index)::preview }
     private var videoPreviewJob: Job? = null
+
+    /** The level the user chose last: an automatic one, for a selection the chosen level takes nothing of, is not kept. */
+    private var chosenLevel = CompressionLevel.BALANCED
+
+    /** True from [select] until the list is read, when the compare page picks its opening level. */
+    private var opening = false
     private var encoding: ClipKey? = null
 
     /** The clips made since the video summary opened, so going back to a tab or a cap encodes nothing again. */
     private val videoClips = mutableMapOf<ClipKey, VideoPreview.Ready>()
+
+    /** The refused ones, so reading the list again encodes none a second time. Opening its tab again does. */
+    private val videoRefusals = mutableMapOf<ClipKey, VideoRefusal>()
 
     init {
         // An open summary makes its previews once the queue stops, and stops them when a batch starts under it (#580).
@@ -235,6 +308,7 @@ class CompressViewModel @JvmOverloads constructor(
      */
     fun refresh() {
         refreshJob?.cancel()
+        mutableState.update { it.copy(failed = false) }
         refreshJob = viewModelScope.launch {
             try {
                 val (all, favorite, days) = traceSuspend("Compress.list") {
@@ -242,12 +316,16 @@ class CompressViewModel @JvmOverloads constructor(
                 }
                 val (allVideos, hdr) = traceSuspend("Compress.videos") { videos() to withContext(Dispatchers.IO) { runCatching(encodesHlg).getOrDefault(false) } }
                 ensureActive()
-                // A file a batch still has to do is in that batch, not in the list (#580).
+                val opened = mutableState.value
                 val held = batches.held()
-                val (done, todo) = all.filterNot { it.path in held }.partition { it.info.marker != null }
+                val listed = all.associate { it.path to it.size } + allVideos.orEmpty().associate { it.path to it.size }
+                val chosen = if (opened.fromStorage) sortSelection(opened.storageSelection, listed, held) else null
+                // A file a batch still has to do is in that batch, not in the list (#580).
+                val left = held + chosen?.gone.orEmpty()
+                val (done, todo) = all.filterNot { it.path in left }.partition { it.info.marker != null }
                 val summaryWasOpen = mutableState.value.videoSummary
                 mutableState.update { state ->
-                    val selected = state.selected intersect all.mapNotNullTo(HashSet()) { it.path.takeIf { path -> path !in held } }
+                    val selected = (chosen?.usable ?: state.selected) intersect all.mapNotNullTo(HashSet()) { it.path.takeIf { path -> path !in left } }
                     state.copy(
                         loaded = true,
                         photos = todo,
@@ -256,15 +334,16 @@ class CompressViewModel @JvmOverloads constructor(
                         compressedPage = state.compressedPage.coerceAtMost(compressPageCount(done.size) - 1),
                         favorites = favorite,
                         selected = selected,
+                        others = chosen?.others ?: StorageOthers(),
                         retentionDays = days,
                         summary = state.summary.takeIf { selected == state.selected },
                         videosScanned = allVideos != null,
-                        allVideos = allVideos.orEmpty().filterNot { it.path in held },
+                        allVideos = allVideos.orEmpty().filterNot { it.path in left },
                         hdrEncoder = hdr,
                     ).let { next ->
                         // On the summary the caps do not drop a video yet: only one that left the list does.
-                        val kept = state.videoSelected intersect (if (state.videoSummary) next.allVideos else next.videos).mapTo(HashSet()) { it.path }
-                        next.copy(videoSelected = kept, videoSummary = state.videoSummary && kept.isNotEmpty())
+                        val kept = (chosen?.usable ?: state.videoSelected) intersect (if (state.videoSummary || chosen != null) next.allVideos else next.videos).mapTo(HashSet()) { it.path }
+                        next.copy(videoSelected = kept, videoSummary = (state.videoSummary || chosen != null) && kept.isNotEmpty())
                     }
                 }
                 if (mutableState.value.videoSummary) {
@@ -272,31 +351,77 @@ class CompressViewModel @JvmOverloads constructor(
                 } else if (summaryWasOpen) {
                     closeVideoSummary()
                 }
+                if (opening) {
+                    opening = false
+                    mutableState.update { it.copy(level = it.openingLevel()) }
+                }
+                if (mutableState.value.fromStorage) showPreviews()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Could not read the photos", e)
+                mutableState.update { it.copy(failed = !it.loaded) }
             }
         }
+    }
+
+    /** Storage's selection against what the list has: [usable] can be compared, [gone] left the phone, [others] stay. */
+    private class Chosen(val usable: Set<String>, val gone: Set<String>, val others: StorageOthers)
+
+    private suspend fun sortSelection(selection: Set<String>, listed: Map<String, Long>, held: Set<String>): Chosen = withContext(Dispatchers.IO) {
+        val (here, gone) = selection.partition { path ->
+            val size = listed[path]
+            if (size == null || path in held) exists(path) else present(path, size)
+        }
+        val (inQueue, free) = here.partition { it in held }
+        val (usable, unlisted) = free.partition { it in listed }
+        val notRead = if (unlisted.isEmpty()) emptySet() else unread()
+        val waiting = unlisted.count { it in notRead }
+        Chosen(usable.toHashSet(), gone.toHashSet(), StorageOthers(inQueue.size, waiting, unlisted.size - waiting))
     }
 
     fun chooseTab(tab: CompressTab) = mutableState.update { it.copy(tab = tab) }
 
     /**
-     * Opens the page with [paths] selected and nothing else, for "Compress" on Storage (docs/design.md §8). The videos' caps
-     * go back to the ones Storage counted them with. The page's own read drops what it does not list.
+     * The compare page's selection: [paths] of one tab, as selected on Storage (docs/design.md §8). The videos' caps go back
+     * to the ones Storage counted them with. Nothing is compared until [refresh] has read the list, which drops what it does
+     * not list.
      */
     fun select(tab: CompressTab, paths: Set<String>) {
-        closeSummary()
-        closeVideoSummary()
+        refreshJob?.cancel()
+        closeCompare()
+        opening = true
         mutableState.update { state ->
-            if (tab == CompressTab.VIDEOS) {
-                state.copy(tab = tab, videoSelected = paths, resolution = ResolutionCap.P1080, frameRate = FrameRateCap.FPS_60)
-            } else {
-                state.copy(tab = tab, selected = paths, compressedExpanded = state.compressedExpanded || state.compressed.any { it.path in paths })
-            }
+            val videos = tab == CompressTab.VIDEOS
+            state.copy(
+                fromStorage = true,
+                loaded = false,
+                failed = false,
+                storageSelection = paths,
+                others = StorageOthers(),
+                tab = tab,
+                level = chosenLevel,
+                selected = if (videos) emptySet() else paths,
+                videoSelected = if (videos) paths else emptySet(),
+                videoSummary = videos,
+                resolution = ResolutionCap.P1080,
+                frameRate = FrameRateCap.FPS_60,
+            )
         }
     }
+
+    /**
+     * Stops the previews and deletes their files, when the compare page is left. The selection goes too: it is Storage's,
+     * and a read still on its way, or the queue page's, must not compress previews for a page that is gone.
+     */
+    fun closeCompare() {
+        refreshJob?.cancel()
+        closeSummary()
+        closeVideoSummary()
+        mutableState.update { it.withoutStorageSelection().copy(selected = emptySet(), videoSelected = emptySet()) }
+    }
+
+    private fun CompressState.withoutStorageSelection() = copy(storageSelection = emptySet(), others = StorageOthers(), failed = false)
 
     fun toggleVideo(path: String) = mutableState.update { it.copy(videoSelected = if (path in it.videoSelected) it.videoSelected - path else it.videoSelected + path) }
 
@@ -330,7 +455,8 @@ class CompressViewModel @JvmOverloads constructor(
     }
 
     fun selectVideoPreviewTab(index: Int) {
-        if (index !in mutableState.value.videoPreviews.indices) return
+        val video = mutableState.value.videoPreviews.getOrNull(index)?.video ?: return
+        videoRefusals.keys.removeAll { it.video == video }
         mutableState.update { it.copy(activeVideoPreviewTab = index) }
         showVideoPreviews()
     }
@@ -353,15 +479,18 @@ class CompressViewModel @JvmOverloads constructor(
         val shown = state.videoPreviews.getOrNull(state.activeVideoPreviewTab)?.video?.path
         val tab = videos.indexOfFirst { it.path == shown }.coerceAtLeast(0)
         val keys = videos.map { ClipKey(it, state.resolution, state.frameRate) }
-        val wanted = keys.getOrNull(tab)?.takeIf { it !in videoClips && !busy }
+        val wanted = keys.getOrNull(tab)?.takeIf { it !in videoClips && it !in videoRefusals && !busy }
         val running = videoPreviewJob?.isActive == true && encoding == wanted
         if (!running) videoPreviewJob?.cancel()
         val items = keys.mapIndexed { index, key ->
             val clip = videoClips[key]
+            val refusal = videoRefusals[key]
             VideoPreviewItem(
                 key.video,
                 if (clip != null) {
                     VideoPreviewState.Ready(clip)
+                } else if (refusal != null) {
+                    VideoPreviewState.Refused(refusal)
                 } else if (index == tab) {
                     VideoPreviewState.Loading
                 } else {
@@ -382,7 +511,7 @@ class CompressViewModel @JvmOverloads constructor(
             }
             val preview = when (result) {
                 is VideoPreview.Ready -> VideoPreviewState.Ready(result.also { videoClips[wanted] = it })
-                is VideoPreview.Refused -> VideoPreviewState.Refused(result.reason)
+                is VideoPreview.Refused -> VideoPreviewState.Refused(result.reason.also { videoRefusals[wanted] = it })
             }
             mutableState.update { state -> state.copy(videoPreviews = state.videoPreviews.map { if (it.video == video) it.copy(state = preview) else it }) }
         }
@@ -392,17 +521,19 @@ class CompressViewModel @JvmOverloads constructor(
         videoPreviewJob?.cancel()
         videoClips.values.forEach { discardPreview(it.file) }
         videoClips.clear()
+        videoRefusals.clear()
     }
 
-    /** Adds a batch of the selected videos that can be compressed, largest first, to the queue, now or as [schedule] says. */
-    fun confirmVideos(schedule: BatchSchedule? = null) {
+    /** Adds a batch of the selected videos that can be compressed, largest first, to the queue, now or as [schedule] says. Says whether it did. */
+    fun confirmVideos(schedule: BatchSchedule? = null): Boolean {
         val state = mutableState.value
         val paths = state.videosToCompress.map { it.path }
-        if (paths.isEmpty()) return
+        if (paths.isEmpty()) return false
         dropVideoPreviews()
         val started = batches.startVideos(paths, state.resolution, state.frameRate, schedule)
-        mutableState.update { if (started) it.copy(videoSelected = emptySet(), stayedInTrash = 0).withoutVideoSummary() else it.withoutVideoSummary() }
+        mutableState.update { if (started) it.withoutStorageSelection().copy(videoSelected = emptySet(), stayedInTrash = 0).withoutVideoSummary() else it.withoutVideoSummary() }
         refresh()
+        return started
     }
 
     fun toggle(path: String) = mutableState.update { it.copy(selected = if (path in it.selected) it.selected - path else it.selected + path) }
@@ -417,7 +548,20 @@ class CompressViewModel @JvmOverloads constructor(
 
     fun goToCompressedPage(page: Int) = mutableState.update { it.copy(compressedPage = page.coerceIn(0, compressPageCount(it.compressed.size) - 1)) }
 
-    fun chooseLevel(level: CompressionLevel) = mutableState.update { it.copy(level = level) }
+    fun chooseLevel(level: CompressionLevel) {
+        chosenLevel = level
+        opening = false
+        mutableState.update { it.copy(level = level) }
+        if (mutableState.value.let { it.fromStorage && it.loaded }) showPreviews()
+    }
+
+    /** The compare page's previews follow what it compares: made again only when the level or the photos changed. */
+    private fun showPreviews() {
+        val state = mutableState.value
+        val made = state.summary
+        if (made != null && made.level == state.level && made.samples.map { it.photo } == state.comparedPhotos) return
+        openSummary()
+    }
 
     /**
      * On the summary, once the slider settles on a new level, makes the previews again at it, so the comparison shows the
@@ -437,8 +581,11 @@ class CompressViewModel @JvmOverloads constructor(
         val state = mutableState.value
         val level = state.level
         val photos = state.comparedPhotos
-        if (photos.isEmpty()) return
         previewJob?.cancel()
+        if (photos.isEmpty()) {
+            mutableState.update { it.copy(summary = null) }
+            return
+        }
         val kept = state.summary?.takeIf { !fresh && it.level == level && it.samples.map { sample -> sample.photo } == photos }
         val summary = kept ?: Summary(level, photos.map { photo -> Sample(photo, SampleResult.Loading) })
         mutableState.update { it.copy(summary = summary) }
@@ -477,18 +624,21 @@ class CompressViewModel @JvmOverloads constructor(
         dropVideoPreviews()
     }
 
-    /** Adds a batch of the selected photos, largest first, to the queue, now or as [schedule] says. */
-    fun confirm(schedule: BatchSchedule? = null) {
+    /** Adds a batch of the selected photos, largest first, to the queue, now or as [schedule] says. Says whether it did. */
+    fun confirm(schedule: BatchSchedule? = null): Boolean {
         val state = mutableState.value
         val level = state.level
-        val paths = state.selectedPhotos.map { it.path }
-        if (paths.isEmpty()) return
+        val paths = state.photosToCompress.map { it.path }
+        if (paths.isEmpty()) return false
         dropPreview()
         // False when other batches hold every photo, which the list no longer shows.
         val started = batches.start(paths, level, schedule)
-        mutableState.update { if (started) it.copy(selected = emptySet(), summary = null, stayedInTrash = 0) else it.copy(summary = null) }
+        mutableState.update { if (started) it.withoutStorageSelection().copy(selected = emptySet(), summary = null, stayedInTrash = 0) else it.copy(summary = null) }
         refresh()
+        return started
     }
+
+    fun stayedTold() = mutableState.update { it.copy(stayedUntold = 0) }
 
     /**
      * Puts the originals of a finished batch back. The undo waits for a scan or a batch that runs, which can take
@@ -501,7 +651,7 @@ class CompressViewModel @JvmOverloads constructor(
             try {
                 // Not cancellable: a restore stopped halfway would leave originals in the trash.
                 val stayed = withContext(NonCancellable) { batches.undo(result) }
-                mutableState.update { it.copy(stayedInTrash = stayed.size) }
+                mutableState.update { it.copy(stayedInTrash = stayed.size, stayedUntold = if (stayed.isEmpty()) it.stayedUntold else stayed.size) }
             } catch (e: Exception) {
                 Log.w(TAG, "Could not undo the batch", e)
             } finally {

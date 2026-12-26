@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelectable
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -414,6 +415,28 @@ class AccessibilityTest {
         compose.onNodeWithContentDescription("Photo 2 of 2", substring = true).assertExists()
         compose.onNodeWithContentDescription("Comparison line", substring = true).assertExists()
         assertTouchTargets("compress summary")
+    }
+
+    @Test
+    fun `the compare page and the queue have targets of 48 dp, and each compared photo is one stop`() {
+        val state = CompressState(loaded = true, fromStorage = true, photos = listOf(photo, photo.copy(path = "/sdcard/DCIM/img3.jpg", size = 5_000_000)), selected = setOf(photo.path, "/sdcard/DCIM/img3.jpg"))
+        val samples = state.comparedPhotos.map { Sample(it, SampleResult.Ready(File("/none.jpg"))) }
+        var queue by mutableStateOf(false)
+        compose.setContent {
+            if (queue) {
+                CompressionsContent(listOf(Batch(1, MediaType.IMAGE, BatchState.Paused(1, 3, 1_000))), state, null, BatchActions(), {}, {})
+            } else {
+                CompareContent(state.copy(summary = Summary(CompressionLevel.BALANCED, samples)), busy = false, CompareActions())
+            }
+        }
+
+        compose.onNodeWithContentDescription("Photo 2 of 2", substring = true).assertIsSelectable()
+        compose.onNodeWithContentDescription("Close").assertExists()
+        assertTouchTargets("compare")
+
+        queue = true
+        compose.onNodeWithText("Compressions").assertExists()
+        assertTouchTargets("the queue")
     }
 
     @Test

@@ -59,7 +59,7 @@ import java.io.File
 import kotlin.math.roundToInt
 
 /** How far a preview zooms, as a multiple of its fitted size. */
-private const val VIDEO_MAX_ZOOM = 8f
+internal const val VIDEO_MAX_ZOOM = 8f
 
 /**
  * The preview of each video the summary compares, one tab each: what it is and what it would become, then a few seconds of
@@ -133,10 +133,11 @@ internal fun VideoBeforeAfter(state: CompressState, loops: LoopPlayers, onTab: (
 /**
  * The still frame of [video] at the preview's start, and over it what [playback] plays: the original under its copy, which
  * shows right of [line], or the copy alone when they cannot be compared. Without a playback, or once it failed, only the
- * frame shows, so nothing decodes next to the encode. A tap pauses and plays.
+ * frame shows, so nothing decodes next to the encode. A tap pauses and plays. It takes the video's shape, or the size
+ * [modifier] gives it when not [shaped].
  */
 @Composable
-private fun VideoCompareSlider(video: CompressibleVideo, playback: PreviewPlayback?, zoom: Zoom, line: MutableFloatState) {
+internal fun VideoCompareSlider(video: CompressibleVideo, playback: PreviewPlayback?, zoom: Zoom, line: MutableFloatState, modifier: Modifier = Modifier, shaped: Boolean = true) {
     val live = playback?.takeIf { !it.failed }
     val compare = live?.clip?.canCompareSplit == true
     val description = if (live == null) {
@@ -147,32 +148,40 @@ private fun VideoCompareSlider(video: CompressibleVideo, playback: PreviewPlayba
     val canToggle = live?.ready == true
     val tap = remember(live, canToggle) { if (canToggle) ({ live.toggle() }) else null }
     val shape = video.width.toFloat() / video.height
-    // Where the compressor starts the clip, but for the keyframe it moves back to.
-    val startMs = remember(video) { previewWindow(video.durationMs, video.slowMotion) { it }.first.startMs }
-    CompareBox(zoom, line, shape.coerceIn(0.5f, 2f), description, compare, Modifier.testTag("videoPreview"), tap) {
-        Box(Modifier.fillMaxSize().zoomed(zoom)) { VideoFrame(File(video.path), "Compress.preview", Modifier.fillMaxSize(), ContentScale.Fit, atMillis = startMs) }
+    CompareBox(zoom, line, shape.coerceIn(0.5f, 2f).takeIf { shaped }, description, compare, modifier.testTag("videoPreview"), tap) {
+        ClipStill(video, zoom)
         live?.players?.forEachIndexed { index, player ->
             // The copy is the second layer of a comparison.
             val side = if (compare && index == 1) Modifier.rightOfLine(line) else Modifier
-            key(player) {
-                Box(Modifier.fillMaxSize().then(side)) {
-                    Box(Modifier.fillMaxSize().zoomed(zoom), Alignment.Center) {
-                        // A TextureView, not a SurfaceView: it scrolls, clips and zooms with the summary like any view.
-                        AndroidView(
-                            factory = { TextureView(it).also(player::setVideoTextureView) },
-                            modifier = Modifier.aspectRatio(shape),
-                            onRelease = { live.detach(player, it) },
-                        )
-                    }
-                }
-            }
+            key(player) { Box(Modifier.fillMaxSize().then(side)) { PlayerLayer(live, player, video, zoom) } }
         }
+    }
+}
+
+/** The frame of [video] where the preview starts, under its players. */
+@Composable
+internal fun ClipStill(video: CompressibleVideo, zoom: Zoom) {
+    // Where the compressor starts the clip, but for the keyframe it moves back to.
+    val startMs = remember(video) { previewWindow(video.durationMs, video.slowMotion) { it }.first.startMs }
+    Box(Modifier.fillMaxSize().zoomed(zoom)) { VideoFrame(File(video.path), "Compress.preview", Modifier.fillMaxSize(), ContentScale.Fit, atMillis = startMs) }
+}
+
+/** What [player], one of [playback]'s, draws of [video], zoomed by [zoom]. */
+@Composable
+internal fun PlayerLayer(playback: PreviewPlayback, player: Player, video: CompressibleVideo, zoom: Zoom) {
+    Box(Modifier.fillMaxSize().zoomed(zoom), Alignment.Center) {
+        // A TextureView, not a SurfaceView: it scrolls, clips and zooms with the summary like any view.
+        AndroidView(
+            factory = { TextureView(it).also(player::setVideoTextureView) },
+            modifier = Modifier.aspectRatio(video.width.toFloat() / video.height),
+            onRelease = { playback.detach(player, it) },
+        )
     }
 }
 
 /** The [PreviewPlayback] of [clip], started once the grid's [loops] have released their players, paused when the app leaves the screen, and released with its caller. */
 @Composable
-private fun rememberPreviewPlayback(original: File, clip: VideoPreview.Ready, loops: LoopPlayers): PreviewPlayback {
+internal fun rememberPreviewPlayback(original: File, clip: VideoPreview.Ready, loops: LoopPlayers): PreviewPlayback {
     val context = LocalContext.current.applicationContext
     val factory = LocalPlayerFactory.current
     val playback = remember(original, clip, factory) { PreviewPlayback(original, clip) { factory(context, Looper.getMainLooper(), null) } }

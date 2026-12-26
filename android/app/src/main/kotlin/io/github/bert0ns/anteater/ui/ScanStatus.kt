@@ -159,7 +159,6 @@ private fun ScanScheduleButton(kind: ScanKind, onSchedule: (LocalTime, Boolean) 
  * "Schedule" and its sheet: a time picker, 23:00 at first, and a "Wait for the charger" switch, off at first. A scan and a
  * compression batch share it, and the daily scan's Change opens it at the daily scan's time and charger flag.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ScheduleButton(
     title: String,
@@ -175,10 +174,24 @@ internal fun ScheduleButton(
     TextButton({ open = true }, labelDescription?.let { Modifier.semantics { contentDescription = it } } ?: Modifier) {
         Text(label, if (labelDescription != null) Modifier.clearAndSetSemantics {} else Modifier)
     }
-    if (!open) return
+    if (open) ScheduleSheet(title, hint, confirm, initialTime, initialCharging, { open = false }, onSchedule)
+}
+
+/** The sheet of [ScheduleButton], for a button of another shape. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ScheduleSheet(
+    title: String,
+    hint: String,
+    confirm: String,
+    initialTime: LocalTime = LocalTime.of(23, 0),
+    initialCharging: Boolean = false,
+    onClose: () -> Unit,
+    onSchedule: (LocalTime, Boolean) -> Unit,
+) {
     val time = rememberTimePickerState(initialHour = initialTime.hour, initialMinute = initialTime.minute, is24Hour = DateFormat.is24HourFormat(LocalContext.current))
     var charging by rememberSaveable { mutableStateOf(initialCharging) }
-    ModalBottomSheet({ open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text(hint, style = MaterialTheme.typography.bodyMedium)
@@ -192,7 +205,7 @@ internal fun ScheduleButton(
                 Switch(charging, null)
             }
             Button({
-                open = false
+                onClose()
                 onSchedule(LocalTime.of(time.hour, time.minute), charging)
             }, Modifier.align(Alignment.End)) { Text(confirm) }
         }

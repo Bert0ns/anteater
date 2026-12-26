@@ -127,7 +127,7 @@ data class StorageActions(
     val onClearSelection: () -> Unit = {},
     /** Gets the selection the user saw, so what is applied is what they confirmed: trashed, or kept. */
     val onApply: (paths: Set<String>, trash: Boolean) -> Unit = { _, _ -> },
-    /** The part of the selection that can get smaller, for the compress page. */
+    /** The whole selection, for the compare page, which says what stays of it and why. */
     val onCompress: (StorageTab, Set<String>) -> Unit = { _, _ -> },
     val onExcludeFolder: (MediaRef) -> Unit = {},
     val onFavorite: (MediaRef, Boolean) -> Unit = { _, _ -> },
@@ -352,7 +352,7 @@ private fun selectionActions(state: StorageState, loading: Boolean, onTrash: () 
     } else {
         stringResource(R.string.storage_saves, shortSize(smaller.sumOf { it.saving }))
     }
-    val compress = PageAction(text, ActionStyle.KEEP, detail = detail, icon = CompressIcon, enabled = !loading) { onCompress(state.tab, smaller.mapTo(HashSet()) { it.file.path }) }
+    val compress = PageAction(text, ActionStyle.KEEP, detail = detail, icon = CompressIcon, enabled = !loading) { onCompress(state.tab, state.chosen.mapTo(HashSet()) { it.file.path }) }
     return listOf(compress, trash)
 }
 
