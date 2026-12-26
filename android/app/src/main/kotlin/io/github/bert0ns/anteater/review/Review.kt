@@ -600,6 +600,13 @@ class Review(
             if (before == null) index.setReviewState(it.path, ReviewState.UNREVIEWED) else index.restoreReviewState(it.path, before.state, before.kept, before.detectors)
         }
         decision.kept.forEach {
+            // Trashed since, from Storage or another category, it stays as the trash has it.
+            val now = try {
+                index.reviewState(it.path)
+            } catch (_: NoSuchElementException) {
+                null
+            }
+            if (now != ReviewState.KEPT) return@forEach
             val before = decision.previous[it.path] ?: PreviousReview(ReviewState.UNREVIEWED, emptySet(), emptySet())
             index.restoreReviewState(it.path, before.state, before.kept, before.detectors)
         }

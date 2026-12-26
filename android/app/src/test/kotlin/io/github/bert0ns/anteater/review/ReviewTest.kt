@@ -1009,6 +1009,20 @@ class ReviewTest {
     }
 
     @Test
+    fun `undo of a keep leaves a file trashed since as the trash has it`() = test {
+        val kept = image("DCIM/keep.jpg", blurry(0.9f))
+        val marked = image("DCIM/trash.jpg", blurry(0.8f))
+        val decision = apply(listOf(marked), listOf(kept))
+        apply(listOf(kept), emptyList()) // from Storage, or from another category
+
+        undo(decision)
+
+        assertEquals(ReviewState.TRASHED, index.reviewState(kept.path))
+        assertEquals(ReviewState.UNREVIEWED, index.reviewState(marked.path))
+        assertEquals(listOf(marked), shown(page(Category.BLURRY)))
+    }
+
+    @Test
     fun `undo of a keep does not reset a row a scan recorded again with a new size`() = test {
         val image = image("a.jpg", blurry(0.9f))
         val decision = apply(emptyList(), listOf(image))
