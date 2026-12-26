@@ -45,7 +45,6 @@ import io.github.bert0ns.anteater.ui.MediaFilter
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.StorageTab
-import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -63,6 +62,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /** Real MainActivity tests for the open Fold bottom bar and state preservation across Fold open/close/rotation. */
 @RunWith(RobolectricTestRunner::class)
