@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.MediaStore
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
@@ -33,6 +34,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Constraints
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.compress.CompressBatch
 import io.github.bert0ns.anteater.compress.CompressionLevel
@@ -50,6 +54,8 @@ import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
+import io.github.bert0ns.anteater.pipeline.IndexWorker
+import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.sources.FakeFavoriteMedia
@@ -62,6 +68,7 @@ import io.github.bert0ns.anteater.ui.Players
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.StorageTab
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -79,7 +86,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /** Real MainActivity tests for the open Fold bottom bar and state preservation across Fold open/close/rotation. */
 @RunWith(RobolectricTestRunner::class)
@@ -656,6 +662,34 @@ class FoldMainActivityTest {
                 activity.model.state.value.screen == Screen.Home
             }
             compose.onNodeWithTag("scanSheet").assertIsDisplayed()
+            compose.onNodeWithTag("cleanStart").assertExists()
+            assertEquals(0, compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().size)
+
+            // And open again, from the Clean list: the panel is back beside the category.
+            changeSize(controller, 750, 832)
+            await("foldPanel on unfold") { compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(0, compose.onAllNodesWithTag("cleanStart").fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun `the heat warning of a scan that starts after the screen is shown reaches the scan sheet`() {
+        seedBlurry(4)
+        shadowOf(app.getSystemService(PowerManager::class.java)).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_SEVERE)
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            await("home categories") { compose.onAllNodesWithText("Blurry").fetchSemanticsNodes().isNotEmpty() }
+
+            // A scan that waits to start is enough: its constraint is never met here.
+            val waiting = OneTimeWorkRequestBuilder<IndexWorker>()
+                .setConstraints(Constraints.Builder().setRequiresCharging(true).build())
+                .addTag(Indexing.TAG)
+                .build()
+            WorkManager.getInstance(app).enqueue(waiting).result.get()
+            await("running scan in the header") { compose.onAllNodesWithText("Starting…").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("cleanScanHeader").performClick()
+
+            await("heat warning") { compose.onAllNodesWithText(app.getString(R.string.scan_heat_slow)).fetchSemanticsNodes().isNotEmpty() }
         }
     }
 }
