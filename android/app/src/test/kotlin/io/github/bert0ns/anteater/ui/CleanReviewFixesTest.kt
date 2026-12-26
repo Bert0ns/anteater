@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -223,6 +224,30 @@ class CleanReviewFixesTest {
         model.refresh()
         settle(model) { it.state.value.freeableBytes == 57_000L }
         assertEquals(listOf(Category.BLURRY, Category.SCREENSHOT), model.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `a finished row keeps its place in the panel when another category grows`() {
+        seedPhoto("s1.jpg", Category.SCREENSHOT, 9_000)
+        seedPhoto("b1.jpg", Category.BLURRY, 5_000)
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val model = controller.get().model
+            // The app's trash knows the device's volumes only, and these photos are not on one.
+            ReviewViewModel::class.java.getDeclaredField("review").apply { isAccessible = true }
+                .set(model, Review(app.index, AppTrash({ listOf(folder.root) })))
+            fun top(name: String) = compose.onNode(hasContentDescription(name, substring = true) and hasAnyAncestor(hasTestTag("foldPanel"))).fetchSemanticsNode().positionInRoot.y
+            await("first page") { compose.onAllNodesWithText("Trash 1, keep 0").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Trash 1, keep 0").performClick()
+            await("screenshots finished") { model.state.value.categorySessions[Screen.Category(Category.SCREENSHOT)]?.finished == true && !model.state.value.loading }
+
+            seedPhoto("b2.jpg", Category.BLURRY, 50_000)
+            model.refresh()
+            await("the new photo counted") { model.state.value.freeableBytes == 55_000L && !model.state.value.loading }
+
+            assertTrue(top("Screenshots") < top("Blurry"))
+        }
     }
 
     // Point 9: Trash summary date must use only files trashed in this session, not an older trash item.

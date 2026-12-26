@@ -375,7 +375,7 @@ class CategoryScreenTest {
     }
 
     @Test
-    fun `the trash button and the favourite confirm are off while a change loads`() {
+    fun `the trash button, Skip and the favourite confirm are off while a change loads`() {
         var applied = 0
         var loading by mutableStateOf(false)
         compose.setContent {
@@ -388,8 +388,10 @@ class CategoryScreenTest {
         assertEquals(0, applied)
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Trash 3, keep 0").assertIsNotEnabled()
+        compose.onNodeWithText("Skip").assertIsNotEnabled()
         loading = false
         compose.onNodeWithText("Trash 3, keep 0").assertIsEnabled()
+        compose.onNodeWithText("Skip").assertIsEnabled()
     }
 
     @Test
