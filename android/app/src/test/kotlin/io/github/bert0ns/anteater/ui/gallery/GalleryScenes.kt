@@ -1,6 +1,7 @@
 package io.github.bert0ns.anteater.ui.gallery
 
 import android.app.usage.StorageStatsManager
+import android.os.Looper
 import android.os.storage.StorageManager
 import android.text.format.Formatter
 import androidx.compose.ui.geometry.Offset
@@ -29,7 +30,9 @@ import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
 import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.SlowMotion
+import io.github.bert0ns.anteater.compress.VideoInfo
 import io.github.bert0ns.anteater.compress.VideoRefusal
+import io.github.bert0ns.anteater.compress.VideoStatus
 import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.diagnostics.Crashes
 import io.github.bert0ns.anteater.metadata.VideoMetadata
@@ -205,6 +208,7 @@ private fun Gallery.storageVideos(): Pair<MediaRef, MediaRef> {
         videos.forEachIndexed { index, video ->
             val large = index % 4 != 3
             app.index.setVideoMetadata(video.path, VideoMetadata(if (large) 3840 else 1280, if (large) 2160 else 720, video.size / 3_000, 30.0, if (large) 40_000_000L else 3_000_000L, true, "video/hevc", false))
+            app.index.setVideo(video.path, VideoInfo(VideoStatus.ELIGIBLE))
         }
     }
     return hearted to unreadable
@@ -930,7 +934,7 @@ val scenes: List<Scene> = listOf(
         hold("VID_20261019_201512.mp4")
         awaitTag("fullSize")
         await("the video plays") { players.made.isNotEmpty() }
-        players.made.single().fail()
+        players.made.single { it.builtOn == Looper.getMainLooper().thread }.fail() // the tiles have players of their own
         awaitText(str(R.string.video_play_failed))
     },
     Scene("storage-videos-unreadable-full-size", "Storage, a video that cannot be read at full size", "Read that the video cannot be read. It stays in the list so it can still be kept or trashed.", Variant.base) {
