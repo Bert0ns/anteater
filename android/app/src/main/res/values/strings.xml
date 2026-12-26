@@ -35,19 +35,12 @@
     <string name="scan_schedule_cancel_images">Cancel the scheduled photo scan</string>
     <string name="scan_schedule_cancel_videos">Cancel the scheduled video scan</string>
     <string name="daily_scan">Daily scan</string>
-    <string name="daily_scan_window">Every day between %1$s and %2$s</string>
-    <string name="daily_scan_window_charging">Every day between %1$s and %2$s, while charging</string>
     <string name="daily_scan_hint">Every day, the scan starts between this time and 4 hours later, once the battery is not low.</string>
-    <string name="daily_scan_change">Change</string>
-    <string name="daily_scan_change_description">Change the daily scan</string>
     <string name="daily_scan_save">Save</string>
-    <string name="daily_scan_turn_off">Turn off</string>
-    <string name="daily_scan_turn_off_description">Turn off the daily scan</string>
     <string name="settings_daily_scan_hint">Scans new images and empties the expired trash every day, at the time shown on Clean.</string>
     <string name="scan_empty">No images found yet. Tap Scan now to look for them. The first time takes about 15 to 20 minutes for 10,000 images, and you can leave the app. Then Anteater scans again every day at the time shown below, unless you turn that off.</string>
     <string name="scan_last">Last scan: %1$s</string>
     <string name="scan_step_scan">Files found: %1$d so far</string>
-    <string name="scan_step">%1$s: %2$d of %3$d</string>
     <string name="scan_left_minutes">About %1$d min left in this step</string>
     <string name="scan_left_hours">About %1$d h %2$d min left in this step</string>
     <string name="scan_left_under_a_minute">Less than a minute left in this step</string>
@@ -67,12 +60,10 @@
     <string name="category_empty_temporary">Empty and temporary files</string>
     <string name="category_short_audio">Short audio</string>
     <string name="category_installed_apk">Installed APKs</string>
-    <string name="category_coming_soon">Coming soon</string>
     <plurals name="candidates">
         <item quantity="one">%d image to review</item>
         <item quantity="other">%d images to review</item>
     </plurals>
-    <string name="freeable_total">Up to %1$s can be freed</string>
     <plurals name="category_images">
         <item quantity="one">%d image</item>
         <item quantity="other">%d images</item>
@@ -356,7 +347,6 @@
         <item quantity="other">%d videos</item>
     </plurals>
     <string name="videos_after_scan">Videos appear after the next scan.</string>
-    <string name="videos_none_found">No videos found on this phone.</string>
     <plurals name="videos_waiting">
         <item quantity="one">%d video not analysed yet</item>
         <item quantity="other">%d videos not analysed yet</item>
@@ -384,7 +374,6 @@
     <string name="file_kind_apk">APKs</string>
     <string name="file_kind_other">Other</string>
     <!-- A category of the Videos tab, and its review page (docs/design.md §8). -->
-    <string name="videos_category_needs_scan">Needs Scan videos</string>
     <string name="review_done_videos">No more videos to review. Skipped ones come back when you open this category again.</string>
     <string name="review_done_files">No more files to review. Skipped ones come back when you open this category again.</string>
     <string name="video_tile_selected">Selected</string>
@@ -946,7 +935,6 @@
         <item quantity="other">%d originals stayed in the trash, because other files took their place. Restore them from the trash.</item>
     </plurals>
     <string name="compress_scan_blocked">A compression is running. Scan now comes back when it ends.</string>
-    <string name="compress_scan_videos_blocked">A compression is running. Scan videos comes back when it ends.</string>
     <string name="compress_undoing">Putting the originals back. This waits for a scan or a compression that is running, which can take minutes.</string>
     <string name="compress_videos_not_scanned">No videos read yet. Run Scan videos on Clean and they show up here.</string>
     <string name="compress_videos_none">No videos to compress with these settings. A video shows up when its bitrate is well above what the settings give it, so lower settings list more.</string>

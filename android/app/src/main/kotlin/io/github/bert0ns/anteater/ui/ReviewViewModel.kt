@@ -177,8 +177,6 @@ data class ReviewState(
     val videoCategories: List<CategorySummary> = emptyList(),
     /** "Scan videos" has started once, so a category of the Videos tab that is empty is empty and does not wait for it. */
     val videoScanRan: Boolean = false,
-    /** The index holds a video, reviewed or not: before that, the Videos tab says videos appear after the next scan. */
-    val videosIndexed: Boolean = false,
     /** The videos the video steps have not read yet, which the Videos tab says wait for "Scan videos". */
     val videosWaiting: Int = 0,
     /** What the Files tab counts, by kind, an aggregate that never loads file rows (#597 decision 8). Read while that tab shows. */
@@ -998,10 +996,10 @@ class ReviewViewModel @JvmOverloads constructor(
         it.withThresholds()
     }
 
-    /** The videos of the Videos tab read again, with whether the index holds any video at all and how many wait for "Scan videos". */
+    /** The videos of the Videos tab read again, with how many wait for "Scan videos". */
     private suspend fun ReviewState.withVideos(): ReviewState {
         val videos = review.largestVideos()
-        return copy(videoScanRan = withContext(Dispatchers.IO) { app.videoScans.ran }, videos = videos, videosIndexed = videos.isNotEmpty() || app.index.hasVideos(), videosWaiting = app.index.videosWaiting())
+        return copy(videoScanRan = withContext(Dispatchers.IO) { app.videoScans.ran }, videos = videos, videosWaiting = app.index.videosWaiting())
     }
 
     /** The Files tab's categories and freeable total, plus its summary while that tab shows. */
@@ -1052,7 +1050,6 @@ class ReviewViewModel @JvmOverloads constructor(
         fileFreeableBytes = read.fileFreeableBytes,
         videos = read.videos,
         videoScanRan = read.videoScanRan,
-        videosIndexed = read.videosIndexed,
         videosWaiting = read.videosWaiting,
         audioSummary = read.audioSummary,
         audioIndexed = read.audioIndexed,

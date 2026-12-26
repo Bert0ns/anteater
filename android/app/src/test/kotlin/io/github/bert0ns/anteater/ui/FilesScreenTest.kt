@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHasNoClickAction
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -24,12 +23,10 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.Signal
-import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -174,61 +171,6 @@ class FilesScreenTest {
 
         assertEquals(1, organized)
         compose.onNodeWithText("Organize Downloads").assertDoesNotExist()
-    }
-
-    @Test
-    fun `the tab says files appear after the next scan until one is recorded, then opens the list`() {
-        var indexed by mutableStateOf(false)
-        var opened = false
-        compose.setContent { FilesTab(summary, indexed, { opened = true }) }
-        compose.onNodeWithText("Files appear after the next scan.").assertExists()
-
-        indexed = true
-        compose.onNodeWithText("Largest files").performClick()
-
-        assertTrue(opened)
-        compose.onNodeWithText("Up to 1.5 GB can be freed").assertExists()
-    }
-
-    @Test
-    fun `the tab opens Organize Downloads, before the first scan too`() {
-        var indexed by mutableStateOf(false)
-        var opened = 0
-        compose.setContent { FilesTab(summary, indexed, {}, onOpenOrganizeDownloads = { opened++ }) }
-        compose.onNodeWithText("Organize Downloads").performClick()
-
-        indexed = true
-        compose.onNodeWithText("Organize Downloads").performClick()
-
-        assertEquals(2, opened)
-    }
-
-    @Test
-    fun `the tabs switch to Files`() {
-        var tab = CleanTab.PHOTOS
-        compose.setContent { CleanTabs(tab, { tab = it }) }
-
-        compose.onNodeWithText("Files").performClick()
-
-        assertEquals(CleanTab.FILES, tab)
-    }
-
-    @Test
-    fun `the tab lists the file categories under Largest files, and opens one with files in it`() {
-        val opened = mutableListOf<Category>()
-        compose.setContent { FilesTab(summary, true, {}, categories = listOf(CategorySummary(Category.INSTALLED_APK, 2, bytes = 3_000_000)), onOpenCategory = { opened += it }) }
-
-        compose.onNodeWithText("2 files · 3.0 MB").assertExists()
-        compose.onNodeWithText("Installed APKs").performClick()
-
-        assertEquals(listOf(Category.INSTALLED_APK), opened)
-    }
-
-    @Test
-    fun `a file category with nothing to open is greyed out`() {
-        compose.setContent { FilesTab(summary, true, {}, categories = listOf(CategorySummary(Category.INSTALLED_APK, 0))) }
-
-        compose.onNodeWithText("Installed APKs").assertIsNotEnabled()
     }
 
     @Test

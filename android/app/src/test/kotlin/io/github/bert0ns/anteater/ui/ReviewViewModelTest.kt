@@ -1182,12 +1182,7 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `the home reads the videos, largest first, and knows whether the index holds any`() {
-        val empty = ReviewViewModel(app)
-        empty.refresh()
-        settle(empty) { true }
-        assertFalse(empty.state.value.videosIndexed)
-
+    fun `the home reads the videos, largest first`() {
         clip("/sdcard/small.mp4", 10)
         clip("/sdcard/big.mp4", 300)
         val model = ReviewViewModel(app)
@@ -1195,18 +1190,6 @@ class ReviewViewModelTest {
         settle(model) { it.state.value.videos.isNotEmpty() }
 
         assertEquals(listOf("/sdcard/big.mp4", "/sdcard/small.mp4"), videoPaths(model))
-        assertTrue(model.state.value.videosIndexed)
-    }
-
-    @Test
-    fun `a video that was all reviewed leaves the list, but the tab does not say videos wait for a scan`() {
-        clip("/sdcard/a.mp4", 10)
-        runBlocking { app.index.setReviewState("/sdcard/a.mp4", ReviewState.KEPT) }
-        val model = ReviewViewModel(app)
-        model.refresh()
-        settle(model) { it.state.value.videosIndexed }
-
-        assertEquals(emptyList<String>(), videoPaths(model))
     }
 
     /** A view model on Storage, open on [tab] with its files read. */

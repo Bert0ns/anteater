@@ -1642,7 +1642,6 @@ class ImageIndexTest {
         "notTrashedFilesAndAudio" to { notTrashedFilesAndAudio() },
         "fileTotals" to { fileTotals() },
         "unreviewedVideos" to { unreviewedVideos() },
-        "hasVideos" to { hasVideos() },
         "hasFiles" to { hasFiles() },
         "unreviewedFileTotals" to { unreviewedFileTotals() },
         "storageItems" to { storageItems() },

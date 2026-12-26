@@ -712,9 +712,6 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     /** Whether the index holds a file, reviewed or not: false until a scan has recorded one. */
     suspend fun hasFiles(): Boolean = dao.hasFiles()
 
-    /** Whether the index holds a video, reviewed or not: false until a scan has found one. */
-    suspend fun hasVideos(): Boolean = dao.hasVideos()
-
     /** Whether an unreviewed, readable video is larger than [pixels], or of a size the video steps have not read yet. */
     suspend fun hasVideosAbove(pixels: Long): Boolean = dao.hasVideosAbove(pixels)
 
