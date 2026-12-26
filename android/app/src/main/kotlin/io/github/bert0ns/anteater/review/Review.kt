@@ -105,6 +105,8 @@ data class ReviewGroup(
     val hasTrashedBestCopy: Boolean = false,
     /** Files and audio only: the best copy sits in a hidden app folder, so it is not listed and nothing is preselected to trash. */
     val hasHiddenBestCopy: Boolean = false,
+    /** The best copy sits in an excluded folder: not listed, and still the one the others are preselected against. */
+    val excludedBest: String? = null,
     /** The day, week or month the group is shown under when the review is grouped by date. */
     val date: LocalDate? = null,
 )
@@ -224,6 +226,8 @@ private data class GroupMembers(
     val withStickerBestCopy: Set<String>,
     /** The best copy is a file or an audio file in a hidden app folder, left out too. */
     val withHiddenBestCopy: Set<String>,
+    /** The path of each best copy left out for its excluded folder. */
+    val excludedBest: Map<String, String>,
 ) {
     /**
      * A group with no best copy to show and one listed copy or none: the best copy is in the trash or gone from
@@ -832,6 +836,7 @@ class Review(
         val hasNonTrashedBest = mutableSetOf<String>()
         val withStickerBestCopy = mutableSetOf<String>()
         val withHiddenBestCopy = mutableSetOf<String>()
+        val excludedBest = mutableMapOf<String, String>()
         for (image in images) {
             val inHiddenFolder = image.ref.mediaType !in PHOTOS_AND_VIDEOS && isHidden(image.ref.path, roots, shownHidden)
             val isExcluded = isExcluded(image.ref.path, excluded)
@@ -849,7 +854,10 @@ class Review(
                 }
                 if (isExcluded) {
                     withExcludedCopy += group
-                    if (role == Role.BEST) hasNonTrashedBest += group
+                    if (role == Role.BEST) {
+                        hasNonTrashedBest += group
+                        excludedBest[group] = image.ref.path
+                    }
                     continue
                 }
                 // Every scanned image has a sticker score, 0 outside sticker folders: only a passing one makes a sticker.
@@ -863,7 +871,7 @@ class Review(
                 members.getOrPut(group) { mutableListOf() } += image to role
             }
         }
-        return GroupMembers(members, withExcludedCopy, withTrashedBestCopy, hasNonTrashedBest, withStickerBestCopy, withHiddenBestCopy)
+        return GroupMembers(members, withExcludedCopy, withTrashedBestCopy, hasNonTrashedBest, withStickerBestCopy, withHiddenBestCopy, excludedBest)
     }
 
     private fun groups(
@@ -907,6 +915,7 @@ class Review(
                 hasExcludedCopy = group in groupMembers.withExcludedCopy,
                 hasTrashedBestCopy = !hasBest && group in groupMembers.withTrashedBestCopy,
                 hasHiddenBestCopy = !hasBest && group in groupMembers.withHiddenBestCopy,
+                excludedBest = groupMembers.excludedBest[group],
             )
         }
     }

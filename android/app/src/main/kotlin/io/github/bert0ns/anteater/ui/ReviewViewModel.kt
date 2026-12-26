@@ -126,6 +126,8 @@ data class CategorySession(
     val handled: Int = 0,
     val lastHandled: Int = 0,
     val marked: Set<String> = emptySet(),
+    /** See [ReviewState.onPhone]. */
+    val onPhone: Set<String> = emptySet(),
     val skipped: Set<String> = emptySet(),
     val reviewOrder: ReviewOrder = ReviewOrder.OFF,
     val visit: List<Decision> = emptyList(),
@@ -215,6 +217,8 @@ data class ReviewState(
     val lastHandled: Int = 0,
     /** Paths marked for the trash on the current page. */
     val marked: Set<String> = emptySet(),
+    /** The copies of the current page's groups that were files on the phone when it was shown, so one that goes later is known. */
+    val onPhone: Set<String> = emptySet(),
     val trashed: List<TrashedImage> = emptyList(),
     /** Trashed items grouped by day in [trashZone], computed off the main thread when the list or day/zone changes. */
     val trashDays: List<TrashDay> = emptyList(),
@@ -298,6 +302,8 @@ data class ReviewState(
     val changeFailed: Boolean = false,
     /** An apply showed the page again because an image on it became a favourite meanwhile, until the snackbar goes. */
     val favoriteAppeared: Boolean = false,
+    /** A confirmation trashed nothing: the copies the page kept had gone, and it would have taken the last ones. */
+    val copiesGone: Boolean = false,
     /** A favourite shared with "Move to trash after sharing" on, while its dialog asks. */
     val sharedFavorite: MediaRef? = null,
     /** The storage map or "Organize Downloads" was opened from Storage, which Back returns to. */
@@ -437,9 +443,6 @@ class ReviewViewModel @JvmOverloads constructor(
     private var refreshJob: Job? = null
     private var panelRefreshJob: Job? = null
 
-    /** Best copies found deleted outside the app, each acted on once: the index keeps them until the next scan. */
-    private val deletedBestCopies = mutableSetOf<String>()
-
     /** Whether Clean's panel shows beside a category, as on the open Fold. Until the screen says otherwise, it does. */
     private var panelShown = true
 
@@ -558,7 +561,7 @@ class ReviewViewModel @JvmOverloads constructor(
             val resetSkips = !returning && firstPass.groups.isEmpty() && existing.skipped.isNotEmpty()
             val effectiveSkipped = if (resetSkips) emptySet() else existing.skipped
             val livePage = if (resetSkips) pageFor(category, saved, skipped = emptySet(), grouping = existing.reviewOrder, mediaType = mediaType) else firstPass
-            val prevState = saved.copy(page = existing.page, marked = existing.marked)
+            val prevState = saved.copy(page = existing.page, marked = existing.marked, onPhone = existing.onPhone)
             val liveDecision = existing.lastDecision?.takeIf { review.stillTrashed(it.items).isNotEmpty() || it.kept.isNotEmpty() }
             val restored = saved.copy(
                 screen = target,
@@ -1193,6 +1196,7 @@ class ReviewViewModel @JvmOverloads constructor(
             handled = handled,
             lastHandled = lastHandled,
             marked = marked,
+            onPhone = onPhone,
             skipped = skipped,
             reviewOrder = reviewOrder,
             visit = visit,
@@ -1383,6 +1387,8 @@ class ReviewViewModel @JvmOverloads constructor(
         if (screen.mediaType in PHOTOS_AND_VIDEOS && !confirmed.containsAll(review.favoritesAmong(items.filter { it.image.path in toTrash }.map { it.image }))) {
             return@load state.showing(pageFor(category, state), keepMarksOf = state).copy(favoriteAppeared = true)
         }
+        // The last guard: the page may have been on screen while the gallery or a scan took the copies it kept.
+        if (state.wouldLoseEveryCopy(toTrash)) return@load state.showing(pageFor(category, state), keepMarksOf = state).copy(copiesGone = true)
         val decision = review.applyPage(state.page, toTrash)
         remember(screen, decision)
         val next = state.showing(pageFor(category, state))
@@ -1563,6 +1569,8 @@ class ReviewViewModel @JvmOverloads constructor(
 
     fun dismissFavoriteAppeared() = queue { it.copy(favoriteAppeared = false) }
 
+    fun dismissCopiesGone() = queue { it.copy(copiesGone = false) }
+
     fun select(item: TrashedImage) = queue {
         val path = item.file.path
         it.copy(selected = if (path in it.selected) it.selected - path else it.selected + path)
@@ -1720,39 +1728,60 @@ class ReviewViewModel @JvmOverloads constructor(
     ) = review.page(category, skipped, grouping, mediaType)
 
     /**
-     * Items the page suggests for the trash start marked, except gallery favourites, which start kept. With [keepMarksOf], images that were
-     * already on its page keep the user's marks, except those [newlyExposed] since: an old mark there could take the last good copy.
-     * A group whose best copy is back starts again as the page suggests.
+     * Shows [page], the first time or again with the marks of [keepMarksOf]. It goes by what is on the phone now, not
+     * only by what the index says (docs/design.md §8): nothing is suggested in a group whose best copy is missing, and a
+     * group that lost a copy since its marks, with every copy left marked, comes back with nothing marked.
      */
     private suspend fun ReviewState.showing(page: Page, keepMarksOf: ReviewState? = null): ReviewState {
-        val without = keepMarksOf?.page.orEmpty().filterNot { it.hasBestCopy() }.flatMapTo(HashSet()) { group -> group.images.map { it.image.path } }
-        val regained = page.groups.filter { it.hasBestCopy() }.flatMap { group -> group.images.map { it.image.path } }.filterTo(HashSet()) { it in without }
-        val before = keepMarksOf?.page.orEmpty().flatMap { group -> group.images.map { it.image.path } }.toSet() - regained
-        val exposed = keepMarksOf?.let { newlyExposed(it.page, page.groups) }.orEmpty()
-        val marked = page.groups.flatMap { it.images }
-            .filter { if (keepMarksOf != null && it.image.path in before) it.image.path in keepMarksOf.marked else it.suggestTrash && !it.isFavorite }
-            .map { it.image.path }.toSet() - exposed
-        return copy(page = page.groups, remaining = page.remaining, categoryLeft = page.total, pagesAfter = page.pagesAfter, marked = marked)
+        val onPhone = stillOnPhone(page.groups)
+        val groups = page.groups.map { group ->
+            val best = group.images.firstOrNull { it.isBest }?.image?.path ?: group.excludedBest
+            if (best == null || best in onPhone) group else group.copy(images = group.images.map { it.copy(suggestTrash = false) })
+        }
+        val marked = groups.flatMapTo(HashSet()) { marksOf(it, onPhone, keepMarksOf) }
+        return copy(page = groups, remaining = page.remaining, categoryLeft = page.total, pagesAfter = page.pagesAfter, marked = marked, onPhone = onPhone)
     }
 
     /**
-     * The images of [now] whose old marks no longer hold: those of a group that has just lost its best copy, wherever it
-     * went, and a copy that has just become the best one. A best copy deleted outside the app counts before any scan
-     * says so, once: marks the user makes afterwards stay.
+     * The marks [group] comes with. The images it suggests start marked, except gallery favourites. Those already on the
+     * page of [before] keep the user's marks, unless the group suggests again, as when its best copy is back.
      */
-    private suspend fun newlyExposed(old: List<ReviewGroup>, now: List<ReviewGroup>): Set<String> {
-        val bests = old.flatMap { group -> group.images.filter { it.isBest }.map { it.image.path } }
-        val deleted = withContext(Dispatchers.IO) { bests.filterNot { File(it).isFile } }.filter(deletedBestCopies::add).toSet()
-        val had = old.filter { it.hasBestCopy() }.flatMapTo(HashSet()) { group -> group.images.map { it.image.path } }
-        val wasBest = bests.toSet()
-        return now.flatMapTo(HashSet()) { group ->
-            val lost = !group.hasBestCopy() || group.images.any { it.image.path in deleted }
-            group.images.filter { (lost && it.image.path in had) || (it.isBest && it.image.path !in wasBest) }.map { it.image.path }
-        }
+    private fun marksOf(group: ReviewGroup, onPhone: Set<String>, before: ReviewState?): List<String> {
+        val suggested = group.images.filter { it.suggestTrash && !it.isFavorite }.map { it.image.path }
+        val copies = group.copies()
+        val old = before?.page.orEmpty().filter { other -> other.copies().any { it in copies } }
+        if (before == null || old.isEmpty() || suggested.isNotEmpty() && old.none { other -> other.images.any { it.suggestTrash } }) return suggested
+        val known = old.flatMap { other -> other.images.map { it.image.path } }.toSet()
+        val wasBest = old.flatMap { other -> other.images.filter { it.isBest }.map { it.image.path } }.toSet()
+        val marked = group.images.filter { item ->
+            val path = item.image.path
+            // A copy that has just become the best one does not keep its old mark.
+            if (path in known) path in before.marked && !(item.isBest && path !in wasBest) else path in suggested
+        }.map { it.image.path }
+        // A single image is not a group of copies: there is no other copy to lose.
+        val had = old.flatMapTo(HashSet()) { it.copies() }
+        val lost = (had + copies).size > 1 && had.any { it in before.onPhone && !(it in copies && it in onPhone) }
+        return if (lost && copies.none { it in onPhone && it !in marked }) emptyList() else marked
     }
 
-    /** The ranker preselects nothing in a group with no best copy left, and lists a best copy it can show. */
-    private fun ReviewGroup.hasBestCopy() = images.any { it.isBest || it.suggestTrash }
+    /** Every copy of the group the review knows of: the listed ones, and a best copy it does not list. */
+    private fun ReviewGroup.copies(): List<String> = images.map { it.image.path } + listOfNotNull(excludedBest)
+
+    /** Which copies of [groups] are files on the phone now: the gallery or the trash may have taken some since a scan. */
+    private suspend fun stillOnPhone(groups: List<ReviewGroup>): Set<String> = withContext(Dispatchers.IO) { groups.flatMap { it.copies() }.filterTo(HashSet()) { File(it).isFile } }
+
+    /**
+     * True if trashing [toTrash] would take every copy of a group still on the phone, only because the copies the page
+     * kept have gone since it showed them. A user who saw them gone and marks all the others does it on purpose.
+     */
+    private suspend fun ReviewState.wouldLoseEveryCopy(toTrash: Set<String>): Boolean {
+        val now = stillOnPhone(page)
+        return page.any { group ->
+            val copies = group.copies()
+            val left = copies.filter { it in now }
+            left.isNotEmpty() && left.all { it in toTrash } && copies.any { it !in toTrash && it in onPhone && it !in now }
+        }
+    }
 
     /** A change that needs no loading, in the same line as [load]: it never lands between a load's read and its write. */
     private fun queue(change: (ReviewState) -> ReviewState) = viewModelScope.launch {

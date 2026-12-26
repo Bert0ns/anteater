@@ -1370,6 +1370,9 @@ class ReviewViewModelTest {
         assertEquals(before, model.storagePage.state.value)
     }
 
+    /** A file that exists, for a group of copies: a best copy that is not on the phone has nothing suggested beside it. */
+    private fun onPhone(name: String): String = File(folder.root, name).apply { parentFile!!.mkdirs(); createNewFile() }.path
+
     private fun duplicateClips(best: String, copy: String) = runBlocking {
         for ((path, role) in listOf(best to Role.BEST, copy to Role.INFERIOR)) {
             app.index.record(MediaRef(path, 100, 1L, MediaType.VIDEO))
@@ -1379,7 +1382,8 @@ class ReviewViewModelTest {
 
     @Test
     fun `a video marked on a page the user left can be hearted on Storage`() {
-        duplicateClips("/sdcard/DCIM/clip.mp4", "/sdcard/Download/clip.mp4")
+        val copy = onPhone("Download/clip.mp4")
+        duplicateClips(onPhone("DCIM/clip.mp4"), copy)
         val asked = mutableListOf<Pair<String, Boolean>>()
         val model = ReviewViewModel(app, Review(app.index, RecordingTrash())) { path, favorite ->
             asked += path to favorite
@@ -1387,21 +1391,23 @@ class ReviewViewModelTest {
         }
         model.open(Category.EXACT_DUPLICATE, MediaType.VIDEO)
         settle(model) { paths(it).size == 2 }
-        assertEquals(setOf("/sdcard/Download/clip.mp4"), model.state.value.marked) // the copy starts marked
+        assertEquals(setOf(copy), model.state.value.marked) // the copy starts marked
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
         onStorage(StorageTab.VIDEOS, 2, model)
 
-        model.setFavorite(model.storagePage.state.value.listed.first { it.file.path == "/sdcard/Download/clip.mp4" }.file, true)
+        model.setFavorite(model.storagePage.state.value.listed.first { it.file.path == copy }.file, true)
         settle(model) { hearts(it, StorageTab.VIDEOS).isNotEmpty() }
 
-        assertEquals(listOf("/sdcard/Download/clip.mp4" to true), asked)
-        assertEquals(listOf("/sdcard/Download/clip.mp4"), hearts(model, StorageTab.VIDEOS))
+        assertEquals(listOf(copy to true), asked)
+        assertEquals(listOf(copy), hearts(model, StorageTab.VIDEOS))
     }
 
     @Test
     fun `a video hearted on a page of videos is no surprise at the apply, and the copy is trashed`() {
-        duplicateClips("/sdcard/DCIM/clip.mp4", "/sdcard/Download/clip.mp4")
+        val original = onPhone("DCIM/clip.mp4")
+        val copy = onPhone("Download/clip.mp4")
+        duplicateClips(original, copy)
         val favorites = mutableSetOf<String>()
         val trash = RecordingTrash()
         val model = ReviewViewModel(app, Review(app.index, trash, favorites = { favorites.toSet() })) { path, favorite ->
@@ -1410,7 +1416,7 @@ class ReviewViewModelTest {
         }
         model.open(Category.EXACT_DUPLICATE, MediaType.VIDEO)
         settle(model) { paths(it).size == 2 }
-        val best = model.state.value.page.single().images.first { it.image.path == "/sdcard/DCIM/clip.mp4" }.image
+        val best = model.state.value.page.single().images.first { it.image.path == original }.image
 
         model.setFavorite(best, true)
         settle(model) { hearts(it).isNotEmpty() }
@@ -1418,7 +1424,7 @@ class ReviewViewModelTest {
         settle(model) { it.state.value.lastDecision != null }
 
         assertFalse(model.state.value.favoriteAppeared)
-        assertEquals(listOf("/sdcard/Download/clip.mp4"), trash.moves.single().map { it.path })
+        assertEquals(listOf(copy), trash.moves.single().map { it.path })
     }
 
     @Test
@@ -1484,10 +1490,12 @@ class ReviewViewModelTest {
 
     @Test
     fun `the Files tab shows the copies among the files, and its review comes back to it`() {
-        recordFile("/sdcard/Download/a.pdf", 10)
-        recordFile("/sdcard/Download/Old/a.pdf", 10)
+        val best = onPhone("Download/a.pdf")
+        val copy = onPhone("Download/Old/a.pdf")
+        recordFile(best, 10)
+        recordFile(copy, 10)
         runBlocking {
-            for ((path, role) in listOf("/sdcard/Download/a.pdf" to Role.BEST, "/sdcard/Download/Old/a.pdf" to Role.INFERIOR)) {
+            for ((path, role) in listOf(best to Role.BEST, copy to Role.INFERIOR)) {
                 val score = if (role == Role.BEST) 0f else 1f
                 app.index.setSignals(path, "exact_duplicate", 1, listOf(Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, score, mapOf(GROUP_KEY to "g", ROLE_KEY to role.value))))
             }
@@ -1498,7 +1506,7 @@ class ReviewViewModelTest {
 
         model.open(Category.EXACT_DUPLICATE, MediaType.FILE)
         settle(model) { it.state.value.page.isNotEmpty() }
-        assertEquals(setOf("/sdcard/Download/Old/a.pdf"), model.state.value.marked)
+        assertEquals(setOf(copy), model.state.value.marked)
 
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
@@ -1524,8 +1532,8 @@ class ReviewViewModelTest {
 
     @Test
     fun `the Audio tab shows the copies among the audio, and its review comes back to it`() {
-        val best = "/sdcard/Recordings/a.opus"
-        val copy = "/sdcard/WhatsApp/Media/WhatsApp Voice Notes/a.opus"
+        val best = onPhone("Recordings/a.opus")
+        val copy = onPhone("WhatsApp/Media/WhatsApp Voice Notes/a.opus")
         recordAudio(best, 10)
         recordAudio(copy, 10)
         runBlocking {

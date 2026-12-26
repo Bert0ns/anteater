@@ -400,6 +400,13 @@ private fun AppContent(model: ReviewViewModel) {
         snackbar.showSnackbar(favoriteAppearedMessage, withDismissAction = true, duration = SnackbarDuration.Long)
         model.dismissFavoriteAppeared()
     }
+    val copiesGone = state.copiesGone
+    val copiesGoneMessage = stringResource(R.string.copies_gone_snackbar)
+    LaunchedEffect(copiesGone) {
+        if (!copiesGone) return@LaunchedEffect
+        snackbar.showSnackbar(copiesGoneMessage, withDismissAction = true, duration = SnackbarDuration.Long)
+        model.dismissCopiesGone()
+    }
     val exclusion = state.lastExclusion
     val excludedMessage = exclusion?.let { stringResource(R.string.excluded_folder_snackbar, File(it).name) }
     LaunchedEffect(exclusion) {

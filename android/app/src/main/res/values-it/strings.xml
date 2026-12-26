@@ -292,6 +292,7 @@
     </plurals>
     <string name="change_failed_snackbar">Non ha funzionato. Riprova.</string>
     <string name="favorite_appeared_snackbar">Un\'immagine è diventata preferita nel frattempo. Controlla la pagina.</string>
+    <string name="copies_gone_snackbar">Le copie che stavi tenendo non sono più sul telefono, quindi niente è stato spostato nel cestino. Controlla la pagina.</string>
     <string name="free_now">Libera %1$s ora</string>
     <plurals name="free_now_body">
         <item quantity="one">Libera %2$s. Si elimina solo il file appena spostato nel cestino, e non si potrà ripristinare.</item>

@@ -44,6 +44,7 @@ import io.github.bert0ns.anteater.trash.TrashedImage
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -743,5 +744,147 @@ class CleanReviewFixesTest {
             await("first page again") { shows("Page 1 of 3") }
             assertEquals(0f, scrolled())
         }
+    }
+
+    /** The same three files as exact copies too, the same one the best. */
+    private fun alsoExact(copies: List<MediaRef>) = runBlocking {
+        copies.forEachIndexed { index, ref ->
+            val role = if (index == 0) Role.BEST else Role.INFERIOR
+            app.index.setSignals(ref.path, "exact_duplicate", 1, listOf(Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, 1f, mapOf(GROUP_KEY to "e", ROLE_KEY to role.value))))
+        }
+    }
+
+    private fun ReviewViewModel.shown() = state.value.page.flatMap { group -> group.images.map { it.image.path } }.toSet()
+
+    private fun ReviewViewModel.mark(ref: MediaRef) {
+        toggle(ref)
+        settle(this) { ref.path in it.state.value.marked }
+    }
+
+    private fun ReviewViewModel.confirm() = applyPage(state.value.marked, shown() - state.value.marked)
+
+    @Test
+    fun `a best copy deleted outside the app clears the marks of every category that saved them`() {
+        val copies = seedCopies()
+        alsoExact(copies)
+        val model = model()
+        model.show(Category.EXACT_DUPLICATE)
+        model.show(Category.NEAR_DUPLICATE)
+
+        assertTrue(File(copies.first().path).delete())
+        model.show(Category.EXACT_DUPLICATE)
+        assertEquals(emptySet<String>(), model.state.value.marked)
+        model.show(Category.NEAR_DUPLICATE)
+
+        assertEquals(emptySet<String>(), model.state.value.marked)
+    }
+
+    @Test
+    fun `nothing is suggested in a group whose best copy is gone, on a first opening or after an Undo`() {
+        val (best) = seedCopies()
+        assertTrue(File(best.path).delete())
+        val model = model()
+
+        model.show(Category.NEAR_DUPLICATE)
+        assertEquals(emptySet<String>(), model.state.value.marked)
+
+        model.confirm() // keep all
+        settle(model) { it.state.value.lastDecision != null }
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { it.state.value.lastDecision == null && model.shown().size == 3 }
+
+        assertEquals(emptySet<String>(), model.state.value.marked)
+    }
+
+    @Test
+    fun `a group that loses the only copy kept comes back with nothing marked, the best one marked or not`() {
+        val (best, c1, c2) = seedCopies()
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+        model.mark(best)
+        model.toggle(c2) // kept
+        settle(model) { c2.path !in it.state.value.marked }
+
+        model.openStorage(StorageTab.PHOTOS)
+        settle(model) { it.state.value.screen == Screen.Storage && model.storagePage.state.value.listed.isNotEmpty() }
+        model.storagePage.toggle(c2.path)
+        settle(model) { model.storagePage.state.value.selected == setOf(c2.path) }
+        model.applyStorage(setOf(c2.path), trash = true)
+        settle(model) { it.state.value.lastDecision != null }
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Category(Category.NEAR_DUPLICATE) }
+
+        assertEquals(setOf(best.path, c1.path), model.shown())
+        assertEquals(emptySet<String>(), model.state.value.marked)
+    }
+
+    @Test
+    fun `confirming a page whose kept copy went since it showed trashes nothing and says why`() {
+        val (best, c1, c2) = seedCopies()
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+
+        assertTrue(File(best.path).delete()) // the page stays on screen as it was
+        model.confirm()
+        settle(model) { it.state.value.marked.isEmpty() }
+
+        assertTrue(model.state.value.copiesGone)
+        assertTrue(File(c1.path).exists() && File(c2.path).exists())
+        assertNull(model.state.value.lastDecision)
+    }
+
+    @Test
+    fun `every copy still on the phone can be trashed when the user marks them all`() {
+        val (best, c1, c2) = seedCopies()
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+        model.mark(best)
+
+        model.confirm()
+        settle(model) { it.state.value.lastDecision != null }
+
+        assertFalse(model.state.value.copiesGone)
+        assertTrue(listOf(best, c1, c2).none { File(it.path).exists() })
+    }
+
+    @Test
+    fun `copies marked by hand on a page that showed their best one already gone are trashed`() {
+        val (best, c1, c2) = seedCopies()
+        assertTrue(File(best.path).delete())
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+        model.mark(c1)
+        model.mark(c2)
+
+        model.confirm()
+        settle(model) { it.state.value.lastDecision != null }
+
+        assertFalse(model.state.value.copiesGone)
+        assertTrue(listOf(c1, c2).none { File(it.path).exists() })
+    }
+
+    /** The best copy in an excluded folder, which the page does not list, and two copies of it in the camera's. */
+    private fun seedExcludedBest(): List<MediaRef> {
+        val best = seedPhoto("best.jpg", Category.BLURRY, 3000, parent = "Pictures/Memes")
+        val copies = listOf("c1.jpg", "c2.jpg").map { seedPhoto(it, Category.BLURRY, 2000) }
+        near(best, Role.BEST)
+        copies.forEach { near(it, Role.INFERIOR) }
+        runBlocking { app.index.excludeFolder(best.path.substringBeforeLast('/')) }
+        return listOf(best) + copies
+    }
+
+    @Test
+    fun `a best copy the page does not list counts too, gone before the page shows or while it does`() {
+        val (best, c1, c2) = seedExcludedBest()
+        val model = model()
+        model.show(Category.NEAR_DUPLICATE)
+        assertEquals(setOf(c1.path, c2.path), model.state.value.marked)
+
+        assertTrue(File(best.path).delete())
+        model.confirm()
+        settle(model) { it.state.value.marked.isEmpty() }
+
+        assertTrue(model.state.value.copiesGone)
+        assertTrue(File(c1.path).exists() && File(c2.path).exists())
     }
 }

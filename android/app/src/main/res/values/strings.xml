@@ -235,6 +235,7 @@
     </plurals>
     <string name="change_failed_snackbar">That did not work. Try again.</string>
     <string name="favorite_appeared_snackbar">An image became a favourite meanwhile. Check the page.</string>
+    <string name="copies_gone_snackbar">Copies you were keeping are no longer on the phone, so nothing was moved to the trash. Check the page.</string>
     <!-- The snackbar action after trashing more than 1 GB at once, with the real figure: "Free 2.3 GB now". -->
     <string name="free_now">Free %1$s now</string>
     <!-- %1$d files, %2$s their size. Only what was just trashed goes, not the rest of the trash. -->
