@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -25,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,6 +97,8 @@ class CompareActions(
     val onVideo: (Int) -> Unit = {},
     /** Compresses now, or later with a schedule. */
     val onConfirm: (BatchSchedule?) -> Unit = {},
+    /** Reads the list again, after it could not be read. */
+    val onRetry: () -> Unit = {},
 )
 
 /**
@@ -121,6 +125,7 @@ fun ComparePage(model: CompressViewModel, progress: ScanProgress?, onClose: () -
             onResolution = model::chooseResolution,
             onFrameRate = model::chooseFrameRate,
             onVideo = model::selectVideoPreviewTab,
+            onRetry = model::refresh,
             onConfirm = { schedule ->
                 if (if (videos) model.confirmVideos(schedule) else model.confirm(schedule)) {
                     // The originals go to the trash, so it is as strong as trashing in the review.
@@ -137,16 +142,23 @@ fun ComparePage(model: CompressViewModel, progress: ScanProgress?, onClose: () -
 fun CompareContent(state: CompressState, busy: Boolean, actions: CompareActions, modifier: Modifier = Modifier) {
     val videos = state.tab == CompressTab.VIDEOS
     val count = if (videos) state.videosToCompress.size else state.photosToCompress.size
-    val title = if (count == 0) {
-        stringResource(R.string.nav_compress)
-    } else {
-        pluralStringResource(if (videos) R.plurals.compress_video_summary_confirm else R.plurals.compress_summary_confirm, count, count)
+    val staying = if (videos) state.videoSkips.total else state.photoSkips.total
+    val title = when {
+        count == 0 -> stringResource(R.string.nav_compress)
+        // Some of the selection stays: as Storage's button writes it.
+        staying > 0 -> stringResource(R.string.storage_compress_of, count, count + staying)
+        else -> pluralStringResource(if (videos) R.plurals.compress_video_summary_confirm else R.plurals.compress_summary_confirm, count, count)
     }
     var scheduling by rememberSaveable { mutableStateOf(false) }
     val openFold = isOpenFold()
     Column(modifier.fillMaxSize()) {
         PageTitle(Icons.Filled.Close, stringResource(R.string.close), title, actions.onClose)
-        if (!state.loaded) {
+        if (!state.loaded && state.failed) {
+            Column(Modifier.readableWidth().fillMaxWidth().padding(Spacing.margin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.compare_list_failed), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                Button(actions.onRetry, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.compare_retry)) }
+            }
+        } else if (!state.loaded) {
             LinearProgressIndicator(Modifier.fillMaxWidth().padding(Spacing.margin))
         } else {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = Spacing.margin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -263,7 +275,7 @@ private fun PhotoComparison(state: CompressState, busy: Boolean, openFold: Boole
         },
         lost = {
             val skips = state.photoSkips
-            if (skips.total > 0) PhotoSkipped(skips)
+            if (skips.total > 0) PhotoSkipped(skips, state.takenBySmallest)
             if (count > 0) LossWarning(state, state.lossCounts(state.level))
         },
     )
@@ -500,7 +512,8 @@ private fun <T> Segments(options: List<T>, selected: T, label: @Composable (T) -
                 // Never a word broken in two: one line for each word, and smaller letters when a word does not fit.
                 val text = label(option)
                 val style = MaterialTheme.typography.labelLarge
-                Text(text, textAlign = TextAlign.Center, maxLines = text.count { it == ' ' } + 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize), style = style)
+                // Centered in a button another one's two lines made taller.
+                Text(text, Modifier.wrapContentHeight(), textAlign = TextAlign.Center, maxLines = text.count { it == ' ' } + 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize), style = style)
             }
         }
     }
@@ -523,12 +536,22 @@ private fun Note(text: String) = Text(text, style = MaterialTheme.typography.bod
 
 /** The selected photos the level leaves as they are, and why. */
 @Composable
-private fun PhotoSkipped(skips: PhotoSkips) {
+private fun PhotoSkipped(skips: PhotoSkips, takenBySmallest: Int) {
     Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(pluralStringResource(R.plurals.compare_photos_stay, skips.total, skips.total), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
         if (skips.compressedAlready > 0) Text("• " + pluralStringResource(R.plurals.compare_photos_stay_compressed, skips.compressedAlready, skips.compressedAlready), style = MaterialTheme.typography.bodyMedium)
         if (skips.noSaving > 0) Text("• " + pluralStringResource(R.plurals.compare_photos_stay_no_saving, skips.noSaving, skips.noSaving), style = MaterialTheme.typography.bodyMedium)
+        OtherSkips(skips.inQueue, skips.unread, skips.unsupported)
+        if (takenBySmallest > 0) Text(pluralStringResource(R.plurals.compare_photos_smallest, takenBySmallest, takenBySmallest, CompressionLevel.SMALLEST.title()), style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+/** The lines of a box of what stays for the selected files the list lacks. */
+@Composable
+internal fun OtherSkips(inQueue: Int, unread: Int, unsupported: Int) {
+    if (inQueue > 0) Text("• " + pluralStringResource(R.plurals.compare_stay_in_queue, inQueue, inQueue), style = MaterialTheme.typography.bodyMedium)
+    if (unread > 0) Text("• " + pluralStringResource(R.plurals.compare_stay_unread, unread, unread), style = MaterialTheme.typography.bodyMedium)
+    if (unsupported > 0) Text("• " + pluralStringResource(R.plurals.compare_stay_unsupported, unsupported, unsupported), style = MaterialTheme.typography.bodyMedium)
 }
 
 /** How long a new page ignores taps. */

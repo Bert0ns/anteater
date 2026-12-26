@@ -108,6 +108,7 @@ import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.SettingsScreen
 import io.github.bert0ns.anteater.ui.SharedFavoriteDialog
 import io.github.bert0ns.anteater.ui.SpaceFreedScreen
+import io.github.bert0ns.anteater.ui.StayedInTrashNotice
 import io.github.bert0ns.anteater.ui.StorageActions
 import io.github.bert0ns.anteater.ui.StorageMapScreen
 import io.github.bert0ns.anteater.ui.StorageScreen
@@ -377,6 +378,7 @@ private fun AppContent(model: ReviewViewModel) {
         snackbar.showSnackbar(stayedMessage, withDismissAction = true, duration = SnackbarDuration.Long)
         model.dismissStayedInTrash(stayed)
     }
+    StayedInTrashNotice(storageCompress, state.screen == Screen.Compressions, snackbar)
     val changeFailed = state.changeFailed
     val changeFailedMessage = stringResource(R.string.change_failed_snackbar)
     LaunchedEffect(changeFailed) {

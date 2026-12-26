@@ -1198,6 +1198,24 @@
         <item quantity="one">%d would not get smaller</item>
         <item quantity="other">%d would not get smaller</item>
     </plurals>
+    <plurals name="compare_stay_in_queue">
+        <item quantity="one">%d already in the compression queue</item>
+        <item quantity="other">%d already in the compression queue</item>
+    </plurals>
+    <plurals name="compare_stay_unread">
+        <item quantity="one">%d that no scan has checked yet</item>
+        <item quantity="other">%d that no scan has checked yet</item>
+    </plurals>
+    <plurals name="compare_stay_unsupported">
+        <item quantity="one">%d of a kind that cannot be compressed safely</item>
+        <item quantity="other">%d of a kind that cannot be compressed safely</item>
+    </plurals>
+    <plurals name="compare_photos_smallest">
+        <item quantity="one">%2$s would compress %1$d of them.</item>
+        <item quantity="other">%2$s would compress %1$d of them.</item>
+    </plurals>
+    <string name="compare_list_failed">The files could not be read.</string>
+    <string name="compare_retry">Try again</string>
     <string name="queue_title">Compressions</string>
     <string name="queue_empty">No compressions.</string>
     <string name="queue_allow_background">Allow in background</string>

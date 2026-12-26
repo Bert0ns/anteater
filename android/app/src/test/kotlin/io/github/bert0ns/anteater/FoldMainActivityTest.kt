@@ -4,10 +4,13 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Looper
 import android.provider.MediaStore
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -27,22 +30,35 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.bert0ns.anteater.compress.CompressBatch
 import io.github.bert0ns.anteater.compress.CompressionLevel
+import io.github.bert0ns.anteater.compress.HdrTransfer
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
+import io.github.bert0ns.anteater.compress.Tracks
+import io.github.bert0ns.anteater.compress.VideoInfo
+import io.github.bert0ns.anteater.compress.VideoPreview
+import io.github.bert0ns.anteater.compress.VideoStatus
 import io.github.bert0ns.anteater.metadata.ImageMetadata
+import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.sources.FakeFavoriteMedia
 import io.github.bert0ns.anteater.trash.AppTrash
+import io.github.bert0ns.anteater.ui.AnteaterTheme
 import io.github.bert0ns.anteater.ui.CompressViewModel
+import io.github.bert0ns.anteater.ui.LocalPlayerFactory
 import io.github.bert0ns.anteater.ui.MediaFilter
+import io.github.bert0ns.anteater.ui.Players
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.StorageTab
@@ -81,6 +97,8 @@ class FoldMainActivityTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
+        // The queue is the process's: a batch another test started would still be in it.
+        CompressBatch.reset()
         ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance").apply { isAccessible = true }.set(null, null)
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         app.notificationPreferences.permissionRequested = true
@@ -509,6 +527,87 @@ class FoldMainActivityTest {
             compose.onNodeWithText("Photos").assertExists()
             compose.onNodeWithContentDescription("Back").performClick()
             await("Storage behind the queue") { model.state.value.screen == Screen.Storage }
+        }
+    }
+
+    /** Three large videos a video scan has read, the second of them HDR10, which Storage counts but compresses not. */
+    private fun seedVideos(): List<String> {
+        val dir = folder.newFolder("DCIM", "Camera")
+        val files = (0 until 3).map { i ->
+            val file = File(dir, "VID_2026101${i}_120000.mp4")
+            file.writeBytes(ByteArray(6_000_000 - i * 1_000_000))
+            file.toMediaRef(MediaType.VIDEO)
+        }
+        runBlocking {
+            app.index.recordAll(files)
+            files.forEachIndexed { i, ref ->
+                app.index.setVideoMetadata(ref.path, VideoMetadata(1920, 1080, 1_000, 30.0, 40_000_000L, true, "video/hevc", false))
+                app.index.setVideo(ref.path, VideoInfo(VideoStatus.ELIGIBLE, if (i == 1) HdrTransfer.PQ else HdrTransfer.SDR, Tracks(1, 1, 0)))
+            }
+        }
+        return files.map { it.path }
+    }
+
+    @Test
+    fun `a mixed selection of videos says why one stays, keeps its paused preview across the Fold, and starts one batch`() {
+        val videos = seedVideos()
+        fun name(i: Int) = File(videos[i]).name
+        val players = Players()
+        var encodes = 0
+        val discarded = mutableListOf<File>()
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.create()
+            val activity = controller.get()
+            // Robolectric has no codec: an empty file stands for the clip, and a player that decodes nothing plays it.
+            val compare = ViewModelProvider(
+                activity.viewModelStore,
+                viewModelFactory {
+                    initializer {
+                        CompressViewModel(
+                            app,
+                            encodesHlg = { true },
+                            videoPreview = { _, _, _, out ->
+                                encodes++
+                                VideoPreview.Ready(out, 0, 1_000, 1920, 1080, 30.0, true)
+                            },
+                            videoPreviewFile = { File(folder.root, "clip$encodes.mp4") },
+                            discard = { discarded += it },
+                        )
+                    }
+                },
+            ).get("storage", CompressViewModel::class.java)
+            controller.start().resume().visible()
+            val model = activity.model
+            activity.setContent { AnteaterTheme { CompositionLocalProvider(LocalPlayerFactory provides players.factory) { App(model) } } }
+            await("home ready") { !model.state.value.loading }
+            model.openStorage(StorageTab.VIDEOS)
+            await("the videos") { compose.onAllNodesWithTag(name(0)).fetchSemanticsNodes().isNotEmpty() }
+            for (i in 0..2) compose.onNodeWithTag(name(i)).performClick()
+            await("selected") { compose.onAllNodesWithText("Compress 2 of 3").fetchSemanticsNodes().isNotEmpty() }
+            button("Compress 2 of 3").performClick()
+            await("the preview") { compose.onAllNodesWithContentDescription("Pause video").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("1 video is left as it is").assertExists()
+            compose.onNodeWithText("HDR10", substring = true).assertExists()
+            compose.onNodeWithContentDescription("Pause video").performScrollTo().performClick()
+            val made = players.made.size
+            // The preview's two: those of Storage's tiles went with the grid.
+            val playing = players.made.filterNot { it.released }
+            assertEquals(2, playing.size)
+
+            for ((width, height) in listOf(750 to 832, 832 to 750, 411 to 960)) {
+                changeSize(controller, width, height)
+                assertSame("activity must not recreate at $width x $height", activity, controller.get())
+                compose.onNodeWithContentDescription("Play video").assertExists()
+                assertEquals("no new players at $width x $height", made, players.made.size)
+                assertTrue(playing.none { it.released })
+                assertEquals(1, encodes)
+                assertEquals("the clip stays", emptyList<File>(), discarded.filter { it.extension == "mp4" })
+                button("Compress 2 of 3").assertIsDisplayed()
+            }
+
+            button("Compress 2 of 3").performTouchInput { doubleClick() }
+            await("back on Storage") { model.state.value.screen == Screen.Storage }
+            assertEquals(1, compare.batches.state.value.size)
         }
     }
 }

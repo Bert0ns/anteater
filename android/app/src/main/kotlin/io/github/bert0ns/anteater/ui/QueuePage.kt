@@ -12,6 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +21,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -34,6 +39,9 @@ import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.ScanProgress
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun CompressionsPage(model: CompressViewModel, progress: ScanProgress?, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -41,6 +49,8 @@ fun CompressionsPage(model: CompressViewModel, progress: ScanProgress?, onBack: 
     val batches by model.batches.state.collectAsStateWithLifecycle()
     // For the retention the results name.
     LaunchedEffect(Unit) { model.refresh() }
+    // Said here, so no other page says it again.
+    LaunchedEffect(state.stayedUntold) { if (state.stayedUntold > 0) model.stayedTold() }
     CompressionsContent(
         batches,
         state,
@@ -54,9 +64,23 @@ fun CompressionsPage(model: CompressViewModel, progress: ScanProgress?, onBack: 
 
 @Composable
 fun CompressionsContent(batches: List<Batch>, state: CompressState, progress: ScanProgress?, actions: BatchActions, onUndo: (BatchResult) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    // The cards under one that leaves move up: a second tap, on "Done" or "Restore originals", must not reach them (§8).
+    val ids = batches.map { it.id }
+    var shown by remember { mutableStateOf(ids) }
+    var settling by remember { mutableStateOf(false) }
+    LaunchedEffect(ids) {
+        if (!ids.containsAll(shown)) settling = true
+        shown = ids
+    }
+    LaunchedEffect(settling) {
+        if (settling) {
+            delay(PAGE_SETTLE_MILLIS)
+            settling = false
+        }
+    }
     Column(modifier.fillMaxSize()) {
         PageTitle(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), stringResource(R.string.queue_title), onBack)
-        Column(Modifier.verticalScroll(rememberScrollState()).readableWidth().padding(horizontal = Spacing.margin, vertical = Spacing.card), verticalArrangement = Arrangement.spacedBy(Spacing.card)) {
+        Column(Modifier.ignoringTaps(settling).verticalScroll(rememberScrollState()).readableWidth().padding(horizontal = Spacing.margin, vertical = Spacing.card), verticalArrangement = Arrangement.spacedBy(Spacing.card)) {
             if (state.stayedInTrash > 0) {
                 Text(pluralStringResource(R.plurals.compress_undo_stayed, state.stayedInTrash, state.stayedInTrash), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
             }
@@ -68,7 +92,8 @@ fun CompressionsContent(batches: List<Batch>, state: CompressState, progress: Sc
                     for (batch in batches) key(batch.id) { BatchCard(batch, state, progress, actions, onUndo) }
                 }
             }
-            if (batches.any { it.state !is BatchState.Finished }) {
+            // Only a compression that runs, or waits its turn, can be paused.
+            if (batches.any { it.state !is BatchState.Finished && it.state !is BatchState.Scheduled }) {
                 Text(stringResource(R.string.compress_screen_pause_hint), style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.muted)
             }
         }
@@ -98,5 +123,20 @@ private fun BatchCard(batch: Batch, state: CompressState, progress: ScanProgress
                 }
             }
         }
+    }
+}
+
+/**
+ * Originals an Undo left in the trash, told once wherever the user is: the batch is gone, so Storage has no row that leads
+ * to it. The queue page says it itself.
+ */
+@Composable
+fun StayedInTrashNotice(model: CompressViewModel, queueOpen: Boolean, snackbar: SnackbarHostState) {
+    val count by remember(model) { model.state.map { it.stayedUntold }.distinctUntilChanged() }.collectAsStateWithLifecycle(0)
+    val message = if (count > 0) pluralStringResource(R.plurals.compress_undo_stayed, count, count) else null
+    LaunchedEffect(count, queueOpen) {
+        if (message == null || queueOpen) return@LaunchedEffect
+        snackbar.showSnackbar(message, withDismissAction = true, duration = SnackbarDuration.Long)
+        model.stayedTold()
     }
 }

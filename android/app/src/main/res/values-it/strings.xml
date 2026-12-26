@@ -1345,6 +1345,28 @@
         <item quantity="many">%d non diventerebbero più piccole</item>
         <item quantity="other">%d non diventerebbero più piccole</item>
     </plurals>
+    <plurals name="compare_stay_in_queue">
+        <item quantity="one">%d già in coda per la compressione</item>
+        <item quantity="many">%d già in coda per la compressione</item>
+        <item quantity="other">%d già in coda per la compressione</item>
+    </plurals>
+    <plurals name="compare_stay_unread">
+        <item quantity="one">%d che nessuna scansione ha ancora controllato</item>
+        <item quantity="many">%d che nessuna scansione ha ancora controllato</item>
+        <item quantity="other">%d che nessuna scansione ha ancora controllato</item>
+    </plurals>
+    <plurals name="compare_stay_unsupported">
+        <item quantity="one">%d di un tipo che non si può comprimere in sicurezza</item>
+        <item quantity="many">%d di un tipo che non si può comprimere in sicurezza</item>
+        <item quantity="other">%d di un tipo che non si può comprimere in sicurezza</item>
+    </plurals>
+    <plurals name="compare_photos_smallest">
+        <item quantity="one">Con \"%2$s\" ne verrebbe compressa %1$d.</item>
+        <item quantity="many">Con \"%2$s\" ne verrebbero compresse %1$d.</item>
+        <item quantity="other">Con \"%2$s\" ne verrebbero compresse %1$d.</item>
+    </plurals>
+    <string name="compare_list_failed">Impossibile leggere i file.</string>
+    <string name="compare_retry">Riprova</string>
     <string name="queue_title">Compressioni</string>
     <string name="queue_empty">Nessuna compressione.</string>
     <string name="queue_allow_background">Consenti in background</string>

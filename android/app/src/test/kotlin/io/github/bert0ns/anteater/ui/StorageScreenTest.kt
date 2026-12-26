@@ -79,7 +79,7 @@ class StorageScreenTest {
     }
 
     @Test
-    fun `compress takes only the selected files that can get smaller, and says how many and how much that saves`() {
+    fun `compress hands over the whole selection, and says how many can get smaller and how much that saves`() {
         val page = show()
 
         tile("large.jpg").performClick()
@@ -88,7 +88,8 @@ class StorageScreenTest {
         compose.onNodeWithText("saves about 6.0\u00A0MB").assertExists()
         compose.onNodeWithText("10\u00A0MB").assertExists() // the trash button's: everything selected
         compose.onNodeWithText("Compress 1 of 2").performClick()
-        assertEquals(StorageTab.PHOTOS to setOf("/sdcard/DCIM/large.jpg"), page.compressed)
+        // The compare page says why the other stays.
+        assertEquals(StorageTab.PHOTOS to setOf("/sdcard/DCIM/large.jpg", "/sdcard/DCIM/small.jpg"), page.compressed)
         assertNull(page.applied)
     }
 
