@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -157,7 +158,8 @@ fun StorageScreen(
 ) {
     val haptics = LocalHapticFeedback.current
     val openFold = isOpenFold()
-    val short = !openFold && LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_DP
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val short = !openFold && windowHeight < SHORT_WINDOW_DP.dp
     val tab = state.tab
     val selecting = state.selected.isNotEmpty()
     val shown = state.shown
