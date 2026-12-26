@@ -1,9 +1,9 @@
 package io.github.bert0ns.anteater.ui.gallery
 
-import android.os.Build
 import android.content.Context
 import android.database.SQLException
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
