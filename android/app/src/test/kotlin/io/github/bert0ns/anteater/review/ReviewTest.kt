@@ -22,6 +22,7 @@ import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.Swap
 import io.github.bert0ns.anteater.trash.Trash
+import io.github.bert0ns.anteater.trash.TrashedImage
 import io.github.bert0ns.anteater.trash.copyFileFor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -38,10 +39,13 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.FileTime
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.util.Properties
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
@@ -1050,6 +1054,8 @@ class ReviewTest {
 
         override suspend fun restore(images: List<MediaRef>) = real.restore(images).also { pause() }
 
+        override suspend fun restoreItems(items: List<TrashedImage>) = real.restoreItems(items).also { pause() }
+
         private suspend fun pause() {
             started.complete(Unit)
             gate.await()
@@ -1112,6 +1118,36 @@ class ReviewTest {
         cancelledAfterMoving { undo(decision) }
 
         assertEquals(ReviewState.UNREVIEWED, runBlocking { index.reviewState(image.path) })
+    }
+
+    /** Trashes "a.jpg", then a file equal to it in path, size and date, one decision each. */
+    private suspend fun Review.trashEqualFiles(): List<Decision> {
+        val ref = image("a.jpg", blurry(0.9f))
+        val first = apply(listOf(ref), emptyList())
+        val twin = File(volume, "a.jpg").apply { writeText("a.jpg") }
+        Files.setLastModifiedTime(twin.toPath(), FileTime.from(ref.mtimeNs, TimeUnit.NANOSECONDS))
+        assertEquals(ref, twin.toMediaRef())
+        index.record(ref)
+        return listOf(first, apply(listOf(ref), emptyList()))
+    }
+
+    @Test
+    fun `undo restores the item its own decision made, not an equal file trashed before`() = test {
+        val (first, second) = trashEqualFiles()
+
+        undo(second)
+
+        assertTrue(first.items.single().file.isFile)
+        assertFalse(second.items.single().file.exists())
+    }
+
+    @Test
+    fun `undo of two equal files counts the one that cannot come back`() = test {
+        val (first, second) = trashEqualFiles()
+
+        val stayed = undo(second.copy(trashed = first.trashed + second.trashed, items = first.items + second.items))
+
+        assertEquals(first.trashed, stayed)
     }
 
     @Test

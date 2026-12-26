@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
@@ -24,8 +25,11 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.review.PAGE_SIZE
+import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.sources.FakeFavoriteMedia
+import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
 import kotlinx.coroutines.runBlocking
@@ -82,7 +86,8 @@ class FoldMainActivityTest {
         val refs = (0 until count).map { i ->
             val file = File(dir, "IMG_202610%02d_120000.jpg".format(i + 1))
             file.writeBytes(ByteArray(1024) { i.toByte() })
-            MediaRef(file.absolutePath, 2_000_000L + i * 1000L, 1_700_000_000_000L + i * 60_000L)
+            // What the file is, or the trash would leave it as changed since the scan.
+            file.toMediaRef()
         }
         runBlocking {
             app.index.recordAll(refs)
@@ -214,6 +219,41 @@ class FoldMainActivityTest {
                 val scroll = compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().mapNotNull { it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) }
                 assertTrue("the grid keeps its place at $width x $height", scroll.any { it.value() > 0f })
             }
+        }
+    }
+
+    @Test
+    fun `the end of a category and its Undo survive the Fold opening, turning and closing`() {
+        val refs = seedBlurry(4)
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val activity = controller.get()
+            // A real trash over the folder of the photos, so the Undo moves files.
+            ReviewViewModel::class.java.getDeclaredField("review").apply { isAccessible = true }
+                .set(activity.model, Review(app.index, AppTrash({ listOf(folder.root) })))
+            await("home categories") { compose.onAllNodesWithText("Blurry").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Blurry").performClick()
+            await("review page") { compose.onAllNodesWithText("Trash 4, keep 0").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Trash 4, keep 0").performClick()
+            // Blurry is the only category with something, so this is the end of the photos too.
+            val title = "You're done with the photos"
+            val undo = "Undo Blurry, 4 photos"
+            await("end of the category") { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(refs.none { File(it.path).exists() })
+
+            for ((width, height) in listOf(750 to 832, 832 to 750, 411 to 960, 960 to 411, 750 to 832)) {
+                changeSize(controller, width, height)
+                assertSame("activity must not recreate at $width x $height", activity, controller.get())
+                compose.onNodeWithText(title).assertIsDisplayed()
+                compose.onNodeWithText(undo).performScrollTo().assertIsDisplayed()
+            }
+
+            compose.mainClock.advanceTimeBy(600)
+            compose.onNodeWithText(undo).performClick()
+            await("page back") { compose.onAllNodesWithText("Trash 4, keep 0").fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(refs.all { File(it.path).exists() })
+            changeSize(controller, 411, 960)
+            compose.onNodeWithText("Trash 4, keep 0").assertIsDisplayed()
         }
     }
 

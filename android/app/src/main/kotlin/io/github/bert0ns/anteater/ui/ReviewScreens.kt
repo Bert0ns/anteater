@@ -97,6 +97,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -117,6 +118,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.bert0ns.anteater.R
@@ -416,6 +418,12 @@ fun CategoryScreen(
     onReviewOrder: (ReviewOrder) -> Unit = {},
     /** Takes the marks off the photos of a group. */
     onKeepAll: (Set<String>) -> Unit = {},
+    /** The end of the category, shown in place of the grid once nothing is left (CategoryEndPage.kt). */
+    end: CategoryEnd? = null,
+    onUndoCategory: () -> Unit = {},
+    onNext: (Category) -> Unit = {},
+    onLeave: (CleanTab) -> Unit = {},
+    onReviewAgain: () -> Unit = {},
 ) {
     val videos = mediaType == MediaType.VIDEO
     // Files have no picture: rows and a full size view as in "Largest files".
@@ -444,6 +452,11 @@ fun CategoryScreen(
         delay(PAGE_SETTLE_MILLIS)
         settledTurn = pageTurn
     }
+    // One for the headers of the grid and of the end page, so the title takes focus when one gives way to the other.
+    val focusedTurn = remember { mutableIntStateOf(pageTurn) }
+    // The height of the buttons under the grid, which the end page leaves empty.
+    val density = LocalDensity.current
+    var actionsHeight by remember { mutableStateOf(0.dp) }
     // The button with its counts, the 30 day trash and the Undo snackbar are the confirmation (D6). Only a favourite asks first.
     val apply = {
         haptics.performHapticFeedback((if (toTrash.isEmpty()) Haptic.KEEP else Haptic.TRASH).type)
@@ -505,6 +518,7 @@ fun CategoryScreen(
                 // A file category is already largest first, and a file has no capture date to group by.
                 if (!files && category != null) ReviewOrderMenu(reviewOrder, ReviewOrder.optionsFor(category), onSelect = onReviewOrder)
             },
+            focusedTurn = focusedTurn,
         )
     }
     val hintText: @Composable (Modifier) -> Unit = { textModifier ->
@@ -530,6 +544,7 @@ fun CategoryScreen(
                     },
                     PageAction(stringResource(R.string.skip), ActionStyle.OTHER, onClick = skip),
                 ),
+                Modifier.onSizeChanged { actionsHeight = with(density) { it.height.toDp() } },
             )
         }
     }
@@ -633,26 +648,49 @@ fun CategoryScreen(
     }
 
     val detailWidth = LocalDetailTargetWidth.current
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        // A phone on its side is too low for a header over the grid: what is around the grid goes beside it.
-        if (maxWidth >= 600.dp && maxHeight < 480.dp) {
-            val gridWidth = maxWidth - SIDE_WIDTH
-            Row {
-                Column(Modifier.width(SIDE_WIDTH).fillMaxHeight()) {
-                    header()
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.margin)) {
-                        if (images.isNotEmpty() && pageNumber == 1) hintText(Modifier)
+    // The open Fold's buttons are in its bar, not under the page.
+    val footerHeight = if (isOpenFold()) 48.dp else max(72.dp, actionsHeight)
+    if (end != null && category != null) {
+        CategoryEndPage(
+            end,
+            category,
+            mediaType,
+            toReview = images.isNotEmpty(),
+            settled,
+            loading,
+            pageTurn,
+            focusedTurn,
+            footerHeight,
+            snackbar,
+            onBack,
+            onUndoCategory,
+            onNext,
+            onLeave,
+            onReviewAgain,
+            modifier,
+        )
+    } else {
+        BoxWithConstraints(modifier.fillMaxSize()) {
+            // A phone on its side is too low for a header over the grid: what is around the grid goes beside it.
+            if (maxWidth >= 600.dp && maxHeight < 480.dp) {
+                val gridWidth = maxWidth - SIDE_WIDTH
+                Row {
+                    Column(Modifier.width(SIDE_WIDTH).fillMaxHeight()) {
+                        header()
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.margin)) {
+                            if (images.isNotEmpty() && pageNumber == 1) hintText(Modifier)
+                        }
+                        actions()
                     }
+                    Column(Modifier.weight(1f).fillMaxHeight()) { content(gridWidth, SIDE_MIN_TILE, false) }
+                }
+            } else {
+                val gridWidth = if (detailWidth != Dp.Unspecified) detailWidth else maxWidth
+                Column {
+                    header()
+                    content(gridWidth, MIN_TILE, true)
                     actions()
                 }
-                Column(Modifier.weight(1f).fillMaxHeight()) { content(gridWidth, SIDE_MIN_TILE, false) }
-            }
-        } else {
-            val gridWidth = if (detailWidth != Dp.Unspecified) detailWidth else maxWidth
-            Column {
-                header()
-                content(gridWidth, MIN_TILE, true)
-                actions()
             }
         }
     }

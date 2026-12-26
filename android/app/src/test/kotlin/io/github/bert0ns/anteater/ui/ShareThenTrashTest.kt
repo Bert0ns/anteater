@@ -145,6 +145,25 @@ class ShareThenTrashTest {
     }
 
     @Test
+    fun `a file trashed after a share comes back with the Undo of the category`() {
+        val shared = photo("a.jpg")
+        val other = photo("b.jpg", 0.8f)
+        val model = model()
+        openBlurry(model, 2)
+        leaveAndReturn(model, arm(model, shared))
+        settle(model) { it.lastDecision != null }
+        model.applyPage(model.state.value.marked, emptySet())
+        settle(model) { it.end != null }
+        assertEquals(2, model.state.value.end!!.trashed.size)
+
+        model.undoCategory(model.state.value.pageTurn)
+        settle(model) { it.end == null }
+
+        assertTrue(File(shared.path).exists())
+        assertTrue(File(other.path).exists())
+    }
+
+    @Test
     fun `a shared file goes to the trash once an app was picked and the user is back, and Undo puts it back`() {
         val shared = photo("a.jpg")
         val other = photo("b.jpg", 0.8f)

@@ -31,10 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,12 +79,13 @@ internal fun ReviewHeader(
     onInfo: (() -> Unit)?,
     sortMenu: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    /** The last page turn the title took focus for. A screen with more than one header shares it between them. */
+    focusedTurn: MutableIntState = remember { mutableIntStateOf(pageTurn) },
 ) {
     val focus = remember { FocusRequester() }
-    var turn by remember { mutableIntStateOf(pageTurn) }
     LaunchedEffect(pageTurn) {
-        if (pageTurn != turn && title != null) focus.requestFocus()
-        turn = pageTurn
+        if (pageTurn != focusedTurn.intValue && title != null) focus.requestFocus()
+        focusedTurn.intValue = pageTurn
     }
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

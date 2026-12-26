@@ -1317,7 +1317,7 @@ private fun formatDayTitle(context: Context, date: LocalDate, today: LocalDate, 
     else -> formatDayMonth(date, today, locale)
 }
 
-private fun formatDayMonth(date: LocalDate, today: LocalDate, locale: Locale): String {
+internal fun formatDayMonth(date: LocalDate, today: LocalDate, locale: Locale): String {
     val skeleton = if (date.year == today.year) "dMMMM" else "dMMMMy"
     val pattern = DateFormat.getBestDateTimePattern(locale, skeleton) ?: "d MMMM"
     return date.format(DateTimeFormatter.ofPattern(pattern, locale))
@@ -1330,7 +1330,7 @@ private fun formatTrashedOn(context: Context, date: LocalDate, today: LocalDate,
 }
 
 /** Undo arrow icon from the redesign specification. */
-private val UndoIcon: ImageVector = ImageVector.Builder("Undo", 24.dp, 24.dp, 24f, 24f).apply {
+internal val UndoIcon: ImageVector = ImageVector.Builder("Undo", 24.dp, 24.dp, 24f, 24f).apply {
     path(fill = SolidColor(Color.Black)) {
         moveTo(12.5f, 8f)
         curveTo(9.85f, 8f, 7.45f, 8.99f, 5.6f, 10.6f)

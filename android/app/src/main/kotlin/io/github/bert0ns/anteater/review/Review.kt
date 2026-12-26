@@ -595,7 +595,8 @@ class Review(
      * their path is taken.
      */
     suspend fun undo(decision: Decision): List<MediaRef> = withContext(NonCancellable) {
-        val restored = trash.restore(decision.trashed)
+        // By item, not by path: an equal file trashed at another time stays where it is.
+        val restored = trash.restoreItems(decision.items).map { it.item.original }
         restored.forEach {
             index.record(it)
             val before = decision.previous[it.path]
@@ -605,7 +606,8 @@ class Review(
             val before = decision.previous[it.path] ?: PreviousReview(ReviewState.UNREVIEWED, emptySet(), emptySet())
             index.restoreReviewState(it.path, before.state, before.kept, before.detectors)
         }
-        decision.trashed - restored.toSet()
+        // One for one: of two equal files, one can come back and the other stay.
+        decision.trashed.toMutableList().also { stayed -> restored.forEach(stayed::remove) }
     }
 
     /**

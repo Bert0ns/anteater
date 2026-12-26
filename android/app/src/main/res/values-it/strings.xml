@@ -1164,4 +1164,75 @@
     <string name="fold_pane_list">Elenco</string>
     <string name="fold_pane_detail">Dettagli</string>
     <string name="fold_pane_bar">Navigazione</string>
+
+    <!-- The page at the end of a category (docs/design.md, section 8). -->
+    <string name="end_title">Hai finito con %1$s</string>
+    <string name="end_title_photos">Hai finito con le foto</string>
+    <string name="end_title_videos">Hai finito con i video</string>
+    <string name="end_title_audio">Hai finito con gli audio</string>
+    <string name="end_title_files">Hai finito con i file</string>
+    <string name="end_nothing">Niente è finito nel cestino.</string>
+    <string name="end_skipped_photos">Quelle saltate tornano quando riapri questa categoria.</string>
+    <string name="end_skipped_other">Quelli saltati tornano quando riapri questa categoria.</string>
+    <string name="end_undo_type">Annulla %1$s, %2$s</string>
+    <string name="end_next">Prossima</string>
+    <string name="end_go">Vai a %1$s</string>
+    <string name="end_back">Torna a Pulisci</string>
+    <string name="end_review_again">Rivedi la categoria</string>
+    <string name="end_other_photos">Passa alle foto, %1$s</string>
+    <string name="end_other_videos">Passa ai video, %1$s</string>
+    <string name="end_other_audio">Passa agli audio, %1$s</string>
+    <string name="end_other_files">Passa ai file, %1$s</string>
+    <string name="end_until">Tutto resta nel cestino fino al %1$s</string>
+    <string name="end_until_vowel">Tutto resta nel cestino fino all\'%1$s</string>
+    <plurals name="end_trashed_photos">
+        <item quantity="one">nel cestino, con %d foto.</item>
+        <item quantity="other">nel cestino, con %d foto.</item>
+        <item quantity="many">nel cestino, con %d di foto.</item>
+    </plurals>
+    <plurals name="end_trashed_videos">
+        <item quantity="one">nel cestino, con %d video.</item>
+        <item quantity="other">nel cestino, con %d video.</item>
+        <item quantity="many">nel cestino, con %d di video.</item>
+    </plurals>
+    <plurals name="end_trashed_audio">
+        <item quantity="one">nel cestino, con %d audio.</item>
+        <item quantity="other">nel cestino, con %d audio.</item>
+        <item quantity="many">nel cestino, con %d di audio.</item>
+    </plurals>
+    <plurals name="end_trashed_files">
+        <item quantity="one">nel cestino, con %d file.</item>
+        <item quantity="other">nel cestino, con %d file.</item>
+        <item quantity="many">nel cestino, con %d di file.</item>
+    </plurals>
+    <plurals name="end_kept_photos">
+        <item quantity="one">Ne hai tenuta %d.</item>
+        <item quantity="other">Ne hai tenute %d.</item>
+        <item quantity="many">Ne hai tenute %d.</item>
+    </plurals>
+    <plurals name="end_kept_other">
+        <item quantity="one">Ne hai tenuto %d.</item>
+        <item quantity="other">Ne hai tenuti %d.</item>
+        <item quantity="many">Ne hai tenuti %d.</item>
+    </plurals>
+    <plurals name="end_undo_photos">
+        <item quantity="one">Annulla e rimetti %d foto</item>
+        <item quantity="other">Annulla e rimetti le %d foto</item>
+        <item quantity="many">Annulla e rimetti %d di foto</item>
+    </plurals>
+    <plurals name="end_undo_videos">
+        <item quantity="one">Annulla e rimetti %d video</item>
+        <item quantity="other">Annulla e rimetti %d video</item>
+        <item quantity="many">Annulla e rimetti %d di video</item>
+    </plurals>
+    <plurals name="end_undo_audio">
+        <item quantity="one">Annulla e rimetti %d audio</item>
+        <item quantity="other">Annulla e rimetti %d audio</item>
+        <item quantity="many">Annulla e rimetti %d di audio</item>
+    </plurals>
+    <plurals name="end_undo_files">
+        <item quantity="one">Annulla e rimetti %d file</item>
+        <item quantity="other">Annulla e rimetti %d file</item>
+        <item quantity="many">Annulla e rimetti %d di file</item>
+    </plurals>
 </resources>
