@@ -305,7 +305,7 @@ internal val LocalQueueCards = staticCompositionLocalOf { false }
 private fun Modifier.panel() = if (LocalQueueCards.current) fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp) else readableWidth().padding(16.dp)
 
 @Composable
-private fun wideButton(): Modifier = if (LocalQueueCards.current) Modifier else Modifier.fillMaxWidth()
+private fun Modifier.wideOnPage() = if (LocalQueueCards.current) this else fillMaxWidth()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -331,7 +331,7 @@ internal fun QueuedPanel(batch: BatchState.Queued, onPause: () -> Unit, modifier
         OutlinedButton({
             haptics.performHapticFeedback(Haptic.TICK.type)
             onPause()
-        }, wideButton()) { Text(stringResource(R.string.compress_pause)) }
+        }, Modifier.wideOnPage()) { Text(stringResource(R.string.compress_pause)) }
     }
 }
 
@@ -886,7 +886,7 @@ internal fun BatchProgress(batch: BatchState, progress: ScanProgress?, onPause: 
         OutlinedButton({
             haptics.performHapticFeedback(Haptic.KEEP.type)
             onPause()
-        }, wideButton()) { Text(stringResource(R.string.compress_pause)) }
+        }, Modifier.wideOnPage()) { Text(stringResource(R.string.compress_pause)) }
     }
 }
 
