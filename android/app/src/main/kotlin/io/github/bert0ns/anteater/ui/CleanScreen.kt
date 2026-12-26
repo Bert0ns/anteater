@@ -183,6 +183,7 @@ fun CleanScreen(
             onOpenOrganizeDownloads = onOpenOrganizeDownloads,
             onTogglePanelFolded = onTogglePanelFolded,
             categoryDetail = categoryDetail,
+            snackbar = snackbar,
             listState = listState,
             modifier = modifier,
         )
@@ -985,6 +986,7 @@ private fun CleanFoldContent(
     onOpenOrganizeDownloads: (() -> Unit)?,
     onTogglePanelFolded: () -> Unit,
     categoryDetail: @Composable () -> Unit,
+    snackbar: SnackbarHostState?,
     listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
@@ -1388,7 +1390,7 @@ private fun CleanFoldContent(
         when {
             unscannedVideos -> {
                 FoldPageActions(emptyList())
-                Box(Modifier.fillMaxSize(), Alignment.Center) {
+                SnackbarBox(snackbar) {
                     VideosUnscannedState(
                         compressing = compressing || progress != null,
                         onScanVideos = onScanVideos,
@@ -1401,7 +1403,7 @@ private fun CleanFoldContent(
             }
             else -> {
                 FoldPageActions(emptyList())
-                Box(Modifier.fillMaxSize(), Alignment.Center) {
+                SnackbarBox(snackbar) {
                     CleanAllDoneState(
                         tab = tab,
                         known = known,
@@ -1415,5 +1417,14 @@ private fun CleanFoldContent(
                 }
             }
         }
+    }
+}
+
+/** [content] in the middle of an empty detail, with the snackbar below it: an Undo must not wait for a review page. */
+@Composable
+private fun SnackbarBox(snackbar: SnackbarHostState?, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize(), Alignment.Center) {
+        content()
+        if (snackbar != null) AppSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 }

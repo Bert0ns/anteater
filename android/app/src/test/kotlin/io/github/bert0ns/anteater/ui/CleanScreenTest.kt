@@ -1,5 +1,7 @@
 package io.github.bert0ns.anteater.ui
 
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +26,9 @@ import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.VideoItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +46,7 @@ class CleanScreenTest {
     private var state by mutableStateOf(ReviewState(cleanLoaded = true))
     private var progress by mutableStateOf<ScanProgress?>(null)
     private val opened = mutableListOf<String>()
+    private val snackbar = SnackbarHostState()
 
     private fun show(initial: ReviewState, openFold: Boolean = false, compressing: Boolean = false) {
         state = initial
@@ -65,6 +71,7 @@ class CleanScreenTest {
                     onChangeDaily = { _, _ -> },
                     onOpenTrash = { opened += "trash" },
                     onTogglePanelFolded = {},
+                    snackbar = snackbar,
                     onOpenLargestVideos = { opened += "videos" },
                     onOpenLargestAudio = { opened += "audio" },
                     onOpenLargestFiles = { opened += "files" },
@@ -266,5 +273,17 @@ class CleanScreenTest {
 
         state = state.copy(cleanTab = CleanTab.PHOTOS)
         compose.onNodeWithContentDescription("Exact copies, ", substring = true).assertIsNotDisplayed()
+    }
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `the open Fold shows a snackbar on a tab with no category to open`() {
+        show(ReviewState(cleanLoaded = true, cleanTab = CleanTab.FILES, filesIndexed = true), openFold = true)
+        compose.runOnUiThread { CoroutineScope(Dispatchers.Main).launch { snackbar.showSnackbar("1 photo in the trash", "Undo", duration = SnackbarDuration.Indefinite) } }
+
+        compose.onNodeWithText("Undo").assertIsDisplayed()
+
+        state = state.copy(cleanTab = CleanTab.VIDEOS)
+        compose.onNodeWithText("Scan videos").assertIsDisplayed()
+        compose.onNodeWithText("Undo").assertIsDisplayed()
     }
 }
