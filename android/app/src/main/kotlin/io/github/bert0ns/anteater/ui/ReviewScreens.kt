@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -63,10 +62,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -129,7 +126,6 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
-import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
 import io.github.bert0ns.anteater.review.ReviewOrder
@@ -170,41 +166,6 @@ fun categoryName(category: Category, mediaType: MediaType = MediaType.IMAGE): St
         Category.INSTALLED_APK -> R.string.category_installed_apk
     },
 )
-
-@Composable
-fun CategoryList(categories: List<CategorySummary>, freeableBytes: Long, onOpen: (Category) -> Unit, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxSize()) {
-        if (freeableBytes > 0) {
-            item {
-                Text(
-                    stringResource(R.string.freeable_total, Formatter.formatShortFileSize(LocalContext.current, freeableBytes)),
-                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        }
-        items(categories, key = { it.category }) { summary ->
-            val canOpen = summary.hasDetector && summary.count > 0
-            ListItem(
-                headlineContent = { Text(categoryName(summary.category)) },
-                supportingContent = {
-                    Text(
-                        if (!summary.hasDetector) {
-                            stringResource(R.string.category_coming_soon)
-                        } else {
-                            // The header says once what the numbers are: images to review and the space they can free.
-                            val count = pluralStringResource(R.plurals.category_images, summary.count, summary.count)
-                            if (summary.count == 0) count else stringResource(R.string.scan_joined, count, Formatter.formatShortFileSize(LocalContext.current, summary.bytes))
-                        },
-                    )
-                },
-                // Greyed out like a disabled button: there is nothing to open.
-                modifier = Modifier.clickable(enabled = canOpen) { onOpen(summary.category) }.alpha(if (canOpen) 1f else 0.5f),
-            )
-            HorizontalDivider()
-        }
-    }
-}
 
 /** The control of the category screen's top bar: one menu with the review order to choose. */
 @Composable
@@ -539,6 +500,7 @@ fun CategoryScreen(
             },
             focusedTurn = focusedTurn,
             showBack = showBack,
+            focusKey = Triple(category, mediaType, pageTurn),
         )
     }
     val hintText: @Composable (Modifier) -> Unit = { textModifier ->
@@ -562,7 +524,7 @@ fun CategoryScreen(
                             if (favorites > 0) askFavorites = true else apply()
                         }
                     },
-                    PageAction(stringResource(R.string.skip), ActionStyle.OTHER, onClick = skip),
+                    PageAction(stringResource(R.string.skip), ActionStyle.OTHER, enabled = !loading, onClick = skip),
                 ),
                 Modifier.onSizeChanged { actionsHeight = with(density) { it.height.toDp() } },
             )

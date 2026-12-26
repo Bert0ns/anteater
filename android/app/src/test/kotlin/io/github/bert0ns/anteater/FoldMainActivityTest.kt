@@ -200,12 +200,19 @@ class FoldMainActivityTest {
             assertSame("activity must not recreate on close", activity, controller.get())
             compose.onNodeWithTag("fullSize").assertIsDisplayed()
 
-            // Close full size viewer: page, mark and scrolled position are still there.
+            // Close full size viewer: page, mark and scrolled position are still there, and no Fold panel on closed screen.
             compose.onAllNodesWithContentDescription("Close")[0].performClick()
             await("full size closed") { compose.onAllNodesWithTag("fullSize").fetchSemanticsNodes().isEmpty() }
+            assertEquals(0, compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().size)
             compose.onNodeWithText("Trash 35, keep 1").assertIsDisplayed()
             val scrollAfter = compose.onAllNodes(hasScrollAction())[0].fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
             assertTrue("scroll position should survive unfold/rotate/close ($scrollAfter)", scrollAfter > 0f)
+
+            // Unfold again: foldPanel must appear on screen beside the review page.
+            changeSize(controller, 750, 832)
+            await("foldPanel on unfold") { compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("foldPanel").assertIsDisplayed()
+            compose.onNodeWithText("Trash 35, keep 1").assertIsDisplayed()
         }
     }
 

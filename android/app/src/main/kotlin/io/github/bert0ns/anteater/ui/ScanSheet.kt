@@ -248,7 +248,7 @@ internal fun ScanSheet(
                     onDismiss()
                 })
                 Text(
-                    stringResource(R.string.scan_running_hint),
+                    stringResource(if (progress.kind == ScanKind.VIDEOS) R.string.scan_running_hint_videos else R.string.scan_running_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.muted,
                 )

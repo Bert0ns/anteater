@@ -134,6 +134,7 @@ internal fun CategoryEndPage(
                 sortMenu = {},
                 focusedTurn = focusedTurn,
                 showBack = !openFold,
+                focusKey = Triple(category, mediaType, pageTurn),
             )
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val viewport = maxHeight

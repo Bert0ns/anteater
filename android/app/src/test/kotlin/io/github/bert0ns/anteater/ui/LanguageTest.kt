@@ -50,13 +50,20 @@ class LanguageTest {
     @Test
     @Config(qualifiers = "it")
     fun `the home screen speaks Italian, with the plural forms`() {
+        val state = ReviewState(
+            cleanLoaded = true,
+            categories = listOf(CategorySummary(Category.BLURRY, 1, bytes = 1_000_000), CategorySummary(Category.DOCUMENT, 3, bytes = 3_000_000)),
+            freeableBytes = 4_000_000,
+        )
         compose.setContent {
-            CategoryList(listOf(CategorySummary(Category.BLURRY, 1, bytes = 1_000_000), CategorySummary(Category.DOCUMENT, 3, bytes = 3_000_000)), 0, {})
+            AnteaterTheme {
+                CleanScreen(state, null, null, false, emptyList(), null, false, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, { _, _ -> }, {}, {})
+            }
         }
 
         compose.onNodeWithText("Sfocate").assertExists()
-        compose.onNodeWithText("1 immagine · 1,0 MB").assertExists()
-        compose.onNodeWithText("3 immagini · 3,0 MB").assertExists()
+        compose.onNodeWithText("1 foto").assertExists()
+        compose.onNodeWithText("3 foto").assertExists()
         compose.onAllNodesWithText("Blurry").assertCountEquals(0)
     }
 
@@ -79,7 +86,20 @@ class LanguageTest {
     fun `forwarded agrees with what it lists, Inoltrate of photos and Inoltrati of videos`() {
         val forwarded = listOf(CategorySummary(Category.FORWARDED, 2, bytes = 2_000_000))
         var photos by mutableStateOf(true)
-        compose.setContent { if (photos) CategoryList(forwarded, 0, {}) else VideosTab(emptyList(), indexed = true, onOpen = {}, categories = forwarded) }
+        compose.setContent {
+            AnteaterTheme {
+                val state = ReviewState(
+                    cleanLoaded = true,
+                    cleanTab = if (photos) CleanTab.PHOTOS else CleanTab.VIDEOS,
+                    videoScanRan = true,
+                    categories = forwarded,
+                    freeableBytes = 2_000_000,
+                    videoCategories = forwarded,
+                    videoFreeableBytes = 2_000_000,
+                )
+                CleanScreen(state, null, null, false, emptyList(), null, false, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, { _, _ -> }, {}, {})
+            }
+        }
 
         compose.onNodeWithText("Inoltrate").assertExists()
         photos = false

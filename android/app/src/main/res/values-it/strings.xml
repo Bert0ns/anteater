@@ -1364,6 +1364,7 @@
     <string name="scan_under_minute">&lt; 1 min</string>
     <string name="scan_short_minutes">%1$d min</string>
     <string name="scan_running_hint">Puoi uscire dall\'app o controllare quello che ha già trovato. I video si scansionano a parte, quando questa finisce.</string>
+    <string name="scan_running_hint_videos">Puoi uscire dall\'app o controllare quello che ha già trovato.</string>
     <string name="scan_daily_off">Disattivata</string>
     <string name="scan_daily_window_short">Tra le ore %1$s e le %2$s</string>
     <string name="scan_daily_window_short_charging">Tra le ore %1$s e le %2$s, durante la ricarica</string>

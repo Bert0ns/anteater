@@ -47,6 +47,7 @@ import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -179,9 +180,8 @@ class MainActivity : ComponentActivity() {
         val name = intent.getStringExtra(EXTRA_DESTINATION) ?: return
         val destination = Destination.entries.find { it.name == name } ?: return
         val screen = model.state.value.screen
-        // The tap only brings the app forward over a review page, whose marks, skips and Undo leaving it would drop, and
-        // over Home when it asks for Clean, which reading Home again would cost its Undo.
-        if (screen is Screen.Category || screen == Screen.Storage || screen == Screen.Home && destination == Destination.Clean) return
+        // A review page keeps its marks, skips and Undo (#723). Storage would lose its selection, and Home read again its Undo.
+        if (screen == Screen.Storage || screen == Screen.Home && destination == Destination.Clean) return
         model.selectDestination(destination)
     }
 
@@ -312,7 +312,7 @@ private fun AppContent(model: ReviewViewModel) {
     val reloads = remember { HomeReloads() }
     LaunchedEffect(progress == null, progress?.step, progress?.kind) {
         val reload = reloads.next(progress?.step, progress?.kind ?: ScanKind.IMAGES)
-        if (reload && (state.screen == Screen.Home || (openFold && state.screen is Screen.Category))) model.refresh(scanning = progress != null)
+        if (reload && (state.screen == Screen.Home || (openFold && state.screen is Screen.Category))) model.refresh()
         if (reload && state.screen == Screen.Storage) model.reloadStorage()
         if (state.screen == Screen.Settings) model.reloadSettings() // at each step: the embeddings change their count
         if (reload && state.screen == Screen.Thresholds) model.reloadThresholds()
@@ -451,6 +451,9 @@ private fun AppContent(model: ReviewViewModel) {
         )
     }
     val heat = rememberHeat(running = progress != null)
+    // The movable content below is made once, so what it reads must be a State: a plain value would stay the first one.
+    val currentOpenFold by rememberUpdatedState(openFold)
+    val currentHeat by rememberUpdatedState(heat)
     // Movable so opening, rotating or closing the Fold keeps the review page's scroll, full-size viewer and dialogs.
     val categoryContent = remember {
         movableContentOf {
@@ -460,9 +463,9 @@ private fun AppContent(model: ReviewViewModel) {
                 state.categoryTotal,
                 state.marked,
                 categoryScreen.category in GROUP_CATEGORIES,
-                model::toggle,
-                model::applyPage,
-                model::skip,
+                { model.toggle(it, categoryScreen) },
+                { toTrash, toKeep -> model.applyPage(toTrash, toKeep, categoryScreen) },
+                { model.skip(it, categoryScreen) },
                 snackbar = snackbar,
                 onExcludeFolder = model::excludeFolder,
                 onFavorite = model::setFavorite,
@@ -476,17 +479,17 @@ private fun AppContent(model: ReviewViewModel) {
                 pageNumber = state.pageNumber,
                 pageCount = state.pageCount,
                 onBack = model::back,
-                onReviewOrder = model::setReviewOrder,
-                onKeepAll = model::keep,
+                onReviewOrder = { model.setReviewOrder(it, categoryScreen) },
+                onKeepAll = { model.keep(it, categoryScreen) },
                 end = state.end,
-                onUndoCategory = { model.undoCategory(state.pageTurn) },
-                onNext = { model.openNext(state.pageTurn, it) },
-                onLeave = model::leaveEnd,
-                onReviewAgain = model::reviewAgain,
-                showBack = !openFold,
+                onUndoCategory = { model.undoCategory(state.pageTurn, categoryScreen) },
+                onNext = { model.openNext(state.pageTurn, it, categoryScreen) },
+                onLeave = { model.leaveEnd(it, categoryScreen) },
+                onReviewAgain = { model.reviewAgain(categoryScreen) },
+                showBack = !currentOpenFold,
                 initialScrollIndex = state.categoryScrollIndex,
-                onScrollChanged = model::saveCategoryScroll,
-                onTouch = model::touchCategory,
+                onScrollChanged = { index -> model.saveCategoryScroll(index, categoryScreen) },
+                onTouch = { model.touchCategory(categoryScreen) },
             )
         }
     }
@@ -495,7 +498,8 @@ private fun AppContent(model: ReviewViewModel) {
         movableContentOf {
             val currentScreen = state.screen
             val isCompressing = batches.busy
-            val isClean = currentScreen == Screen.Home || (openFold && currentScreen is Screen.Category)
+            val foldOpen = currentOpenFold
+            val isClean = currentScreen == Screen.Home || (foldOpen && currentScreen is Screen.Category)
             Scaffold(
                 // Clean, the category screen, Storage and the trash have their own host, above the action bar.
                 snackbarHost = { if (!isClean && currentScreen !is Screen.Category && currentScreen != Screen.Storage && currentScreen !is Screen.Trash) AppSnackbarHost(snackbar) },
@@ -550,12 +554,12 @@ private fun AppContent(model: ReviewViewModel) {
                             isClean -> CleanScreen(
                                 state = state,
                                 progress = progress,
-                                heat = heat,
+                                heat = currentHeat,
                                 compressing = isCompressing,
                                 scheduled = scheduledScan,
                                 daily = dailyScan,
-                                openFold = openFold,
-                                onSelectTab = { model.selectCleanTab(it, openFold = openFold) },
+                                openFold = foldOpen,
+                                onSelectTab = { model.selectCleanTab(it, openFold = foldOpen) },
                                 onOpenCategory = { category, mediaType -> model.open(category, mediaType, touched = true) },
                                 onScanImages = { Indexing.scanNow(context) },
                                 onScanVideos = { Indexing.scanVideos(context) },

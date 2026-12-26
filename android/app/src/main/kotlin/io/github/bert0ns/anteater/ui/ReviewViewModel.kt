@@ -163,8 +163,10 @@ data class ReviewState(
     val categoryScrollIndex: Int = 0,
     /** True once the user touched a category, mark, scroll or action on the open Fold, so closing keeps the review page. */
     val categoryTouched: Boolean = false,
-    /** Row order per tab frozen while a scan is running so rows do not jump under a tap. */
+    /** The order of the rows per tab, kept while Clean stays on screen so no row moves under a tap. */
     val stableCategoryOrder: Map<CleanTab, List<Category>> = emptyMap(),
+    /** True once the first Clean overview read has completed, so cold start does not flash "nothing to clean". */
+    val cleanLoaded: Boolean = false,
     /** Nothing is indexed yet, so the home screen points to "Scan now". */
     val indexEmpty: Boolean = false,
     /** The tab of Clean the home shows, the one used last. */
@@ -179,10 +181,7 @@ data class ReviewState(
     val videosIndexed: Boolean = false,
     /** The videos the video steps have not read yet, which the Videos tab says wait for "Scan videos". */
     val videosWaiting: Int = 0,
-    /**
-     * What the Files tab counts, by kind. Read when the Files tab shows and after a scan or a change on it, never by the
-     * reload of the other tabs, which do not read file rows (#597 decision 8).
-     */
+    /** What the Files tab counts, by kind, an aggregate that never loads file rows (#597 decision 8). Read while that tab shows. */
     val fileSummary: Map<FileKind, FileCount> = emptyMap(),
     /** The categories of the Files tab, read with [fileSummary]. */
     val fileCategories: List<CategorySummary> = emptyList(),
@@ -414,18 +413,49 @@ class ReviewViewModel @JvmOverloads constructor(
     /**
      * A newer refresh replaces an older one that still waits. One that already runs cannot stop inside
      * the ranking: it finishes and its result is dropped, so only the latest read of the index counts.
-     * When [scanning] is true, existing category rows keep their order so nothing jumps under a tap.
+     * The list is on screen, so its rows keep their order and nothing moves under a tap.
      */
-    fun refresh(scanning: Boolean = false) {
+    fun refresh() {
         refreshJob?.cancel()
         refreshJob = load {
             val lastScan = withContext(Dispatchers.IO) { app.lastScan.report }
             it.copy(indexEmpty = photosUnscanned(lastScan), lastScan = lastScan)
-                .withCleanData(scanning = scanning)
+                .withCleanData(keepOrder = true)
         }
     }
 
     private var refreshJob: Job? = null
+    private var panelRefreshJob: Job? = null
+
+    /** How many changes have started. Figures read before one of them are out of date. */
+    private var changeCount = 0
+
+    /**
+     * Reads Clean's totals, rows and trash summary again for the panel of the open Fold, after the change that runs
+     * has put its page on screen. It reads outside the lock of [load], so the next tap does not wait for a big trash,
+     * and starts over when another change started meanwhile.
+     */
+    private fun refreshPanelInBackground() {
+        panelRefreshJob?.cancel()
+        panelRefreshJob = viewModelScope.launch {
+            try {
+                var written = false
+                while (!written) {
+                    val (before, snapshot) = changes.withLock { changeCount to mutableState.value }
+                    val read = snapshot.withSummaries()
+                    val trashed = review.trashed()
+                    changes.withLock {
+                        written = before == changeCount
+                        if (written) mutableState.update { it.withSummariesOf(read).withKeptOrder(previous = it, keep = true).withLiveTrashSummary(trashed) }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not read the figures of Clean", e)
+            }
+        }
+    }
 
     /** The home loads itself when it comes up, which is what granting access does, so only another screen needs this. */
     fun refreshAfterAccessGranted() {
@@ -451,44 +481,58 @@ class ReviewViewModel @JvmOverloads constructor(
         state.opened(target.category, target.mediaType, touched = false)
     }
 
-    /** Marks the active category as touched so closing the Fold keeps the review page instead of returning to the list. */
-    fun touchCategory() = queue { state ->
-        if (state.screen is Screen.Category && !state.categoryTouched) state.copy(categoryTouched = true) else state
+    /**
+     * False for a tap made on a category that is no longer the one open: it waited while another one loaded, and
+     * must not land there. A null [on] is a caller with no category of its own.
+     */
+    private fun ReviewState.isOn(on: Screen.Category?) = on == null || screen == on
+
+    /** Marks the open category as touched, so closing the Fold keeps its review page. */
+    fun touchCategory(on: Screen.Category? = null) = queue { state ->
+        if (!state.isOn(on) || state.screen !is Screen.Category || state.categoryTouched) state else state.copy(categoryTouched = true)
     }
 
-    /** Saves the first visible item index of the active category so switching destinations/categories or folding keeps scroll. */
-    fun saveCategoryScroll(index: Int) = queue { state ->
-        val screen = state.screen as? Screen.Category ?: return@queue state
-        if (state.categoryScrollIndex == index) return@queue state
-        val session = state.categorySessions[screen]?.copy(firstVisibleItemIndex = index)
+    /** Saves the first visible item of the open category, for when the user comes back to it. */
+    fun saveCategoryScroll(index: Int, on: Screen.Category? = null) = queue { state ->
+        val current = state.screen as? Screen.Category ?: return@queue state
+        if (!state.isOn(on) || state.categoryScrollIndex == index) return@queue state
+        val session = state.categorySessions[current]?.copy(firstVisibleItemIndex = index)
         state.copy(
             categoryScrollIndex = index,
-            categorySessions = if (session != null) state.categorySessions + (screen to session) else state.categorySessions,
+            categorySessions = if (session != null) state.categorySessions + (current to session) else state.categorySessions,
         )
     }
 
-    /** Called when the Fold closes: an untouched category returns to the Clean list, while a touched one stays open. */
+    /** Called when the Fold closes: resets any untouched auto-selected category back to Home, whatever screen is open. */
     fun collapseFromFold() = load { state ->
-        val screen = state.screen as? Screen.Category ?: return@load state
         if (state.categoryTouched) return@load state
         lastCleanScreen = Screen.Home
-        state.savingCurrentCategory().home()
+        if (state.screen is Screen.Category) {
+            state.savingCurrentCategory().home()
+        } else {
+            state
+        }
     }
 
     /** The end page's way to the next category. [turn] is the page it was on, so a second tap opens nothing. */
-    fun openNext(turn: Int, category: Category) = load { state ->
-        val mediaType = (state.screen as? Screen.Category)?.mediaType ?: return@load state
-        if (state.pageTurn != turn) state else state.opened(category, mediaType, touched = true).copy(pageTurn = turn + 1)
+    fun openNext(turn: Int, category: Category, on: Screen.Category? = null) = load { state ->
+        val current = state.screen as? Screen.Category ?: return@load state
+        if (!state.isOn(on) || state.pageTurn != turn) state else state.opened(category, current.mediaType, touched = true).copy(pageTurn = turn + 1)
     }
 
-    private suspend fun ReviewState.opened(category: Category, mediaType: MediaType, touched: Boolean): ReviewState {
+    /** [returning] brings back the category Clean was showing, from another destination: nothing of it changes. */
+    private suspend fun ReviewState.opened(category: Category, mediaType: MediaType, touched: Boolean, returning: Boolean = false): ReviewState {
         val saved = savingCurrentCategory()
         val target = Screen.Category(category, mediaType)
         lastCleanScreen = target
         lastTabCategory[mediaType.tab] = target
         val existing = saved.categorySessions[target]
         if (existing != null) {
-            val livePage = pageFor(category, saved, skipped = existing.skipped, grouping = existing.reviewOrder, mediaType = mediaType)
+            val firstPass = pageFor(category, saved, skipped = existing.skipped, grouping = existing.reviewOrder, mediaType = mediaType)
+            // Opened again with nothing but skipped files left: they come back, as the end page says. The visit's Undo stays.
+            val resetSkips = !returning && firstPass.groups.isEmpty() && existing.skipped.isNotEmpty()
+            val effectiveSkipped = if (resetSkips) emptySet() else existing.skipped
+            val livePage = if (resetSkips) pageFor(category, saved, skipped = emptySet(), grouping = existing.reviewOrder, mediaType = mediaType) else firstPass
             val prevState = saved.copy(page = existing.page, marked = existing.marked)
             val liveDecision = existing.lastDecision?.takeIf { review.stillTrashed(it.items).isNotEmpty() || it.kept.isNotEmpty() }
             val restored = saved.copy(
@@ -496,16 +540,16 @@ class ReviewViewModel @JvmOverloads constructor(
                 cleanTab = mediaType.tab,
                 lastDecision = liveDecision,
                 lastExclusion = null,
-                skipped = existing.skipped,
+                skipped = effectiveSkipped,
                 reviewOrder = existing.reviewOrder,
-                pagesDone = existing.pagesDone,
-                handled = existing.handled,
-                lastHandled = existing.lastHandled,
+                pagesDone = if (resetSkips) 0 else existing.pagesDone,
+                handled = if (resetSkips) 0 else existing.handled,
+                lastHandled = if (resetSkips) 0 else existing.lastHandled,
                 visit = existing.visit,
                 end = null,
                 holdEnd = existing.holdEnd,
                 pageTurn = existing.pageTurn,
-                categoryScrollIndex = existing.firstVisibleItemIndex,
+                categoryScrollIndex = if (resetSkips) 0 else existing.firstVisibleItemIndex,
                 categoryTouched = touched || existing.inProgress || existing.finished,
             ).showing(livePage, keepMarksOf = prevState)
             return restored.syncingCurrentSession()
@@ -531,7 +575,8 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /** Leaves the end page for Clean, on [tab], dropping the finished category's session so skipped files return on reopen. */
-    fun leaveEnd(tab: CleanTab) = load { state ->
+    fun leaveEnd(tab: CleanTab, on: Screen.Category? = null) = load { state ->
+        if (!state.isOn(on)) return@load state
         app.cleanTab.tab = tab
         val finished = state.screen as? Screen.Category
         lastCleanScreen = Screen.Home
@@ -543,17 +588,17 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /** Shows the files an Undo brought back, where others stayed in the trash. */
-    fun reviewAgain() = load { if (it.holdEnd) it.copy(holdEnd = false, pageTurn = it.pageTurn + 1).syncingCurrentSession() else it }
+    fun reviewAgain(on: Screen.Category? = null) = load { if (it.holdEnd && it.isOn(on)) it.copy(holdEnd = false, pageTurn = it.pageTurn + 1).syncingCurrentSession() else it }
 
     /**
      * Brings back every file the category sent to the trash since it was opened, on all its pages, through the trash.
      * Those restored or deleted for good in the meantime are left out. The ones that cannot come back stay in the trash
      * and on the end page, to try again. [turn] is the page the button was on, so a second tap does nothing.
      */
-    fun undoCategory(turn: Int) = load { state ->
+    fun undoCategory(turn: Int, on: Screen.Category? = null) = load { state ->
         val screen = state.screen as? Screen.Category ?: return@load state
         val category = screen.category
-        if (state.end == null || state.pageTurn != turn) return@load state
+        if (!state.isOn(on) || state.end == null || state.pageTurn != turn) return@load state
         val items = review.stillTrashed(state.visit.flatMap { it.items })
         if (items.isEmpty()) return@load state
         val decision = joined(state.visit, items)
@@ -573,7 +618,7 @@ class ReviewViewModel @JvmOverloads constructor(
             handled = 0,
             lastHandled = 0,
             categoryScrollIndex = 0,
-        ).showing(pageFor(category, state, skipped = emptySet())).withCleanData().syncingCurrentSession()
+        ).showing(pageFor(category, state, skipped = emptySet())).withCleanData(keepOrder = true).syncingCurrentSession()
     }
 
     /** The tab Clean opens on from now on, and shows now. On the open Fold, selects its heaviest (or last) category. */
@@ -656,7 +701,8 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /** Remembered for the category, and applied to the page at once. The user's marks on images that stay on the page stay. */
-    fun setReviewOrder(grouping: ReviewOrder) = load { state ->
+    fun setReviewOrder(grouping: ReviewOrder, on: Screen.Category? = null) = load { state ->
+        if (!state.isOn(on)) return@load state
         val category = (state.screen as? Screen.Category)?.category ?: return@load state
         if (grouping !in ReviewOrder.optionsFor(category)) return@load state
         app.reviewOrder[category] = grouping
@@ -810,6 +856,7 @@ class ReviewViewModel @JvmOverloads constructor(
         if (category == null && state.screen != Screen.Storage) return@load state
         val folder = review.excludeFolderOf(image)
         val shown = if (category != null) state.showing(pageFor(category, state), keepMarksOf = state) else state.also { storagePage.reload() }
+        if (category != null) refreshPanelInBackground()
         shown.copy(lastExclusion = folder)
     }
 
@@ -824,7 +871,10 @@ class ReviewViewModel @JvmOverloads constructor(
         review.removeExcludedFolder(folder)
         val undone = state.copy(lastExclusion = null)
         when (val screen = state.screen) {
-            is Screen.Category -> undone.showing(pageFor(screen.category, state), keepMarksOf = state)
+            is Screen.Category -> {
+                refreshPanelInBackground()
+                undone.showing(pageFor(screen.category, state), keepMarksOf = state)
+            }
             Screen.StorageMap -> undone.copy(storageMap = storageMapRoot())
             Screen.Storage -> undone.also { storagePage.reload() }
             Screen.Settings -> undone.copy(excludedFolders = app.index.excludedFolders())
@@ -954,23 +1004,25 @@ class ReviewViewModel @JvmOverloads constructor(
         return copy(videoScanRan = withContext(Dispatchers.IO) { app.videoScans.ran }, videos = videos, videosIndexed = videos.isNotEmpty() || app.index.hasVideos(), videosWaiting = app.index.videosWaiting())
     }
 
-    /** The Files tab's figures, read only while it shows: the other tabs never read file rows (#597 decision 8). */
+    /** The Files tab's categories and freeable total, plus its summary while that tab shows. */
     private suspend fun ReviewState.withFileSummary(): ReviewState {
         val overview = review.fileOverview()
+        val hasFiles = review.hasFiles()
         return if (cleanTab != CleanTab.FILES) {
-            copy(fileCategories = overview.categories, fileFreeableBytes = overview.freeableBytes)
+            copy(fileCategories = overview.categories, fileFreeableBytes = overview.freeableBytes, filesIndexed = hasFiles)
         } else {
-            copy(fileSummary = review.fileSummary(), fileCategories = overview.categories, fileFreeableBytes = overview.freeableBytes, filesIndexed = review.hasFiles())
+            copy(fileSummary = review.fileSummary(), fileCategories = overview.categories, fileFreeableBytes = overview.freeableBytes, filesIndexed = hasFiles)
         }
     }
 
-    /** The Audio tab's figures, read only while it shows, as the Files tab's. */
+    /** The Audio tab's categories and freeable total, plus its summary while that tab shows. */
     private suspend fun ReviewState.withAudioSummary(): ReviewState {
         val overview = review.audioOverview()
+        val hasAudio = review.hasAudio()
         return if (cleanTab != CleanTab.AUDIO) {
-            copy(audioCategories = overview.categories, audioFreeableBytes = overview.freeableBytes)
+            copy(audioCategories = overview.categories, audioFreeableBytes = overview.freeableBytes, audioIndexed = hasAudio)
         } else {
-            copy(audioSummary = review.audioSummary(), audioCategories = overview.categories, audioFreeableBytes = overview.freeableBytes, audioIndexed = review.hasAudio())
+            copy(audioSummary = review.audioSummary(), audioCategories = overview.categories, audioFreeableBytes = overview.freeableBytes, audioIndexed = hasAudio)
         }
     }
 
@@ -985,51 +1037,107 @@ class ReviewViewModel @JvmOverloads constructor(
         )
     }
 
-    /** Refreshes all Clean totals, category lists, trash summary and scan-stable ordering off the main thread. */
-    private suspend fun ReviewState.withCleanData(scanning: Boolean = false): ReviewState {
-        val updated = withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary()
-        val order = if (scanning) {
-            CleanTab.entries.associateWith { tab ->
-                val current = updated.rawCleanCategoriesFor(tab).map { it.category }
-                val previous = stableCategoryOrder[tab].orEmpty()
-                val kept = previous.filter { it in current }
-                kept + current.filterNot { it in kept }
-            }
+    /** Every figure of Clean read again from the index. */
+    private suspend fun ReviewState.withSummaries(): ReviewState = withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary().copy(cleanLoaded = true)
+
+    /** The figures of Clean [read] outside the lock, and nothing else of it: marks and selections may have changed since. */
+    private fun ReviewState.withSummariesOf(read: ReviewState) = copy(
+        categories = read.categories,
+        freeableBytes = read.freeableBytes,
+        videoCategories = read.videoCategories,
+        videoFreeableBytes = read.videoFreeableBytes,
+        audioCategories = read.audioCategories,
+        audioFreeableBytes = read.audioFreeableBytes,
+        fileCategories = read.fileCategories,
+        fileFreeableBytes = read.fileFreeableBytes,
+        videos = read.videos,
+        videoScanRan = read.videoScanRan,
+        videosIndexed = read.videosIndexed,
+        videosWaiting = read.videosWaiting,
+        audioSummary = read.audioSummary,
+        audioIndexed = read.audioIndexed,
+        fileSummary = read.fileSummary,
+        filesIndexed = read.filesIndexed,
+        cleanLoaded = true,
+    )
+
+    /**
+     * Clean read again: totals, rows and trash summary, off the main thread. The rows are heaviest first when the user
+     * comes to Clean, and keep their order with [keepOrder], while the list is on screen.
+     */
+    private suspend fun ReviewState.withCleanData(keepOrder: Boolean = false): ReviewState {
+        val ordered = withSummaries().withKeptOrder(previous = this, keep = keepOrder)
+        val needsTrash = trashedByCategory.isNotEmpty() || ordered.categorySessions.values.any { it.visit.isNotEmpty() }
+        val trashed = if (needsTrash) review.trashed() else emptyList()
+        return ordered.withLiveTrashSummary(trashed)
+    }
+
+    /**
+     * The order of the rows of each tab, from the one [previous] showed: rows stay, the finished ones too, and new
+     * categories go to the end. Without [keep], only a tab with a finished row holds its order, so that row stays in
+     * its place; the others are heaviest first.
+     */
+    private fun ReviewState.withKeptOrder(previous: ReviewState, keep: Boolean): ReviewState {
+        val order = CleanTab.entries.mapNotNull { tab ->
+            val finished = categorySessions.values.filter { it.screen.mediaType == tab.mediaType && it.finished }.map { it.screen.category }
+            if (!keep && finished.isEmpty()) return@mapNotNull null
+            val live = rawCleanCategoriesFor(tab).map { it.category }
+            val shown = previous.stableCategoryOrder[tab]?.takeIf { it.isNotEmpty() }
+                ?: (previous.rawCleanCategoriesFor(tab).map { it.category } + finished)
+            tab to (shown.filter { it in live || it in finished } + live + finished).distinct()
+        }.toMap()
+        return copy(stableCategoryOrder = order)
+    }
+
+    /** Updates Clean's trash summary and every saved category's live trashed count from [trashed]. */
+    private fun ReviewState.withLiveTrashSummary(trashed: List<TrashedImage>): ReviewState {
+        val inTrash = trashed.associateBy { it.file.path }
+        // By original and date: restored in the Trash page and put back by that restore's Undo, a file is in a new item.
+        val byOriginal = trashed.associateBy { it.original to it.trashedAt }
+        val sessionItems = trashedByCategory.values.flatten().mapNotNull { byOriginal[it.original to it.trashedAt] }
+        val totalTrashBytes = trashed.sumOf { it.original.size }
+        // The row says when today's files go, so the older files in the trash do not count.
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val sessionPurge = sessionItems.filter { it.trashedAt.atZone(zone).toLocalDate() == today }.minOfOrNull { it.purgeAt }?.atZone(zone)?.toLocalDate()
+        val refreshedSessions = if (categorySessions.isEmpty()) {
+            categorySessions
         } else {
-            emptyMap()
-        }
-        val cleaned = trashedByCategory.isNotEmpty()
-        val trashed = if (cleaned || updated.categorySessions.values.any { it.visit.isNotEmpty() }) review.trashed() else emptyList()
-        val trashBytes = trashed.sumOf { it.original.size }
-        val nextPurge = trashed.minOfOrNull { it.purgeAt }?.atZone(ZoneId.systemDefault())?.toLocalDate()
-        val refreshedSessions = if (updated.categorySessions.isEmpty()) {
-            updated.categorySessions
-        } else {
-            val inTrash = trashed.associateBy { it.file.path }
-            updated.categorySessions.mapValues { (_, session) ->
+            categorySessions.mapValues { (_, session) ->
                 if (session.visit.isEmpty()) {
-                    session
+                    session.copy(trashedCount = 0, trashedBytes = 0)
                 } else {
                     val live = session.visit.flatMap { it.items }.mapNotNull { inTrash[it.file.path] }.distinctBy { it.file.path }
                     session.copy(trashedCount = live.size, trashedBytes = live.sumOf { it.original.size })
                 }
             }
         }
-        return updated.copy(
-            stableCategoryOrder = order,
-            hasCleanedInSession = cleaned,
-            cleanTrashBytes = trashBytes,
-            cleanTrashNextPurge = nextPurge,
+        return copy(
+            hasCleanedInSession = sessionItems.isNotEmpty(),
+            cleanTrashBytes = if (sessionItems.isNotEmpty()) totalTrashBytes else 0L,
+            cleanTrashNextPurge = sessionPurge,
             categorySessions = refreshedSessions,
         )
     }
 
-    /** Saves the currently open category into [ReviewState.categorySessions] without losing marks, skips, page, scroll or Undo. */
-    private fun ReviewState.savingCurrentCategory(): ReviewState {
+    /** Saves the currently open category into [ReviewState.categorySessions] without overwriting live trash counts. */
+    private fun ReviewState.savingCurrentCategory(newTrashItems: List<TrashedImage> = emptyList()): ReviewState {
         val active = screen as? Screen.Category ?: return this
-        val existingSamples = categorySessions[active]?.samples.orEmpty()
+        val existing = categorySessions[active]
+        val existingSamples = existing?.samples.orEmpty()
         val liveSamples = cleanCategoriesFor(active.mediaType.tab).firstOrNull { it.category == active.category }?.samples.orEmpty()
-        val visitItems = visit.flatMap { it.items }.distinctBy { it.file.path }
+        val trashedCount = when {
+            visit.isEmpty() -> 0
+            newTrashItems.isNotEmpty() -> (existing?.trashedCount ?: 0) + newTrashItems.size
+            existing != null -> existing.trashedCount
+            else -> visit.flatMap { it.items }.distinctBy { it.file.path }.size
+        }
+        val trashedBytes = when {
+            visit.isEmpty() -> 0L
+            newTrashItems.isNotEmpty() -> (existing?.trashedBytes ?: 0L) + newTrashItems.sumOf { it.original.size }
+            existing != null -> existing.trashedBytes
+            else -> visit.flatMap { it.items }.distinctBy { it.file.path }.sumOf { it.original.size }
+        }
         val session = CategorySession(
             screen = active,
             page = page,
@@ -1047,14 +1155,14 @@ class ReviewViewModel @JvmOverloads constructor(
             lastDecision = lastDecision,
             pageTurn = pageTurn,
             firstVisibleItemIndex = categoryScrollIndex,
-            trashedCount = visitItems.size,
-            trashedBytes = visitItems.sumOf { it.original.size },
+            trashedCount = trashedCount,
+            trashedBytes = trashedBytes,
             samples = liveSamples.ifEmpty { existingSamples },
         )
         return copy(categorySessions = categorySessions + (active to session))
     }
 
-    private fun ReviewState.syncingCurrentSession(): ReviewState = savingCurrentCategory()
+    private fun ReviewState.syncingCurrentSession(newTrashItems: List<TrashedImage> = emptyList()): ReviewState = savingCurrentCategory(newTrashItems)
 
     /** Opens the destination of the navigation bar, keeping what the user left in it (including any open review category). */
     fun selectDestination(destination: Destination) {
@@ -1063,7 +1171,7 @@ class ReviewViewModel @JvmOverloads constructor(
                 if (state.screen is Screen.Category) return@load state
                 val previous = lastCleanScreen
                 if (previous is Screen.Category) {
-                    state.opened(previous.category, previous.mediaType, touched = state.categoryTouched).withCleanData()
+                    state.opened(previous.category, previous.mediaType, touched = state.categoryTouched, returning = true).withCleanData()
                 } else {
                     state.home()
                 }
@@ -1117,7 +1225,7 @@ class ReviewViewModel @JvmOverloads constructor(
                 state.screen == Screen.Trash(Destination.Settings) -> state.copy(screen = Screen.Settings)
                 (state.screen == Screen.Trash(Destination.Clean) || state.screen == Screen.Storage) && lastCleanScreen is Screen.Category -> {
                     val target = lastCleanScreen as Screen.Category
-                    state.opened(target.category, target.mediaType, touched = state.categoryTouched).withCleanData()
+                    state.opened(target.category, target.mediaType, touched = state.categoryTouched, returning = true).withCleanData()
                 }
                 else -> {
                     val saved = state.savingCurrentCategory()
@@ -1167,8 +1275,8 @@ class ReviewViewModel @JvmOverloads constructor(
     private suspend fun photosUnscanned(lastScan: ScanReport?): Boolean = app.index.imageCount() == 0 || lastScan?.imagesAt == null && withContext(Dispatchers.IO) { app.videoScans.ran }
 
     /** An image that left the page while the tap waited for a change has no mark to flip. */
-    fun toggle(image: MediaRef) = queue {
-        if (it.page.none { group -> group.images.any { item -> item.image.path == image.path } }) return@queue it
+    fun toggle(image: MediaRef, on: Screen.Category? = null) = queue {
+        if (!it.isOn(on) || it.page.none { group -> group.images.any { item -> item.image.path == image.path } }) return@queue it
         it.copy(
             marked = if (image.path in it.marked) it.marked - image.path else it.marked + image.path,
             categoryTouched = true,
@@ -1176,8 +1284,8 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /** Takes the marks off [paths], a whole group kept at once. Unlike [toggle], asking twice changes nothing more. */
-    fun keep(paths: Set<String>) = queue {
-        it.copy(marked = it.marked - paths, categoryTouched = true).syncingCurrentSession()
+    fun keep(paths: Set<String>, on: Screen.Category? = null) = queue {
+        if (!it.isOn(on)) it else it.copy(marked = it.marked - paths, categoryTouched = true).syncingCurrentSession()
     }
 
     /**
@@ -1216,7 +1324,8 @@ class ReviewViewModel @JvmOverloads constructor(
      * Trashes [toTrash], keeps [toKeep] and shows the next page. They are what the user confirmed, so a
      * confirmation of a page that is no longer on screen, like a second tap during an apply, does nothing.
      */
-    fun applyPage(toTrash: Set<String>, toKeep: Set<String>) = load { state ->
+    fun applyPage(toTrash: Set<String>, toKeep: Set<String>, on: Screen.Category? = null) = load { state ->
+        if (!state.isOn(on)) return@load state
         val screen = state.screen as? Screen.Category ?: return@load state
         val category = screen.category
         val shown = state.page.flatMap { group -> group.images.map { it.image.path } }.toSet()
@@ -1233,7 +1342,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val next = state.showing(pageFor(category, state))
         // What left the category. A page whose files all stayed where they were is still the same page.
         val left = (state.categoryLeft - next.categoryLeft).coerceAtLeast(0)
-        next.copy(
+        val result = next.copy(
             lastDecision = decision,
             visit = state.visit + decision,
             pageTurn = state.pageTurn + 1,
@@ -1242,11 +1351,15 @@ class ReviewViewModel @JvmOverloads constructor(
             lastHandled = left,
             categoryScrollIndex = 0,
             categoryTouched = true,
-        ).withCleanData().syncingCurrentSession()
+            hasCleanedInSession = state.hasCleanedInSession || decision.items.isNotEmpty(),
+        ).syncingCurrentSession(newTrashItems = decision.items)
+        refreshPanelInBackground()
+        result
     }
 
     /** Leaves the groups [ids] for later without deciding anything: their images stay unreviewed. */
-    fun skip(ids: Set<String>) = load { state ->
+    fun skip(ids: Set<String>, on: Screen.Category? = null) = load { state ->
+        if (!state.isOn(on)) return@load state
         val category = (state.screen as? Screen.Category)?.category ?: return@load state
         val skipped = state.skipped + ids
         val next = state.showing(pageFor(category, state, skipped))
@@ -1276,7 +1389,9 @@ class ReviewViewModel @JvmOverloads constructor(
         val decision = review.trashShared(image)
         val screen = screen as? Screen.Category ?: return copy(lastDecision = decision).afterShareChange()
         remember(screen, decision)
-        return copy(lastDecision = decision, visit = visit + decision).afterShareChange()
+        val changed = copy(lastDecision = decision, visit = visit + decision).afterShareChange().syncingCurrentSession(newTrashItems = decision.items)
+        refreshPanelInBackground()
+        return changed
     }
 
     private fun remember(category: Screen.Category, decision: Decision) {
@@ -1310,17 +1425,49 @@ class ReviewViewModel @JvmOverloads constructor(
         // What stayed in the trash is still for the category's Undo, and nothing else of this one.
         val remainder = decision.copy(trashed = stayed, kept = emptyList(), items = decision.items.filter { it.original in stayed })
         val visit = if (decision in state.visit) state.visit - decision + listOfNotNull(remainder.takeIf { stayed.isNotEmpty() }) else state.visit
-        val undone = state.copy(lastDecision = null, visit = visit, stayedInTrash = stayed, stayedElsewhere = elsewhere)
+        // Also update whichever saved category session owns [decision], even if Undo was tapped from another screen.
+        val updatedSessions = state.categorySessions.mapValues { (_, session) ->
+            if (decision in session.visit || session.lastDecision == decision) {
+                val nextVisit = if (decision in session.visit) {
+                    session.visit - decision + listOfNotNull(remainder.takeIf { stayed.isNotEmpty() })
+                } else {
+                    session.visit
+                }
+                val undoneCount = (decision.items.size - stayed.size).coerceAtLeast(0)
+                val undoneBytes = (decision.items.sumOf { it.original.size } - remainder.items.sumOf { it.original.size }).coerceAtLeast(0L)
+                // A file trashed after a share is no page, so the page counters stay.
+                val pageHandled = if (decision.afterShare) 0 else session.lastHandled
+                session.copy(
+                    visit = nextVisit,
+                    lastDecision = if (session.lastDecision == decision) null else session.lastDecision,
+                    pagesDone = (session.pagesDone - if (pageHandled > 0) 1 else 0).coerceAtLeast(0),
+                    handled = (session.handled - pageHandled).coerceAtLeast(0),
+                    lastHandled = session.lastHandled - pageHandled,
+                    firstVisibleItemIndex = 0,
+                    trashedCount = (session.trashedCount - undoneCount).coerceAtLeast(0),
+                    trashedBytes = (session.trashedBytes - undoneBytes).coerceAtLeast(0L),
+                )
+            } else {
+                session
+            }
+        }
+        val undone = state.copy(lastDecision = null, visit = visit, categorySessions = updatedSessions, stayedInTrash = stayed, stayedElsewhere = elsewhere)
         if (decision.afterShare) return@load undone.afterShareChange()
         if (state.screen == Screen.Storage) return@load undone.also { storagePage.reload() }
-        val category = (state.screen as? Screen.Category)?.category ?: return@load undone
-        undone.showing(pageFor(category, state)).copy(
+        val category = (state.screen as? Screen.Category)?.category
+        if (category == null) {
+            refreshPanelInBackground()
+            return@load undone
+        }
+        val next = undone.showing(pageFor(category, state)).copy(
             pageTurn = state.pageTurn + 1,
             pagesDone = state.pagesDone - if (state.lastHandled > 0) 1 else 0,
             handled = state.handled - state.lastHandled,
             lastHandled = 0,
             categoryScrollIndex = 0,
-        ).withCleanData().syncingCurrentSession()
+        ).syncingCurrentSession()
+        refreshPanelInBackground()
+        next
     }
 
     /**
@@ -1342,13 +1489,14 @@ class ReviewViewModel @JvmOverloads constructor(
     fun confirmFreeNow() = load { state ->
         val asked = state.freeNow ?: return@load state
         review.purgeItems(asked.items)
+        val trashed = review.trashed()
         val updated = state.copy(
             freeNow = null,
             lastDecision = state.lastDecision.takeUnless { it == asked.decision },
             selected = state.selected - asked.items.map { it.file.path }.toSet(),
-        )
+        ).withLiveTrashSummary(trashed)
         if (state.screen == Screen.Storage) storagePage.reload()
-        if (state.screen is Screen.Trash) updated.withTrashed(review.trashed()) else updated
+        if (state.screen is Screen.Trash) updated.withTrashed(trashed) else updated
     }
 
     /** Dismisses [decision], the one the snackbar shows, and only while it is still the last one: a late dismiss must not drop the Undo of the next apply. */
@@ -1391,7 +1539,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val trashed = review.trashed()
         val remainingPaths = trashed.mapTo(HashSet()) { it.file.path }
         val restoredPaths = decision.restored.mapTo(HashSet()) { it.item.file.path }
-        state.withTrashed(trashed).copy(
+        state.withTrashed(trashed).withLiveTrashSummary(trashed).copy(
             selected = (state.selected - restoredPaths) intersect remainingPaths,
             lastRestore = decision.takeIf { it.restored.isNotEmpty() } ?: state.lastRestore,
             stayedInTrash = stayed,
@@ -1403,7 +1551,8 @@ class ReviewViewModel @JvmOverloads constructor(
     fun undoRestore(decision: RestoreDecision) = load { state ->
         if (state.lastRestore != decision) return@load state
         val failed = review.undoRestore(decision)
-        val updated = state.withTrashed(review.trashed()).copy(
+        val trashed = review.trashed()
+        val updated = state.withTrashed(trashed).withLiveTrashSummary(trashed).copy(
             lastRestore = null,
             undoRestoreFailedCount = failed.size,
         )
@@ -1427,7 +1576,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val trashed = review.trashed()
         val remainingPaths = trashed.mapTo(HashSet()) { it.file.path }
         val failedCount = targets.count { it.file.path in remainingPaths }
-        state.withTrashed(trashed).copy(
+        state.withTrashed(trashed).withLiveTrashSummary(trashed).copy(
             selected = state.selected intersect remainingPaths,
             deleteFailedCount = failedCount,
             spaceFreed = readSpaceFreed(),
@@ -1542,6 +1691,7 @@ class ReviewViewModel @JvmOverloads constructor(
      */
     private fun load(change: suspend (ReviewState) -> ReviewState) = viewModelScope.launch {
         changes.withLock {
+            changeCount++
             mutableState.update { it.copy(loading = true) }
             try {
                 val changed = change(mutableState.value)

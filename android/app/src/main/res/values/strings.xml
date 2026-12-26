@@ -1222,6 +1222,7 @@
     <string name="scan_under_minute">&lt; 1 min</string>
     <string name="scan_short_minutes">%1$d min</string>
     <string name="scan_running_hint">You can leave the app or review what it already found. Videos scan separately, once this finishes.</string>
+    <string name="scan_running_hint_videos">You can leave the app or review what it already found.</string>
     <string name="scan_daily_off">Off</string>
     <string name="scan_daily_window_short">Between %1$s and %2$s</string>
     <string name="scan_daily_window_short_charging">Between %1$s and %2$s, while charging</string>
