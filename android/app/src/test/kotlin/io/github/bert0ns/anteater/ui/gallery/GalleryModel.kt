@@ -98,8 +98,8 @@ fun indexOf(entries: List<String>): String = buildString {
 }
 
 /** Stands in for the queue of batches: it holds the batches the scene wants and does nothing else. */
-class GalleryBatches(vararg initial: BatchState) : CompressBatches {
-    override val state: StateFlow<List<Batch>> = MutableStateFlow(initial.mapIndexed { index, it -> Batch(index + 1L, (it as? BatchState.Finished)?.result?.mediaType ?: MediaType.IMAGE, it) })
+class GalleryBatches(vararg initial: BatchState, mediaType: MediaType = MediaType.IMAGE) : CompressBatches {
+    override val state: StateFlow<List<Batch>> = MutableStateFlow(initial.mapIndexed { index, it -> Batch(index + 1L, (it as? BatchState.Finished)?.result?.mediaType ?: mediaType, it) })
 
     override fun start(paths: List<String>, level: CompressionLevel, schedule: BatchSchedule?) = false
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,8 +61,12 @@ fun CompressionsContent(batches: List<Batch>, state: CompressState, progress: Sc
                 Text(pluralStringResource(R.plurals.compress_undo_stayed, state.stayedInTrash, state.stayedInTrash), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
             }
             if (batches.isEmpty()) Text(stringResource(R.string.queue_empty), color = LocalPalette.current.muted)
+            // The cards' outlined buttons in the text's own color: Material's muted one reads as off on a card.
+            val colors = MaterialTheme.colorScheme.run { copy(onSurfaceVariant = onSurface, outlineVariant = outline) }
             CompositionLocalProvider(LocalQueueCards provides true) {
-                for (batch in batches) key(batch.id) { BatchCard(batch, state, progress, actions, onUndo) }
+                MaterialTheme(colors, MaterialTheme.shapes, MaterialTheme.typography) {
+                    for (batch in batches) key(batch.id) { BatchCard(batch, state, progress, actions, onUndo) }
+                }
             }
             if (batches.any { it.state !is BatchState.Finished }) {
                 Text(stringResource(R.string.compress_screen_pause_hint), style = MaterialTheme.typography.bodyMedium, color = LocalPalette.current.muted)
@@ -83,12 +88,14 @@ private fun BatchCard(batch: Batch, state: CompressState, progress: ScanProgress
                 color = LocalPalette.current.muted,
             )
             val panel = Modifier.fillMaxWidth()
-            when (val shown = batch.state) {
-                is BatchState.Running, is BatchState.WaitingForScan -> BatchProgress(shown, progress, { actions.onPause(id) }, panel)
-                is BatchState.Queued -> QueuedPanel(shown, { actions.onPause(id) }, panel)
-                is BatchState.Paused -> PausedPanel(shown, { actions.onResume(id) }, { actions.onScheduleResume(id, it) }, { actions.onEnd(id) }, panel)
-                is BatchState.Scheduled -> ScheduledPanel(shown, video && !batteryExempt(), { actions.onStartNow(id) }, { actions.onCancelSchedule(id) }, panel)
-                is BatchState.Finished -> BatchResultPanel(shown.result, shown.favoritesLost, state.retentionDays, state.undoing, { onUndo(shown.result) }, { actions.onDismiss(id) }, panel)
+            ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                when (val shown = batch.state) {
+                    is BatchState.Running, is BatchState.WaitingForScan -> BatchProgress(shown, progress, { actions.onPause(id) }, panel)
+                    is BatchState.Queued -> QueuedPanel(shown, { actions.onPause(id) }, panel)
+                    is BatchState.Paused -> PausedPanel(shown, { actions.onResume(id) }, { actions.onScheduleResume(id, it) }, { actions.onEnd(id) }, panel)
+                    is BatchState.Scheduled -> ScheduledPanel(shown, video && !batteryExempt(), { actions.onStartNow(id) }, { actions.onCancelSchedule(id) }, panel)
+                    is BatchState.Finished -> BatchResultPanel(shown.result, shown.favoritesLost, state.retentionDays, state.undoing, { onUndo(shown.result) }, { actions.onDismiss(id) }, panel)
+                }
             }
         }
     }

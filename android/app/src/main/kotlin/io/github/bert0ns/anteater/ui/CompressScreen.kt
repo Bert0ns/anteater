@@ -302,7 +302,7 @@ private fun BatchQueue(batches: List<Batch>, state: CompressState, progress: Sca
 internal val LocalQueueCards = staticCompositionLocalOf { false }
 
 @Composable
-private fun Modifier.panel() = readableWidth().padding(if (LocalQueueCards.current) PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp) else PaddingValues(16.dp))
+private fun Modifier.panel() = if (LocalQueueCards.current) fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp) else readableWidth().padding(16.dp)
 
 @Composable
 private fun wideButton(): Modifier = if (LocalQueueCards.current) Modifier else Modifier.fillMaxWidth()
@@ -893,7 +893,11 @@ internal fun BatchProgress(batch: BatchState, progress: ScanProgress?, onPause: 
 @Composable
 private fun CompressScheduleButton(onSchedule: (BatchSchedule) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    TextButton({ open = true }) { Text(stringResource(R.string.scan_schedule)) }
+    if (LocalQueueCards.current) {
+        OutlinedButton({ open = true }) { Text(stringResource(R.string.scan_schedule)) }
+    } else {
+        TextButton({ open = true }) { Text(stringResource(R.string.scan_schedule)) }
+    }
     if (open) CompressScheduleSheet({ open = false }, onSchedule)
 }
 

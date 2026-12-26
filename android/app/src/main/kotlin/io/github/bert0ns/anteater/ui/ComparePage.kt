@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -65,6 +67,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -289,7 +292,8 @@ private fun PhotoBeforeAfter(sample: Sample, level: CompressionLevel, zoom: Zoom
         )
     } else {
         Box {
-            CompareSlider(original, copy, zoom, line, null, tiled, Modifier.height(height).clip(MaterialTheme.shapes.medium))
+            // The photo is fitted, never cropped: the card color fills what it leaves of the box.
+            CompareSlider(original, copy, zoom, line, null, tiled, Modifier.height(height).clip(MaterialTheme.shapes.medium).background(LocalPalette.current.card))
             CornerLabels(before, compressed)
         }
     }
@@ -490,8 +494,14 @@ private fun <T> Segments(options: List<T>, selected: T, label: @Composable (T) -
                 SegmentedButtonDefaults.itemShape(index, options.size),
                 Modifier.heightIn(min = 48.dp).fillMaxHeight().semantics { if (state != null) stateDescription = state },
                 colors = SegmentedButtonDefaults.colors(activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary),
+                contentPadding = if (large) PaddingValues(horizontal = 4.dp) else SegmentedButtonDefaults.ContentPadding,
                 icon = { if (!large) SegmentedButtonDefaults.Icon(option == selected) },
-            ) { Text(label(option), textAlign = TextAlign.Center) }
+            ) {
+                // Never a word broken in two: one line for each word, and smaller letters when a word does not fit.
+                val text = label(option)
+                val style = MaterialTheme.typography.labelLarge
+                Text(text, textAlign = TextAlign.Center, maxLines = text.count { it == ' ' } + 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize), style = style)
+            }
         }
     }
 }
