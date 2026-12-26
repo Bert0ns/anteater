@@ -196,6 +196,20 @@ class ShareThenTrashTest {
     }
 
     @Test
+    fun `Undo of a shared file counts it in the Clean panel again`() {
+        val shared = photo("a.jpg")
+        photo("b.jpg", 0.8f)
+        val model = model()
+        openBlurry(model, 2)
+        leaveAndReturn(model, arm(model, shared))
+        settle(model) { it.cleanCategoriesFor(CleanTab.PHOTOS).singleOrNull()?.count == 1 }
+
+        model.undo(model.state.value.lastDecision!!)
+
+        settle(model) { it.cleanCategoriesFor(CleanTab.PHOTOS).singleOrNull()?.count == 2 }
+    }
+
+    @Test
     fun `Undo of a shared file from another page takes no review page back`() {
         repeat(PAGE_SIZE + 2) { photo("p%02d.jpg".format(it), 0.9f - it / 1000f) }
         val model = model()

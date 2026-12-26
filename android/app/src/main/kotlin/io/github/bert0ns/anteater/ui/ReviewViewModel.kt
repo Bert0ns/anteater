@@ -1470,7 +1470,10 @@ class ReviewViewModel @JvmOverloads constructor(
             }
         }
         val undone = state.copy(lastDecision = null, visit = visit, categorySessions = updatedSessions, stayedInTrash = stayed, stayedElsewhere = elsewhere)
-        if (decision.afterShare) return@load undone.afterShareChange()
+        if (decision.afterShare) {
+            if (state.screen is Screen.Category) refreshPanelInBackground()
+            return@load undone.afterShareChange()
+        }
         if (state.screen == Screen.Storage) return@load undone.also { storagePage.reload() }
         val category = (state.screen as? Screen.Category)?.category
         if (category == null) {
