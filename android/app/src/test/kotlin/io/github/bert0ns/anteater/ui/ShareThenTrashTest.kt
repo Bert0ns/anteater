@@ -34,6 +34,7 @@ import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.review.Decision
+import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.trash.AppTrash
 import kotlinx.coroutines.runBlocking
@@ -192,6 +193,29 @@ class ShareThenTrashTest {
         assertTrue(File(shared.path).exists())
         assertEquals(IndexState.UNREVIEWED, runBlocking { app.index.reviewState(shared.path) })
         assertEquals(setOf(shared.path), model.state.value.marked) // back as a candidate, and the other stays kept
+    }
+
+    @Test
+    fun `Undo of a shared file from another page takes no review page back`() {
+        repeat(PAGE_SIZE + 2) { photo("p%02d.jpg".format(it), 0.9f - it / 1000f) }
+        val model = model()
+        openBlurry(model, PAGE_SIZE)
+        model.keep(paths(model.state.value).toSet())
+        model.applyPage(emptySet(), paths(model.state.value).toSet())
+        settle(model) { it.pagesDone == 1 && paths(it).size == 2 }
+        val handled = model.state.value.handled
+        leaveAndReturn(model, arm(model, MediaRef(paths(model.state.value).first(), 1, 0)))
+        settle(model) { it.lastDecision?.afterShare == true }
+
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.screen == Screen.Settings }
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { it.lastDecision == null }
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.screen == Screen.Category(Category.BLURRY) }
+
+        assertEquals(1, model.state.value.pagesDone)
+        assertEquals(handled, model.state.value.handled)
     }
 
     @Test
