@@ -1205,6 +1205,8 @@
     <string name="scan_yesterday">yesterday, %1$s</string>
     <string name="scan_bar_phase">%1$s (%2$d of %3$d)</string>
     <string name="scan_sheet_stage">%1$s, stage %2$d of %3$d</string>
+    <string name="scan_count_of">%1$s of %2$s</string>
+    <string name="scan_sheet_count_left">%1$s, %2$s for this step.</string>
     <string name="scan_fold_stage">Stage %1$d of %2$d</string>
     <string name="scan_about_minutes">about %1$d min</string>
     <string name="scan_about_hours">about %1$d h %2$d min</string>

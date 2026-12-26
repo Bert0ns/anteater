@@ -219,6 +219,17 @@ class CleanScreenTest {
     }
 
     @Test
+    fun `a running scan says how far it is and how long this step takes`() {
+        progress = ScanProgress("detectors", 4_320, 10_220, 11 * 60_000L)
+        show(ReviewState(cleanLoaded = true))
+
+        compose.onNodeWithText("4,320 of 10,220, about 11 min").assertExists()
+        compose.onNodeWithTag("cleanScanHeader").performClick()
+
+        compose.onNodeWithText("4,320 of 10,220, about 11 min for this step.").assertExists()
+    }
+
+    @Test
     fun `during a video scan the sheet does not say videos are scanned after it`() {
         progress = ScanProgress("", 0, 0, kind = ScanKind.VIDEOS, waiting = true)
         show(ReviewState(cleanLoaded = true))

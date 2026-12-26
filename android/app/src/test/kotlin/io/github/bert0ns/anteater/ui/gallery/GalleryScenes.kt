@@ -582,6 +582,20 @@ val scenes: List<Scene> = listOf(
         }
         await("scan sheet") { compose.onAllNodesWithTag("scanSheet").fetchSemanticsNodes().isNotEmpty() }
     },
+    Scene("clean-scan-sheet-running", "Clean, the scan sheet while a scan runs", "Read the stage, the count and the time left, or stop the scan.", Variant.base + Variant.foldOpen) {
+        world.library()
+        world.commit()
+        val model = app()
+        awaitHome(model)
+        scanRunning("detectors", 4_320, 10_220, 11 * 60_000L)
+        if (compose.onAllNodesWithTag("cleanScanHeader").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("cleanScanHeader").performClick()
+        } else {
+            described(str(R.string.scan_open_sheet_action))[0].performClick()
+        }
+        await("scan sheet") { compose.onAllNodesWithTag("scanSheet").fetchSemanticsNodes().isNotEmpty() }
+        awaitText(str(R.string.scan_sheet_running_title))
+    },
     Scene("clean-after-cleanup", "Clean, after trashing a category", "On phone, Continue and the trash summary row appear. On the open Fold, the finished category stays in the panel with a check.", Variant.full + Variant.foldOpen) {
         repeat(4) { world.picture(CAMERA, "IMG_2026101${it}_120000.jpg", GalleryPictures.scene(400 + it), 4_200_000L, taken(it), world.signal(Category.BLURRY, 0.9f - it * 0.02f)) }
         repeat(4) { world.picture(SCREENSHOTS, "Screenshot_2026101${it}_120000.png", GalleryPictures.screenshot(500 + it), 2_100_000L, taken(it), world.signal(Category.SCREENSHOT, 0.9f - it * 0.02f)) }
