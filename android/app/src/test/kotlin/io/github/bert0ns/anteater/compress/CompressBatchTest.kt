@@ -321,6 +321,32 @@ class CompressBatchTest {
     }
 
     @Test
+    fun `a second undo of a batch restores nothing and reports nothing as stayed`() {
+        start(photo("a.jpg"))
+        val result = finished()
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), result) })
+
+        // The other page's button, tapped while the first undo waited for a scan.
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), result) })
+    }
+
+    @Test
+    fun `a file compressed again after an undo can be undone again, though its batch reads like the first`() {
+        val image = photo("a.jpg")
+        val bytes = File(image.path).readBytes()
+        start(image)
+        val first = finished()
+        runBlocking { CompressBatch.undo(Review(index, trash), first) }
+        runBlocking { index.record(image) }
+        start(image)
+
+        runBlocking { CompressBatch.undo(Review(index, trash), finished()) }
+
+        assertArrayEquals(bytes, File(image.path).readBytes())
+        assertNull(current())
+    }
+
+    @Test
     fun `a request for a batch the user undid is no longer wanted`() {
         val heart = photo("heart.jpg")
         flagged = setOf(heart.path)
