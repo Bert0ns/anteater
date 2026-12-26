@@ -166,7 +166,8 @@ fun StorageScreen(
     val dated = tab == StorageTab.AUDIO && state.order != ReviewOrder.SIZE
     var fullSize by rememberSaveable(tab) { mutableStateOf<String?>(null) }
     var askFavorites by rememberSaveable { mutableStateOf(false) }
-    var headerPx by rememberSaveable { mutableIntStateOf(0) }
+    // Another width lays the header out anew, and one scrolled away is not measured again: its old height is not kept.
+    var headerPx by rememberSaveable(LocalWindowInfo.current.containerSize.width) { mutableIntStateOf(0) }
     var organizePx by rememberSaveable { mutableIntStateOf(0) }
     // Room made for one list: another one, or another page of it, starts with none.
     var gapPx by rememberSaveable(tab, state.filter, state.source, state.kind, state.order, state.shownPage) { mutableIntStateOf(0) }
