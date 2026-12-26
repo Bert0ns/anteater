@@ -893,6 +893,61 @@ class ReviewTest {
         assertTrue(File(copy.path).exists())
     }
 
+    /** Deleted in the gallery, then forgotten by a scan, while the page was open. */
+    private fun vanish(image: MediaRef) = runBlocking {
+        File(image.path).delete()
+        index.forget(listOf(image.path))
+    }
+
+    @Test
+    fun `a marked image that is gone from disk and index fails alone, and undo restores the others`() = test {
+        val gone = image("a.jpg", blurry(0.9f))
+        val other = image("b.jpg", blurry(0.8f))
+        vanish(gone)
+
+        val decision = apply(listOf(gone, other), emptyList())
+
+        assertEquals(listOf(other), decision.trashed)
+        assertEquals(listOf(gone), decision.failed)
+        assertEquals(emptyList<MediaRef>(), undo(decision))
+        assertTrue(File(other.path).exists())
+        assertEquals(ReviewState.UNREVIEWED, index.reviewState(other.path))
+        assertEquals(listOf(other), index.images())
+    }
+
+    @Test
+    fun `an image to keep that is gone from disk and index is left out`() = test {
+        val bad = image("bad.jpg", blurry(0.9f))
+        val gone = image("a.jpg", blurry(0.8f))
+        val good = image("b.jpg", blurry(0.7f))
+        vanish(gone)
+
+        val decision = apply(listOf(bad), listOf(gone, good))
+
+        assertEquals(listOf(bad), decision.trashed)
+        assertEquals(listOf(good), decision.kept)
+        assertEquals(emptyList<MediaRef>(), decision.failed)
+        assertEquals(ReviewState.KEPT, index.reviewState(good.path))
+        assertEquals(emptyList<MediaRef>(), undo(decision))
+        assertTrue(File(bad.path).exists())
+        assertEquals(ReviewState.UNREVIEWED, index.reviewState(good.path))
+    }
+
+    @Test
+    fun `a file on disk without a row moves nothing`() = test {
+        val unknown = image("a.jpg", blurry(0.9f))
+        val other = image("b.jpg", blurry(0.8f))
+        index.forget(listOf(unknown.path))
+
+        for ((toTrash, toKeep) in listOf(listOf(unknown, other) to emptyList(), listOf(other) to listOf(unknown))) {
+            assertTrue(runCatching { apply(toTrash, toKeep) }.exceptionOrNull() is NoSuchElementException)
+        }
+
+        assertTrue(File(unknown.path).exists() && File(other.path).exists())
+        assertEquals(emptyList<Any>(), trashed())
+        assertEquals(ReviewState.UNREVIEWED, index.reviewState(other.path))
+    }
+
     @Test
     fun `undo of a trashed image that was kept keeps it again, with the signals it was kept with`() = test {
         val image = image("a.jpg", blurry(0.9f))

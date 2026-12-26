@@ -536,17 +536,27 @@ class Review(
 
     /**
      * Moves [toTrash] to the trash and keeps [toKeep]. A file that changed or went missing since
-     * its scan stays where it is and in the review: it is listed in [Decision.failed]. The files and the
-     * rows change together even if the caller's scope ends meanwhile, and so do [undo] and [restore].
+     * its scan stays where it is and in the review: it is listed in [Decision.failed]. One to keep that is
+     * gone from disk and from the index is left out. The files and the rows change together even if the
+     * caller's scope ends meanwhile, and so do [undo] and [restore].
      */
     suspend fun apply(toTrash: List<MediaRef>, toKeep: List<MediaRef>): Decision = withContext(NonCancellable) {
-        // Read first: a row that is missing fails before any file moves.
-        val previous = (toTrash + toKeep).associate { it.path to PreviousReview(index.reviewState(it.path), index.keptSignals(it.path), index.keptDetectors(it.path)) }
-        val items = trash.moveToTrash(toTrash)
+        // Read first: a file on disk without a row fails here, before any file moves. One that is gone from disk
+        // too, deleted in the gallery and then forgotten by a scan, has no entry and is not touched.
+        val previous = (toTrash + toKeep).mapNotNull {
+            try {
+                it.path to PreviousReview(index.reviewState(it.path), index.keptSignals(it.path), index.keptDetectors(it.path))
+            } catch (e: NoSuchElementException) {
+                if (File(it.path).exists()) throw e
+                null
+            }
+        }.toMap()
+        val items = trash.moveToTrash(toTrash.filter { it.path in previous })
         val moved = items.map { it.original }
+        val kept = toKeep.filter { it.path in previous }
         moved.forEach { index.setReviewState(it.path, ReviewState.TRASHED) }
-        toKeep.forEach { index.setReviewState(it.path, ReviewState.KEPT) }
-        Decision(moved, toKeep, toTrash - moved.toSet(), previous, items)
+        kept.forEach { index.setReviewState(it.path, ReviewState.KEPT) }
+        Decision(moved, kept, toTrash - moved.toSet(), previous, items)
     }
 
     /** Trashes one file the user shared, wherever it was listed. */
