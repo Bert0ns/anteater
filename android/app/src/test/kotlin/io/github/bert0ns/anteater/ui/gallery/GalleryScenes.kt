@@ -685,6 +685,15 @@ val scenes: List<Scene> = listOf(
         clickTab(R.string.tab_videos)
         awaitText(str(R.string.clean_videos_unscanned_title))
     },
+    Scene("clean-all-done", "Clean, nothing left to clean among the photos", "Read that the photos are done and see in the tabs what is left among the audio and the files.", Variant.full + Variant.foldOpen) {
+        repeat(3) { world.picture(CAMERA, "IMG_2026101${it}_120000.jpg", GalleryPictures.scene(700 + it), 4_200_000L, taken(it)) }
+        shortAudio()
+        installers()
+        app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
+        val model = app()
+        awaitHome(model)
+        awaitText(str(R.string.clean_all_done_photos))
+    },
     Scene("clean-audio", "Clean, Audio tab with its categories", "See audio categories sorted heaviest first.", Variant.base) {
         shortAudio()
         val model = app()

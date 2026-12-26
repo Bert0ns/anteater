@@ -1241,6 +1241,7 @@
     <string name="clean_videos_unscanned_after">Shown after the scan</string>
     <string name="clean_videos_not_searched_f">Not searched yet</string>
     <string name="clean_videos_not_searched_m">Not searched yet</string>
+    <string name="clean_nothing_header">Nothing to clean</string>
     <string name="clean_all_done_photos">No photos left to clean</string>
     <string name="clean_all_done_videos">No videos left to clean</string>
     <string name="clean_all_done_audio">No audio left to clean</string>

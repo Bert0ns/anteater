@@ -5,6 +5,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,7 +15,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.model.Category
@@ -26,16 +29,18 @@ import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.VideoItem
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w411dp-h960dp-xhdpi")
@@ -205,6 +210,22 @@ class CleanScreenTest {
         compose.onNodeWithText("Trash").assertIsDisplayed().performClick()
 
         assertEquals(listOf("videos", "trash"), opened)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths, so the header can be too long for the panel
+    fun `the open Fold says there is nothing to clean instead of 0 B to free`() {
+        show(ReviewState(cleanLoaded = true), openFold = true)
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Nothing to clean").assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse("the header is cut", layouts.single().hasVisualOverflow)
+        compose.onNodeWithText("From photos you can free up to").assertDoesNotExist()
+
+        // A phone not scanned yet has not been found clean.
+        state = state.copy(indexEmpty = true)
+        compose.onNodeWithText("Nothing to clean").assertDoesNotExist()
     }
 
     @Test

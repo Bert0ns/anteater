@@ -1070,18 +1070,24 @@ private fun CleanFoldContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                 } else {
+                    // Where the tab says "all done", "you can free up to 0 B" would say it badly.
+                    val done = tabs[tab.ordinal].done
                     Text(
-                        freeableLabel(tab, hasProgress),
+                        if (done) tabs[tab.ordinal].name else freeableLabel(tab, hasProgress),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.muted,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        if (known) Formatter.formatShortFileSize(context, bytes) else stringResource(R.string.clean_tab_waiting),
+                        when {
+                            done -> stringResource(R.string.clean_nothing_header)
+                            known -> Formatter.formatShortFileSize(context, bytes)
+                            else -> stringResource(R.string.clean_tab_waiting)
+                        },
                         style = MaterialTheme.typography.headlineMedium,
                         color = palette.text,
-                        maxLines = 1,
+                        maxLines = if (done) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
