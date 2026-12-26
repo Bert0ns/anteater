@@ -83,6 +83,10 @@ import io.github.bert0ns.anteater.ui.CleanTabs
 import io.github.bert0ns.anteater.ui.CompressScreen
 import io.github.bert0ns.anteater.ui.CompressTab
 import io.github.bert0ns.anteater.ui.CompressViewModel
+import io.github.bert0ns.anteater.ui.ignoringTaps
+import io.github.bert0ns.anteater.ui.PAGE_SETTLE_MILLIS
+import io.github.bert0ns.anteater.ui.CompressionsPage
+import io.github.bert0ns.anteater.ui.ComparePage
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.DiagnosticsScreen
 import io.github.bert0ns.anteater.ui.FavoriteRequestHost
@@ -128,6 +132,7 @@ import io.github.bert0ns.anteater.ui.rememberCanPlay
 import io.github.bert0ns.anteater.ui.rememberHeat
 import io.github.bert0ns.anteater.ui.showFreeNow
 import io.github.bert0ns.anteater.ui.trailHue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -187,7 +192,7 @@ class MainActivity : ComponentActivity() {
         val screen = model.state.value.screen
         // The tap only brings the app forward over a review page, whose marks, skips and Undo leaving it would drop, and
         // over Home when it asks for Clean, which reading Home again would cost its Undo.
-        if (screen is Screen.Category || screen == Screen.Storage || screen == Screen.Home && destination == Destination.Clean) return
+        if (screen is Screen.Category || screen == Screen.Storage || screen == Screen.Compare || screen == Screen.Compressions || screen == Screen.Home && destination == Destination.Clean) return
         model.selectDestination(destination)
     }
 
@@ -284,6 +289,18 @@ private fun AppContent(model: ReviewViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val compressModel: CompressViewModel = viewModel()
     val batches by compressModel.batches.state.collectAsStateWithLifecycle()
+    // Compressing from Storage has its own state, apart from the old Compress destination's.
+    val storageCompress: CompressViewModel = viewModel(key = "storage")
+    // Its previews stop when the compare page is left, not when the phone turns or the Fold opens.
+    LaunchedEffect(state.screen) { if (state.screen != Screen.Compare && storageCompress.state.value.fromStorage) storageCompress.closeCompare() }
+    // A second tap on "Compress" must not reach the list drawn under it.
+    var settling by remember { mutableStateOf(false) }
+    LaunchedEffect(settling) {
+        if (settling) {
+            delay(PAGE_SETTLE_MILLIS)
+            settling = false
+        }
+    }
     val compressing = batches.busy
     val progress by remember { Indexing.progress(context) }.collectAsStateWithLifecycle(null)
     val scheduledScan by remember { Indexing.scheduled(context) }.collectAsStateWithLifecycle(emptyList())
@@ -419,7 +436,7 @@ private fun AppContent(model: ReviewViewModel) {
     val saveable = rememberSaveableStateHolder()
     val itemColors = destinationColors()
     val openFold = isOpenFold()
-    val storageActions = remember(model, compressModel) {
+    val storageActions = remember(model, storageCompress) {
         StorageActions(
             onBack = { model.back() },
             onFolders = { model.openStorageMap() },
@@ -434,16 +451,15 @@ private fun AppContent(model: ReviewViewModel) {
             onSelectPage = model.storagePage::selectPage,
             onClearSelection = model.storagePage::clearSelection,
             onApply = { paths, trash -> model.applyStorage(paths, trash) },
-            // Today's compress page does the rest, until the new one (§8).
             onCompress = { tab, paths ->
-                compressModel.select(if (tab == StorageTab.VIDEOS) CompressTab.VIDEOS else CompressTab.PHOTOS, paths)
-                model.selectDestination(Destination.Compress)
+                storageCompress.select(if (tab == StorageTab.VIDEOS) CompressTab.VIDEOS else CompressTab.PHOTOS, paths)
+                model.openOverStorage(Screen.Compare)
             },
             onExcludeFolder = { model.excludeFolder(it) },
             onFavorite = model::setFavorite,
-            onOpenQueue = { model.selectDestination(Destination.Compress) },
-            onPause = compressModel.batches::pause,
-            onResume = compressModel.batches::resume,
+            onOpenQueue = { model.openOverStorage(Screen.Compressions) },
+            onPause = storageCompress.batches::pause,
+            onResume = storageCompress.batches::resume,
         )
     }
     // Movable so opening or closing the Fold keeps the active page's composition and scroll state.
@@ -455,8 +471,8 @@ private fun AppContent(model: ReviewViewModel) {
                 // The category screen and the trash have their own host, above the action bar.
                 snackbarHost = { if (currentScreen !is Screen.Category && currentScreen != Screen.Storage && currentScreen !is Screen.Trash) AppSnackbarHost(snackbar) },
                 topBar = topBar@{
-                    // A review page, Storage and the trash have their own header.
-                    if (currentScreen is Screen.Category || currentScreen == Screen.Storage || currentScreen is Screen.Trash) return@topBar
+                    // A review page, Storage with the pages over it and the trash have their own header.
+                    if (currentScreen is Screen.Category || currentScreen == Screen.Storage || currentScreen == Screen.Compare || currentScreen == Screen.Compressions || currentScreen is Screen.Trash) return@topBar
                     TopAppBar(
                         title = {
                             Text(
@@ -465,7 +481,7 @@ private fun AppContent(model: ReviewViewModel) {
                                     Screen.Home -> ""
                                     Screen.Compress -> stringResource(R.string.nav_compress)
                                     is Screen.Category -> ""
-                                    Screen.Storage -> ""
+                                    Screen.Storage, Screen.Compare, Screen.Compressions -> ""
                                     is Screen.Trash -> stringResource(R.string.trash)
                                     // The bar's own label, which the #322 fix keeps short enough for a font scale of 1.5.
                                     Screen.Settings -> stringResource(R.string.nav_settings)
@@ -555,7 +571,7 @@ private fun AppContent(model: ReviewViewModel) {
                             Screen.Storage -> StorageScreen(
                                 storage,
                                 storageActions,
-                                Modifier.fillMaxSize(),
+                                Modifier.fillMaxSize().ignoringTaps(settling),
                                 snackbar = snackbar,
                                 retentionDays = state.retentionDays,
                                 loading = state.loading,
@@ -682,6 +698,17 @@ private fun AppContent(model: ReviewViewModel) {
                             Screen.Licenses -> LicensesScreen(Modifier.readableWidth())
                             Screen.Diagnostics -> DiagnosticsScreen(state.diagnostics, Modifier.readableWidth())
                             Screen.Compress -> CompressScreen(compressModel, progress)
+                            Screen.Compare -> ComparePage(
+                                storageCompress,
+                                progress,
+                                onClose = { model.closeOverStorage(Screen.Compare) },
+                                onConfirmed = {
+                                    settling = true
+                                    model.storagePage.clearSelection()
+                                    model.closeOverStorage(Screen.Compare)
+                                },
+                            )
+                            Screen.Compressions -> CompressionsPage(storageCompress, progress, onBack = model::back)
                         }
                     }
                     // Each destination keeps its scroll positions while the user is elsewhere, and Storage while in "Folders".

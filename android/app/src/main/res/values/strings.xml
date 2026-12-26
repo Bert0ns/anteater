@@ -1198,4 +1198,7 @@
         <item quantity="one">%d would not get smaller</item>
         <item quantity="other">%d would not get smaller</item>
     </plurals>
+    <string name="queue_title">Compressions</string>
+    <string name="queue_empty">No compressions.</string>
+    <string name="queue_allow_background">Allow in background</string>
 </resources>

@@ -1345,4 +1345,7 @@
         <item quantity="many">%d non diventerebbero più piccole</item>
         <item quantity="other">%d non diventerebbero più piccole</item>
     </plurals>
+    <string name="queue_title">Compressioni</string>
+    <string name="queue_empty">Nessuna compressione.</string>
+    <string name="queue_allow_background">Consenti in background</string>
 </resources>

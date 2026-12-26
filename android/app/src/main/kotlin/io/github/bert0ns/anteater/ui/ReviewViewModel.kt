@@ -93,12 +93,18 @@ sealed interface Screen {
 
     /** "Storage" (docs/design.md §8): every file from the largest. Until the new navigation, opened from the "Largest" rows of Clean. */
     data object Storage : Screen
+
+    /** "Compress" on Storage: the selection compared before and after. */
+    data object Compare : Screen
+
+    /** The queue of compressions, opened from Storage. */
+    data object Compressions : Screen
 }
 
 /** The destination of the bar that this screen belongs to, and the one it goes back to. */
 val Screen.destination: Destination
     get() = when (this) {
-        Screen.Home, is Screen.Category, Screen.Storage -> Destination.Clean
+        Screen.Home, is Screen.Category, Screen.Storage, Screen.Compare, Screen.Compressions -> Destination.Clean
         is Screen.Trash -> from
         is Screen.OrganizeDownloads -> from
         Screen.Compress -> Destination.Compress
@@ -106,7 +112,7 @@ val Screen.destination: Destination
     }
 
 /** A full screen view covers the navigation bar. */
-val Screen.coversNavigation: Boolean get() = this is Screen.Category || this == Screen.Storage || this is Screen.Trash || this == Screen.Thresholds || this == Screen.StorageMap || this is Screen.OrganizeDownloads || this == Screen.SpaceFreed || this == Screen.Licenses || this == Screen.Diagnostics
+val Screen.coversNavigation: Boolean get() = this is Screen.Category || this == Screen.Storage || this == Screen.Compare || this == Screen.Compressions || this is Screen.Trash || this == Screen.Thresholds || this == Screen.StorageMap || this is Screen.OrganizeDownloads || this == Screen.SpaceFreed || this == Screen.Licenses || this == Screen.Diagnostics
 
 /** What the "Free now" dialog deletes: the trash items [decision] made that are still in the trash. */
 data class FreeNow(val decision: Decision, val items: List<TrashedImage>)
@@ -413,6 +419,17 @@ class ReviewViewModel @JvmOverloads constructor(
     fun openStorage(tab: StorageTab) {
         storagePage.open(tab, app.reviewOrder.audio, WeekFields.of(app.resources.configuration.locales[0]).firstDayOfWeek)
         queue { it.copy(screen = Screen.Storage, lastDecision = null, lastExclusion = null) }
+        reloadStorage()
+    }
+
+    /** Opens a page of Storage's: [Screen.Compare] or [Screen.Compressions]. Back returns to it. */
+    fun openOverStorage(screen: Screen) {
+        queue { if (it.screen == Screen.Storage) it.copy(screen = screen, lastDecision = null, lastExclusion = null) else it }
+    }
+
+    /** Back to Storage from [page], if it still shows: it closes itself once, however many times it asks. */
+    fun closeOverStorage(page: Screen) {
+        load { if (it.screen == page) it.copy(screen = Screen.Storage) else it }
         reloadStorage()
     }
 
@@ -799,6 +816,7 @@ class ReviewViewModel @JvmOverloads constructor(
 
     fun back() {
         val from = state.value
+        if (from.screen == Screen.Compare || from.screen == Screen.Compressions) return closeOverStorage(from.screen)
         // Leaving Storage does not wait for a read of its files to end.
         if (from.screen == Screen.Storage) storageRead?.cancel()
         load { state ->

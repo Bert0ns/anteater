@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -517,4 +519,14 @@ private fun PhotoSkipped(skips: PhotoSkips) {
         if (skips.compressedAlready > 0) Text("• " + pluralStringResource(R.plurals.compare_photos_stay_compressed, skips.compressedAlready, skips.compressedAlready), style = MaterialTheme.typography.bodyMedium)
         if (skips.noSaving > 0) Text("• " + pluralStringResource(R.plurals.compare_photos_stay_no_saving, skips.noSaving, skips.noSaving), style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+/** How long a new page ignores taps. */
+internal const val PAGE_SETTLE_MILLIS = 500L
+
+/** Takes every touch while [on], so a second tap after a confirmation does not reach what is drawn under the finger (§8). */
+internal fun Modifier.ignoringTaps(on: Boolean) = if (!on) {
+    this
+} else {
+    pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
 }
