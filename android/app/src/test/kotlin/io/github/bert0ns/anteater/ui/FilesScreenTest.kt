@@ -70,7 +70,7 @@ class FilesScreenTest {
         show()
 
         compose.onNodeWithContentDescription("Files, 1.5\u00A0GB").assertExists() // the tab
-        compose.onNodeWithContentDescription("backup.zip, 1.5 GB, Download folder, Archives. Not selected").assertExists()
+        compose.onNodeWithContentDescription("backup.zip, 1.5 GB, Download folder, Archive. Not selected").assertExists()
         row("backup.zip").assertIsNotSelected()
         compose.onNodeWithText("Keep", substring = true).assertDoesNotExist()
     }

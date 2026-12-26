@@ -1154,6 +1154,8 @@
     <string name="storage_compressed">Compressed</string>
     <string name="storage_compressed_other">Compressed</string>
     <string name="storage_kept_photo">Kept</string>
+    <string name="storage_row_document">Document</string>
+    <string name="storage_row_archive">Archive</string>
     <string name="storage_apk_installed">APK, already installed</string>
     <string name="storage_queue_paused">Paused, %1$,d of %2$,d</string>
     <string name="storage_queue_finished">Compression finished</string>

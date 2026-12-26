@@ -53,7 +53,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -494,7 +493,7 @@ private fun StorageHeader(state: StorageState, actions: StorageActions, openFold
             )
             if (state.tab == StorageTab.AUDIO) ReviewOrderMenu(state.order, AUDIO_ORDERS, R.string.audio_order_size, actions.onOrder)
             if (state.tab == StorageTab.FILES && openFold) {
-                OutlinedButton(actions.onOrganizeDownloads) {
+                TextButton(actions.onOrganizeDownloads, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) {
                     Icon(MoveIcon, null, Modifier.padding(end = 8.dp).size(18.dp))
                     Text(stringResource(R.string.organize_downloads))
                 }
@@ -617,6 +616,14 @@ private fun sourceName(source: AudioSource?): String = stringResource(
 )
 
 /** The chip's name of a kind, "All" for null. */
+/** The kind of one file, in the singular where [kindName] names them all. */
+@Composable
+private fun rowKind(kind: FileKind?): String = when (kind) {
+    FileKind.DOCUMENT -> stringResource(R.string.storage_row_document)
+    FileKind.ARCHIVE -> stringResource(R.string.storage_row_archive)
+    else -> kindName(kind)
+}
+
 @Composable
 private fun kindName(kind: FileKind?): String = stringResource(
     when (kind) {
@@ -798,7 +805,7 @@ private fun StorageRow(item: StorageItem, selected: Boolean, playback: AudioPlay
     val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
     val what = when {
         playback == null && item.installedApk -> stringResource(R.string.storage_apk_installed)
-        playback == null -> kindName(item.kind)
+        playback == null -> rowKind(item.kind)
         cannotPlay -> stringResource(R.string.audio_not_playable)
         else -> length?.let(::audioLength)
     }

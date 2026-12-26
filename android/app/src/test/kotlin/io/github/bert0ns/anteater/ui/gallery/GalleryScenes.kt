@@ -274,6 +274,13 @@ private fun Gallery.audioLibrary(): List<MediaRef> {
     return refs
 }
 
+/** [audioLibrary] with the lengths the audio steps find. */
+private fun Gallery.storageAudio() {
+    val seconds = listOf(2_480L, 5_712L, 3_852L, 246L, 95L, 872L, 590L)
+    val refs = audioLibrary()
+    runBlocking { refs.zip(seconds).forEach { (ref, length) -> app.index.setDuration(ref.path, length * 1_000) } }
+}
+
 /** The trash with the audio of [audioLibrary] in it, open on its day. */
 private fun Gallery.openTrashedAudio() {
     val audio = audioLibrary()
@@ -869,12 +876,12 @@ val scenes: List<Scene> = listOf(
         awaitText(str(R.string.storage_compress, 2))
     },
     Scene("storage-audio", "Storage, the audio with nothing selected", "Look at the audio files from the largest, filter them by source, sort them by date, play one with the button at the start of its row, tap a row to select it, hold it or tap the corner to see it full size.", storageVariants) {
-        audioLibrary()
+        storageAudio()
         openStorage(app(), StorageTab.AUDIO)
         awaitTag("Live at the Roundhouse.wav")
     },
     Scene("storage-audio-selected", "Storage, two audio files selected", "Keep them, trash them, or cancel the selection.", Variant.wide) {
-        audioLibrary()
+        storageAudio()
         val model = app()
         openStorage(model, StorageTab.AUDIO)
         tap("Live at the Roundhouse.wav")
@@ -882,7 +889,7 @@ val scenes: List<Scene> = listOf(
         awaitText(str(R.string.storage_keep, 2))
     },
     Scene("storage-audio-filter", "Storage, the sources of the audio", "Read how much each source holds and pick one.", Variant.base) {
-        audioLibrary()
+        storageAudio()
         val model = app()
         openStorage(model, StorageTab.AUDIO)
         described(str(R.string.filter_description, str(R.string.file_kind_all), ""))[0].performClick()
@@ -972,7 +979,7 @@ val scenes: List<Scene> = listOf(
     },
     // Trash
     Scene("storage-audio-playing", "Storage, a file playing in the mini-player", "Pause or play the file from its row or from the bar above the buttons, drag the seek bar, change the speed between 1x, 1.5x and 2x, or stop it with the X. The next file plays when this one ends.", Variant.wide) {
-        audioLibrary()
+        storageAudio()
         openStorage(app(), StorageTab.AUDIO)
         compose.onNodeWithTag("play Lecture 2026-10-14.m4a", useUnmergedTree = true).performClick()
         await("the mini-player") { described(str(R.string.audio_stop)).fetchSemanticsNodes().isNotEmpty() }
@@ -981,12 +988,12 @@ val scenes: List<Scene> = listOf(
         await("the speed") { described(str(R.string.video_speed_label, "1${comma}5x")).fetchSemanticsNodes().isNotEmpty() }
     },
     Scene("storage-audio-cant-play", "Storage, a file the app cannot play", "Read that the file cannot be played. It can still be selected, kept or trashed, and opened in another app from its full size view.", Variant.base) {
-        audioLibrary()
+        storageAudio()
         openStorage(app(), StorageTab.AUDIO)
         awaitTag("Old mixtape.wma")
     },
     Scene("storage-audio-full-size", "Storage, a file at full size", "Nothing plays until a tap: play it with the button in the bar or a tap on the page, drag the seek bar, change the speed, which stays for the next files, select it with the checkbox, open it in another app, never suggest its folder again, swipe to the next one, which stops this one, or close the view.", Variant.base) {
-        audioLibrary()
+        storageAudio()
         openStorage(app(), StorageTab.AUDIO)
         hold("Live at the Roundhouse.wav")
         awaitTag("fullSize")
