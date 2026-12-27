@@ -1,0 +1,4 @@
+- Faster Clean tab and category switches by dropping unused summary reads, showing cached sessions immediately, and checking group files in parallel.
+- Parallel Storage loading with background prewarming of Storage and Trash, plus cached favorites lookups.
+- Fewer recompositions with a delayed progress bar, preserved scroll state across tabs, and deferred video preview transcoding.
+- Reuses larger prepared Storage thumbnails from the disk cache.
