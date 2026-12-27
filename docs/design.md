@@ -642,7 +642,7 @@ The storage map is opened by a button named "Folders" ("Cartelle").
 | #321 | The navigation, the storage map inside Settings, the last scan beside "Scan now" and the compression level on the Compress page | They follow from the new pages |
 | #321 | A red border and a badge on every marked photo | With 45 red borders on a page nobody looks at the photos. The badge stays, and single photo grids lose the border |
 | #321 | The checkbox and the folder button at full size | The checkbox was the point farthest from the thumb |
-| #321 | The baseline palette in the dark theme | The new colours come from the icon |
+| #321 | The baseline palette in the dark theme | The neutral base comes from the icon, with Material You dynamic accents on Android 12+ and a steel-blue fallback on Android 11 (#751) |
 | #329 | A1, the stop button in the scan block | The scan is one icon with its date, in the top bar on the phone and at the foot of the list on the open Fold |
 | #329 | A5, the hint about gestures that stays for good | An expand icon on each tile makes the gesture visible |
 | #329 | A8, the unfolded Fold keeps the phone's layouts | The open Fold gets its own design |
@@ -658,6 +658,18 @@ The design also changes four smaller decisions elsewhere in this document:
 - Storage lists every file, so a kept video or file stays in it, labelled "Kept", since it still takes space. #421 had it leave every list, which still holds for the categories.
 - The diagnostic report moves from the first row of Settings to the App group (#676).
 - The total of the space freed also shows on Clean when there is nothing left to clean, and on an empty trash (#586).
+
+#### Colors
+
+- The app keeps its clean neutral base (`bg`, `card`, `raised`, `line`, `track`, `outline`, `text`, `muted`, `snack`, `onsnack`, `popup`) and fixed semantic marks: red only means trash (`red`, `redtext`, `redc`, `onredc`) and green-teal only means kept (`keep`, `keepc`, `onkeepc`).
+- On Android 12+ (`SDK_INT >= 31`), the accent roles (`pri`, `onpri`, `pric`, `onpric`) come from Material You dynamic color (`dynamicLightColorScheme` / `dynamicDarkColorScheme`). On Android 11, they fall back to a steel-blue accent (`#33558C` on `#FAFAF8` with container `#D6E2F6`/`#102A54` in light; `#9EBDF0` on `#0E254B` with container `#233A61`/`#D6E2F6` in dark). The accent colors primary controls, navigation pills, active tab labels and underlines, progress indicators, and highlights.
+- The horizontal breakdown bar in Storage uses distinct pastel colors for each segment rather than grayscale, paired with a matching dot beside each Storage tab name. Every segment keeps at least 3:1 contrast against both `bg` and `card` in both themes:
+  - Photos: `#5283BC` (light) / `#95BCEB` (dark)
+  - Videos: `#846EC0` (light) / `#BAACEB` (dark)
+  - Audio: `#41917D` (light) / `#82CEBA` (dark)
+  - Files: `#B87A34` (light) / `#EBB87D` (dark)
+  - Apps and system: `#757E8E` (light) / `#A2ABB8` (dark)
+  - Free space: `card` (`#EFEFEB` light / `#1D2327` dark)
 
 #### Navigation
 
@@ -717,7 +729,7 @@ Three destinations at the bottom on the phone and on the closed Fold: Clean, Sto
 
 #### Storage
 
-- Four tabs with the space of each type, a line with the space used on the phone and how much of it is apps and system, a thin bar with the proportions, then every file from the largest.
+- Four tabs with the space of each type, a line with the space used on the phone and how much of it is apps and system, a thin bar with distinct pastel segments for the four types plus apps and system (keyed by matching dots on the tabs), then every file from the largest.
 - While files are selected only ×, the total, the menu and the actions stay. The grid scrolls by the height removed, so the tile stays under the finger.
 - "Compress" shows when at least one selected file can get smaller, and says how many ("Compress 2 of 3"). A photo already compressed counts if a smaller level exists. Otherwise "Keep" takes its place, as for audio and files.
 - The menu selects the whole page, marks the selection as kept and says what can be compressed and why not.

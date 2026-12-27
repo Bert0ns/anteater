@@ -1,7 +1,9 @@
 package io.github.bert0ns.anteater.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +16,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.HorizontalDivider
@@ -25,9 +28,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CollectionInfo
@@ -45,9 +50,10 @@ import androidx.compose.ui.unit.dp
 
 /**
  * A tab with the size of its type under the name. [done] puts a check before [detail], for a type with nothing left,
- * and [spoken] is what a screen reader hears when the two lines alone do not say what the size is.
+ * [spoken] is what a screen reader hears when the two lines alone do not say what the size is, and [dot] draws a small
+ * color swatch before the name to link the tab to a chart or breakdown bar.
  */
-data class SizeTab(val name: String, val detail: String, val done: Boolean = false, val spoken: String? = null)
+data class SizeTab(val name: String, val detail: String, val done: Boolean = false, val spoken: String? = null, val dot: Color? = null)
 
 /** A [SizeTab.detail] in words, as "to scan", can take two lines. A size cannot: "3 / GB" reads as two things. */
 private val SizeTab.wraps get() = detail.none(Char::isDigit)
@@ -100,7 +106,7 @@ fun SizeTabs(tabs: List<SizeTab>, selected: Int, onSelect: (Int) -> Unit, modifi
 
 @Composable
 private fun OneTab(tab: SizeTab, index: Int, selected: Boolean, onClick: () -> Unit) {
-    val line = MaterialTheme.colorScheme.onSurface
+    val line = MaterialTheme.colorScheme.primary
     val color = if (selected) line else MaterialTheme.colorScheme.onSurfaceVariant
     // Tabs that scroll show the selected one, as when a page opens on the tab used last.
     val intoView = remember { BringIntoViewRequester() }
@@ -126,7 +132,10 @@ private fun OneTab(tab: SizeTab, index: Int, selected: Boolean, onClick: () -> U
     ) {
         // With a spoken text of its own, the two lines are not read a second time.
         val silent = if (tab.spoken != null) Modifier.clearAndSetSemantics {} else Modifier
-        Text(tab.name, silent, color = color, style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
+        Row(silent, verticalAlignment = Alignment.CenterVertically) {
+            if (tab.dot != null) Box(Modifier.padding(end = 4.dp).size(8.dp).clip(CircleShape).background(tab.dot))
+            Text(tab.name, color = color, style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
+        }
         Row(silent, verticalAlignment = Alignment.CenterVertically) {
             if (tab.done) Icon(Icons.Filled.Check, null, Modifier.padding(end = 2.dp).size(16.dp), tint = color)
             Text(tab.detail, color = color, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = if (tab.wraps) 2 else 1, softWrap = tab.wraps)

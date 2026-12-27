@@ -468,11 +468,12 @@ private fun StorageHeader(state: StorageState, actions: StorageActions, openFold
         }
         if (!openFold && used != null) line(Modifier.padding(horizontal = Spacing.margin, vertical = Spacing.tile))
         ProportionBar(state)
+        val palette = LocalPalette.current
         SizeTabs(
             StorageTab.entries.map { tab ->
                 val name = stringResource(tabName(tab))
                 val size = if (state.loaded) shortSize(state.bytes(tab)) else "…"
-                SizeTab(name, size, spoken = "$name, $size")
+                SizeTab(name, size, spoken = "$name, $size", dot = palette.storageColor(tab))
             },
             state.tab.ordinal,
             { actions.onTab(StorageTab.entries[it]) },
@@ -528,15 +529,15 @@ private fun tabName(tab: StorageTab): Int = when (tab) {
     StorageTab.FILES -> R.string.tab_files
 }
 
-/** How the phone's storage splits: the four types, then apps and system, then what is free. The line above says the figures. */
+/** How the phone's storage splits: the four types in distinct pastel colors, then apps and system, then what is free. The line above says the figures. */
 @Composable
 private fun ProportionBar(state: StorageState) {
     val device = state.device ?: return
     val palette = LocalPalette.current
-    val types = StorageTab.entries.map { state.bytes(it) to if (it == state.tab) palette.pri else palette.track }
+    val types = StorageTab.entries.map { state.bytes(it) to palette.storageColor(it) }
     val apps = (device.usedBytes - types.sumOf { it.first }).coerceAtLeast(0)
     val free = (device.totalBytes - device.usedBytes).coerceAtLeast(0)
-    val parts = (types + (apps to palette.sys) + (free to palette.card)).filter { it.first > 0 }
+    val parts = (types + (apps to palette.storageApps) + (free to palette.card)).filter { it.first > 0 }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Spacing.margin, vertical = Spacing.tile).height(8.dp).clip(CircleShape).clearAndSetSemantics {},
         horizontalArrangement = Arrangement.spacedBy(2.dp),
