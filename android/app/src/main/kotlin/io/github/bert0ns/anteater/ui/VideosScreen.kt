@@ -1,4 +1,4 @@
-// The tile and the full size view of a video (docs/design.md §6.5, §8), which the Compress page and Storage show.
+// The tile and the full size view of a video (docs/design.md §6.5, §8), which Storage shows.
 package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
@@ -48,8 +48,7 @@ private fun VideoItem.lengthText(): String? = durationMs?.let(::formatLength) ?:
 
 /**
  * A frame with its length and size, and the clip or the slideshow over it while it moves, by [motion]. A tap selects it and
- * a long press opens it full size. A video that cannot be read draws a placeholder and says so. The videos of Storage and the
- * Videos tab of the Compress page share it.
+ * a long press opens it full size. A video that cannot be read draws a placeholder and says so. The videos of Storage use it.
  */
 @Composable
 internal fun VideoTile(item: VideoItem, selected: Boolean, motion: TileMotion, onHold: () -> Unit, onToggle: () -> Unit) {
@@ -92,7 +91,7 @@ internal fun VideoTile(item: VideoItem, selected: Boolean, motion: TileMotion, o
             if (length != null) Text(length, color = Color.White, style = MaterialTheme.typography.labelSmall)
         }
         Text(size, Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp).clearAndSetSemantics {}, color = Color.White, style = MaterialTheme.typography.labelSmall)
-        // As in the Compress page: the heart sits at the bottom right, and at the top right once selected, beside the check.
+        // The heart sits at the bottom right, and at the top right once selected, beside the check.
         if (selected) {
             Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 SelectedCheck()
@@ -105,9 +104,9 @@ internal fun VideoTile(item: VideoItem, selected: Boolean, motion: TileMotion, o
 }
 
 /**
- * The videos of the list at full size, over the viewer the review and Compress share: a tap on a video plays it, with the controls
+ * The videos of the list at full size, over the viewer the review and Storage share: a tap on a video plays it, with the controls
  * and the strip of frames in the bar, a swipe to another video stops it, and a heart makes the video a gallery favourite or takes
- * that off (§8). Without [onFavorite], as on the Compress page, the heart only shows a favourite.
+ * that off (§8). Without [onFavorite] the heart only shows a favourite.
  */
 @Composable
 internal fun VideosFullSize(videos: List<VideoItem>, start: VideoItem, selected: Set<String>, onToggle: (String) -> Unit, onFavorite: ((MediaRef, Boolean) -> Unit)?, loops: LoopPlayers, onClose: () -> Unit) {

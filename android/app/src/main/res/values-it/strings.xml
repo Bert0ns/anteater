@@ -69,7 +69,6 @@
     <string name="daily_scan">Scansione giornaliera</string>
     <string name="daily_scan_hint">Ogni giorno la scansione parte tra quest\'ora e 4 ore dopo, quando la batteria non è scarica.</string>
     <string name="daily_scan_save">Salva</string>
-    <string name="settings_daily_scan_hint">Ogni giorno, all\'ora indicata in Pulisci, analizza le nuove immagini e svuota il cestino scaduto.</string>
     <string name="scan_empty">Nessuna immagine trovata finora. Tocca Scansiona ora per cercarle. La prima volta ci vogliono circa 15–20 minuti per 10.000 immagini, e puoi uscire dall\'app. Poi Anteater ripete la scansione ogni giorno all\'ora indicata qui sotto, se non la disattivi.</string>
     <string name="scan_last">Ultima scansione: %1$s</string>
     <string name="scan_step_scan">File trovati: finora %1$d</string>
@@ -401,7 +400,6 @@
     <string name="tab_videos">Video</string>
     <string name="tab_files">File</string>
     <string name="tab_audio">Audio</string>
-    <string name="videos_largest">Video più grandi</string>
     <plurals name="videos_count">
         <item quantity="one">%d video</item>
         <item quantity="other">%d video</item>
@@ -415,9 +413,7 @@
         <item quantity="many">%d di video non ancora analizzati</item>
     </plurals>
     <!-- The Files tab of Clean and "Largest files" (docs/design.md §6.7, §8). -->
-    <string name="files_largest">File più grandi</string>
     <string name="files_after_scan">I file compaiono dopo la prossima scansione.</string>
-    <string name="audio_largest">Audio più grandi</string>
     <string name="audio_after_scan">L\'audio compare dopo la prossima scansione.</string>
     <string name="audio_source_voice_notes">Messaggi vocali</string>
     <string name="audio_source_chat">Audio delle chat</string>
@@ -541,7 +537,7 @@
     <string name="settings_source">Codice sorgente</string>
     <string name="settings_licenses">Licenze open source</string>
     <string name="diagnostics">Rapporto diagnostico</string>
-    <string name="settings_diagnostics_hint">Per segnalare un problema. Lo leggi prima di condividerlo.</string>
+    <string name="settings_diagnostics_hint">Lo leggi prima di condividerlo</string>
     <string name="diagnostics_intro">Questo è il rapporto completo. Non contiene nomi di file, cartelle o immagini, e Anteater non lo invia. Leggilo, poi condividilo con l\'app che scegli.</string>
     <string name="licenses_models">Modelli</string>
     <string name="licenses_libraries">Librerie</string>
@@ -549,7 +545,6 @@
     <string name="licenses_toggle">Mostra o nascondi il testo della licenza</string>
     <string name="licenses_shown">Testo della licenza mostrato</string>
     <string name="licenses_hidden">Testo della licenza nascosto</string>
-    <string name="settings_trash_retention">Tieni nel cestino i file per</string>
     <plurals name="settings_trash_days">
         <item quantity="one">%d giorno</item>
         <item quantity="other">%d giorni</item>
@@ -568,10 +563,6 @@
     <string name="settings_trash_retention_applies">Vale anche per i file già nel cestino.</string>
     <string name="settings_uninstall_warning">Disinstallando l\'app la cartella del cestino resta, quindi svuotalo prima.</string>
     <string name="settings_haptics">Feedback tattile</string>
-    <string name="settings_images_at_night">Analizza le immagini nella scansione giornaliera</string>
-    <string name="settings_images_at_night_hint">La scansione giornaliera analizza le nuove immagini e svuota il cestino scaduto. Se non analizza nemmeno i video, svuota solo il cestino.</string>
-    <string name="settings_videos_at_night">Analizza i video nella scansione giornaliera</string>
-    <string name="settings_videos_at_night_hint">Dopo che hai usato Scansiona i video, la scansione giornaliera analizza anche i nuovi video, dopo le foto.</string>
     <string name="settings_haptics_hint">Una breve vibrazione quando selezioni, salti, tieni o cestini immagini e video. Segue anche l\'impostazione del feedback al tocco del telefono.</string>
     <string name="settings_language">Lingua</string>
     <string name="settings_thresholds">Soglie di rilevamento</string>
@@ -628,7 +619,7 @@
         <item quantity="many">%d di audio in meno rispetto al valore predefinito</item>
     </plurals>
     <string name="settings_excluded_folders">Cartelle escluse</string>
-    <string name="settings_no_excluded_folders">Nessuna cartella è esclusa. Escludine una dalla mappa dell\'archiviazione o da un\'immagine o un video a schermo intero.</string>
+    <string name="settings_no_excluded_folders">Nessuna cartella è esclusa. Escludine una da Cartelle in Spazio, o da un\'immagine o un video a schermo intero.</string>
     <string name="settings_hidden_folders">Cartelle nascoste delle app</string>
     <string name="settings_hidden_folders_hint">I file in queste cartelle restano fuori dalle liste dei file a meno che non disattivi l\'opzione. Foto e video vengono comunque scansionati.</string>
     <string name="hidden_rule_whatsapp_databases">Database di WhatsApp (backup delle chat)</string>
@@ -751,9 +742,8 @@
     <string name="storage_map_root">Tutte le cartelle esplorate</string>
     <string name="storage_map_exclude">Escludi questa cartella</string>
     <string name="storage_map_open">Mostra il contenuto</string>
-    <string name="settings_storage_map_hint">Dove immagini e video occupano spazio, cartella per cartella. Da lì puoi escludere una cartella.</string>
     <string name="organize_downloads">Organizza Download</string>
-    <string name="settings_organize_downloads_hint">Sposta foto, video, audio e documenti di Download in Pictures, Movies, Music e Documents.</string>
+    <string name="settings_organize_downloads_hint">Sposta i file nelle cartelle giuste</string>
     <string name="organize_empty">Niente da spostare in Download</string>
     <string name="organize_wait">Aspetta che finisca la scansione o la compressione prima di spostare.</string>
     <plurals name="organize_move">
@@ -771,7 +761,6 @@
         <item quantity="other">%d file sono rimasti in Download: nella loro cartella c\'è già un file con quel nome.</item>
         <item quantity="many">%d di file sono rimasti in Download: nella loro cartella c\'è già un file con quel nome.</item>
     </plurals>
-    <string name="settings_details">Scansioni e archiviazione</string>
     <string name="storage_map_empty">Nessuna immagine e nessun video trovati finora</string>
     <string name="storage_map_no_subfolders">Nessuna sottocartella</string>
     <plurals name="storage_map_summary">
@@ -829,46 +818,17 @@
     <string name="compress_sheet_hdr">Le foto HDR, con questa versione di Android</string>
     <string name="compress_sheet_extra">Le foto con altri dati, come le mappe di profondità o i contenitori multi-immagine</string>
     <string name="compress_sheet_other">RAW, AVIF, i JPEG a 12 bit, i PNG a 16 bit o HDR, le HEIC a 10 bit o a gamma cromatica estesa, e le HEIC sui telefoni che non sanno salvarle</string>
-    <string name="compress_level_heading">Livello</string>
     <string name="compress_level_high">Alta qualità</string>
     <string name="compress_level_balanced">Bilanciato</string>
     <string name="compress_level_smallest">Più piccolo</string>
     <string name="compress_level_detail_full">Qualità %1$d, risoluzione piena</string>
     <string name="compress_level_detail_limit">Qualità %1$d, fino a %2$d MP</string>
-    <string name="compress_level_saving">Risparmia circa %1$s</string>
-    <string name="compress_level_state">%1$s, %2$s</string>
-    <plurals name="compress_photos_heading">
-        <item quantity="one">%d foto, dalla più grande</item>
-        <item quantity="other">%d foto, dalla più grande</item>
-        <item quantity="many">%d di foto, dalla più grande</item>
-    </plurals>
-    <string name="compress_none">Nessuna foto da comprimere. Compaiono qui dopo una scansione.</string>
-    <plurals name="compress_already_heading">
-        <item quantity="one">Già compresse (%d)</item>
-        <item quantity="other">Già compresse (%d)</item>
-        <item quantity="many">Già compresse (%d)</item>
-    </plurals>
-    <string name="compress_already_hint">Hai già compresso queste immagini una volta. Se vuoi, puoi comprimerle di nuovo.</string>
-    <string name="compress_select_page">Seleziona tutte</string>
-    <string name="compress_deselect_page">Deseleziona tutte</string>
-    <string name="compress_page_position">Da %1$,d a %2$,d su %3$,d</string>
     <string name="compress_page_previous">Pagina precedente</string>
     <string name="compress_page_next">Pagina successiva</string>
-    <string name="compress_expand">Mostra le foto già compresse</string>
-    <string name="compress_collapse">Nascondi le foto già compresse</string>
-    <plurals name="compress_continue">
-        <item quantity="one">Continua con %d foto</item>
-        <item quantity="other">Continua con %d foto</item>
-        <item quantity="many">Continua con %d di foto</item>
-    </plurals>
-    <string name="compress_tile_description">%1$s, %2$s pixel, %3$s</string>
-    <string name="compress_tile_before">Già compressa con %1$s</string>
     <string name="tile_selected">Selezionata</string>
     <string name="compress_tile_not_selected">Non selezionata</string>
     <string name="compress_heat_pause">In pausa finché il telefono non si raffredda.</string>
     <string name="compress_waiting_scan">In attesa che la scansione finisca. La compressione parte da sola dopo.</string>
-    <string name="compress_batch_photos">Compressione delle foto</string>
-    <string name="compress_batch_videos">Compressione dei video</string>
     <string name="compress_queued">Parte dopo le compressioni prima di questa</string>
     <string name="compress_previews_wait">Le anteprime aspettano la fine della compressione in corso.</string>
     <string name="compress_screen_pause_hint">La pausa aspetta la foto in corso. Un video in corso si ferma e ricomincia dall\'inizio quando riprendi. Quello che è già compresso resta compresso.</string>
@@ -986,25 +946,17 @@
         <item quantity="other">%d video hanno perso il segno dei preferiti, perché la richiesta di rimetterlo è stata rifiutata</item>
         <item quantity="many">%d di video hanno perso il segno dei preferiti, perché la richiesta di rimetterlo è stata rifiutata</item>
     </plurals>
-    <plurals name="compress_summary_title">
-        <item quantity="one">Comprimere %d foto?</item>
-        <item quantity="other">Comprimere %d foto?</item>
-        <item quantity="many">Comprimere %d di foto?</item>
-    </plurals>
     <plurals name="compress_summary_confirm">
         <item quantity="one">Comprimi %d foto</item>
         <item quantity="other">Comprimi %d foto</item>
         <item quantity="many">Comprimi %d di foto</item>
     </plurals>
-    <string name="compress_preview_before">Originale \u2022 %1$s \u2022 %2$d \u00D7 %3$d</string>
-    <string name="compress_preview_after">Compressa \u2022 %1$s \u2022 %2$d \u00D7 %3$d</string>
     <string name="compress_preview_loading">Compressione della foto per l\'anteprima\u2026</string>
     <string name="compress_preview_failed">Questa foto non si può comprimere con questo livello, quindi non c\'è un\'anteprima. Resterebbe com\'è.</string>
     <string name="compress_preview_hint">Trascina la maniglia per spostare la linea. Pizzica per ingrandire, trascina per spostare la foto, tocca due volte per vedere tutta la foto.</string>
     <string name="compress_preview_before_description">Originale</string>
     <string name="compress_compare_image">Originale a sinistra, compressa con il livello scelto a destra</string>
     <string name="compress_compare_slider">Linea di confronto. L\'originale è alla sua sinistra, la copia compressa alla sua destra.</string>
-    <string name="compress_compare_tab">Foto %1$d</string>
     <string name="compress_compare_tab_ready">Foto %1$d di %2$d: %3$s prima, %4$s dopo</string>
     <string name="compress_compare_tab_loading">Foto %1$d di %2$d: %3$s prima, compressione per l\'anteprima in corso</string>
     <string name="compress_compare_tab_failed">Foto %1$d di %2$d: %3$s prima, non si può comprimere con questo livello</string>
@@ -1054,31 +1006,9 @@
     </plurals>
     <string name="compress_scan_blocked">Una compressione è in corso. Scansiona ora torna quando finisce.</string>
     <string name="compress_undoing">Rimetto a posto gli originali. Aspetta la fine di una scansione o di una compressione in corso, e può volerci qualche minuto.</string>
-    <string name="compress_videos_not_scanned">Nessun video letto finora. Avvia Scansiona i video da Pulisci e compariranno qui.</string>
-    <string name="compress_videos_none">Nessun video da comprimere con queste impostazioni. Un video compare quando il suo bitrate è molto sopra quello che gli danno le impostazioni, quindi impostazioni più basse ne elencano di più.</string>
-    <plurals name="compress_videos_heading">
-        <item quantity="one">%d video da comprimere</item>
-        <item quantity="other">%d video da comprimere</item>
-        <item quantity="many">%d di video da comprimere</item>
-    </plurals>
-    <plurals name="compress_videos_continue">
-        <item quantity="one">Continua con %d video</item>
-        <item quantity="other">Continua con %d video</item>
-        <item quantity="many">Continua con %d di video</item>
-    </plurals>
-    <string name="compress_videos_select_all">Seleziona tutti</string>
-    <string name="compress_videos_deselect_all">Deseleziona tutti</string>
-    <string name="compress_videos_caps_heading">Impostazioni</string>
-    <string name="compress_resolution_heading">Risoluzione, al massimo</string>
     <string name="compress_resolution_original">Originale</string>
     <string name="compress_resolution_p">%1$dp</string>
-    <string name="compress_frame_rate_heading">Frequenza dei fotogrammi, al massimo</string>
     <string name="compress_frame_rate_fps">%1$d fps</string>
-    <plurals name="compress_video_summary_title">
-        <item quantity="one">Comprimere %d video?</item>
-        <item quantity="other">Comprimere %d video?</item>
-        <item quantity="many">Comprimere %d di video?</item>
-    </plurals>
     <plurals name="compress_video_summary_confirm">
         <item quantity="one">Comprimi %d video</item>
         <item quantity="other">Comprimi %d video</item>
@@ -1117,10 +1047,7 @@
         <item quantity="other">%d video in slow motion perdono la modifica dello slow motion di Samsung. La parte lenta resta lenta e il resto va a velocità normale, ma non potrai più cambiarle.</item>
         <item quantity="many">%d di video in slow motion perdono la modifica dello slow motion di Samsung. La parte lenta resta lenta e il resto va a velocità normale, ma non potrai più cambiarle.</item>
     </plurals>
-    <string name="compress_video_compare_tab">Video %1$d</string>
     <string name="compress_video_compare_tab_description">Video %1$d di %2$d: %3$s prima, circa %4$s dopo</string>
-    <string name="compress_video_preview_before">Originale \u2022 %1$s \u2022 %2$dp \u2022 %3$d fps</string>
-    <string name="compress_video_preview_after">Compresso \u2022 circa %1$s \u2022 %2$dp \u2022 %3$d fps</string>
     <string name="compress_video_preview_loading">Compressione di un estratto di 3 s per l\'anteprima</string>
     <string name="compress_video_preview_refused">Non c\'è un\'anteprima: %1$s.</string>
     <string name="compress_video_preview_play_failed">Non è possibile riprodurre l\'anteprima su questo telefono.</string>
@@ -1426,4 +1353,54 @@
     <string name="scan_btn_stop_time_spoken">Ferma la scansione, fase %1$d di %2$d, %3$s</string>
     <string name="scan_date_spoken">Ultima scansione: %1$s. Apre il pannello della scansione</string>
     <string name="scan_open_sheet_action">Apri il pannello della scansione</string>
+
+    <!-- Settings in four groups, and their pages -->
+    <string name="settings_group_suggestions">Suggerimenti</string>
+    <string name="settings_group_scan">Scansione e cestino</string>
+    <string name="settings_group_storage">Archiviazione</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_scan_status">Stato della scansione</string>
+    <string name="settings_retention">Durata nel cestino</string>
+    <string name="settings_app_data">Dati di Anteater</string>
+    <string name="settings_app_data_hint">Dati dell\'analisi e file indicizzati</string>
+    <string name="settings_app_data_short">Analisi e file indicizzati</string>
+    <string name="settings_sensitivity_conservative">Sensibilità prudente</string>
+    <string name="settings_sensitivity_balanced">Sensibilità equilibrata</string>
+    <string name="settings_sensitivity_aggressive">Sensibilità aggressiva</string>
+    <string name="settings_sensitivity_custom">Sensibilità personalizzata</string>
+    <string name="settings_excluded_none">Nessuna cartella esclusa</string>
+    <string name="settings_hidden_none">Tutte le cartelle mostrate</string>
+    <string name="settings_scan_status_no_failures_short">Nessun errore</string>
+    <string name="settings_organize_short">Nelle cartelle giuste</string>
+    <string name="settings_haptics_when">Quando selezioni, salti o cestini</string>
+    <string name="settings_on">Attivo</string>
+    <string name="settings_about_hint">Versione %s, privacy, licenze</string>
+    <string name="settings_daily_both">Foto e video, tra le ore %1$s e le %2$s</string>
+    <string name="settings_daily_photos">Foto, tra le ore %1$s e le %2$s</string>
+    <string name="settings_daily_videos">Video, tra le ore %1$s e le %2$s</string>
+    <string name="settings_daily_trash_only">Solo il cestino, tra le ore %1$s e le %2$s</string>
+    <string name="daily_scan_change_time">Cambia orario</string>
+    <string name="daily_scan_what">Cosa analizza</string>
+    <string name="daily_scan_images">Immagini</string>
+    <string name="daily_scan_images_hint">Le nuove foto, ogni notte.</string>
+    <string name="daily_scan_videos">Video</string>
+    <string name="daily_scan_videos_hint">I nuovi video, dopo le foto. Vale dopo la prima volta che usi Scansiona i video.</string>
+    <string name="daily_scan_footer">Svuota anche il cestino scaduto. Se spegni immagini e video, la notte fa solo quello.</string>
+    <string name="settings_language_hint">Anteater segue la lingua del telefono, a meno che tu non ne scelga un\'altra nelle impostazioni di Android.</string>
+    <string name="settings_language_open">Apri le impostazioni di Android</string>
+    <plurals name="settings_retention_row">
+        <item quantity="one">Tieni nel cestino i file per %d giorno</item>
+        <item quantity="other">Tieni nel cestino i file per %d giorni</item>
+        <item quantity="many">Tieni nel cestino i file per %d di giorni</item>
+    </plurals>
+    <plurals name="settings_excluded_more">
+        <item quantity="one">%1$s e un\'altra</item>
+        <item quantity="other">%1$s e altre %2$d</item>
+        <item quantity="many">%1$s e altre %2$d</item>
+    </plurals>
+    <plurals name="settings_hidden_count">
+        <item quantity="one">%d nascosta</item>
+        <item quantity="other">%d nascoste</item>
+        <item quantity="many">%d nascoste</item>
+    </plurals>
 </resources>

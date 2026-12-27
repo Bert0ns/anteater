@@ -1,9 +1,8 @@
-// Fills the grid tiles' disk cache for the first two Compress pages after a scan, and makes the previews of the video tiles
+// Fills the grid tiles' disk cache for the first two pages of photos Storage shows after a scan, and makes the previews of the video tiles
 // larger than 1080p that the first page of each video grid loops (docs/design.md §8).
 package io.github.bert0ns.anteater.ui
 
 import android.content.Context
-import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import androidx.work.BackoffPolicy
@@ -22,9 +21,10 @@ import coil3.size.Scale
 import coil3.size.Size
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.compress.CompressBatch
-import io.github.bert0ns.anteater.compress.PlatformHeicCodec
+import io.github.bert0ns.anteater.folders.isExcluded
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.IndexWorker
+import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.review.VIDEO_PAGE_SIZE
 import io.github.bert0ns.anteater.sources.favoritePaths
@@ -37,8 +37,8 @@ import kotlin.coroutines.CoroutineContext
 object TilePreparing {
     const val WORK = "tile-prepare"
 
-    /** How many photos it prepares: the first two Compress pages. */
-    internal const val PHOTOS = 2 * COMPRESS_PAGE_SIZE
+    /** How many photos it prepares: the first two pages of Storage's photos. */
+    internal const val PHOTOS = 2 * PAGE_SIZE
 
     /** How many previews it makes at most: about 90 MB of 10 second loops, so they fit in the cache with room for those made on view. */
     internal const val PREVIEWS = 48
@@ -54,8 +54,8 @@ object TilePreparing {
 }
 
 /**
- * Decodes the tiles of the first two Compress pages into [TileCache], largest first, so the first Compress screen after a
- * scan decodes thumbnails and not originals of up to 200 MP. It decodes at the size of the last Compress tile, so its
+ * Decodes the tiles of the first two pages of Storage's photos into [TileCache], largest first, so the first Storage screen
+ * after a scan decodes thumbnails and not originals of up to 200 MP. It decodes at the size of the last Storage tile, so its
  * thumbnails are the ones the page asks for, and skips the photos before the page has shown a tile. One photo at a time, on
  * one thread of background priority. Then it makes the previews of the moving video tiles larger than 1080p (#482), one at
  * a time, so a grid opened after a scan loops them at once and does not wait on its first view. Between two photos or two
@@ -101,14 +101,18 @@ open class TilePrepareWorker(context: Context, parameters: WorkerParameters) : C
         else -> null
     }
 
-    protected open fun tileSize(): Size? = TileCache.get(applicationContext).compressTileSize
+    protected open fun tileSize(): Size? = TileCache.get(applicationContext).storageTileSize
 
-    /** The photos of the Compress list, largest first, as the page lists them. */
-    protected open suspend fun photos(): List<File> = (applicationContext as AnteaterApp).index.compressible(Build.VERSION.SDK_INT, PlatformHeicCodec.available)
-        .filter { it.info.marker == null }
-        .map { File(it.path) }
+    /** The photos of Storage, largest first, as the page lists them. */
+    protected open suspend fun photos(): List<File> {
+        val index = (applicationContext as AnteaterApp).index
+        val excluded = index.excludedFolders()
+        return index.storageItems()
+            .filter { it.file.mediaType == MediaType.IMAGE && !it.unreadable && !isExcluded(it.file.path, excluded) }
+            .map { File(it.file.path) }
+    }
 
-    /** Loads [file] as a Compress tile of [size] would, so a miss stores its thumbnail, and skips it when the cache holds it. */
+    /** Loads [file] as a Storage tile of [size] would, so a miss stores its thumbnail, and skips it when the cache holds it. */
     protected open suspend fun prepare(file: File, size: Size, thread: CoroutineContext) {
         val cache = TileCache.get(applicationContext)
         val key = cache.key(file, size, Scale.FILL, Precision.INEXACT) ?: return

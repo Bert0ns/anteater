@@ -69,7 +69,7 @@ class FullSizeImagesTest {
     fun `a grid tile is stored in the memory cache under its key, and a full size image is not`() {
         val file = photo("a.jpg")
         val loader = ImageLoader.Builder(context).build()
-        runBlocking { loader.execute(fileRequest(context, file, "Compress.tile", tile = true)) }
+        runBlocking { loader.execute(fileRequest(context, file, "Storage.tile", tile = true)) }
         assertNotNull(loader.memoryCache!![tileMemoryKey(file)])
         loader.memoryCache!!.clear()
         runBlocking { loader.execute(fileRequest(context, file, "FullSize.image", tile = false)) }

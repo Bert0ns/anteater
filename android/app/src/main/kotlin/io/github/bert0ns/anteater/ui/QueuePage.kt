@@ -17,7 +17,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -87,10 +86,8 @@ fun CompressionsContent(batches: List<Batch>, state: CompressState, progress: Sc
             if (batches.isEmpty()) Text(stringResource(R.string.queue_empty), color = LocalPalette.current.muted)
             // The cards' outlined buttons in the text's own color: Material's muted one reads as off on a card.
             val colors = MaterialTheme.colorScheme.run { copy(onSurfaceVariant = onSurface, outlineVariant = outline) }
-            CompositionLocalProvider(LocalQueueCards provides true) {
-                MaterialTheme(colors, MaterialTheme.shapes, MaterialTheme.typography) {
-                    for (batch in batches) key(batch.id) { BatchCard(batch, state, progress, actions, onUndo) }
-                }
+            MaterialTheme(colors, MaterialTheme.shapes, MaterialTheme.typography) {
+                for (batch in batches) key(batch.id) { BatchCard(batch, state, progress, actions, onUndo) }
             }
             // Only a compression that runs, or waits its turn, can be paused.
             if (batches.any { it.state !is BatchState.Finished && it.state !is BatchState.Scheduled }) {

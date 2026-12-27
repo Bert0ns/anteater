@@ -46,10 +46,7 @@ import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.App
 import io.github.bert0ns.anteater.MainActivity
 import io.github.bert0ns.anteater.Permissions
-import io.github.bert0ns.anteater.compress.CompressibleImage
-import io.github.bert0ns.anteater.compress.CompressibleVideo
 import io.github.bert0ns.anteater.compress.VideoPreview
-import io.github.bert0ns.anteater.compress.VideoRefusal
 import io.github.bert0ns.anteater.ui.AnteaterTheme
 import io.github.bert0ns.anteater.ui.CompressBatches
 import io.github.bert0ns.anteater.ui.CompressViewModel
@@ -215,7 +212,7 @@ class Gallery(val compose: ComposeTestRule, val app: AnteaterApp, val world: Gal
 
     fun plural(id: Int, quantity: Int, vararg args: Any): String = app.resources.getQuantityString(id, quantity, *args)
 
-    /** Opens the real app on [model], with [compress] for the Compress page. */
+    /** Opens the real app on [model], with [compress] for the compressions. */
     fun app(
         model: ReviewViewModel = world.model(),
         compress: CompressSetup = CompressSetup(),
@@ -332,16 +329,10 @@ class Gallery(val compose: ComposeTestRule, val app: AnteaterApp, val world: Gal
 
 private const val SWIPES = 12
 
-/** What the Compress page reads: the photos it lists, the batch it follows, and the pictures its summary compares. */
+/** What the compressions read: the batch they follow, and the files of the index that the compare page lists. */
 class CompressSetup(
-    val photos: List<CompressibleImage> = emptyList(),
-    /** The videos the page lists, or null before a video scan. */
-    val videos: List<CompressibleVideo>? = emptyList(),
     val batches: CompressBatches = GalleryBatches(),
-    val favorites: Set<String> = emptySet(),
     val retentionDays: Int = 30,
-    /** The lists come from the index, as for "Compress" on Storage, and each video has a clip to play. */
-    val indexed: Boolean = false,
     /** Reading the list fails. */
     val unreadable: Boolean = false,
 ) {
@@ -353,17 +344,8 @@ class CompressSetup(
                 CompressViewModel(
                     app,
                     batches,
-                    photos = {
-                        if (unreadable) {
-                            error("no index")
-                        } else if (indexed) {
-                            app.index.compressible(Build.VERSION.SDK_INT, heicEncoder = true)
-                        } else {
-                            photos
-                        }
-                    },
-                    favorites = { this@CompressSetup.favorites },
-                    videos = { if (indexed) app.index.compressibleVideos() else videos },
+                    photos = { if (unreadable) error("no index") else app.index.compressible(Build.VERSION.SDK_INT, heicEncoder = true) },
+                    videos = { app.index.compressibleVideos() },
                     encodesHlg = { true },
                     retentionDays = { retentionDays },
                     preview = { original, _, out ->
@@ -377,13 +359,9 @@ class CompressSetup(
                     discard = {},
                     // Robolectric has no codec to encode a clip with: an empty file stands for it.
                     videoPreview = { _, _, _, out ->
-                        if (indexed) {
-                            out.parentFile?.mkdirs()
-                            out.writeBytes(ByteArray(1))
-                            VideoPreview.Ready(out, 0, 3_000, 1920, 1080, 30.0, true)
-                        } else {
-                            VideoPreview.Refused(VideoRefusal.FAILED)
-                        }
+                        out.parentFile?.mkdirs()
+                        out.writeBytes(ByteArray(1))
+                        VideoPreview.Ready(out, 0, 3_000, 1920, 1080, 30.0, true)
                     },
                 )
             }

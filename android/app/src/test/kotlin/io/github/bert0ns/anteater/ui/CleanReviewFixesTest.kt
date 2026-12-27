@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -26,6 +27,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.DefaultPermissions
 import io.github.bert0ns.anteater.MainActivity
+import io.github.bert0ns.anteater.NotificationTap
 import io.github.bert0ns.anteater.Permissions
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
@@ -402,23 +404,23 @@ class CleanReviewFixesTest {
     // Point 11: Notification tap on open Fold must navigate to Compress even while Clean shows a Category.
     @Test
     @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
-    fun `point 11 - notification tap opens Compress on open Fold while Clean shows a category`() {
+    fun `point 11 - notification tap opens the compressions on the open Fold while Clean shows a category`() {
         seedPhoto("b1.jpg", Category.BLURRY, 4000)
         Robolectric.buildActivity(MainActivity::class.java).use { controller ->
             controller.setup()
             val activity = controller.get()
             await("open Fold category") { activity.model.state.value.screen is Screen.Category }
 
-            val intent = Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_DESTINATION, Destination.Compress.name)
+            val intent = Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_DESTINATION, NotificationTap.Compressions.name)
             controller.newIntent(intent)
-            await("Compress opened") { activity.model.state.value.screen == Screen.Compress }
+            await("compressions opened") { activity.model.state.value.screen == Screen.Compressions }
         }
     }
 
-    // Point 12: Closing the Fold from Settings after leaving Clean untouched must return to Home (not untouched Category) when tapping Clean.
+    // Point 12: Closing the Fold from Settings after leaving Clean untouched must return to Home (not untouched Category) on Back to Clean.
     @Test
     @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
-    fun `point 12 - closing the Fold from Settings resets untouched category so Clean opens on list`() {
+    fun `point 12 - closing the Fold from Settings resets untouched category so Back opens Clean on its list`() {
         seedPhoto("b1.jpg", Category.BLURRY, 4000)
         Robolectric.buildActivity(MainActivity::class.java).use { controller ->
             controller.setup()
@@ -432,7 +434,8 @@ class CleanReviewFixesTest {
             await("Settings open") { activity.model.state.value.screen == Screen.Settings }
 
             changeSize(controller, 411, 960)
-            compose.onNodeWithText("Clean").performClick()
+            // On the phone Settings covers the bar: Back leads to Clean.
+            compose.onNodeWithContentDescription("Back").performClick()
             await("Clean list with Start") {
                 activity.model.state.value.screen == Screen.Home &&
                     compose.onAllNodesWithTag("cleanStart").fetchSemanticsNodes().isNotEmpty()
@@ -568,14 +571,14 @@ class CleanReviewFixesTest {
         settle(model) { it.state.value.cleanCategoriesFor(CleanTab.PHOTOS).size == 2 }
     }
 
-    // Point 6: Open Fold panel keeps Trash and temporary Largest / Organize Downloads entries reachable.
+    // Point 6: the trash stays reachable on the open Fold: it is in the bar.
     @Test
     @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
-    fun `point 6 - open Fold panel keeps Trash entry reachable`() {
+    fun `point 6 - the open Fold reaches the trash from the bar`() {
         seedPhoto("b1.jpg", Category.BLURRY, 4000)
         Robolectric.buildActivity(MainActivity::class.java).use { controller ->
             controller.setup()
-            await("Trash row") { compose.onAllNodesWithText("Trash").fetchSemanticsNodes().isNotEmpty() }
+            await("Trash in the bar") { compose.onAllNodesWithText("Trash").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Trash").assertIsDisplayed().performClick()
             await("trash opened") { controller.get().model.state.value.screen is Screen.Trash }
         }
@@ -693,8 +696,8 @@ class CleanReviewFixesTest {
             val marked = model.state.value.marked
             model.applyPage(marked, setOf(kept.path))
             settle(model) { it.state.value.lastDecision != null }
-            model.selectDestination(Destination.Compress)
-            settle(model) { it.state.value.screen == Screen.Compress }
+            model.selectDestination(Destination.Storage)
+            settle(model) { it.state.value.screen == Screen.Storage }
             return model.state.value.lastDecision!!
         }
         fun returnTo(category: Category) {
@@ -959,8 +962,8 @@ class CleanReviewFixesTest {
         model.confirm() // c2 goes to the trash, c1 cannot: the group stays
         settle(model) { it.state.value.lastDecision != null && it.shown() == setOf(best.path, c1.path) }
         model.mark(best)
-        model.selectDestination(Destination.Compress)
-        settle(model) { it.state.value.screen == Screen.Compress }
+        model.selectDestination(Destination.Storage)
+        settle(model) { it.state.value.screen == Screen.Storage }
         model.undo(model.state.value.lastDecision!!)
         settle(model) { it.state.value.lastDecision == null }
 

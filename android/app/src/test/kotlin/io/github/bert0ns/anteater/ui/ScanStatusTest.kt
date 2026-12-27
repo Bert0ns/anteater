@@ -49,7 +49,7 @@ class ScanStatusTest {
         onSchedule: (ScanKind, LocalTime, Boolean) -> Unit = { _, _, _ -> },
         onCancelSchedule: (ScanKind) -> Unit = {},
         onToggleDaily: (Boolean) -> Unit = {},
-        onChangeDaily: (LocalTime, Boolean) -> Unit = { _, _ -> },
+        onOpenDaily: () -> Unit = {},
     ) {
         compose.setContent {
             AnteaterTheme {
@@ -69,7 +69,7 @@ class ScanStatusTest {
                     onSchedule = onSchedule,
                     onCancelSchedule = onCancelSchedule,
                     onToggleDaily = onToggleDaily,
-                    onChangeDaily = onChangeDaily,
+                    onOpenDaily = onOpenDaily,
                 )
             }
         }
@@ -96,8 +96,9 @@ class ScanStatusTest {
                     onScheduleScan = { _, _, _ -> },
                     onCancelSchedule = {},
                     onToggleDaily = {},
-                    onChangeDaily = { _, _ -> },
+                    onOpenDaily = {},
                     onOpenTrash = {},
+                    onOpenSettings = {},
                     onTogglePanelFolded = {},
                 )
             }
@@ -139,7 +140,7 @@ class ScanStatusTest {
                     onSchedule = { _, _, _ -> },
                     onCancelSchedule = {},
                     onToggleDaily = {},
-                    onChangeDaily = { _, _ -> },
+                    onOpenDaily = {},
                 )
             }
         }
@@ -178,7 +179,7 @@ class ScanStatusTest {
                     onSchedule = { _, _, _ -> },
                     onCancelSchedule = {},
                     onToggleDaily = {},
-                    onChangeDaily = { _, _ -> },
+                    onOpenDaily = {},
                 )
             }
         }
@@ -231,7 +232,7 @@ class ScanStatusTest {
                     onSchedule = { _, _, _ -> },
                     onCancelSchedule = {},
                     onToggleDaily = {},
-                    onChangeDaily = { _, _ -> },
+                    onOpenDaily = {},
                 )
             }
         }
@@ -286,7 +287,7 @@ class ScanStatusTest {
                     onSchedule = { _, _, _ -> },
                     onCancelSchedule = {},
                     onToggleDaily = {},
-                    onChangeDaily = { _, _ -> },
+                    onOpenDaily = {},
                 )
             }
         }
@@ -324,7 +325,7 @@ class ScanStatusTest {
                     onSchedule = { _, _, _ -> },
                     onCancelSchedule = {},
                     onToggleDaily = {},
-                    onChangeDaily = { _, _ -> },
+                    onOpenDaily = {},
                 )
             }
         }
@@ -407,13 +408,13 @@ class ScanStatusTest {
     }
 
     @Test
-    fun `the daily scan row shows its window, toggles off, and opens its time picker on tap`() {
+    fun `the daily scan row shows its window, toggles off, and opens the daily scan page on tap`() {
         val toggles = mutableListOf<Boolean>()
-        val changes = mutableListOf<Pair<LocalTime, Boolean>>()
+        var opened = 0
         showSheet(
             daily = DailyScan(LocalTime.of(3, 15), charging = true),
             onToggleDaily = { toggles += it },
-            onChangeDaily = { at, charging -> changes += at to charging },
+            onOpenDaily = { opened++ },
         )
 
         compose.onNodeWithText("3:15", substring = true).assertExists()
@@ -423,8 +424,6 @@ class ScanStatusTest {
         assertEquals(listOf(false), toggles)
 
         compose.onNodeWithText("Daily scan").performScrollTo().performClick()
-        compose.onNodeWithText("Every day, the scan starts", substring = true).assertExists()
-        compose.onNodeWithText("Save").performScrollTo().performClick()
-        assertEquals(listOf(LocalTime.of(3, 15) to true), changes)
+        assertEquals(1, opened)
     }
 }

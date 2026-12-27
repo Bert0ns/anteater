@@ -166,27 +166,28 @@ class LicensesScreenTest {
         val model = ReviewViewModel(app)
         compose.setContent { App(model) }
 
-        compose.onNodeWithText("Settings").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Keep trashed files for").fetchSemanticsNodes().isNotEmpty() }
-
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Open-source licenses"))
-        compose.onNodeWithText("Open-source licenses").performClick()
-        compose.waitUntil(5_000) {
+        fun await(screen: Screen) = compose.waitUntil(5_000) {
             shadowOf(Looper.getMainLooper()).idle()
-            model.state.value.screen == Screen.Licenses
+            !model.state.value.loading && model.state.value.screen == screen
         }
+        compose.onNodeWithContentDescription("Settings").performClick()
+        await(Screen.Settings)
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("About"))
+        compose.onNodeWithText("About").performClick()
+        await(Screen.About)
+        compose.onNodeWithText("Open-source licenses").performClick()
+        await(Screen.Licenses)
 
         // Full-screen view covers the navigation bar and shows Back in the top bar.
-        compose.onAllNodesWithText("Compress").assertCountEquals(0)
+        compose.onAllNodesWithText("Trash").assertCountEquals(0)
         compose.onNodeWithText("Open-source licenses").assertIsDisplayed()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("PE-Core-T16").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("PE-Core-T16").assertIsDisplayed()
 
+        // Back goes to About, then to the list.
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
-            !model.state.value.loading && model.state.value.screen == Screen.Settings
-        }
-        compose.onNodeWithText("Compress").assertIsDisplayed()
+        await(Screen.About)
+        compose.onNodeWithContentDescription("Back").performClick()
+        await(Screen.Settings)
     }
 }

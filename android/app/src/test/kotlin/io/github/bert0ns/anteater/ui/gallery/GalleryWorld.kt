@@ -8,13 +8,6 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.github.bert0ns.anteater.AnteaterApp
-import io.github.bert0ns.anteater.compress.CompressibleImage
-import io.github.bert0ns.anteater.compress.CompressibleVideo
-import io.github.bert0ns.anteater.compress.HdrTransfer
-import io.github.bert0ns.anteater.compress.JpegInfo
-import io.github.bert0ns.anteater.compress.JpegStatus
-import io.github.bert0ns.anteater.compress.Losses
-import io.github.bert0ns.anteater.compress.SlowMotion
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
@@ -234,34 +227,7 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
         clock.now = today
     }
 
-    /** A photo for the Compress page: a drawn picture, a nominal size and resolution as a phone camera gives. */
-    fun compressible(name: String, seed: Int, megabytes: Double, width: Int, height: Int, info: JpegInfo = JpegInfo(JpegStatus.ELIGIBLE, quality = 92)): CompressibleImage {
-        val file = File(unique(CAMERA, name))
-        GalleryPictures.write(file, GalleryPictures.scene(seed, 640, 480), (megabytes * 1_000_000).toLong())
-        return CompressibleImage(file.path, (megabytes * 1_000_000).toLong(), width, height, info)
-    }
-
-    /** A video for the Compress page: an empty file of the size a camera gives, with a drawn frame and its length for the retriever. */
-    fun compressibleVideo(
-        name: String,
-        seed: Int,
-        megabytes: Double,
-        durationMs: Long,
-        width: Int = 3840,
-        height: Int = 2160,
-        frameRate: Double = 60.0,
-        transfer: HdrTransfer = HdrTransfer.HLG,
-        slowMotion: SlowMotion? = null,
-    ): CompressibleVideo {
-        val file = File(unique(CAMERA, name))
-        file.parentFile?.mkdirs()
-        RandomAccessFile(file, "rw").use { it.setLength((megabytes * 1_000_000).toLong()) }
-        show(file.path, durationMs, GalleryPictures.scene(seed, 640, 360))
-        return CompressibleVideo(file.path, (megabytes * 1_000_000).toLong(), width, height, durationMs, frameRate, transfer, true, slowMotion)
-    }
-
     companion object {
         const val EMBEDDED = 1_500
-        val reEdited = Losses(reEdit = true, xmp = true)
     }
 }

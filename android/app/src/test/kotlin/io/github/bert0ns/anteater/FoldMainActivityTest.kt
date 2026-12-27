@@ -2,8 +2,11 @@ package io.github.bert0ns.anteater
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Environment
 import android.os.Looper
 import android.os.PowerManager
+import android.os.Process
+import android.os.storage.StorageManager
 import android.provider.MediaStore
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
@@ -63,12 +66,14 @@ import io.github.bert0ns.anteater.sources.FakeFavoriteMedia
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.ui.AnteaterTheme
 import io.github.bert0ns.anteater.ui.CompressViewModel
+import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.LocalPlayerFactory
 import io.github.bert0ns.anteater.ui.MediaFilter
 import io.github.bert0ns.anteater.ui.Players
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.StorageTab
+import io.github.bert0ns.anteater.ui.openStorage
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -86,6 +91,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.StorageVolumeBuilder
 import java.io.File
 
 /** Real MainActivity tests for the open Fold bottom bar and state preservation across Fold open/close/rotation. */
@@ -120,8 +126,9 @@ class FoldMainActivityTest {
         MainActivity.resetPermissions()
     }
 
-    private fun seedBlurry(count: Int): List<MediaRef> {
-        val dir = folder.newFolder("DCIM", "Camera")
+    /** [into] is where the files are: the trash only takes files of a storage volume. */
+    private fun seedBlurry(count: Int, into: File = folder.newFolder("DCIM", "Camera")): List<MediaRef> {
+        val dir = into.apply { mkdirs() }
         val refs = (0 until count).map { i ->
             val file = File(dir, "IMG_202610%02d_120000.jpg".format(i + 1))
             file.writeBytes(ByteArray(1024) { i.toByte() })
@@ -174,7 +181,7 @@ class FoldMainActivityTest {
             }
 
             // Destinations stay visible beside Clean's review pages on the open Fold (#723).
-            assertEquals(3, compose.onAllNodesWithTag("foldDestination").fetchSemanticsNodes().size)
+            assertEquals(4, compose.onAllNodesWithTag("foldDestination").fetchSemanticsNodes().size)
             compose.onNodeWithText("Skip").assertIsDisplayed()
             compose.onNodeWithText("Trash 6, keep 0").assertIsDisplayed()
 
@@ -191,6 +198,75 @@ class FoldMainActivityTest {
                     compose.onAllNodesWithText("Trash 5, keep 1").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("Trash 5, keep 1").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `marks, selections and a pending Undo survive moving between destinations, turning, opening and closing the Fold`() {
+        // The trash takes and lists only the files of a storage volume.
+        val card = folder.newFolder("card")
+        val volume = StorageVolumeBuilder("card", card, "card", Process.myUserHandle(), Environment.MEDIA_MOUNTED).build()
+        shadowOf(app.getSystemService(StorageManager::class.java)).addStorageVolume(volume)
+        seedBlurry(PAGE_SIZE + 6, File(card, "DCIM/Camera"))
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val activity = controller.get()
+            val model = activity.model
+            fun ready(what: String, condition: () -> Boolean) = await(what) { !model.state.value.loading && condition() }
+            fun go(destination: Destination) {
+                model.selectDestination(destination)
+                ready("$destination") { model.state.value.destination == destination }
+            }
+            ready("home") { model.state.value.categories.isNotEmpty() }
+
+            // A page trashed, so there is an Undo, and a mark changed on the page after it.
+            model.open(Category.BLURRY)
+            ready("a page") { model.state.value.page.isNotEmpty() }
+            val first = model.state.value.marked
+            button("Trash ${first.size}, keep 0").performClick()
+            ready("the next page") { model.state.value.lastDecision != null && model.state.value.page.isNotEmpty() }
+            val undo = model.state.value.lastDecision
+            val kept = model.state.value.page.first().images.first().image
+            model.toggle(kept)
+            ready("mark changed") { kept.path !in model.state.value.marked }
+            val marked = model.state.value.marked
+            activity.onBackPressedDispatcher.onBackPressed()
+            ready("home again") { model.state.value.screen == Screen.Home }
+
+            go(Destination.Storage)
+            model.storagePage.selectTab(StorageTab.PHOTOS)
+            ready("the photos") { model.storagePage.state.value.listed.isNotEmpty() }
+            val chosen = model.storagePage.state.value.listed.take(2).map { it.file.path }.toSet()
+            chosen.forEach(model.storagePage::toggle)
+
+            go(Destination.Trash)
+            ready("the trash") { model.state.value.trashed.isNotEmpty() }
+            model.select(model.state.value.trashed.first())
+            ready("one selected") { model.state.value.selected.size == 1 }
+            val inTrash = model.state.value.selected
+
+            for ((width, height) in listOf(750 to 832, 832 to 750, 411 to 960)) {
+                changeSize(controller, width, height)
+                assertSame("activity must not recreate at $width x $height", activity, controller.get())
+
+                go(Destination.Storage)
+                assertEquals(StorageTab.PHOTOS, model.storagePage.state.value.tab)
+                assertEquals("Storage's selection at $width x $height", chosen, model.storagePage.state.value.selected)
+                go(Destination.Clean)
+                // On the open Fold the category is beside the list; on the phone it is a tap away.
+                if (model.state.value.screen == Screen.Home) {
+                    model.open(Category.BLURRY)
+                    ready("the category") { model.state.value.screen is Screen.Category }
+                }
+                assertEquals("marks at $width x $height", marked, model.state.value.marked)
+                assertEquals("Undo at $width x $height", undo, model.state.value.lastDecision)
+                go(Destination.Trash)
+                assertEquals("the trash's selection at $width x $height", inTrash, model.state.value.selected)
+            }
+
+            go(Destination.Clean)
+            model.undo(undo!!)
+            ready("undone") { first.all { File(it).exists() } }
         }
     }
 
@@ -503,7 +579,7 @@ class FoldMainActivityTest {
             controller.setup()
             val activity = controller.get()
             val model = activity.model
-            val compare = ViewModelProvider(activity).get("storage", CompressViewModel::class.java)
+            val compare = ViewModelProvider(activity).get(CompressViewModel::class.java)
             await("home ready") { !model.state.value.loading }
             model.openStorage(StorageTab.PHOTOS)
             await("the photos") { compose.onAllNodesWithTag(name(0)).fetchSemanticsNodes().isNotEmpty() }
@@ -600,7 +676,7 @@ class FoldMainActivityTest {
                         )
                     }
                 },
-            ).get("storage", CompressViewModel::class.java)
+            ).get(CompressViewModel::class.java)
             controller.start().resume().visible()
             val model = activity.model
             activity.setContent { AnteaterTheme { CompositionLocalProvider(LocalPlayerFactory provides players.factory) { App(model) } } }

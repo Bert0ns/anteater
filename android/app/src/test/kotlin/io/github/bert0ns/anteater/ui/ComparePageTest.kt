@@ -44,7 +44,7 @@ class ComparePageTest {
 
     @Test
     fun `the page says how many of the selection it takes, why the others stay, and that Smallest would take one`() {
-        val state = CompressState(loaded = true, fromStorage = true, photos = listOf(photo), compressed = listOf(balanced), selected = setOf(photo.path, balanced.path), others = StorageOthers(inQueue = 1, unsupported = 2))
+        val state = CompressState(loaded = true, photos = listOf(photo, balanced), selected = setOf(photo.path, balanced.path), others = StorageOthers(inQueue = 1, unsupported = 2))
         compose.setContent { CompareContent(state, busy = false, CompareActions()) }
 
         compose.onNodeWithText("4 photos stay as they are").assertExists()
@@ -58,7 +58,7 @@ class ComparePageTest {
     @Test
     fun `a list that cannot be read offers to try again`() {
         var retries = 0
-        compose.setContent { CompareContent(CompressState(fromStorage = true, failed = true), busy = false, CompareActions(onRetry = { retries++ })) }
+        compose.setContent { CompareContent(CompressState(failed = true), busy = false, CompareActions(onRetry = { retries++ })) }
 
         compose.onNodeWithText("The files could not be read.").assertIsDisplayed()
         compose.onNodeWithText("Try again").performClick()
@@ -69,7 +69,7 @@ class ComparePageTest {
     @Test
     fun `originals an undo left in the trash are told once, on any page but the queue's, which says it itself`() {
         val batches = RecordingBatches().apply { stayed = listOf(MediaRef("/p/a.jpg", 1, 1)) }
-        val model = CompressViewModel(ApplicationProvider.getApplicationContext<AnteaterApp>(), batches, photos = { emptyList() }, favorites = { emptySet() }, videos = { null }, encodesHlg = { true }, retentionDays = { 30 })
+        val model = CompressViewModel(ApplicationProvider.getApplicationContext<AnteaterApp>(), batches, photos = { emptyList() }, videos = { null }, encodesHlg = { true }, retentionDays = { 30 })
         var queueOpen by mutableStateOf(true)
         compose.setContent {
             val snackbar = remember { SnackbarHostState() }

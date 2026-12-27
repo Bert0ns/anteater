@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
@@ -113,7 +112,7 @@ import java.util.Locale
 
 /** Everything the Storage page asks for. */
 data class StorageActions(
-    val onBack: () -> Unit = {},
+    val onOpenSettings: () -> Unit = {},
     val onFolders: () -> Unit = {},
     val onOrganizeDownloads: () -> Unit = {},
     val onTab: (StorageTab) -> Unit = {},
@@ -452,11 +451,7 @@ private fun StorageHeader(state: StorageState, actions: StorageActions, openFold
                 Text(stringResource(R.string.storage_folders))
             }
         }
-        val back: @Composable () -> Unit = {
-            IconButton(actions.onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-        }
-        Row(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            back()
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = Spacing.margin - 8.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (openFold) {
                 line(Modifier.weight(1f).padding(horizontal = 8.dp))
             } else {
@@ -469,6 +464,7 @@ private fun StorageHeader(state: StorageState, actions: StorageActions, openFold
                 )
             }
             folders()
+            if (!openFold) SettingsGear(actions.onOpenSettings)
         }
         if (!openFold && used != null) line(Modifier.padding(horizontal = Spacing.margin, vertical = Spacing.tile))
         ProportionBar(state)

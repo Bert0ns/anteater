@@ -1,7 +1,11 @@
 package io.github.bert0ns.anteater.ui
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -9,6 +13,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteColors
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItemColors
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
@@ -47,7 +52,8 @@ fun destinationColors(): NavigationSuiteItemColors {
 fun Destination.label(): String = stringResource(
     when (this) {
         Destination.Clean -> R.string.nav_clean
-        Destination.Compress -> R.string.nav_compress
+        Destination.Storage -> R.string.storage
+        Destination.Trash -> R.string.trash
         Destination.Settings -> R.string.nav_settings
     },
 )
@@ -55,28 +61,29 @@ fun Destination.label(): String = stringResource(
 val Destination.icon: ImageVector
     get() = when (this) {
         Destination.Clean -> BroomIcon
-        Destination.Compress -> CompressIcon
+        Destination.Storage -> PieIcon
+        Destination.Trash -> Icons.Filled.Delete
         Destination.Settings -> Icons.Filled.Settings
     }
 
-/** Two arrows pointing at each other. The core icon set has no compress icon and the extended one is large. */
-private val CompressIcon = ImageVector.Builder("Compress", 24.dp, 24.dp, 24f, 24f).apply {
+/** A disc with a quarter cut out, for the space files take. The core icon set has no chart and the extended one is large. */
+private val PieIcon = ImageVector.Builder("Pie", 24.dp, 24.dp, 24f, 24f).apply {
     path(fill = SolidColor(Color.Black)) {
-        moveTo(12f, 11f)
-        lineTo(8f, 7f)
-        horizontalLineTo(11f)
-        verticalLineTo(3f)
-        horizontalLineTo(13f)
-        verticalLineTo(7f)
-        horizontalLineTo(16f)
+        // The left half.
+        moveTo(11f, 2.05f)
+        curveTo(5.95f, 2.55f, 2f, 6.81f, 2f, 12f)
+        reflectiveCurveTo(5.95f, 21.45f, 11f, 21.95f)
         close()
-        moveTo(12f, 13f)
-        lineTo(8f, 17f)
-        horizontalLineTo(11f)
-        verticalLineTo(21f)
-        horizontalLineTo(13f)
-        verticalLineTo(17f)
-        horizontalLineTo(16f)
+        // The quarter at the top right.
+        moveTo(13f, 2.05f)
+        verticalLineTo(11f)
+        horizontalLineTo(21.95f)
+        curveTo(21.48f, 6.27f, 17.73f, 2.52f, 13f, 2.05f)
+        close()
+        // The quarter at the bottom right.
+        moveTo(13f, 13f)
+        verticalLineTo(21.95f)
+        curveTo(17.73f, 21.48f, 21.48f, 17.73f, 21.95f, 13f)
         close()
     }
 }.build()
@@ -111,3 +118,11 @@ private val BroomIcon = ImageVector.Builder("Broom", 24.dp, 24.dp, 24f, 24f).app
         }
     }
 }.build()
+
+/** The way to Settings from the header of a destination, on the phone. The open Fold has Settings in its bar. */
+@Composable
+internal fun SettingsGear(onClick: () -> Unit) {
+    IconButton(onClick, Modifier.size(48.dp)) {
+        Icon(Icons.Filled.Settings, stringResource(R.string.nav_settings), tint = LocalPalette.current.text)
+    }
+}

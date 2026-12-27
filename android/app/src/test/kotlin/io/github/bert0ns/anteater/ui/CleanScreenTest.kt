@@ -18,8 +18,6 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
-import io.github.bert0ns.anteater.files.FileKind
-import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
@@ -27,7 +25,6 @@ import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.pipeline.ScanProgress
 import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.review.CategorySummary
-import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.VideoItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,14 +70,11 @@ class CleanScreenTest {
                     onScheduleScan = { _, _, _ -> },
                     onCancelSchedule = {},
                     onToggleDaily = {},
-                    onChangeDaily = { _, _ -> },
+                    onOpenDaily = {},
                     onOpenTrash = { opened += "trash" },
+                    onOpenSettings = { opened += "settings" },
                     onTogglePanelFolded = {},
                     snackbar = snackbar,
-                    onOpenLargestVideos = { opened += "videos" },
-                    onOpenLargestAudio = { opened += "audio" },
-                    onOpenLargestFiles = { opened += "files" },
-                    onOpenOrganizeDownloads = { opened += "organize" },
                 )
             }
         }
@@ -177,39 +171,19 @@ class CleanScreenTest {
     fun `audio and files say they come after the next scan until one is recorded`() {
         show(ReviewState(cleanLoaded = true, cleanTab = CleanTab.AUDIO))
         compose.onNodeWithText("Audio appears after the next scan.").assertExists()
-        compose.onNodeWithText("Largest audio").assertDoesNotExist()
-
-        state = state.copy(audioIndexed = true, audioSummary = mapOf(AudioSource.OTHER to FileCount(2, 5_200_000)))
-        compose.onNodeWithText("Largest audio").performClick()
 
         state = state.copy(cleanTab = CleanTab.FILES)
         compose.onNodeWithText("Files appear after the next scan.").assertExists()
-        compose.onNodeWithText("Organize Downloads").performClick() // reads the disk itself, scan or not
-
-        state = state.copy(filesIndexed = true, fileSummary = mapOf(FileKind.ARCHIVE to FileCount(1, 9_000)))
-        compose.onNodeWithText("Largest files").performClick()
-
-        assertEquals(listOf("audio", "organize", "files"), opened)
     }
 
     @Test
-    fun `Largest videos is reachable on the phone before the first video scan too`() {
+    fun `the gear opens Settings, and Storage, Trash and the old ways in are not on the page`() {
         show(ReviewState(cleanLoaded = true, cleanTab = CleanTab.VIDEOS, videos = videos))
 
-        compose.onNodeWithText("Largest videos").assertIsDisplayed().performClick()
+        for (gone in listOf("Largest videos", "Organize Downloads", "Trash")) compose.onNodeWithText(gone).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Settings").assertIsDisplayed().performClick()
 
-        assertEquals(listOf("videos"), opened)
-    }
-
-    @Test
-    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
-    fun `the open Fold keeps Largest videos and Trash before the first video scan`() {
-        show(ReviewState(cleanLoaded = true, cleanTab = CleanTab.VIDEOS, videos = videos), openFold = true)
-
-        compose.onNodeWithText("Largest videos").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Trash").assertIsDisplayed().performClick()
-
-        assertEquals(listOf("videos", "trash"), opened)
+        assertEquals(listOf("settings"), opened)
     }
 
     @Test

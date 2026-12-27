@@ -343,7 +343,7 @@ class Review(
         else -> photo.saving(CompressionLevel.BALANCED)
     }
 
-    /** Under the caps the Compress page starts with, and only for a video its batch would take (§9). */
+    /** Under the caps a compression starts with, and only for a video its batch would take (§9). */
     private fun savingOf(video: CompressibleVideo, hdrEncoder: Boolean): Long {
         val taken = video.transfer == HdrTransfer.SDR || video.transfer == HdrTransfer.HLG && hdrEncoder
         return if (taken && video.listed(ResolutionCap.P1080, FrameRateCap.FPS_60)) video.saving(ResolutionCap.P1080, FrameRateCap.FPS_60) else 0

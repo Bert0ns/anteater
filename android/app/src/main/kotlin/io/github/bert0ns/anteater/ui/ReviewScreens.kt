@@ -72,6 +72,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -387,6 +388,8 @@ fun CategoryScreen(
     initialScrollIndex: Int = 0,
     onScrollChanged: (Int) -> Unit = {},
     onTouch: () -> Unit = {},
+    /** The path of the image at full size. Held by the caller so it outlives the page, which a notification's can cover. */
+    fullSizeState: MutableState<String?> = remember { mutableStateOf(null) },
 ) {
     val videos = mediaType == MediaType.VIDEO
     // Files have no picture: rows and a full size view as on Storage.
@@ -397,10 +400,11 @@ fun CategoryScreen(
     val haptics = LocalHapticFeedback.current
     var askFavorites by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
-    var fullSize by remember { mutableStateOf<MediaRef?>(null) }
     // The video tiles' loops, whose players the full size view waits for.
     val loops = remember { LoopPlayers() }
     val images = page.flatMap { it.images }
+    var fullSizePath by fullSizeState
+    val fullSize = images.firstOrNull { it.image.path == fullSizePath }?.image
     if (playback != null) {
         val paths = images.map { it.image.path }
         LaunchedEffect(paths) { playback.setQueue(paths) }
@@ -608,7 +612,7 @@ fun CategoryScreen(
                         val onOpen = {
                             if (settled) {
                                 playback?.stop()
-                                fullSize = item.image
+                                fullSizePath = item.image.path
                             }
                         }
                         if (files) {
@@ -705,18 +709,18 @@ fun CategoryScreen(
     }
     // A skip, an apply or an exclusion can take the image off the page while it is open.
     LaunchedEffect(images, fullSize) {
-        if (fullSize != null && images.none { it.image == fullSize }) fullSize = null
+        if (fullSize == null) fullSizePath = null
     }
     fullSize?.let { start ->
         val exclude: (MediaRef) -> Unit = {
-            fullSize = null
+            fullSizePath = null
             haptics.performHapticFeedback(Haptic.KEEP.type)
             onExcludeFolder(it)
         }
         if (files) {
-            FileCategoryFullSize(images, start, marked, onToggle, exclude, audio = playback != null) { fullSize = null }
+            FileCategoryFullSize(images, start, marked, onToggle, exclude, audio = playback != null) { fullSizePath = null }
         } else {
-            FullSize(images, start, marked, onToggle, loops, exclude, onFavorite) { fullSize = null }
+            FullSize(images, start, marked, onToggle, loops, exclude, onFavorite) { fullSizePath = null }
         }
     }
 }
@@ -827,7 +831,7 @@ private fun FullSize(
 }
 
 /**
- * The full size view both the review and the Compress page open: a black dialog that pages through
+ * The full size view both the review and Storage open: a black dialog that pages through
  * [paths] from [start], with [image] in each page, the review's zoomable image unless the screen
  * has its own. [overlay] draws over it what is specific to the screen, for the page the pager is on. [onPage] hears each page
  * the pager comes to rest on, so a video that plays can stop; a drag that comes back to the same page tells it nothing. A page learns from [LocalPageSettled] that the pager came to rest on it.

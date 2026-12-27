@@ -17,19 +17,23 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.App
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
+import io.github.bert0ns.anteater.pipeline.DailyScan
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -37,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalTime
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -54,32 +59,86 @@ class SettingsScreenTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w411dp-h891dp") // the bar takes room from the list
-    fun `settings opens from home with the diagnostic report first and About last`() {
+    fun `the gear opens Settings, in four groups, with About last`() {
         compose.setContent {
             App()
         }
 
-        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithContentDescription("Settings").performClick()
 
         // The view model changes screen on its own scope, after it has read the retention.
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Keep trashed files for").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Diagnostic report").assertIsDisplayed()
-        compose.onNodeWithText("Keep trashed files for").assertIsDisplayed()
-        compose.onNodeWithText("30 days").assertIsDisplayed()
-        // The screen is named as the bar names it.
-        assertEquals(2, compose.onAllNodesWithText("Settings").fetchSemanticsNodes().size)
-        // The uninstall note is supporting text of the retention.
-        compose.onNodeWithText("Uninstalling keeps the trash folder, so empty it first.").assertIsDisplayed()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Suggestions").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Detection thresholds").assertIsDisplayed()
+        for (text in listOf("Scan and trash", "Keep trashed files for 30 days", "Storage", "App", "Diagnostic report")) {
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
+            compose.onNode(hasText(text) and hasAnyAncestor(hasScrollAction())).assertExists()
+        }
         // android/version.properties sets the version, so it can't be a literal here.
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Version $version"))
-        compose.onNodeWithText("Version $version").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Version $version, privacy, licenses"))
+        compose.onNodeWithText("About").assertIsDisplayed()
 
-        compose.onNodeWithText("Clean").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
         // Leaving settings reloads the home screen on the view model's own scope.
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Scan now").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Scan now").assertIsDisplayed()
-        compose.onNodeWithText("Settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun `each row of the list opens its page`() {
+        val opened = mutableListOf<Screen>()
+        val state = ReviewState(hiddenFolders = listOf(HiddenFolderSummary("dot_folders", 1, 10L)))
+        compose.setContent { SettingsList(state, null, SettingsActions(onOpen = { opened += it })) }
+
+        val rows = mapOf(
+            "Detection thresholds" to Screen.Thresholds,
+            "Excluded folders" to Screen.ExcludedFolders,
+            "Hidden app folders" to Screen.HiddenFolders,
+            "Daily scan" to Screen.DailyScan,
+            "Scan status" to Screen.ScanStatus,
+            "Keep trashed files for 30 days" to Screen.Retention,
+            "Space freed" to Screen.SpaceFreed,
+            "Organize Downloads" to Screen.OrganizeDownloads,
+            "Anteater's data" to Screen.AppData,
+            "Diagnostic report" to Screen.Diagnostics,
+            "About" to Screen.About,
+        )
+        for (row in rows.keys) {
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText(row))
+            compose.onNodeWithText(row).performClick()
+        }
+
+        assertEquals(rows.values.toList(), opened)
+    }
+
+    @Test
+    fun `the rows say what each setting is set to`() {
+        val state = ReviewState(
+            excludedFolders = listOf("/storage/emulated/0/Pictures/Family", "/storage/emulated/0/Memes"),
+            hiddenFolders = listOf(HiddenFolderSummary("dot_folders", 1, 10L)),
+        )
+        compose.setContent { SettingsList(state, null, SettingsActions()) }
+
+        for (text in listOf("Balanced sensitivity", "Pictures/Family and another", "1 hidden", "Off")) {
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
+            compose.onNodeWithText(text).assertExists()
+        }
+    }
+
+    @Test
+    fun `the daily scan row says what the night analyses and when`() {
+        var state by mutableStateOf(ReviewState())
+        compose.setContent { SettingsList(state, DailyScan(LocalTime.of(3, 0), charging = false), SettingsActions()) }
+
+        for ((images, videos, start) in listOf(
+            Triple(true, true, "Photos and videos, between"),
+            Triple(true, false, "Photos, between"),
+            Triple(false, true, "Videos, between"),
+            Triple(false, false, "Trash only, between"),
+        )) {
+            state = ReviewState(imagesAtNight = images, videosAtNight = videos)
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText(start, substring = true))
+            compose.onNodeWithText(start, substring = true).assertExists()
+        }
     }
 
     @Test
@@ -87,16 +146,16 @@ class SettingsScreenTest {
         var days = 30
         compose.setContent {
             var chosen by remember { mutableIntStateOf(days) }
-            SettingsScreen(retentionDays = chosen, onRetentionChange = { chosen = it.also { days = it } })
+            RetentionPage(chosen, null, SettingsActions(onRetention = { chosen = it.also { days = it } }))
         }
 
-        compose.onNodeWithText("Keep trashed files for").performClick()
         compose.onNode(hasText("30 days") and isSelected()).assertExists()
         compose.onNode(hasText("7 days") and isSelected()).assertDoesNotExist()
         compose.onNodeWithText("7 days").performClick()
 
         assertEquals(7, days)
-        compose.onNodeWithText("7 days").assertIsDisplayed()
+        compose.onNode(hasText("7 days") and isSelected()).assertExists()
+        compose.onNodeWithText("Uninstalling keeps the trash folder, so empty it first.").assertIsDisplayed()
     }
 
     @Test
@@ -104,12 +163,7 @@ class SettingsScreenTest {
         var confirmed = 0
         var cancelled = 0
         compose.setContent {
-            SettingsScreen(
-                retentionDays = 90,
-                pendingRetention = RetentionChange(days = 7, expiring = 3),
-                onConfirmRetention = { confirmed++ },
-                onCancelRetention = { cancelled++ },
-            )
+            RetentionPage(90, RetentionChange(days = 7, expiring = 3), SettingsActions(onConfirmRetention = { confirmed++ }, onCancelRetention = { cancelled++ }))
         }
 
         compose.onNodeWithText("Keep files only 7 days?").assertIsDisplayed()
@@ -122,22 +176,10 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun `settings screen opens the detection thresholds`() {
+    fun `About opens the open-source licenses`() {
         var opened = 0
-        compose.setContent { SettingsScreen(onOpenThresholds = { opened++ }) }
+        compose.setContent { AboutPage(onLicenses = { opened++ }) }
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Detection thresholds"))
-        compose.onNodeWithText("Detection thresholds").performClick()
-
-        assertEquals(1, opened)
-    }
-
-    @Test
-    fun `settings screen opens open-source licenses`() {
-        var opened = 0
-        compose.setContent { SettingsScreen(onOpenLicenses = { opened++ }) }
-
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Open-source licenses"))
         compose.onNodeWithText("Open-source licenses").performClick()
 
         assertEquals(1, opened)
@@ -146,9 +188,7 @@ class SettingsScreenTest {
     @Test
     fun `the haptic switch is on as set and reports a change`() {
         var enabled = true
-        compose.setContent {
-            SettingsScreen(hapticsEnabled = enabled, onHapticsChange = { enabled = it })
-        }
+        compose.setContent { SettingsList(ReviewState(hapticsEnabled = enabled), null, SettingsActions(onHaptics = { enabled = it })) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Haptic feedback"))
         compose.onNodeWithText("Haptic feedback").assertIsOn()
@@ -160,13 +200,10 @@ class SettingsScreenTest {
     @Test
     fun `the switch for videos at night is on as set and reports a change`() {
         var enabled = true
-        compose.setContent {
-            SettingsScreen(videosAtNight = enabled, onVideosAtNightChange = { enabled = it })
-        }
+        compose.setContent { DailyScanPage(null, false, enabled, SettingsActions(onVideosAtNight = { enabled = it })) }
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Analyse videos in the daily scan"))
-        compose.onNodeWithText("Analyse videos in the daily scan").assertIsOn()
-        compose.onNodeWithText("Analyse videos in the daily scan").performClick()
+        compose.onNodeWithText("Videos").performScrollTo().assertIsOn()
+        compose.onNodeWithText("Videos").performClick()
 
         assertEquals(false, enabled)
     }
@@ -174,11 +211,8 @@ class SettingsScreenTest {
     @Test
     fun `the daily scan switch is off as set and reports a change`() {
         var enabled = false
-        compose.setContent {
-            SettingsScreen(dailyScan = enabled, onDailyScanChange = { enabled = it })
-        }
+        compose.setContent { DailyScanPage(null, true, true, SettingsActions(onDaily = { enabled = it })) }
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Daily scan"))
         compose.onNodeWithText("Daily scan").assertIsOff()
         compose.onNodeWithText("Daily scan").performClick()
 
@@ -186,15 +220,24 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun `the daily scan's window opens its time picker`() {
+        var saved: Pair<LocalTime, Boolean>? = null
+        compose.setContent { DailyScanPage(DailyScan(LocalTime.of(3, 15), charging = true), true, true, SettingsActions(onChangeDaily = { at, charging -> saved = at to charging })) }
+
+        compose.onNodeWithText("while charging", substring = true).assertExists()
+        compose.onNodeWithText("Change the time").performClick()
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+
+        assertEquals(LocalTime.of(3, 15) to true, saved)
+    }
+
+    @Test
     fun `the switch for images at night is on as set and reports a change`() {
         var enabled = true
-        compose.setContent {
-            SettingsScreen(imagesAtNight = enabled, onImagesAtNightChange = { enabled = it })
-        }
+        compose.setContent { DailyScanPage(null, enabled, false, SettingsActions(onImagesAtNight = { enabled = it })) }
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Analyse images in the daily scan"))
-        compose.onNodeWithText("Analyse images in the daily scan").assertIsOn()
-        compose.onNodeWithText("Analyse images in the daily scan").performClick()
+        compose.onNodeWithText("Images").performScrollTo().assertIsOn()
+        compose.onNodeWithText("Images").performClick()
 
         assertEquals(false, enabled)
     }
@@ -205,7 +248,7 @@ class SettingsScreenTest {
         val given = feedback.types
         compose.setContent {
             CompositionLocalProvider(LocalHapticFeedback provides feedback) {
-                SettingsScreen(embeddingCount = 5)
+                AppDataPage(5, null, scanning = false, onDelete = {})
             }
         }
 
@@ -218,7 +261,7 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun `settings screen opens the website, privacy policy and source links`() {
+    fun `About opens the website, privacy policy and source links`() {
         val opened = mutableListOf<String>()
         val uriHandler = object : UriHandler {
             override fun openUri(uri: String) {
@@ -228,7 +271,7 @@ class SettingsScreenTest {
 
         compose.setContent {
             CompositionLocalProvider(LocalUriHandler provides uriHandler) {
-                SettingsScreen()
+                AboutPage(onLicenses = {})
             }
         }
 
@@ -241,14 +284,13 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun `settings screen lists excluded folders and removes one`() {
+    fun `the excluded folders are listed and one can be removed`() {
         val removed = mutableListOf<String>()
         compose.setContent {
-            SettingsScreen(excludedFolders = listOf("/storage/emulated/0/Pictures/Family", "/storage/1A2B-3C4D/Memes"), onRemoveExcludedFolder = { removed += it })
+            ExcludedFoldersPage(listOf("/storage/emulated/0/Pictures/Family", "/storage/1A2B-3C4D/Memes"), onRemove = { removed += it })
         }
 
         // From the storage root, which every folder on the phone shares.
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Memes"))
         compose.onNodeWithText("Memes").assertExists()
         compose.onNodeWithText("Pictures/Family").assertExists()
         compose.onAllNodesWithContentDescription("Remove")[0].performClick()
@@ -257,40 +299,16 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun `settings screen says when no folder is excluded`() {
-        compose.setContent { SettingsScreen() }
+    fun `the page says when no folder is excluded`() {
+        compose.setContent { ExcludedFoldersPage(emptyList(), onRemove = {}) }
 
-        val text = "No folders are excluded. Exclude one from the storage map, or from an image or video at full size."
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
-        compose.onNodeWithText(text).assertExists()
-    }
-
-    @Test
-    fun `the storage map opens from settings`() {
-        var opened = false
-        compose.setContent { SettingsScreen(onOpenStorageMap = { opened = true }) }
-
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Storage map"))
-        compose.onNodeWithText("Storage map").performClick()
-
-        assertEquals(true, opened)
-    }
-
-    @Test
-    fun `organize downloads opens from settings`() {
-        var opened = false
-        compose.setContent { SettingsScreen(onOpenOrganizeDownloads = { opened = true }) }
-
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Organize Downloads"))
-        compose.onNodeWithText("Organize Downloads").performClick()
-
-        assertEquals(true, opened)
+        compose.onNodeWithText("No folders are excluded. Exclude one from Folders in Storage, or from an image or video at full size.").assertExists()
     }
 
     @Test
     fun `deleting the embeddings asks first and says when they come back`() {
         var deleted = 0
-        compose.setContent { SettingsScreen(embeddingCount = 120, onDeleteEmbeddings = { deleted++ }) }
+        compose.setContent { AppDataPage(120, null, scanning = false, onDelete = { deleted++ }) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Delete the analysis data"))
         compose.onNodeWithText("Analysis data for 120 images and videos. Deleting it frees space, and the files stay.").assertIsDisplayed()
@@ -308,7 +326,7 @@ class SettingsScreenTest {
 
     @Test
     fun `deleting the embeddings is off while a scan runs and when none are stored`() {
-        compose.setContent { SettingsScreen(embeddingCount = 5, scanning = true) }
+        compose.setContent { AppDataPage(5, null, scanning = true, onDelete = {}) }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Delete the analysis data"))
         compose.onNodeWithText("Delete the analysis data").assertIsNotEnabled()
         compose.onNodeWithText("Wait for the scan to finish.").assertIsDisplayed()
@@ -316,7 +334,7 @@ class SettingsScreenTest {
 
     @Test
     fun `settings says when no embeddings are stored`() {
-        compose.setContent { SettingsScreen(embeddingCount = 0) }
+        compose.setContent { AppDataPage(0, null, scanning = false, onDelete = {}) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Delete the analysis data"))
         compose.onNodeWithText("No analysis data stored.").assertIsDisplayed()
@@ -325,7 +343,7 @@ class SettingsScreenTest {
 
     @Test
     fun `settings lists the four sizes and the embeddings next to their delete item`() {
-        compose.setContent { SettingsScreen(storage = StorageUse(app = 20_000_000, cache = 3_000_000, index = 1_000_000, embeddings = 5_000_000, trash = 42_000_000, images = NO_MEDIA, videos = NO_MEDIA), embeddingCount = 3) }
+        compose.setContent { AppDataPage(3, StorageUse(app = 20_000_000, cache = 3_000_000, index = 1_000_000, embeddings = 5_000_000, trash = 42_000_000, images = NO_MEDIA, videos = NO_MEDIA), scanning = false, onDelete = {}) }
 
         for ((label, bytes) in listOf("App" to 20_000_000L, "Cache" to 3_000_000L, "Scan data" to 1_000_000L, "Files in the trash" to 42_000_000L)) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(label))
@@ -340,7 +358,7 @@ class SettingsScreenTest {
     @Test
     fun `settings shows the indexed images and videos with their space`() {
         val storage = StorageUse(app = null, cache = null, index = 0, embeddings = 0, trash = 0, images = MediaTotal(9_568, 2_500_000_000L), videos = MediaTotal(1_419, 59_800_000_000L))
-        compose.setContent { SettingsScreen(storage = storage) }
+        compose.setContent { AppDataPage(0, storage, scanning = false, onDelete = {}) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Indexed videos"))
         compose.onNodeWithText("Indexed images").assertExists()
@@ -351,7 +369,7 @@ class SettingsScreenTest {
     @Test
     fun `settings shows the indexed audio with its space and how much sits in hidden app folders`() {
         val storage = StorageUse(app = null, cache = null, index = 0, embeddings = 0, trash = 0, images = NO_MEDIA, videos = NO_MEDIA, audio = MediaTotal(24_012, 1_940_000_000L), hiddenAudio = 7)
-        compose.setContent { SettingsScreen(storage = storage) }
+        compose.setContent { AppDataPage(0, storage, scanning = false, onDelete = {}) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Indexed audio"))
         compose.onNodeWithText("24012 audio files · 1.9 GB").assertExists()
@@ -361,7 +379,7 @@ class SettingsScreenTest {
     @Test
     fun `settings shows the indexed files with their space and how many sit in hidden app folders`() {
         val storage = StorageUse(app = null, cache = null, index = 0, embeddings = 0, trash = 0, images = NO_MEDIA, videos = NO_MEDIA, files = MediaTotal(25_305, 3_200_000_000L), hiddenFiles = 24_049)
-        compose.setContent { SettingsScreen(storage = storage) }
+        compose.setContent { AppDataPage(0, storage, scanning = false, onDelete = {}) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Indexed files"))
         compose.onNodeWithText("25305 files · ${Formatter.formatShortFileSize(context, 3_200_000_000L)}").assertExists()
@@ -371,7 +389,7 @@ class SettingsScreenTest {
     @Test
     fun `settings says nothing about hidden app folders when none holds a file`() {
         val storage = StorageUse(app = null, cache = null, index = 0, embeddings = 0, trash = 0, images = NO_MEDIA, videos = NO_MEDIA, files = MediaTotal(3, 300L))
-        compose.setContent { SettingsScreen(storage = storage) }
+        compose.setContent { AppDataPage(0, storage, scanning = false, onDelete = {}) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Indexed files"))
         compose.onNodeWithText("3 files · ${Formatter.formatShortFileSize(context, 300L)}").assertExists()
@@ -380,7 +398,7 @@ class SettingsScreenTest {
 
     @Test
     fun `settings hides the app and cache lines when Android does not say`() {
-        compose.setContent { SettingsScreen(storage = StorageUse(app = null, cache = null, index = 1_000_000, embeddings = 0, trash = 0, images = NO_MEDIA, videos = NO_MEDIA)) }
+        compose.setContent { AppDataPage(0, StorageUse(app = null, cache = null, index = 1_000_000, embeddings = 0, trash = 0, images = NO_MEDIA, videos = NO_MEDIA), scanning = false, onDelete = {}) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Scan data"))
         compose.onNodeWithText("Scan data").assertExists()
@@ -389,8 +407,8 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun `settings hides the hidden app folders block when no rule matches`() {
-        compose.setContent { SettingsScreen() }
+    fun `the list hides the hidden app folders when no rule matches`() {
+        compose.setContent { SettingsList(ReviewState(), null, SettingsActions()) }
 
         compose.onAllNodesWithText("Hidden app folders").assertCountEquals(0)
     }
@@ -404,15 +422,12 @@ class SettingsScreenTest {
         )
         compose.setContent {
             var shown by remember { mutableStateOf(emptySet<String>()) }
-            SettingsScreen(
-                hiddenFolders = rules,
-                shownHiddenFolders = shown,
-                onHiddenFolderChange = { rule, hidden -> shown = if (hidden) shown - rule else shown + rule },
+            HiddenFoldersPage(
+                ReviewState(hiddenFolders = rules, shownHiddenFolders = shown),
+                onChange = { rule, hidden -> shown = if (hidden) shown - rule else shown + rule },
             )
         }
 
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Hidden app folders"))
-        compose.onNodeWithText("Hidden app folders").assertExists()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("WhatsApp Databases (chat backups)"))
         compose.onNodeWithText("WhatsApp Databases (chat backups)").assertIsOn()
         compose.onNodeWithText("15 files · ${Formatter.formatShortFileSize(context, 620_000_000L)}").assertExists()
