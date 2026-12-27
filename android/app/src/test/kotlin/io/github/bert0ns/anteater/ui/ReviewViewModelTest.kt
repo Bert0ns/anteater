@@ -23,6 +23,7 @@ import io.github.bert0ns.anteater.pipeline.Coverage
 import io.github.bert0ns.anteater.pipeline.Stats
 import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
+import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.Decision
 import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.PAGE_SIZE
@@ -3066,6 +3067,17 @@ class ReviewViewModelTest {
             assertEquals(ReviewState.TRASHED, app.index.reviewState(sRef.path))
             assertEquals(listOf(sRef.path), trash.trashed().map { it.original.path })
         }
+    }
+
+    @Test
+    fun `clean prioritizes photo and video categories before sorting the rest by size`() {
+        fun summary(category: Category, bytes: Long) = CategorySummary(category, 1, hasDetector = true, bytes = bytes)
+        val state = ReviewState(
+            categories = listOf(summary(Category.SCREENSHOT, 900), summary(Category.BURST, 4), summary(Category.DOCUMENT, 3), summary(Category.NEAR_DUPLICATE, 2), summary(Category.EXACT_DUPLICATE, 1), summary(Category.BLURRY, 500)),
+            videoCategories = listOf(summary(Category.FORWARDED, 900), summary(Category.BLURRY, 4), summary(Category.SHORT_CLIPS, 3), summary(Category.TAKES, 2), summary(Category.EXACT_DUPLICATE, 1)),
+        )
+        assertEquals(listOf(Category.EXACT_DUPLICATE, Category.NEAR_DUPLICATE, Category.DOCUMENT, Category.BURST, Category.SCREENSHOT, Category.BLURRY), state.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
+        assertEquals(listOf(Category.EXACT_DUPLICATE, Category.TAKES, Category.SHORT_CLIPS, Category.BLURRY, Category.FORWARDED), state.cleanCategoriesFor(CleanTab.VIDEOS).map { it.category })
     }
 
     @Test

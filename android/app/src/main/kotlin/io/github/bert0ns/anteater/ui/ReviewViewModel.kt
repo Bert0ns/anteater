@@ -341,7 +341,7 @@ data class ReviewState(
             -> Destination.Settings
         }
 
-    /** Non-empty categories of [tab] with a detector, sorted heaviest first (or kept in [stableCategoryOrder] during a scan). */
+    /** Non-empty categories in priority order, kept in [stableCategoryOrder] while Clean is open. */
     fun cleanCategoriesFor(tab: CleanTab): List<CategorySummary> {
         val raw = rawCleanCategoriesFor(tab)
         val frozen = stableCategoryOrder[tab] ?: return raw
@@ -356,8 +356,16 @@ data class ReviewState(
             CleanTab.AUDIO -> audioCategories
             CleanTab.FILES -> fileCategories
         }
+        val priority = when (tab) {
+            CleanTab.PHOTOS -> listOf(Category.EXACT_DUPLICATE, Category.NEAR_DUPLICATE, Category.DOCUMENT, Category.BURST)
+            CleanTab.VIDEOS -> listOf(Category.EXACT_DUPLICATE, Category.NEAR_DUPLICATE, Category.TAKES, Category.SHORT_CLIPS, Category.BLURRY)
+            CleanTab.AUDIO, CleanTab.FILES -> emptyList()
+        }
         return list.filter { it.hasDetector && it.count > 0 }
-            .sortedWith(compareByDescending<CategorySummary> { it.bytes }.thenBy { it.category.ordinal })
+            .sortedWith(
+                compareBy<CategorySummary> { priority.indexOf(it.category).let { index -> if (index < 0) Int.MAX_VALUE else index } }
+                    .thenByDescending { it.bytes }.thenBy { it.category.ordinal },
+            )
     }
 
     /** Total freeable bytes for [tab], counting each file at most once. */
@@ -526,7 +534,7 @@ class ReviewViewModel @JvmOverloads constructor(
         it.opened(category, mediaType, touched = touched).copy(returnTo = emptyList())
     }
 
-    /** Opens the heaviest non-empty category of [cleanTab] when entering the open Fold, untouched until the user interacts. */
+    /** Opens the first non-empty category of [cleanTab] when entering the open Fold, untouched until the user interacts. */
     fun ensureFoldCategory() = load { state ->
         if (state.screen != Screen.Home) return@load state
         val tab = state.cleanTab
@@ -687,7 +695,7 @@ class ReviewViewModel @JvmOverloads constructor(
         ).showing(pageFor(category, state, skipped = emptySet())).withCleanData(keepOrder = true).syncingCurrentSession()
     }
 
-    /** The tab Clean opens on from now on, and shows now. On the open Fold, selects its heaviest (or last) category. */
+    /** The tab Clean opens on from now on, and shows now. On the open Fold, selects its first (or last) category. */
     fun selectCleanTab(tab: CleanTab, openFold: Boolean = false) {
         app.cleanTab.tab = tab
         // A queued tap may land on a category, which must save its session before leaving.
@@ -1190,7 +1198,7 @@ class ReviewViewModel @JvmOverloads constructor(
     )
 
     /**
-     * Clean read again: totals, rows and trash summary, off the main thread. The rows are heaviest first when the user
+     * Clean read again: totals, rows and trash summary, off the main thread. The rows follow priority and size when the user
      * comes to Clean, and keep their order with [keepOrder], while the list is on screen.
      */
     private suspend fun ReviewState.withCleanData(keepOrder: Boolean = false): ReviewState {
@@ -1203,7 +1211,7 @@ class ReviewViewModel @JvmOverloads constructor(
     /**
      * The order of the rows of each tab, from the one [previous] showed: rows stay, the finished ones too, and new
      * categories go to the end. Without [keep], only a tab with a finished row holds its order, so that row stays in
-     * its place; the others are heaviest first.
+     * its place; the others follow priority and size.
      */
     private fun ReviewState.withKeptOrder(previous: ReviewState, keep: Boolean): ReviewState {
         val order = CleanTab.entries.mapNotNull { tab ->

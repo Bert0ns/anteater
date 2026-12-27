@@ -118,7 +118,7 @@ import java.time.LocalTime
 
 /**
  * Clean page split by type (Photos, Videos, Audio, Files). On the phone it shows the scan bar, the four type tabs,
- * the freeable total with Start/Continue and the categories heaviest first. On the open Fold it hosts the foldable
+ * the freeable total with Start/Continue and the categories in priority order. On the open Fold it hosts the foldable
  * category panel on the left (with the scan at its foot) and the live review page on the right.
  */
 @Composable
@@ -914,7 +914,7 @@ private fun CleanFoldContent(
             .associateBy { it.screen.category }
         val all = liveByCategory.keys + finishedByCategory.keys + tab.detectorCategories
         val frozen = state.stableCategoryOrder[tab].orEmpty()
-        val rank = frozen.withIndex().associate { (i, c) -> c to i }
+        val rank = (frozen + liveCategories.map { it.category }).distinct().withIndex().associate { (i, c) -> c to i }
         val ordered = all.sortedWith(
             compareBy<Category> { rank[it] ?: Int.MAX_VALUE }
                 .thenByDescending { liveByCategory[it]?.bytes ?: finishedByCategory[it]?.trashedBytes ?: -1L }

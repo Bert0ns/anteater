@@ -433,6 +433,40 @@ class CleanScreenTest {
     }
 
     @Test
+    fun `phone puts priority rows above larger categories and empty rows`() {
+        show(
+            done().copy(
+                categories = listOf(
+                    CategorySummary(Category.SCREENSHOT, 1, hasDetector = true, bytes = 900),
+                    CategorySummary(Category.DOCUMENT, 1, hasDetector = true, bytes = 1),
+                ),
+            ),
+        )
+        val document = compose.onNodeWithText("Documents and notes").fetchSemanticsNode().positionInRoot.y
+        val screenshot = compose.onNodeWithText("Screenshots").fetchSemanticsNode().positionInRoot.y
+        val empty = compose.onNodeWithContentDescription("Exact copies,", substring = true).fetchSemanticsNode().positionInRoot.y
+        assert(document < screenshot && screenshot < empty)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `open Fold puts priority rows above larger categories and empty rows`() {
+        show(
+            done().copy(
+                categories = listOf(
+                    CategorySummary(Category.SCREENSHOT, 1, hasDetector = true, bytes = 900),
+                    CategorySummary(Category.DOCUMENT, 1, hasDetector = true, bytes = 1),
+                ),
+            ),
+            openFold = true,
+        )
+        val document = compose.onNodeWithContentDescription("Documents and notes,", substring = true).fetchSemanticsNode().positionInRoot.y
+        val screenshot = compose.onNodeWithContentDescription("Screenshots,", substring = true).fetchSemanticsNode().positionInRoot.y
+        val empty = compose.onNodeWithContentDescription("Exact copies,", substring = true).fetchSemanticsNode().positionInRoot.y
+        assert(document < screenshot && screenshot < empty)
+    }
+
+    @Test
     fun `each tab shows its empty categories before during and after scanning`() {
         val fresh = ReviewState(cleanLoaded = true, indexEmpty = true)
         show(fresh)
