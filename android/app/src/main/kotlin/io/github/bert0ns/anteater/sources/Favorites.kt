@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.content.IntentSender
+import android.database.ContentObserver
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.provider.MediaStore
@@ -62,6 +63,44 @@ fun queryFavoritesAmong(resolver: ContentResolver, paths: Collection<String>): S
 }
 
 suspend fun favoritePaths(resolver: ContentResolver): Set<String> = withContext(Dispatchers.IO) { queryFavoritePaths(resolver) }
+
+/**
+ * Process-local cache of MediaStore favourite paths backed by a ContentObserver on external image and video tables,
+ * plus explicit [invalidate] calls on activity resume, heart toggles and before destructive trash checks.
+ */
+class FavoritePathsCache(private val resolver: ContentResolver) : AutoCloseable {
+    @Volatile
+    private var cached: Set<String>? = null
+
+    private val observer = object : ContentObserver(null) {
+        override fun onChange(selfChange: Boolean) = invalidate()
+    }
+
+    private val observed: Boolean = runCatching {
+        for (table in TABLES) resolver.registerContentObserver(table, true, observer)
+        true
+    }.getOrDefault(false)
+
+    suspend fun get(): Set<String> {
+        if (!observed) return favoritePaths(resolver)
+        cached?.let { return it }
+        return favoritePaths(resolver).also { cached = it }
+    }
+
+    fun invalidate() {
+        cached = null
+    }
+
+    override fun close() {
+        if (observed) {
+            try {
+                resolver.unregisterContentObserver(observer)
+            } catch (_: Exception) {
+            }
+        }
+        cached = null
+    }
+}
 
 /**
  * Asks the user, with one system dialog, to mark photos as favourites again after a copy or a restore gave them

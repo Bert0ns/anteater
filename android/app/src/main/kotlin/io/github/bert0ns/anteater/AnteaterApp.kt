@@ -17,6 +17,7 @@ import io.github.bert0ns.anteater.pipeline.LastScan
 import io.github.bert0ns.anteater.pipeline.VideoScanSetting
 import io.github.bert0ns.anteater.review.ReviewOrderSetting
 import io.github.bert0ns.anteater.review.Thresholds
+import io.github.bert0ns.anteater.sources.FavoritePathsCache
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.SpaceFreed
 import io.github.bert0ns.anteater.trash.TrashRetention
@@ -60,6 +61,7 @@ class AnteaterApp :
     /** What the trash writes to as it frees space (docs/design.md §9). */
     val spaceFreed: SpaceFreed by lazy { SpaceFreed.forDevice(this) }
     val trash: AppTrash by lazy { AppTrash.forDevice(this, retention = { trashRetention.duration }) }
+    val favoritesCache: FavoritePathsCache by lazy { FavoritePathsCache(contentResolver) }
 
     val crashes: Crashes by lazy { Crashes.forDevice(this) }
 

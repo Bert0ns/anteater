@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        (application as AnteaterApp).favoritesCache.invalidate()
         val granted = permissions.hasAllFilesAccess()
         if (granted && !hasAllFilesAccess) {
             model.refreshAfterAccessGranted()
@@ -378,6 +379,13 @@ private fun AppContent(model: ReviewViewModel) {
     }
     // A batch that starts takes its files out of what can be compressed, and one that ends replaces them.
     LaunchedEffect(batches.map { it.id to (it.state is BatchState.Finished) }) { if (state.screen == Screen.Storage) model.reloadStorage() }
+    // Warm Storage and Trash caches quietly after Clean finishes its initial load so first navigation is instant.
+    LaunchedEffect(state.cleanLoaded, state.indexEmpty) {
+        if (state.cleanLoaded && !state.indexEmpty) {
+            delay(250)
+            model.prewarm()
+        }
+    }
     // The open Fold shows the thresholds beside the list of Settings before an entry is picked.
     LaunchedEffect(openFold, state.screen) { if (openFold && state.screen == Screen.Settings) model.reloadThresholds() }
     val storage = model.storagePage.state.collectAsStateWithLifecycle()

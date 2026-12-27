@@ -51,6 +51,8 @@ import io.github.bert0ns.anteater.trash.TrashedImage
 import io.github.bert0ns.anteater.trash.unheldPaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.lang.ref.SoftReference
@@ -399,20 +401,30 @@ class Review(
      * largest first, with what compressing each photo or video would save. Files and audio leave out the hidden folders
      * too (§4). A photo or video a batch still has to do ([held]) can't be compressed a second time.
      */
-    suspend fun storage(sdk: Int, heicEncoder: Boolean, hdrEncoder: () -> Boolean, held: Set<String>): List<StorageItem> = withContext(Dispatchers.Default) {
-        val excluded = index.excludedFolders()
+    suspend fun storage(sdk: Int, heicEncoder: Boolean, hdrEncoder: () -> Boolean, held: Set<String>): List<StorageItem> = coroutineScope {
+        val excludedDeferred = async(Dispatchers.IO) { index.excludedFolders() }
+        val favoritesDeferred = async(Dispatchers.IO) { favorites() }
+        val photosDeferred = async(Dispatchers.Default) { index.compressible(sdk, heicEncoder).associate { it.path to savingOf(it) } }
+        val videosDeferred = async(Dispatchers.Default) {
+            val hdr = hdrEncoder()
+            index.compressibleVideos().orEmpty().associate { it.path to savingOf(it, hdr) }
+        }
+        val itemsDeferred = async(Dispatchers.IO) { index.storageItems() }
         val roots = roots()
         val shown = shownHidden()
-        val favorites = favorites()
-        val photos = index.compressible(sdk, heicEncoder).associate { it.path to savingOf(it) }
-        val hdr = hdrEncoder()
-        val videos = index.compressibleVideos().orEmpty().associate { it.path to savingOf(it, hdr) }
-        index.storageItems()
-            .filterNot { item -> isExcluded(item.file.path, excluded) || item.file.mediaType !in PHOTOS_AND_VIDEOS && isHidden(item.file.path, roots, shown) }
-            .map { item ->
-                val path = item.file.path
-                item.copy(favorite = path in favorites, saving = if (path in held) 0 else photos[path] ?: videos[path] ?: 0)
-            }
+        val excluded = excludedDeferred.await()
+        val favorites = favoritesDeferred.await()
+        val photos = photosDeferred.await()
+        val videos = videosDeferred.await()
+        val items = itemsDeferred.await()
+        withContext(Dispatchers.Default) {
+            items
+                .filterNot { item -> isExcluded(item.file.path, excluded) || item.file.mediaType !in PHOTOS_AND_VIDEOS && isHidden(item.file.path, roots, shown) }
+                .map { item ->
+                    val path = item.file.path
+                    item.copy(favorite = path in favorites, saving = if (path in held) 0 else photos[path] ?: videos[path] ?: 0)
+                }
+        }
     }
 
     /** At "Balanced", or at "Smallest" once compressed at "Balanced": a photo at "Smallest" has no smaller level left (§8). */

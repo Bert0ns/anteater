@@ -40,6 +40,8 @@ import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.trash.AppTrash
+import io.github.bert0ns.anteater.trash.Trash
+import io.github.bert0ns.anteater.trash.TrashedImage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -469,6 +471,51 @@ class NavigationPerformanceTest {
             assertEquals(1, model.state.value.page.size)
             gate.complete(Unit)
             await { !model.state.value.loading }
+        }
+    }
+
+    @Test
+    fun `prewarm loads Storage and Trash in background and openTrash does not block tab switches`(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        memoryIndex().use { index ->
+            val volume = folder.newFolder("prewarm-vol")
+            val src = File(volume, "DCIM/t.jpg").apply {
+                parentFile!!.mkdirs()
+                writeBytes(ByteArray(128))
+            }
+            val appTrash = AppTrash(volumes = { listOf(volume) })
+            appTrash.moveToTrash(listOf(src.toMediaRef()))
+            index.record(MediaRef("/storage/emulated/0/DCIM/p.jpg", 2_000, 1L, MediaType.IMAGE))
+
+            val gate = CompletableDeferred<Unit>()
+            var blockTrash = false
+            val slowTrash = object : Trash by appTrash {
+                override suspend fun trashed(): List<TrashedImage> {
+                    if (blockTrash) gate.await()
+                    return appTrash.trashed()
+                }
+            }
+            val model = ReviewViewModel(app, Review(index, slowTrash))
+            model.prewarm()
+            await { model.storagePage.state.value.loaded && model.state.value.trashed.size == 1 }
+
+            // Storage is already warm: opening it does not trigger loading or wipe loaded files.
+            val prewarmedFiles = model.storagePage.state.value.files
+            model.openStorage()
+            await { model.state.value.screen == Screen.Storage }
+            assertFalse(model.state.value.loading)
+            assertTrue(model.storagePage.state.value.files === prewarmedFiles)
+
+            // Even while a Trash refresh is blocked on FUSE I/O, opening Trash shows cached items and allows tab switches.
+            blockTrash = true
+            model.openTrash()
+            await { model.state.value.screen == Screen.Trash }
+            assertFalse(model.state.value.loading)
+            assertEquals(1, model.state.value.trashed.size)
+
+            model.selectTrashTab(TrashDayTab.PHOTOS)
+            await { model.state.value.trashTab == TrashDayTab.PHOTOS }
+            gate.complete(Unit)
         }
     }
 }
