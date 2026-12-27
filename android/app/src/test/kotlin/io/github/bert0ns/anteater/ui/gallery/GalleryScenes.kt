@@ -61,6 +61,7 @@ import io.github.bert0ns.anteater.ui.CleanTab
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.StorageTab
+import io.github.bert0ns.anteater.ui.openStorage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking

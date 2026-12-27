@@ -116,7 +116,6 @@ internal fun settingsEntries(state: ReviewState): List<SettingsEntry> = Settings
 /** What Settings and its pages do. */
 data class SettingsActions(
     val onOpen: (Screen) -> Unit = {},
-    val onBack: () -> Unit = {},
     val onLicenses: () -> Unit = {},
     val onRetention: (Int) -> Unit = {},
     val onConfirmRetention: () -> Unit = {},

@@ -1613,6 +1613,200 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `an exclusion undone on Clean brings the folder back into the rows`() {
+        blurry("/sdcard/Family/a.jpg", 0.9f)
+        blurry("/sdcard/b.jpg", 0.8f)
+        val model = onStorage(StorageTab.PHOTOS, 2)
+        model.excludeFolder(MediaRef("/sdcard/Family/a.jpg", 1_000, 1L))
+        settle(model) { it.state.value.lastExclusion != null }
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.state.value.screen == Screen.Home && it.state.value.categories.sumOf { row -> row.count } == 1 }
+
+        model.undoExclusion()
+        settle(model) { it.state.value.lastExclusion == null }
+
+        assertEquals(2, model.state.value.categories.sumOf { it.count })
+    }
+
+    /** Storage with one video trashed from it, on Clean with that Undo still pending, and a photo waiting in a category. */
+    private fun trashedOnStorage(trash: RecordingTrash, before: (ReviewViewModel) -> Unit = {}): ReviewViewModel {
+        blurry("/sdcard/a.jpg", 0.9f)
+        clip("/sdcard/b.mp4", 20)
+        val model = ReviewViewModel(app, Review(app.index, trash))
+        before(model)
+        onStorage(StorageTab.VIDEOS, 1, model)
+        model.storagePage.toggle("/sdcard/b.mp4")
+        model.applyStorage(setOf("/sdcard/b.mp4"), trash = true)
+        settle(model) { it.state.value.lastDecision != null }
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.state.value.destination == Destination.Clean }
+        return model
+    }
+
+    /** The Undo of Storage's undoes what was trashed there, and is nothing of the category on screen. */
+    private fun assertUndoesStorage(model: ReviewViewModel, trash: RecordingTrash, decision: Decision?) {
+        assertNotNull(decision)
+        assertEquals(decision, model.state.value.lastDecision)
+        val marked = model.state.value.marked
+        model.undo(decision!!)
+        settle(model) { it.state.value.lastDecision == null }
+        assertEquals(listOf("/sdcard/b.mp4"), trash.restores.single().map { it.path })
+        assertEquals(marked, model.state.value.marked)
+    }
+
+    @Test
+    fun `a pending Undo of Storage survives the category the open Fold opens by itself`() {
+        val trash = RecordingTrash()
+        val model = trashedOnStorage(trash)
+        val decision = model.state.value.lastDecision
+
+        model.ensureFoldCategory()
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) && paths(it).isNotEmpty() }
+
+        assertEquals(emptyList<Decision>(), model.state.value.visit)
+        assertNull(model.state.value.categorySessions.getValue(Screen.Category(Category.BLURRY)).lastDecision)
+        assertUndoesStorage(model, trash, decision)
+        assertEquals(0, model.state.value.pagesDone)
+        assertEquals(0, model.state.value.handled)
+        assertEquals(listOf("/sdcard/a.jpg"), paths(model))
+    }
+
+    @Test
+    fun `a pending Undo of Storage survives closing the Fold on an untouched category`() {
+        val trash = RecordingTrash()
+        val model = trashedOnStorage(trash) {
+            it.refresh()
+            settle(it) { model -> model.state.value.categories.isNotEmpty() }
+            it.ensureFoldCategory()
+            settle(it) { model -> model.state.value.screen is Screen.Category }
+        }
+        val decision = model.state.value.lastDecision
+
+        model.collapseFromFold()
+        settle(model) { it.state.value.screen == Screen.Home }
+
+        assertUndoesStorage(model, trash, decision)
+    }
+
+    /** Settings picked in the open Fold's bar, or a page reached another way, then other entries of the list beside it. */
+    private fun chooseBesideList(model: ReviewViewModel, vararg pages: Screen) = pages.forEach { page ->
+        model.openSettingsPage(page)
+        settle(model) { it.state.value.screen == page }
+    }
+
+    private fun backBesideList(model: ReviewViewModel, to: Screen) {
+        model.back(besideList = true)
+        settle(model) { it.state.value.screen != Screen.Settings && it.state.value.screen == to }
+    }
+
+    @Test
+    fun `beside the list an entry takes the place of Organize Downloads, and one Back leaves Settings`() {
+        val model = ReviewViewModel(app)
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.state.value.screen == Screen.Settings }
+
+        chooseBesideList(model, Screen.OrganizeDownloads, Screen.Language)
+
+        backBesideList(model, Screen.Home)
+    }
+
+    @Test
+    fun `beside the list an entry takes the place of the daily scan opened from the scan sheet`() {
+        blurry("/sdcard/a.jpg", 0.9f)
+        val model = ReviewViewModel(app)
+        model.open(Category.BLURRY)
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) }
+        chooseBesideList(model, Screen.DailyScan, Screen.Thresholds, Screen.About)
+
+        // A step below About is still a step, and an entry chosen there takes the place of both.
+        model.openLicenses()
+        settle(model) { it.state.value.screen == Screen.Licenses }
+        model.back()
+        settle(model) { it.state.value.screen == Screen.About }
+        model.openLicenses()
+        settle(model) { it.state.value.screen == Screen.Licenses }
+        chooseBesideList(model, Screen.Retention)
+
+        backBesideList(model, Screen.Category(Category.BLURRY))
+    }
+
+    @Test
+    fun `beside the list an entry takes the place of the space freed opened from an empty trash`() {
+        val model = ReviewViewModel(app)
+        model.openTrash()
+        settle(model) { it.state.value.screen == Screen.Trash }
+
+        chooseBesideList(model, Screen.SpaceFreed, Screen.Language)
+
+        backBesideList(model, Screen.Trash)
+    }
+
+    @Test
+    fun `the figures of Settings arrive when Organize Downloads was tapped before them`() {
+        val model = ReviewViewModel(app)
+
+        model.selectDestination(Destination.Settings)
+        model.openOrganizeDownloads()
+
+        settle(model) { it.state.value.screen == Screen.OrganizeDownloads && it.state.value.coverage != null && it.state.value.storage != null }
+    }
+
+    @Test
+    fun `no way out of Storage waits for its files to be read`() {
+        recordFile("/sdcard/a.pdf", 10)
+        val ways: List<Pair<Screen, (ReviewViewModel) -> Unit>> = listOf(
+            Screen.Home to { it.selectDestination(Destination.Clean) },
+            Screen.Trash to { it.selectDestination(Destination.Trash) },
+            Screen.Settings to { it.selectDestination(Destination.Settings) },
+            Screen.Settings to { it.openSettings() },
+            Screen.OrganizeDownloads to { it.openOrganizeDownloads() },
+            Screen.StorageMap to { it.openStorageMap() },
+            Screen.Compressions to { it.openOverStorage(Screen.Compressions) },
+            Screen.Compressions to { it.openFromNotification(compressions = true) },
+            Screen.Home to { it.openFromNotification(compressions = false) },
+        )
+        ways.forEach { (screen, leave) ->
+            val release = CompletableDeferred<Unit>()
+            val slow = AtomicBoolean(false)
+            // The read of Storage asks for the favourites: the first one to ask is held.
+            val model = ReviewViewModel(
+                app,
+                Review(app.index, RecordingTrash(), favorites = {
+                    if (slow.getAndSet(false)) release.await()
+                    emptySet()
+                }),
+            )
+            slow.set(true)
+            model.openStorage()
+            val asked = System.currentTimeMillis()
+            while (slow.get() && System.currentTimeMillis() - asked < 5_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+
+            leave(model)
+            settle(model) { it.state.value.screen == screen }
+            release.complete(Unit)
+        }
+    }
+
+    @Test
+    fun `an exclusion's Undo is still there after the gear and Back`() {
+        recordFile("/sdcard/Family/a.pdf", 10)
+        recordFile("/sdcard/b.zip", 20)
+        val model = onStorage(StorageTab.FILES, 2)
+        model.excludeFolder(MediaRef("/sdcard/Family/a.pdf", 10, 1L, MediaType.FILE))
+        settle(model) { it.state.value.lastExclusion != null }
+
+        model.openSettings()
+        settle(model) { it.state.value.screen == Screen.Settings }
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Storage }
+
+        assertEquals("/sdcard/Family", model.state.value.lastExclusion)
+    }
+
+    @Test
     fun `a file category opens from the Files tab with its APKs marked, and Back shows the tab's new count`() {
         recordFile("/sdcard/Download/app.apk", 30)
         runBlocking { app.index.setSignals("/sdcard/Download/app.apk", "installed_apk", 1, listOf(Signal("installed_apk", 1, Category.INSTALLED_APK, 1f))) }

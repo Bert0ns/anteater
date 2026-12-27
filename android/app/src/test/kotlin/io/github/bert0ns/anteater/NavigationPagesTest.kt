@@ -5,9 +5,13 @@ import android.content.res.Configuration
 import android.os.Looper
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -15,6 +19,9 @@ import io.github.bert0ns.anteater.compress.CompressBatch
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.ui.CleanTab
+import io.github.bert0ns.anteater.ui.CompressTab
+import io.github.bert0ns.anteater.ui.CompressViewModel
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.Screen
 import kotlinx.coroutines.runBlocking
@@ -185,6 +192,45 @@ class NavigationPagesTest {
 
             back(activity)
             await("Clean") { activity.model.state.value.destination == Destination.Clean }
+        }
+    }
+
+    @Test
+    fun `a full size view under a notification's page is back with Back`() {
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val activity = controller.get()
+            activity.model.open(Category.BLURRY)
+            await("the page") { compose.onAllNodesWithContentDescription("Marked for the trash", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodesWithContentDescription("Marked for the trash", substring = true)[0].performTouchInput { longClick() }
+            await("full size") { compose.onAllNodesWithTag("fullSize").fetchSemanticsNodes().isNotEmpty() }
+
+            controller.newIntent(tapped(NotificationTap.Compressions))
+            await("the queue") { activity.model.state.value.screen == Screen.Compressions && compose.onAllNodesWithTag("fullSize").fetchSemanticsNodes().isEmpty() }
+            back(activity)
+
+            await("full size again") { compose.onAllNodesWithTag("fullSize").fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    @Test
+    fun `the compare page under a notification stops once no Back leads to it`() {
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            val activity = controller.get()
+            val compress = ViewModelProvider(activity)[CompressViewModel::class.java]
+            activity.model.openStorage()
+            await("Storage") { activity.model.state.value.screen == Screen.Storage }
+            compress.select(CompressTab.PHOTOS, setOf(File(folder.root, "DCIM/Camera/IMG_20261010_120000.jpg").path))
+            activity.model.openOverStorage(Screen.Compare)
+            await("the compare page") { activity.model.state.value.screen == Screen.Compare }
+
+            controller.newIntent(tapped(NotificationTap.Clean))
+            await("Clean") { activity.model.state.value.screen == Screen.Home }
+            assertEquals(1, compress.state.value.storageSelection.size) // Back still leads to it
+            activity.model.selectCleanTab(CleanTab.VIDEOS)
+
+            await("the compare page closed") { compress.state.value.storageSelection.isEmpty() }
         }
     }
 

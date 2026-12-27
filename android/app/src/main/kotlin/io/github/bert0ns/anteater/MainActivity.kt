@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -294,8 +295,9 @@ private fun AppContent(model: ReviewViewModel) {
     val compressModel: CompressViewModel = viewModel()
     val batches by compressModel.batches.state.collectAsStateWithLifecycle()
     // Its previews stop when the compare page is left, not when the phone turns or the Fold opens. A notification's page
-    // over it keeps it, to go back to.
-    LaunchedEffect(state.screen) { if (state.screen != Screen.Compare && Screen.Compare !in state.returnTo) compressModel.closeCompare() }
+    // over it keeps it, to go back to, until no Back leads there: that can happen with the same screen on show.
+    val comparing = state.screen == Screen.Compare || Screen.Compare in state.returnTo
+    LaunchedEffect(state.screen, comparing) { if (!comparing) compressModel.closeCompare() }
     // A second tap on "Compress" must not reach the list drawn under it.
     var settling by remember { mutableStateOf(false) }
     LaunchedEffect(settling) {
@@ -339,7 +341,7 @@ private fun AppContent(model: ReviewViewModel) {
         val reload = reloads.next(progress?.step, progress?.kind ?: ScanKind.IMAGES)
         if (reload && (state.screen == Screen.Home || (openFold && state.screen is Screen.Category))) model.refresh()
         if (reload && state.screen == Screen.Storage) model.reloadStorage()
-        if (state.screen.inSettings) model.reloadSettings() // at each step: the embeddings change their count
+        if (state.destination == Destination.Settings) model.reloadSettings() // at each step: the embeddings change their count
         if (reload && (state.screen == Screen.Thresholds || openFold && state.screen == Screen.Settings)) model.reloadThresholds()
     }
     // A batch that starts takes its files out of what can be compressed, and one that ends replaces them.
@@ -490,7 +492,6 @@ private fun AppContent(model: ReviewViewModel) {
     val settingsActions = remember(model) {
         SettingsActions(
             onOpen = model::openSettingsPage,
-            onBack = { model.back() },
             onLicenses = model::openLicenses,
             onRetention = model::chooseRetention,
             onConfirmRetention = model::confirmRetention,
@@ -510,6 +511,8 @@ private fun AppContent(model: ReviewViewModel) {
     val currentOpenFold by rememberUpdatedState(openFold)
     val currentHeat by rememberUpdatedState(heat)
     // Movable so opening, rotating or closing the Fold keeps the review page's scroll, full-size viewer and dialogs.
+    // Outside the pages: a notification's page replaces the category, and Back returns to the full size view.
+    val fullSize = rememberSaveable { mutableStateOf<String?>(null) }
     val categoryContent = remember {
         movableContentOf {
             val categoryScreen = state.screen as? Screen.Category ?: return@movableContentOf
@@ -545,6 +548,7 @@ private fun AppContent(model: ReviewViewModel) {
                 initialScrollIndex = state.categoryScrollIndex,
                 onScrollChanged = { index -> model.saveCategoryScroll(index, categoryScreen) },
                 onTouch = { model.touchCategory(categoryScreen) },
+                fullSizeState = fullSize,
             )
         }
     }

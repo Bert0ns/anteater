@@ -1,4 +1,4 @@
-// Fills the grid tiles' disk cache for the first two Compress pages after a scan, and makes the previews of the video tiles
+// Fills the grid tiles' disk cache for the first two pages of photos Storage shows after a scan, and makes the previews of the video tiles
 // larger than 1080p that the first page of each video grid loops (docs/design.md §8).
 package io.github.bert0ns.anteater.ui
 

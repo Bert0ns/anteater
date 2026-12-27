@@ -619,7 +619,7 @@
         <item quantity="many">%d di audio in meno rispetto al valore predefinito</item>
     </plurals>
     <string name="settings_excluded_folders">Cartelle escluse</string>
-    <string name="settings_no_excluded_folders">Nessuna cartella è esclusa. Escludine una da Cartelle in Archiviazione, o da un\'immagine o un video a schermo intero.</string>
+    <string name="settings_no_excluded_folders">Nessuna cartella è esclusa. Escludine una da Cartelle in Spazio, o da un\'immagine o un video a schermo intero.</string>
     <string name="settings_hidden_folders">Cartelle nascoste delle app</string>
     <string name="settings_hidden_folders_hint">I file in queste cartelle restano fuori dalle liste dei file a meno che non disattivi l\'opzione. Foto e video vengono comunque scansionati.</string>
     <string name="hidden_rule_whatsapp_databases">Database di WhatsApp (backup delle chat)</string>

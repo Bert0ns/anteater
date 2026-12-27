@@ -73,6 +73,7 @@ import io.github.bert0ns.anteater.ui.Players
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
 import io.github.bert0ns.anteater.ui.StorageTab
+import io.github.bert0ns.anteater.ui.openStorage
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals

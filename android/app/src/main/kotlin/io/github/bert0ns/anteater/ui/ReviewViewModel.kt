@@ -532,7 +532,9 @@ class ReviewViewModel @JvmOverloads constructor(
             candidates.isNotEmpty() -> Screen.Category(candidates.first().category, tab.mediaType)
             else -> null
         } ?: return@load state
-        state.opened(target.category, target.mediaType, touched = false)
+        val opened = state.opened(target.category, target.mediaType, touched = false)
+        // An Undo still pending on the list is the latest one, as when a category comes back from another destination.
+        opened.copy(lastDecision = state.lastDecision ?: opened.lastDecision, lastExclusion = state.lastExclusion)
     }
 
     /**
@@ -564,7 +566,8 @@ class ReviewViewModel @JvmOverloads constructor(
         // Nor does Back lead to it from a page opened over it.
         val closed = state.copy(returnTo = state.returnTo.map { if (it is Screen.Category) Screen.Home else it })
         if (closed.screen is Screen.Category) {
-            closed.savingCurrentCategory().home()
+            // Nothing was decided in an untouched category: a pending Undo is from elsewhere, and stays.
+            closed.savingCurrentCategory().home(keepUndo = true)
         } else {
             closed
         }
@@ -709,13 +712,11 @@ class ReviewViewModel @JvmOverloads constructor(
         }
     }
 
-    /** "Storage" as the user left it, on [tab] when one is asked for. The page shows at once and its files follow. */
-    fun openStorage(tab: StorageTab? = null) {
+    /** "Storage" as the user left it. The page shows at once and its files follow. */
+    fun openStorage() {
         if (!storageOpened) {
             storageOpened = true
-            storagePage.open(tab ?: StorageTab.VIDEOS, app.reviewOrder.audio, WeekFields.of(app.resources.configuration.locales[0]).firstDayOfWeek)
-        } else if (tab != null) {
-            storagePage.selectTab(tab)
+            storagePage.open(StorageTab.VIDEOS, app.reviewOrder.audio, WeekFields.of(app.resources.configuration.locales[0]).firstDayOfWeek)
         }
         queue { it.savingCurrentCategory().copy(screen = Screen.Storage, returnTo = emptyList()) }
         reloadStorage()
@@ -723,6 +724,7 @@ class ReviewViewModel @JvmOverloads constructor(
 
     /** Opens a page of Storage's: [Screen.Compare] or [Screen.Compressions]. Back returns to it. */
     fun openOverStorage(screen: Screen) {
+        storageRead?.cancel()
         queue { if (it.screen == Screen.Storage) it.copy(screen = screen, returnTo = it.returnTo + it.screen, lastDecision = null, lastExclusion = null) else it }
     }
 
@@ -740,6 +742,7 @@ class ReviewViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Every way out of Storage cancels it, so none waits for its files to be read. */
     private var storageRead: Job? = null
 
     fun setStorageOrder(order: ReviewOrder) {
@@ -783,18 +786,21 @@ class ReviewViewModel @JvmOverloads constructor(
      * The screen comes up at once, empty and loading, and fills when the list is read: a big trash takes a second.
      * A read that fails puts back the screen the user was on, as any failed change leaves it.
      */
-    fun openTrash() = load { before ->
-        if (before.screen == Screen.Trash) return@load before
-        // The open day, its tab and the selection are as the user left them.
-        val opened = before.savingCurrentCategory().copy(screen = Screen.Trash, returnTo = emptyList())
-        mutableState.value = opened.copy(loading = true)
-        val trashed = try {
-            traceSuspend("Trash.list") { review.trashed() }
-        } catch (e: Exception) {
-            if (e !is CancellationException) mutableState.value = before.copy(loading = true)
-            throw e
+    fun openTrash() {
+        storageRead?.cancel()
+        load { before ->
+            if (before.screen == Screen.Trash) return@load before
+            // The open day, its tab and the selection are as the user left them.
+            val opened = before.savingCurrentCategory().copy(screen = Screen.Trash, returnTo = emptyList())
+            mutableState.value = opened.copy(loading = true)
+            val trashed = try {
+                traceSuspend("Trash.list") { review.trashed() }
+            } catch (e: Exception) {
+                if (e !is CancellationException) mutableState.value = before.copy(loading = true)
+                throw e
+            }
+            opened.withTrashList(trashed)
         }
-        opened.withTrashList(trashed)
     }
 
     /** The trash page's list read again. What left the trash meanwhile leaves the selection. */
@@ -854,6 +860,7 @@ class ReviewViewModel @JvmOverloads constructor(
 
     /** The gear: Settings over the page on view, which Back returns to. */
     fun openSettings() {
+        storageRead?.cancel()
         load { it.savingCurrentCategory().copy(screen = Screen.Settings, returnTo = it.returnTo + it.screen, storage = null).withSettings() }
         refreshSettingsFigures()
     }
@@ -864,14 +871,16 @@ class ReviewViewModel @JvmOverloads constructor(
      * there.
      */
     fun openSettingsPage(page: Screen) {
+        storageRead?.cancel()
         load { state ->
-            val list = state.returnTo.indexOf(Screen.Settings)
+            val inSettings = state.destination == Destination.Settings
             val returnTo = when {
                 state.screen == page -> state.returnTo
-                state.screen.inSettings && list >= 0 -> state.returnTo.take(list + 1)
+                // Another entry of the list beside the page takes its place, and that of a step below it, however they were reached.
+                inSettings && state.screen != Screen.Settings -> state.returnTo.dropLastWhile { it != Screen.Settings && (it.inSettings || it == Screen.OrganizeDownloads) }
                 else -> state.returnTo + state.screen
             }
-            val opened = state.savingCurrentCategory().copy(screen = page, returnTo = returnTo, storage = state.storage.takeIf { state.screen.inSettings }).withSettings()
+            val opened = state.savingCurrentCategory().copy(screen = page, returnTo = returnTo, storage = state.storage.takeIf { inSettings }).withSettings()
             when (page) {
                 Screen.Thresholds -> opened.withThresholdCounts()
                 Screen.Diagnostics -> opened.copy(diagnostics = report())
@@ -883,7 +892,7 @@ class ReviewViewModel @JvmOverloads constructor(
 
     /** Reads settings again after a scan changed something. Does nothing once the user has left it, even if this was queued before. */
     fun reloadSettings() {
-        load { if (it.screen.inSettings) it.withSettings() else it }
+        load { if (it.destination == Destination.Settings) it.withSettings() else it }
         refreshSettingsFigures()
     }
 
@@ -909,7 +918,7 @@ class ReviewViewModel @JvmOverloads constructor(
         hiddenFoldersJob?.cancel()
         hiddenFoldersJob = viewModelScope.launch {
             val summaries = withContext(Dispatchers.Default) { review.hiddenFolderSummaries() }
-            load { if (it.screen.inSettings) it.copy(hiddenFolders = summaries) else it }
+            load { if (it.destination == Destination.Settings) it.copy(hiddenFolders = summaries) else it }
         }
     }
 
@@ -932,7 +941,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val coverage = withContext(Dispatchers.Default) { app.index.coverage() }
         val lastScan = withContext(Dispatchers.IO) { app.lastScan.report }
         val lastScanFailed = withContext(Dispatchers.IO) { app.lastScan.failed }
-        load { if (it.screen.inSettings) it.copy(coverage = coverage, lastScan = lastScan, lastScanFailed = lastScanFailed) else it }
+        load { if (it.destination == Destination.Settings) it.copy(coverage = coverage, lastScan = lastScan, lastScanFailed = lastScanFailed) else it }
     }
 
     /**
@@ -942,7 +951,7 @@ class ReviewViewModel @JvmOverloads constructor(
     private fun refreshStorage(after: Job? = null) = viewModelScope.launch {
         after?.join()
         val storage = measureStorage(app, review)
-        load { if (it.screen.inSettings) it.copy(storage = storage) else it }
+        load { if (it.destination == Destination.Settings) it.copy(storage = storage) else it }
     }
 
     /** Hides the folder of a category's image or of a file of Storage, subfolders included, and shows the page again without it. */
@@ -972,6 +981,7 @@ class ReviewViewModel @JvmOverloads constructor(
             }
             Screen.StorageMap -> undone.copy(storageMap = storageMapRoot())
             Screen.Storage -> undone.also { storagePage.reload() }
+            Screen.Home -> undone.withCleanData(keepOrder = true)
             else -> if (screen.inSettings) undone.copy(excludedFolders = app.index.excludedFolders()) else undone
         }
     }
@@ -1270,10 +1280,14 @@ class ReviewViewModel @JvmOverloads constructor(
      */
     fun selectDestination(destination: Destination) {
         when (destination) {
-            Destination.Clean -> load { if (it.destination == destination) it else it.showingClean().copy(returnTo = emptyList()) }
+            Destination.Clean -> {
+                storageRead?.cancel()
+                load { if (it.destination == destination) it else it.showingClean().copy(returnTo = emptyList()) }
+            }
             Destination.Storage -> openStorage()
             Destination.Trash -> openTrash()
             Destination.Settings -> {
+                storageRead?.cancel()
                 load {
                     if (it.destination == destination) return@load it
                     it.savingCurrentCategory().copy(screen = Screen.Settings, returnTo = emptyList(), storage = null).withSettings()
@@ -1287,11 +1301,14 @@ class ReviewViewModel @JvmOverloads constructor(
      * A tap on a notification: the queue of compressions, or else Clean after a scan. Back returns to what the user was
      * doing, which is as they left it.
      */
-    fun openFromNotification(compressions: Boolean) = load { state ->
-        val wanted = if (compressions) state.screen == Screen.Compressions else state.destination == Destination.Clean
-        if (wanted) return@load state
-        val shown = if (compressions) state.savingCurrentCategory().copy(screen = Screen.Compressions) else state.showingClean()
-        shown.copy(returnTo = state.returnTo + state.screen)
+    fun openFromNotification(compressions: Boolean) {
+        storageRead?.cancel()
+        load { state ->
+            val wanted = if (compressions) state.screen == Screen.Compressions else state.destination == Destination.Clean
+            if (wanted) return@load state
+            val shown = if (compressions) state.savingCurrentCategory().copy(screen = Screen.Compressions) else state.showingClean()
+            shown.copy(returnTo = state.returnTo + state.screen)
+        }
     }
 
     /** Clean as the user left it: the category that was open, or the list read again. */
@@ -1301,13 +1318,16 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /** The map is read again, as the index changes elsewhere, and keeps the folder the user had zoomed into when it is still there. */
-    fun openStorageMap() = load { state ->
-        val trail = storageMapRoot().toMutableList()
-        for (folder in state.storageMap.drop(1)) {
-            trail += trail.last().children.firstOrNull { it.path == folder.path } ?: break
+    fun openStorageMap() {
+        storageRead?.cancel()
+        load { state ->
+            val trail = storageMapRoot().toMutableList()
+            for (folder in state.storageMap.drop(1)) {
+                trail += trail.last().children.firstOrNull { it.path == folder.path } ?: break
+            }
+            val returnTo = if (state.screen == Screen.StorageMap) state.returnTo else state.returnTo + state.screen
+            state.savingCurrentCategory().copy(screen = Screen.StorageMap, storageMap = trail, returnTo = returnTo)
         }
-        val returnTo = if (state.screen == Screen.StorageMap) state.returnTo else state.returnTo + state.screen
-        state.savingCurrentCategory().copy(screen = Screen.StorageMap, storageMap = trail, returnTo = returnTo)
     }
 
     private suspend fun storageMapRoot() = traceSuspend("StorageMap.build") { listOf(buildFolderTree(review.notTrashedMedia(), review.visibleFileTotals(), review.visibleAudioTotals())) }
@@ -1352,7 +1372,7 @@ class ReviewViewModel @JvmOverloads constructor(
             Screen.Storage -> {
                 // "Folders" and "Organize Downloads" move and exclude files. It waits for this change to end.
                 reloadStorage()
-                left.copy(screen = target, lastExclusion = null)
+                left.copy(screen = target)
             }
             else -> if (target.inSettings) {
                 refreshSettingsFigures()
@@ -1377,8 +1397,6 @@ class ReviewViewModel @JvmOverloads constructor(
             audioThresholdCounts = review.counts(thresholds, videoThresholds, MediaType.AUDIO, audioThresholds),
         )
     }
-
-    private fun showHome() = load { it.home() }
 
     /**
      * The home read again, with what [refresh] reads: a scan reloads the home only while it shows (HomeReloads), so one that
@@ -1586,7 +1604,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val category = (state.screen as? Screen.Category)?.category
         if (category == null) {
             refreshPanelInBackground()
-            return@load if (state.screen == Screen.Trash) undone.withTrashed(review.trashed()) else undone
+            return@load undone
         }
         // One of Storage's, undone from a category: the page is read again and its counters stay.
         if (decision !in state.visit) {
@@ -1895,6 +1913,8 @@ class ReviewViewModel @JvmOverloads constructor(
                 }
                 mutableState.value = ended.copy(loading = false)
             } catch (e: CancellationException) {
+                // A read of Storage cancelled by leaving it: what comes next may not be a load, and would keep the bar.
+                mutableState.update { it.copy(loading = false) }
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Change failed", e)
