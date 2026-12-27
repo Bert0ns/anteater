@@ -252,8 +252,8 @@ fun AnteaterTheme(
 ) {
     val base = if (dark) DarkPalette else LightPalette
     val context = LocalContext.current
-    val config = LocalConfiguration.current
-    val palette = remember(dark, dynamicColor, context, config) {
+    val uiMode = LocalConfiguration.current.uiMode
+    val palette = remember(dark, dynamicColor, context, uiMode) {
         if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val dynamic = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             base.withAccent(

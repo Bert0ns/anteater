@@ -8,7 +8,6 @@ import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.index.StorageItem
 import io.github.bert0ns.anteater.model.MediaType
-import io.github.bert0ns.anteater.review.AUDIO_ORDERS
 import io.github.bert0ns.anteater.review.FILE_PAGE_SIZE
 import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.ReviewOrder
@@ -22,6 +21,7 @@ import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
+import java.util.concurrent.ConcurrentHashMap
 
 /** The four tabs of Storage, in this order. */
 enum class StorageTab(val mediaType: MediaType, val pageSize: Int) {
@@ -52,7 +52,7 @@ private fun periodOf(day: LocalDate?, order: ReviewOrder, firstDayOfWeek: DayOfW
  * thread. A library has tens of thousands of files, so choosing what to see and selecting only look things up here.
  * [items] come largest first.
  */
-class StorageFiles(items: List<StorageItem>, firstDayOfWeek: DayOfWeek) {
+class StorageFiles(items: List<StorageItem>, private val firstDayOfWeek: DayOfWeek) {
     private val byType = items.groupBy { it.file.mediaType }
     private val byPath = items.associateBy { it.file.path }
     private val media = listOf(StorageTab.PHOTOS, StorageTab.VIDEOS).associateWith { tab ->
@@ -60,17 +60,28 @@ class StorageFiles(items: List<StorageItem>, firstDayOfWeek: DayOfWeek) {
         mapOf(MediaFilter.ALL to all, MediaFilter.TO_REVIEW to all.filterNot { it.kept }, MediaFilter.COMPRESSIBLE to all.filter { it.saving > 0 })
     }
 
-    /** By order, then by source, null for all. */
-    private val audio = AUDIO_ORDERS.associateWith { order ->
-        val all = of(StorageTab.AUDIO)
-        // A stable sort: the files of one period stay largest first.
-        val sorted = if (order == ReviewOrder.SIZE) all else all.sortedByDescending { periodOf(it.day, order, firstDayOfWeek) }
-        mapOf<AudioSource?, List<StorageItem>>(null to sorted) + sorted.groupBy { it.source }
+    /** Audio grouped by source for the default SIZE order (already largest-first); date orders are sorted lazily on first use. */
+    private val audioBySize: Map<AudioSource?, List<StorageItem>> = of(StorageTab.AUDIO).let { all ->
+        mapOf<AudioSource?, List<StorageItem>>(null to all) + all.groupBy { it.source }
+    }
+    private val audioByOrder = ConcurrentHashMap<ReviewOrder, Map<AudioSource?, List<StorageItem>>>().apply {
+        put(ReviewOrder.SIZE, audioBySize)
     }
     private val files = mapOf<FileKind?, List<StorageItem>>(null to of(StorageTab.FILES)) + of(StorageTab.FILES).groupBy { it.kind }
     private val tabBytes = StorageTab.entries.associateWith { of(it).total() }
-    private val sourceBytes = audio.getValue(ReviewOrder.SIZE).mapValues { it.value.total() }
+    private val sourceBytes = audioBySize.mapValues { it.value.total() }
     private val kindBytes = files.mapValues { it.value.total() }
+
+    private fun audioFor(order: ReviewOrder): Map<AudioSource?, List<StorageItem>> = audioByOrder.computeIfAbsent(order) { key ->
+        if (key == ReviewOrder.OFF || key == ReviewOrder.SIZE) {
+            audioBySize
+        } else {
+            val all = of(StorageTab.AUDIO)
+            // A stable sort: the files of one period stay largest first.
+            val sorted = all.sortedByDescending { periodOf(it.day, key, firstDayOfWeek) }
+            mapOf<AudioSource?, List<StorageItem>>(null to sorted) + sorted.groupBy { it.source }
+        }
+    }
 
     private fun List<StorageItem>.total() = sumOf { it.file.size }
 
@@ -86,7 +97,7 @@ class StorageFiles(items: List<StorageItem>, firstDayOfWeek: DayOfWeek) {
 
     fun listed(state: StorageState): List<StorageItem> = when (state.tab) {
         StorageTab.PHOTOS, StorageTab.VIDEOS -> media.getValue(state.tab).getValue(state.filter)
-        StorageTab.AUDIO -> (audio[state.order] ?: audio.getValue(ReviewOrder.SIZE))[state.source].orEmpty()
+        StorageTab.AUDIO -> audioFor(state.order)[state.source].orEmpty()
         StorageTab.FILES -> files[state.kind].orEmpty()
     }
 
@@ -136,12 +147,12 @@ data class StorageState(
 
     val pageCount: Int get() = maxOf(1, (listed.size + tab.pageSize - 1) / tab.pageSize)
     val shownPage: Int get() = page.coerceIn(0, pageCount - 1)
-    val shown: List<StorageItem>
-        get() {
-            val all = listed
-            val from = shownPage * tab.pageSize
-            return all.subList(from, minOf(from + tab.pageSize, all.size)).map(::hearted)
-        }
+    val shown: List<StorageItem> by lazy {
+        val all = listed
+        val from = shownPage * tab.pageSize
+        val slice = all.subList(from, minOf(from + tab.pageSize, all.size))
+        if (hearts.isEmpty()) slice else slice.map(::hearted)
+    }
 
     /** The selected files, on every page: exactly what a trash, a keep or a compression takes. */
     val chosen: List<StorageItem> by lazy { selected.mapNotNull { files?.item(it) }.map(::hearted).sortedByDescending { it.file.size } }
@@ -169,6 +180,7 @@ data class StorageState(
 class StorageModel(
     private val read: suspend () -> List<StorageItem>,
     private val device: suspend () -> DeviceStorage?,
+    private val onLoaded: () -> Unit = {},
 ) {
     private val mutableState = MutableStateFlow(StorageState())
     val state: StateFlow<StorageState> = mutableState.asStateFlow()
@@ -187,6 +199,13 @@ class StorageModel(
         val files = withContext(Dispatchers.Default) { StorageFiles(read(), firstDayOfWeek) }
         val storage = device()
         mutableState.update { it.copy(files = files, device = storage, hearts = emptyMap(), selected = it.selected - acted).settled() }
+        onLoaded()
+    }
+
+    /** Refreshes only the phone's free/total bytes when the file list itself is already up to date. */
+    suspend fun refreshDevice() {
+        val storage = device()
+        mutableState.update { it.copy(device = storage) }
     }
 
     fun selectTab(tab: StorageTab) = change { if (tab == it.tab) it else it.copy(tab = tab, filter = MediaFilter.ALL, source = null, kind = null).fromTheTop() }

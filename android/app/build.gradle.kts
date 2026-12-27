@@ -157,10 +157,11 @@ android {
     }
 }
 
-// -PcomposeReports writes the Compose compiler's stability reports and metrics under
-// app/build/compose_compiler, which android/README.md explains how to read.
-if (providers.gradleProperty("composeReports").isPresent) {
-    composeCompiler {
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_stability.conf"))
+    // -PcomposeReports writes the Compose compiler's stability reports and metrics under
+    // app/build/compose_compiler, which android/README.md explains how to read.
+    if (providers.gradleProperty("composeReports").isPresent) {
         reportsDestination = layout.buildDirectory.dir("compose_compiler")
         metricsDestination = layout.buildDirectory.dir("compose_compiler")
     }

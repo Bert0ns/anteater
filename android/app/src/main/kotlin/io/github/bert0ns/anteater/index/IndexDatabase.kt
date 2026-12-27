@@ -300,6 +300,10 @@ data class StoredAudioTotal(val folder: String, val source: String, val count: I
 
 data class StoredFileTotal(val folder: String, @ColumnInfo(name = "file_kind") val fileKind: String?, val count: Int, val bytes: Long)
 
+data class StoredFolderTotal(val folder: String, val count: Int, val bytes: Long)
+
+data class StoredMediaTypeTotal(@ColumnInfo(name = "media_type") val mediaType: String, val count: Int, val bytes: Long)
+
 data class StoredFrameTime(val path: String, @ColumnInfo(name = "time_ms") val timeMs: Long)
 
 data class StoredVideo(
@@ -455,6 +459,20 @@ interface IndexDao {
            FROM images WHERE review_state != 'trashed' AND media_type = 'file' GROUP BY folder, file_kind""",
     )
     suspend fun fileTotals(): List<StoredFileTotal>
+
+    /** Aggregate count and bytes per folder for files and audio, avoiding loading every row for hidden-folder summaries. */
+    @Query(
+        """SELECT rtrim(rtrim(path, replace(path, '/', '')), '/') AS folder, count(*) AS count, COALESCE(sum(size), 0) AS bytes
+           FROM images WHERE review_state != 'trashed' AND media_type NOT IN ('image', 'video') GROUP BY folder""",
+    )
+    suspend fun filesAndAudioFolderTotals(): List<StoredFolderTotal>
+
+    /** Aggregate count and bytes of non-trashed images and videos for Settings storage summary. */
+    @Query(
+        """SELECT media_type, count(*) AS count, COALESCE(sum(size), 0) AS bytes
+           FROM images WHERE review_state != 'trashed' AND media_type IN ('image', 'video') GROUP BY media_type""",
+    )
+    suspend fun mediaTotals(): List<StoredMediaTypeTotal>
 
     /** Blocking, as [allSignals]: the files or audio that hold a signal of one of [categories], the trashed ones too, since a group says when its best copy is there. */
     @Query(

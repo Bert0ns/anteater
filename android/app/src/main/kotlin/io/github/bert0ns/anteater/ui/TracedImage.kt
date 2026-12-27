@@ -9,6 +9,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.tracing.traced
 import java.io.File
 
@@ -28,10 +29,11 @@ internal fun TracedAsyncImage(
     contentScale: ContentScale = ContentScale.Crop,
     tile: Boolean = false,
     fullSize: Boolean = false,
+    meta: MediaRef? = null,
     onError: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val request = remember(file, section, tile, context) { fileRequest(context, file, section, tile) }
+    val request = remember(file, section, tile, context, meta) { fileRequest(context, file, section, tile, meta) }
     if (fullSize) {
         AsyncImage(request, contentDescription, FullSizeLoader.get(context), modifier, placeholder = rememberTilePlaceholder(file), onError = { onError() }, alignment = Alignment.Center, contentScale = contentScale)
     } else {
@@ -39,8 +41,23 @@ internal fun TracedAsyncImage(
     }
 }
 
-/** The request [TracedAsyncImage] builds for [file]: a [tile]'s is stored in the memory cache under [tileMemoryKey]. */
-internal fun fileRequest(context: Context, file: File, section: String, tile: Boolean): ImageRequest {
+/**
+ * The request [TracedAsyncImage] builds for [file]: a [tile]'s is stored in the memory cache under [tileMemoryKey].
+ * When [meta] is supplied from the index, avoids blocking FUSE `stat()` calls on the main thread during composition.
+ */
+internal fun fileRequest(
+    context: Context,
+    file: File,
+    section: String,
+    tile: Boolean,
+    meta: MediaRef? = null,
+): ImageRequest {
     val builder = ImageRequest.Builder(context).data(file)
-    return (if (tile) builder.tile(section).memoryCacheKey(tileMemoryKey(file).key) else builder.traced(section)).build()
+    if (!tile) return builder.traced(section).build()
+    val key = if (meta != null) {
+        tileMemoryKey(file.path, meta.size, meta.mtimeNs / 1_000_000L).key
+    } else {
+        tileMemoryKey(file).key
+    }
+    return builder.tile(section).memoryCacheKey(key).build()
 }

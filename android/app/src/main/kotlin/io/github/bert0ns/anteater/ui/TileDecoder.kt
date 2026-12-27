@@ -20,6 +20,12 @@ import coil3.request.Options
 import coil3.request.bitmapConfig
 import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.tracing.traced
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 
 /**
@@ -85,6 +91,45 @@ internal object TileDecoder {
  * the tile gains nothing, and a JPEG has no alpha. A [hardware] miss decoded in software, and gets the hardware copy the
  * request asked for, as the decoders make it.
  */
+/**
+ * Bounded single-threaded writer for grid tile disk-cache misses so JPEG encoding never delays displaying a tile
+ * and rapid flinging cannot accumulate an unbounded backlog of software bitmaps in memory.
+ */
+internal class TileStoreQueue(
+    capacity: Int = MAX_PENDING_TILE_STORES,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1)),
+) {
+    private class Entry(val bitmap: Bitmap, val write: (Bitmap) -> Unit)
+
+    private val queue = Channel<Entry>(capacity)
+
+    init {
+        scope.launch {
+            for (entry in queue) {
+                try {
+                    entry.write(entry.bitmap)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort disk cache write: keep the worker alive for later tiles.
+                } finally {
+                    entry.bitmap.recycle()
+                }
+            }
+        }
+    }
+
+    /** Enqueues [bitmap] for background encoding, or recycles it immediately if the queue is full. */
+    fun enqueue(bitmap: Bitmap, write: (Bitmap) -> Unit): Boolean {
+        if (queue.trySend(Entry(bitmap, write)).isSuccess) return true
+        bitmap.recycle()
+        return false
+    }
+}
+
+private const val MAX_PENDING_TILE_STORES = 8
+private val tileStoreQueue = TileStoreQueue()
+
 internal class PermitDecoder(
     private val decoder: Decoder,
     private val permits: Semaphore,
@@ -110,10 +155,19 @@ internal class PermitDecoder(
 
     private fun stored(result: DecodeResult, miss: TileCache.Miss): DecodeResult {
         val bitmap = (result.image as? BitmapImage)?.bitmap ?: return result
-        if (result.isSampled && !bitmap.hasAlpha()) trace("Tile.store") { miss.store(bitmap) }
-        if (!hardware) return result
-        val copy = bitmap.copy(Bitmap.Config.HARDWARE, false) ?: return result
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) bitmap.gainmap?.let { copy.gainmap = it }
-        return DecodeResult(copy.asImage(), result.isSampled)
+        val shouldStore = result.isSampled && !bitmap.hasAlpha()
+        if (!hardware) {
+            if (shouldStore) trace("Tile.store") { miss.store(bitmap) }
+            return result
+        }
+        val copy = bitmap.copy(Bitmap.Config.HARDWARE, false)
+        if (copy != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) bitmap.gainmap?.let { copy.gainmap = it }
+            // The tile displays its independent hardware copy immediately while the software bitmap encodes to disk off-path.
+            if (shouldStore) tileStoreQueue.enqueue(bitmap) { trace("Tile.store") { miss.store(it) } } else bitmap.recycle()
+            return DecodeResult(copy.asImage(), result.isSampled)
+        }
+        if (shouldStore) trace("Tile.store") { miss.store(bitmap) }
+        return result
     }
 }

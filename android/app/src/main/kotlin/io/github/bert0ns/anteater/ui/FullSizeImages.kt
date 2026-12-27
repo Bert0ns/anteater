@@ -23,7 +23,9 @@ import java.util.concurrent.ConcurrentHashMap
  * and the time and has a new length, so it is another tile. Coil 3 keeps the tile's size, scale and precision out of an
  * explicit key and checks them against the request instead, so the lookup of a placeholder needs none of them.
  */
-internal fun tileMemoryKey(file: File) = MemoryCache.Key("tile:${file.path}:${file.length()}:${file.lastModified()}")
+internal fun tileMemoryKey(path: String, size: Long, mtimeMs: Long) = MemoryCache.Key("tile:$path:$size:$mtimeMs")
+
+internal fun tileMemoryKey(file: File) = tileMemoryKey(file.path, file.length(), file.lastModified())
 
 /**
  * [file]'s grid tile, if Coil's memory cache still holds it, drawn like any image. The lookup also marks the tile as in

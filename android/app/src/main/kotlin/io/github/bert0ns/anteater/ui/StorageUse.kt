@@ -39,7 +39,9 @@ data class StorageUse(
 suspend fun measureStorage(app: AnteaterApp, review: Review): StorageUse {
     val stats = withContext(Dispatchers.IO) { appStats(app) }
     val embeddings = app.index.embeddingBytes()
-    val (videos, images) = app.index.notTrashedMedia().partition { it.mediaType == MediaType.VIDEO }
+    val media = app.index.mediaTotals()
+    val images = media[MediaType.IMAGE] ?: (0 to 0L)
+    val videos = media[MediaType.VIDEO] ?: (0 to 0L)
     val audio = review.indexedAudio()
     val files = review.indexedFiles()
     return StorageUse(
@@ -48,8 +50,8 @@ suspend fun measureStorage(app: AnteaterApp, review: Review): StorageUse {
         index = (app.index.fileBytes() - embeddings).coerceAtLeast(0),
         embeddings = embeddings,
         trash = withContext(Dispatchers.IO) { review.trashed().sumOf { it.file.length() } },
-        images = MediaTotal(images.size, images.sumOf { it.size }),
-        videos = MediaTotal(videos.size, videos.sumOf { it.size }),
+        images = MediaTotal(images.first, images.second),
+        videos = MediaTotal(videos.first, videos.second),
         audio = MediaTotal(audio.count, audio.bytes),
         hiddenAudio = audio.hidden,
         files = MediaTotal(files.count, files.bytes),

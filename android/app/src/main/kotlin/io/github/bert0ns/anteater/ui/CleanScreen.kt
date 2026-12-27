@@ -66,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -744,7 +745,7 @@ private fun CategoryThumb(category: Category, mediaType: MediaType, samples: Lis
             val shown = samples.take(2)
             if (shown.size == 1) {
                 Box(Modifier.fillMaxSize().clip(TileShape)) {
-                    ThumbPicture(mediaType, File(shown[0].path))
+                    ThumbPicture(mediaType, shown[0])
                 }
             } else {
                 Box(
@@ -754,7 +755,7 @@ private fun CategoryThumb(category: Category, mediaType: MediaType, samples: Lis
                         .clip(RoundedCornerShape(10.dp))
                         .background(palette.raised),
                 ) {
-                    ThumbPicture(mediaType, File(shown[1].path))
+                    ThumbPicture(mediaType, shown[1])
                 }
                 Box(
                     Modifier
@@ -765,7 +766,7 @@ private fun CategoryThumb(category: Category, mediaType: MediaType, samples: Lis
                         .padding(1.dp)
                         .clip(RoundedCornerShape(9.dp)),
                 ) {
-                    ThumbPicture(mediaType, File(shown[0].path))
+                    ThumbPicture(mediaType, shown[0])
                 }
             }
         }
@@ -797,11 +798,12 @@ private fun TypeThumb(mediaType: MediaType, sizeDp: Int = 48, apk: Boolean = fal
 }
 
 @Composable
-private fun ThumbPicture(mediaType: MediaType, file: File) {
+private fun ThumbPicture(mediaType: MediaType, ref: MediaRef) {
+    val file = remember(ref.path) { File(ref.path) }
     if (mediaType == MediaType.VIDEO) {
         VideoFrame(file, "Clean.thumb", Modifier.fillMaxSize(), small = true)
     } else {
-        TracedAsyncImage(file, "Clean.thumb", null, Modifier.fillMaxSize(), tile = true)
+        TracedAsyncImage(file, "Clean.thumb", null, Modifier.fillMaxSize(), tile = true, meta = ref)
     }
 }
 
@@ -1145,9 +1147,10 @@ private fun CleanFoldContent(
                 }
                 if (!folded && tab == CleanTab.PHOTOS && state.firstScanRunning(tab, progress)) {
                     item(key = "foldCopiesLater") {
+                        val panelAlpha = LocalPanelOpenAlpha.current
                         Text(
                             stringResource(R.string.clean_copies_later_panel),
-                            Modifier.padding(horizontal = 12.dp, vertical = 16.dp).alpha(openAlpha),
+                            Modifier.padding(horizontal = 12.dp, vertical = 16.dp).graphicsLayer { alpha = openAlpha * panelAlpha() },
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.muted,
                         )
@@ -1315,9 +1318,10 @@ private fun LazyListScope.leftToCheck(state: ReviewState, tab: CleanTab, tabs: L
     if (others.isEmpty()) return
     if (!folded) {
         item(key = "leftToCheck") {
+            val panelAlpha = LocalPanelOpenAlpha.current
             Text(
                 stringResource(R.string.clean_left_to_check),
-                Modifier.padding(horizontal = 12.dp, vertical = 4.dp).alpha(openAlpha).semantics { heading() },
+                Modifier.padding(horizontal = 12.dp, vertical = 4.dp).graphicsLayer { alpha = openAlpha * panelAlpha() }.semantics { heading() },
                 style = MaterialTheme.typography.bodyMedium,
                 color = LocalPalette.current.muted,
             )
