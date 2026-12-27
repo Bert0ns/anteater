@@ -39,8 +39,6 @@ import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.pipeline.ScanProgress
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 @Composable
 fun CompressionsPage(model: CompressViewModel, progress: ScanProgress?, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -129,10 +127,15 @@ private fun BatchCard(batch: Batch, state: CompressState, progress: ScanProgress
  */
 @Composable
 fun StayedInTrashNotice(model: CompressViewModel, queueOpen: Boolean, snackbar: SnackbarHostState) {
-    val count by remember(model) { model.state.map { it.stayedUntold }.distinctUntilChanged() }.collectAsStateWithLifecycle(0)
+    val state by model.state.collectAsStateWithLifecycle()
+    val count = state.stayedUntold
     val message = if (count > 0) pluralStringResource(R.plurals.compress_undo_stayed, count, count) else null
     LaunchedEffect(count, queueOpen) {
-        if (message == null || queueOpen) return@LaunchedEffect
+        if (queueOpen) {
+            if (count > 0) model.stayedTold()
+            return@LaunchedEffect
+        }
+        if (message == null || model.state.value.stayedUntold == 0) return@LaunchedEffect
         snackbar.showSnackbar(message, withDismissAction = true, duration = SnackbarDuration.Long)
         model.stayedTold()
     }

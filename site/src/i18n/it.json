@@ -61,8 +61,8 @@
         },
         "trash": {
           "tab": "Cestino",
-          "caption": "I file rimossi restano 30 giorni nel cestino prima dell'eliminazione.",
-          "alt": "Schermata del cestino con i giorni rimasti su ogni foto rimossa e i pulsanti per ripristinare o svuotare il cestino"
+          "caption": "I file rimossi restano 30 giorni nel cestino, raggruppati per giorno.",
+          "alt": "Schermata del cestino con i file rimossi raggruppati per giorno, i giorni rimasti e i pulsanti per ripristinare o svuotare il cestino"
         }
       },
       "note": "Screenshot reali dell'app. Le foto di esempio sono generate dall'IA e i numeri sono inventati.",
@@ -98,7 +98,7 @@
       },
       {
         "caption": "Categorie di video",
-        "alt": "Scheda Video di Pulisci con Video più grandi e le categorie di video, ciascuna con un numero e una dimensione"
+        "alt": "Scheda Video di Pulisci con lo spazio che si può liberare e le categorie di video, ciascuna con un numero e una dimensione"
       },
       {
         "caption": "Clip brevi",
@@ -110,27 +110,27 @@
       },
       {
         "caption": "Audio con riproduzione",
-        "alt": "Elenco Audio più grandi con i filtri per origine, i pulsanti di riproduzione su ogni riga e la barra di riproduzione con avanzamento e velocità"
+        "alt": "Scheda Audio di Spazio con il menu dei filtri per origine, i pulsanti di riproduzione su ogni riga e la barra di riproduzione con avanzamento e velocità"
       },
       {
-        "caption": "Elenco di Comprimi",
-        "alt": "Scheda Comprimi con il cursore della qualità, le foto in ordine dalla più grande e tre selezionate"
+        "caption": "Spazio e compressione",
+        "alt": "Scheda Foto di Spazio con le foto in ordine dalla più grande e tre selezionate per comprimerle o cestinarle"
       },
       {
         "caption": "Prima e dopo",
-        "alt": "Riepilogo della compressione con un cursore che confronta l'originale e la copia, e ciò che la copia perde"
+        "alt": "Confronto della compressione con un cursore tra l'originale e la copia, e ciò che la copia perde"
       },
       {
         "caption": "Cestino",
-        "alt": "Schermata del cestino con schede per foto, video, audio, file e sticker, i giorni rimasti su ogni elemento e un pulsante per svuotarlo"
+        "alt": "Schermata del cestino con i file rimossi raggruppati per giorno, i giorni rimasti su ogni gruppo e un pulsante per svuotarlo"
       },
       {
         "caption": "Opzioni",
-        "alt": "Schermata Opzioni con rapporto diagnostico, conservazione del cestino, cartelle escluse, mappa dell'archiviazione, Organizza Download e soglie di rilevamento"
+        "alt": "Schermata Opzioni divisa in Suggerimenti, Scansione e cestino, Spazio e App, aperta dall'icona dell'ingranaggio"
       },
       {
-        "caption": "Mappa dell'archiviazione",
-        "alt": "Mappa dell'archiviazione, una treemap delle cartelle con le loro dimensioni e il numero di file"
+        "caption": "Cartelle",
+        "alt": "Mappa dell'archiviazione Cartelle, una treemap delle cartelle con le loro dimensioni e il numero di file"
       },
       {
         "caption": "Spazio liberato",
@@ -183,11 +183,11 @@
   },
   "videos": {
     "title": "Video",
-    "intro": "La scheda Video ha il suo pulsante Scansiona i video, i suoi conteggi e il suo totale. I video grandi vengono per primi.",
+    "intro": "La scheda Video di Pulisci ha i suoi conteggi, il suo totale e sei categorie di video. I video grandi vengono per primi, e Spazio elenca tutti i video dal più grande.",
     "items": [
       {
         "id": "videos-largest",
-        "line": "Ogni video non ancora controllato, dal più grande."
+        "line": "Ogni video sul telefono, dal più grande, in Spazio."
       },
       {
         "id": "videos-exact",
@@ -218,7 +218,7 @@
   },
   "audioFiles": {
     "title": "Audio e altri file",
-    "intro": "Pulisci ha altre due schede, Audio e File, riempite dallo stesso pulsante Scansiona ora. I loro elenchi dal più grande non segnano niente per te.",
+    "intro": "Pulisci ha le schede Audio e File per le categorie di avanzi, mentre Spazio elenca ogni audio e file dal più grande senza segnare niente per te.",
     "items": [
       {
         "term": "Audio",
@@ -240,8 +240,8 @@
     "more": "Ogni categoria di audio e file nel dettaglio"
   },
   "compress": {
-    "title": "Compressione",
-    "intro": "La scheda Comprimi rende più piccoli foto e video grandi invece di eliminarli. Foto e video hanno ciascuno la propria scheda, con i file dal più grande e nessuno selezionato.",
+    "title": "Spazio e compressione",
+    "intro": "Spazio elenca ogni foto, video, audio e file dal più grande, senza selezionare nulla. Seleziona foto o video grandi per comprimerli invece di eliminarli, oppure cestinali subito.",
     "items": [
       {
         "term": "Tre livelli di qualità per le foto",
@@ -370,7 +370,7 @@
       },
       {
         "title": "Scansiona e controlla",
-        "body": "Tocca Scansiona ora, poi apri una categoria per controllare cosa ha trovato."
+        "body": "La prima scansione parte da sola appena concedi l'accesso. Apri una categoria in Pulisci per controllare cosa ha trovato."
       }
     ],
     "verify": {
@@ -421,17 +421,17 @@
         {
           "id": "scan-daily",
           "term": "Scansione giornaliera",
-          "desc": "Una volta al giorno Anteater fa una scansione da solo, all'inizio dalle 02:00 mentre il telefono si ricarica. Le schede di Pulisci la mostrano: Modifica sceglie un altro orario o toglie l'attesa della ricarica, e Disattiva la spegne. Parte entro 4 ore da quell'orario, quando la batteria non è scarica, altrimenti salta il giorno. Analizza nuove foto, audio e file, e anche i nuovi video dopo che hai usato Scansiona i video, e svuota il cestino scaduto."
+          "desc": "Una volta al giorno Anteater fa una scansione da solo, all'inizio dalle 02:00 mentre il telefono si ricarica. Il pannello della scansione su Pulisci mostra il suo interruttore e apre la pagina Scansione giornaliera per cambiare l'orario o cosa analizza. Parte entro 4 ore da quell'orario, quando la batteria non è scarica, altrimenti salta il giorno. Analizza nuove foto, audio e file, e anche i nuovi video dopo che hai usato Scansiona i video, e svuota il cestino scaduto."
         },
         {
           "id": "scan-schedule",
           "term": "Scansione programmata",
-          "desc": "Programma, accanto a Scansiona ora e Scansiona i video, prepara una scansione dopo un'ora che scegli, oggi o domani, quando la batteria non è scarica. Può anche aspettare la ricarica. Puoi programmare insieme una scansione delle foto e una dei video, e la scansione giornaliera continua come prima."
+          "desc": "Il pannello della scansione su Pulisci permette di programmare una scansione delle foto o dei video dopo un'ora che scegli, oggi o domani, quando la batteria non è scarica. Può anche aspettare la ricarica. Puoi programmare insieme una scansione delle foto e una dei video, e la scansione giornaliera continua come prima."
         },
         {
           "id": "scan-videos",
           "term": "I video a parte",
-          "desc": "I video hanno il loro pulsante Scansiona i video nella scheda Video, con i loro conteggi. Analizzare i video richiede più tempo che analizzare le foto."
+          "desc": "I video hanno la loro scansione nel pannello della scansione e nella scheda Video, con i loro conteggi. Analizzare i video richiede più tempo che analizzare le foto."
         },
         {
           "id": "scan-heat",
@@ -510,12 +510,12 @@
         {
           "id": "review-details",
           "term": "Dettagli del file",
-          "desc": "A schermo intero, scorri verso l'alto mentre la barra è visibile, o tocca il suo pulsante delle informazioni, per vedere nome, cartella, dimensione, tipo, risoluzione e date del file, e la durata di un video. Funziona nel controllo, in Comprimi e nel cestino."
+          "desc": "A schermo intero, scorri verso l'alto mentre la barra è visibile, o tocca il suo pulsante delle informazioni, per vedere nome, cartella, dimensione, tipo, risoluzione e date del file, e la durata di un video. Funziona in Pulisci, in Spazio e nel cestino."
         },
         {
           "id": "review-groups",
           "term": "Copie e raffiche",
-          "desc": "Copie identiche, copie simili e raffiche si aprono come gruppi. Anteater sceglie la copia migliore e la mostra accanto alle altre, tenuta per impostazione predefinita. Tocca una copia per segnarla o togliere il segno, e decidi tu quali restano."
+          "desc": "Copie identiche, copie simili e raffiche si aprono come gruppi. Anteater sceglie la copia migliore e la mostra accanto alle altre, tenuta per impostazione predefinita. A schermo intero, Vedi la migliore passa subito alla migliore sul telefono, e sul Fold aperto mostra le due copie fianco a fianco con zoom sincronizzato."
         },
         {
           "id": "review-order",
@@ -546,8 +546,8 @@
       "items": [
         {
           "id": "videos-largest",
-          "term": "Video più grandi",
-          "desc": "Tutti i video che non hai ancora controllato, dal più grande."
+          "term": "Tutti i video in Spazio",
+          "desc": "Ogni video sul telefono, dal più grande, nella scheda Video di Spazio."
         },
         {
           "id": "videos-exact",
@@ -587,7 +587,7 @@
         {
           "id": "videos-compress",
           "term": "Compressione",
-          "desc": "La scheda Comprimi ha una scheda Video, che rende più piccoli i video grandi invece di eliminarli."
+          "desc": "La scheda Video di Spazio permette di comprimere i video grandi invece di eliminarli."
         }
       ]
     },
@@ -598,8 +598,8 @@
       "items": [
         {
           "id": "audio-largest",
-          "term": "Audio più grandi",
-          "desc": "Tutti i file audio che non hai ancora controllato, dal più grande, senza niente di segnato. I filtri mostrano solo i messaggi vocali, l'audio delle chat o il resto, e l'elenco si può anche raggruppare per giorno, settimana o mese."
+          "term": "Tutti gli audio in Spazio",
+          "desc": "Ogni file audio sul telefono, dal più grande, nella scheda Audio di Spazio, senza niente di segnato. Un menu dei filtri mostra solo i messaggi vocali, l'audio delle chat o il resto."
         },
         {
           "id": "audio-exact",
@@ -625,8 +625,8 @@
       "items": [
         {
           "id": "files-largest",
-          "term": "File più grandi",
-          "desc": "Tutti i file che non hai ancora controllato, dal più grande, senza niente di segnato. I filtri mostrano solo documenti, archivi, APK o altri file."
+          "term": "Tutti i file in Spazio",
+          "desc": "Ogni file sul telefono, dal più grande, nella scheda File di Spazio, senza niente di segnato. Un menu dei filtri mostra solo documenti, archivi, APK o altri file."
         },
         {
           "id": "files-exact",
@@ -653,7 +653,7 @@
     "compress": {
       "nav": "Compressione",
       "title": "Compressione",
-      "intro": "La scheda Comprimi rende più piccoli foto e video grandi invece di eliminarli. Le sue schede Foto e Video elencano ciascuna i file dal più grande e non ne selezionano nessuno.",
+      "intro": "Spazio rende più piccoli foto e video grandi invece di eliminarli. Le sue schede Foto e Video elencano ciascuna i file dal più grande e non ne selezionano nessuno.",
       "items": [
         {
           "id": "compress-levels",
@@ -708,7 +708,7 @@
         {
           "id": "compress-batches",
           "term": "In background",
-          "desc": "Le compressioni contengono foto oppure video e procedono in coda con una notifica, così puoi avviarne o programmarne altre mentre una è in corso. Toccando la notifica si apre la pagina Comprimi. Se Android chiude l'app o il telefono si riavvia, la coda riprende più tardi dai file rimasti. Quella delle foto si mette in pausa mentre il telefono è molto caldo, quella dei video no. Una scansione e una compressione non girano insieme."
+          "desc": "Le compressioni contengono foto oppure video e procedono in coda con una notifica, così puoi avviarne o programmarne altre mentre una è in corso. Toccando la notifica si apre la coda delle compressioni. Se Android chiude l'app o il telefono si riavvia, la coda riprende più tardi dai file rimasti. Quella delle foto si mette in pausa mentre il telefono è molto caldo, quella dei video no. Una scansione e una compressione non girano insieme."
         },
         {
           "id": "compress-pause",
@@ -735,12 +735,12 @@
         {
           "id": "trash-undo",
           "term": "Annulla",
-          "desc": "Dopo ogni pagina compare un messaggio con Annulla, che rimette a posto quella pagina. Si può annullare solo l'ultima pagina. Ripristinare dal cestino funziona per qualsiasi file."
+          "desc": "Dopo ogni pagina compare un messaggio con Annulla, e alla fine di una categoria una pagina di riepilogo permette di annullare tutta la categoria in un tocco. Ripristinare dal cestino funziona per qualsiasi file."
         },
         {
           "id": "trash-screen",
           "term": "La schermata del cestino",
-          "desc": "Foto, video, audio, file e sticker stanno in un solo cestino, con una scheda per ciascuno, e ogni file mostra i giorni che restano. Tocca per selezionare, tieni premuto per vedere a schermo intero, poi Ripristina, oppure Elimina per rimuoverlo definitivamente. Seleziona tutto vale per la scheda aperta, e Svuota il cestino svuota tutto il cestino."
+          "desc": "I file rimossi sono raggruppati per giorno in cui li hai cestinati, con schede dentro ogni giorno per Tutto, Foto, Video, Sticker, Audio e File. Tocca per selezionare, tieni premuto o tocca l'icona di espansione per vedere a schermo intero, poi Ripristina o Elimina. Svuota il cestino svuota tutto il cestino."
         },
         {
           "id": "trash-restore",
@@ -781,7 +781,7 @@
         {
           "id": "settings-thresholds",
           "term": "Soglie di rilevamento",
-          "desc": "Un cursore per ogni categoria, tranne copie identiche, sticker di WhatsApp, riprese dello stesso momento e gli elenchi Video più grandi, Audio più grandi e File più grandi, che non ne hanno. I video hanno cursori propri per copie simili, sfocati, troppo scuri o troppo chiari e clip brevi. Tre livelli di sensibilità, Prudente, Equilibrata e Aggressiva, regolano tutti i cursori in una volta. Il conteggio in tempo reale mostra quanti file in più o in meno vedresti, e Ripristina i valori predefiniti rimette tutto a posto. Gli audio brevi hanno un cursore tutto loro, e le categorie dei file non ne hanno."
+          "desc": "Un cursore per ogni categoria, tranne copie identiche, sticker di WhatsApp e riprese dello stesso momento, che non ne hanno. I video hanno cursori propri per copie simili, sfocati, troppo scuri o troppo chiari e clip brevi. Tre livelli di sensibilità, Prudente, Equilibrata e Aggressiva, regolano tutti i cursori in una volta. Il conteggio in tempo reale mostra quanti file in più o in meno vedresti, e Ripristina i valori predefiniti rimette tutto a posto. Gli audio brevi hanno un cursore tutto loro, e le categorie dei file non ne hanno."
         },
         {
           "id": "settings-excluded",
@@ -823,7 +823,7 @@
     "storageMap": {
       "nav": "Mappa",
       "title": "Mappa dell'archiviazione",
-      "body": "Nelle Opzioni c'è una mappa dell'archiviazione. Mostra dove foto, video, audio e altri file occupano spazio, cartella per cartella, come blocchi grandi quanto lo spazio che usano. Lascia fuori ciò che è nel cestino o in una cartella esclusa, e da lì puoi escludere una cartella.",
+      "body": "In Spazio c'è il pulsante Cartelle che apre la mappa dell'archiviazione. Mostra dove foto, video, audio e altri file occupano spazio, cartella per cartella, come blocchi grandi quanto lo spazio che usano. Lascia fuori ciò che è nel cestino o in una cartella esclusa, e da lì puoi escludere una cartella.",
       "link": "Prova la mappa nella pagina iniziale"
     },
     "permissions": {
@@ -899,7 +899,7 @@
           {
             "id": "video-compression",
             "q": "Può comprimere i video?",
-            "a": "Sì. La scheda Comprimi ha una scheda Video che ricodifica i video MP4 grandi entro la risoluzione e la frequenza dei fotogrammi che scegli. Gli originali vanno nel cestino.",
+            "a": "Sì. Nella scheda Video di Spazio puoi selezionare i video MP4 grandi e ricodificarli entro la risoluzione e la frequenza dei fotogrammi che scegli. Gli originali vanno nel cestino.",
             "link": {
               "label": "Quali video comprime",
               "to": "features#compress-videos-which"

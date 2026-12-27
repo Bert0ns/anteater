@@ -1072,20 +1072,7 @@ private fun LazyGridScope.trashMediaTiles(
         ) {
             if (item.isVideo) {
                 VideoFrame(item.file, "Trash.videoTile", Modifier.fillMaxSize())
-                Row(
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .padding(MarkInset)
-                        .clearAndSetSemantics {}
-                        .clip(MaterialTheme.shapes.small)
-                        .background(PhotoLabelColor)
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(14.dp), tint = Color.White)
-                    if (duration != null) Text(duration, color = Color.White, style = MaterialTheme.typography.labelMedium)
-                }
+                LengthLabel(duration.orEmpty(), Modifier.align(Alignment.TopStart).padding(MarkInset))
             } else {
                 TracedAsyncImage(File(item.file.path), "Trash.tile", null, Modifier.fillMaxSize(), tile = true)
             }
@@ -1096,29 +1083,10 @@ private fun LazyGridScope.trashMediaTiles(
                 sizeText,
                 Modifier
                     .align(Alignment.BottomStart)
-                    .padding(MarkInset)
+                    .padding(start = MarkInset, bottom = MarkInset, end = 40.dp)
                     .clearAndSetSemantics {},
             )
-            // Expand button: 48 dp target inside the tile; clearAndSetSemantics before clickable so TalkBack keeps one stop per tile.
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(48.dp)
-                    .clearAndSetSemantics {}
-                    .clickable(onClick = { onOpenFullSize(item) }),
-                Alignment.BottomEnd,
-            ) {
-                Box(
-                    Modifier
-                        .padding(MarkInset)
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(PhotoLabelColor),
-                    Alignment.Center,
-                ) {
-                    Icon(ExpandIcon, null, Modifier.size(16.dp), tint = Color.White)
-                }
-            }
+            ExpandMark({ onOpenFullSize(item) }, Modifier.align(Alignment.BottomEnd))
         }
     }
 }
@@ -1205,7 +1173,7 @@ private fun LazyGridScope.trashFileRows(
                         .clickable(onClick = { onOpenFullSize(item) }),
                     Alignment.Center,
                 ) {
-                    Icon(ExpandIcon, null, Modifier.size(20.dp), tint = palette.muted)
+                    Icon(OpenInFullIcon, null, Modifier.size(20.dp), tint = palette.muted)
                 }
             }
         }
@@ -1317,44 +1285,6 @@ internal val UndoIcon: ImageVector = ImageVector.Builder("Undo", 24.dp, 24.dp, 2
         curveTo(16.04f, 10.5f, 19.05f, 12.81f, 20.1f, 16f)
         lineTo(22.47f, 15.22f)
         curveTo(21.08f, 11.03f, 17.15f, 8f, 12.5f, 8f)
-        close()
-    }
-}.build()
-
-/** Diagonal expand arrows icon for opening full size (docs/redesign/README.md). */
-private val ExpandIcon: ImageVector = ImageVector.Builder("Expand", 24.dp, 24.dp, 24f, 24f).apply {
-    path(fill = SolidColor(Color.Black)) {
-        moveTo(15f, 3f)
-        lineTo(17.3f, 5.3f)
-        lineTo(14.41f, 8.17f)
-        lineTo(15.83f, 9.59f)
-        lineTo(18.7f, 6.7f)
-        lineTo(21f, 9f)
-        verticalLineTo(3f)
-        close()
-        moveTo(3f, 9f)
-        lineTo(5.3f, 6.7f)
-        lineTo(8.17f, 9.59f)
-        lineTo(9.59f, 8.17f)
-        lineTo(6.7f, 5.3f)
-        lineTo(9f, 3f)
-        horizontalLineTo(3f)
-        close()
-        moveTo(9f, 21f)
-        lineTo(6.7f, 18.7f)
-        lineTo(9.59f, 15.83f)
-        lineTo(8.17f, 14.41f)
-        lineTo(5.3f, 17.3f)
-        lineTo(3f, 15f)
-        verticalLineTo(21f)
-        close()
-        moveTo(21f, 15f)
-        lineTo(18.7f, 17.3f)
-        lineTo(15.83f, 14.41f)
-        lineTo(14.41f, 15.83f)
-        lineTo(17.3f, 18.7f)
-        lineTo(15f, 21f)
-        horizontalLineTo(21f)
         close()
     }
 }.build()

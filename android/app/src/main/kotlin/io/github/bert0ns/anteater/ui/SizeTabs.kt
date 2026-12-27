@@ -30,8 +30,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -59,8 +63,10 @@ fun SizeTabs(tabs: List<SizeTab>, selected: Int, onSelect: (Int) -> Unit, modifi
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width = constraints.maxWidth
             Layout(
-                { tabs.forEachIndexed { index, tab -> OneTab(tab, index == selected) { onSelect(index) } } },
-                Modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
+                { tabs.forEachIndexed { index, tab -> OneTab(tab, index, index == selected) { onSelect(index) } } },
+                Modifier.horizontalScroll(rememberScrollState()).selectableGroup().semantics {
+                    collectionInfo = CollectionInfo(rowCount = 1, columnCount = tabs.size)
+                },
             ) { measurables, _ ->
                 val widths = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
                 val needed = widths.sum()
@@ -93,7 +99,7 @@ fun SizeTabs(tabs: List<SizeTab>, selected: Int, onSelect: (Int) -> Unit, modifi
 }
 
 @Composable
-private fun OneTab(tab: SizeTab, selected: Boolean, onClick: () -> Unit) {
+private fun OneTab(tab: SizeTab, index: Int, selected: Boolean, onClick: () -> Unit) {
     val line = MaterialTheme.colorScheme.onSurface
     val color = if (selected) line else MaterialTheme.colorScheme.onSurfaceVariant
     // Tabs that scroll show the selected one, as when a page opens on the tab used last.
@@ -104,7 +110,10 @@ private fun OneTab(tab: SizeTab, selected: Boolean, onClick: () -> Unit) {
             .testTag("sizeTab")
             .bringIntoViewRequester(intoView)
             .selectable(selected, role = Role.Tab, onClick = onClick)
-            .then(if (tab.spoken != null) Modifier.semantics { contentDescription = tab.spoken } else Modifier)
+            .semantics {
+                collectionItemInfo = CollectionItemInfo(rowIndex = 0, rowSpan = 1, columnIndex = index, columnSpan = 1)
+                if (tab.spoken != null) contentDescription = tab.spoken
+            }
             .drawBehind {
                 val thickness = 3.dp.toPx()
                 if (selected) drawRect(line, Offset(0f, size.height - thickness), Size(size.width, thickness))

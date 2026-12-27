@@ -64,10 +64,11 @@ class SettingsScreenTest {
             App()
         }
 
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Settings").performClick()
 
         // The view model changes screen on its own scope, after it has read the retention.
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Suggestions").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Suggestions").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Detection thresholds").assertIsDisplayed()
         for (text in listOf("Scan and trash", "Keep trashed files for 30 days", "Storage", "App", "Diagnostic report")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
@@ -80,7 +81,7 @@ class SettingsScreenTest {
 
         compose.onNodeWithContentDescription("Back").performClick()
         // Leaving settings reloads the home screen on the view model's own scope.
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Scan now").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Scan now").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

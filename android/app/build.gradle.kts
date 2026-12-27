@@ -129,7 +129,7 @@ android {
                 // A run starts from an empty gallery, so an image of a scene that was removed does not stay. Only the
                 // images an earlier run wrote go, each named by its entry, and its index: nothing else in the folder is touched.
                 it.doFirst {
-                    folder.resolve(".meta").listFiles { file -> file.extension == "txt" }?.forEach { entry ->
+                    folder.resolve(".meta").listFiles { file -> file.isFile && file.name.endsWith(".png.txt") }?.forEach { entry ->
                         folder.resolve(entry.nameWithoutExtension).delete()
                         entry.delete()
                         folder.resolve("index.md").delete()

@@ -71,6 +71,7 @@ Every commit subject and PR title must pass `commit-format`: `type(scope): subje
 - Rulesets protect `main`. Nobody can force push or delete it. Changes need a PR with the `android`, `lab`, `parity`, `site` and `commit-format` checks, which repository admins can bypass.
 - Never push to `main` directly unless the maintainer asks for it in that moment: open a PR. Agents push with the maintainer's account, so GitHub does not stop them.
 - With the maintainer's OK, a reviewed PR may be merged before CI finishes, never over a failed check.
+- Faster PR/review workflow (used for 6.0): run `UiGallery` in parallel when reviewing UI changes, stack PRs when a step builds on an unmerged one, run one cross-provider review per step (with a short re-check only when fixes are many or touch file deletion or restore), and merge once the review is clean and the full local check passes (with maintainer OK).
 
 ## Redesign (6.0)
 

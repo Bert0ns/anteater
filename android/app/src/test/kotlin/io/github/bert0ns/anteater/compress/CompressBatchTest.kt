@@ -1145,7 +1145,13 @@ class CompressBatchTest {
         assertEquals(listOf(image), result.originals)
         assertEquals(null, saved())
         // WorkManager still runs the job again, which finds no batch and does nothing.
-        WorkManagerTestInitHelper.getTestDriver(app)!!.setInitialDelayMet(job)
+        waitFor {
+            val state = WorkManager.getInstance(app).getWorkInfoById(job).get()!!.state
+            state == WorkInfo.State.ENQUEUED || state.isFinished
+        }
+        if (WorkManager.getInstance(app).getWorkInfoById(job).get()!!.state == WorkInfo.State.ENQUEUED) {
+            WorkManagerTestInitHelper.getTestDriver(app)!!.setInitialDelayMet(job)
+        }
         waitFor { WorkManager.getInstance(app).getWorkInfoById(job).get()!!.state.isFinished }
         assertEquals(listOf(image.path), started)
         assertEquals(BatchState.Finished(result), current())
