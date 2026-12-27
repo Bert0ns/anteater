@@ -599,7 +599,7 @@ The bottleneck of a recall-first design is review speed, so this screen is the h
 
 ### The interface of 6.0
 
-This document describes the interface that ships as 6.0 (epic #712). The app does not have it yet. It is built on the `redesign` branch, in the 14 steps of the epic (#713 to #726), while `main` keeps the 5.x interface until the branch enters it. Until a step lands, the branch still behaves as 5.x does for that part, and `docs/design.md` on `main` describes 5.x. Passages here that report a measurement or a past choice keep the names the pages had then.
+This section describes the interface shipped in 6.0. The redesign was built on the `redesign` branch in the 14 steps of epic #712 (#713 to #726). Measurements and past decisions use the page names from the version they describe.
 
 The approved drawings, with their text, TalkBack strings and colour tokens, are in [`docs/redesign/`](https://github.com/Bert0ns/anteater/tree/redesign-mockups/docs/redesign) on the `redesign-mockups` branch, which is never merged. Where a drawing and that text differ, follow the text. The numbers, names and dates in the drawings are invented.
 
@@ -683,7 +683,7 @@ Three destinations at the bottom on the phone and on the closed Fold: Clean, Sto
 #### Clean
 
 - Four tabs, always in this order: Photos, Videos, Audio, Files. Each says how much it can free. The total, the list and Start belong to the open tab, and the app reopens on the tab used last. Start reads Continue once a part of the type is done.
-- Every tab lists its detector categories before, during and after a scan (#748). Photo categories with results put Exact copies, Similar copies, Documents and notes, and Bursts first, in that order. Video categories put Exact copies, Similar copies (including Takes), Short clips, and Blurry first. Remaining categories with results are heaviest first; Audio and Files are entirely heaviest first. Empty rows appear muted and cannot be opened. A category that exists for two types, such as Similar copies, is in both tabs, each with its own files.
+- Every tab lists its detector categories before, during and after a scan (#748). Photo categories with results put Exact copies, Similar copies, Documents and notes, and Bursts first, in that order. Video categories with results put Exact copies, Similar copies, Takes of one moment, Short clips, and Blurry first. Remaining categories with results are heaviest first; Audio and Files are entirely heaviest first. Empty rows appear muted and cannot be opened. A category that exists for two types, such as Similar copies, is in both tabs, each with its own files.
 - A cleanup never moves from one type to another without a tap.
 - A type with nothing left says "all done" ("a posto") on its tab.
 - Videos have their own scan. Until it has run, their tab says "to scan" ("da scansionare") and offers to scan or to schedule. New videos that wait for a scan are counted under the total, and a tap on that line opens the scan sheet.

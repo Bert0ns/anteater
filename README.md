@@ -4,6 +4,8 @@
 
 Website: https://anteater.bertons.me
 
+[Italian feature guide and screenshots](https://anteater.bertons.me/it/features/)
+
 Find the photos and videos you can delete without losing the memories that matter.
 
 Anteater finds photos and videos on your phone that you can delete or compress: blurry shots, duplicate copies, bursts, takes of one moment, short clips recorded by mistake, photos of lecture slides and notes, screenshots, and media scattered by messaging apps.
@@ -30,9 +32,15 @@ Keep Obtainium's default settings. They pick the newest release that is not a pr
 
 ## Features
 
+On Android 12 and newer, Material You supplies the accent colors for buttons, tabs and navigation. The circular Anteater mark appears at the top of Clean and on the access and welcome screens.
+
+On a phone, the bottom bar switches between Clean, Storage and Trash. Open Settings from the gear. On an open Fold, Settings joins the bottom bar and lists can sit beside their detail pages. Switching destinations keeps your review marks, selections and scroll positions.
+
 ### Categories and cleanup
 
-The Photos tab of Clean lists the space you can free in nine categories:
+Clean shows every category before, during and after a scan. Before the first scan, unknown sizes appear as `? GB`. Empty categories stay visible and cannot be opened.
+
+In the Photos tab, Exact copies, Similar copies, Documents and notes, and Bursts come first when they have results, in that order. The other categories with results are ordered by how much space they can free.
 
 - **Exact copies.** Identical files, matched with xxHash3-64.
 - **Similar copies.** Recompressed, resized or edited copies, found with 64-bit DCT perceptual hashes (pHash) and PE-Core embeddings.
@@ -44,9 +52,11 @@ The Photos tab of Clean lists the space you can free in nine categories:
 - **Forwarded.** Memes and greeting images in messaging folders that lack camera metadata.
 - **WhatsApp stickers.** Files in messaging apps' sticker folders.
 
-A category opens into a grid with the suggested deletions already marked. A tap flips a mark, a long press or the expand icon opens the image at full size with the reasons it was flagged, and a menu sorts by day, week, month or size. The button under the grid moves the marked images to the trash and shows an Undo snackbar. Finishing a category opens a summary page that undoes the whole category in one tap and offers the next heaviest category.
+A photo category opens into a grid with the suggested deletions already marked by a red border and a red trash icon. The image stays fully visible. A tap flips a mark, a long press or the expand icon opens the image at full size with the reasons it was flagged, and a menu sorts by day, week, month or size. The button under the grid moves the marked images to the trash and shows an Undo snackbar. Finishing a category opens a summary page that undoes the whole category in one tap and offers the next heaviest category of the same type.
 
-At full size you can share a file or add it to the gallery favourites. One swipe down closes a photo, and a tap hides or shows the bar. Swiping up while the bar is shown, or tapping its info button, opens the file's details: name, folder, size, type, resolution, a video's length and the dates. On an unfolded Fold, a foldable side panel sits beside the live review page, with one bottom bar holding all destinations and the page's actions.
+Tap the grid icon in Clean, Storage or Trash to cycle through 4, 3, 2 and 1 columns. Anteater remembers the choice separately for the closed and open Fold layouts.
+
+At full size you can change the mark with the Keep or Trash switch, share the file or add it to the gallery favourites. One swipe down closes a photo, and a tap hides or shows the bar. Swiping up while the bar is shown, or tapping its info button, opens the file details. You can see the name, folder, size, type, resolution, dates and the length of a video.
 
 ### Duplicate and burst groups
 
@@ -54,7 +64,7 @@ Exact copies, similar copies and bursts open as groups. The app picks the best c
 
 ### Videos
 
-The Videos tab of Clean has its own counts, total and categories for videos (largest videos live in Storage):
+The Videos tab of Clean has its own scan, counts and total. Exact copies, Similar copies, Takes of one moment, Short clips and Blurry come first when they have results. The other categories with results are ordered by how much space they can free.
 
 - **Exact copies.** Same size and content hash.
 - **Similar copies.** Videos of nearly the same length (within 100 ms) whose five PE-Core frame embeddings match and that start on the same frame, by its perceptual hash. Every copy in a group matches the one that is kept. It finds the re-encoded copy WhatsApp keeps in `Sent` and keeps the camera original. It has a threshold of its own.
@@ -69,7 +79,7 @@ Holding a tile opens the video in the app (Media3 ExoPlayer), where it starts mu
 
 ### Audio
 
-The Audio tab of Clean lists audio categories found by the normal scan (largest audio lives in Storage):
+The Audio tab of Clean lists categories found by the normal scan, with results ordered by how much space they can free.
 
 - **Exact copies.** Same size and content hash. A copy outside the messaging app folders is kept first.
 - **Short audio.** Recordings under 4.5 seconds, marked for the trash. Files in `Ringtones`, `Notifications` and `Alarms` folders are never flagged.
@@ -78,13 +88,15 @@ Each row has a play button, and a mini-player above the buttons shows a seek bar
 
 ### Files
 
-The Files tab of Clean lists leftover file categories (largest files live in Storage): "Exact copies" holds identical files, "Empty and temporary files" holds the files of 0 bytes and the unfinished or temporary ones (`.part`, `.crdownload`, `.tmp` and the like), and "Installed APKs" holds the `.apk` files whose app is already installed at the same or a newer version. Holding a file opens it at full size with its name, folder, size and date, and an "Open with" button for every kind but APKs.
+The Files tab of Clean orders categories with results by how much space they can free. "Exact copies" holds identical files, "Empty and temporary files" holds the files of 0 bytes and the unfinished or temporary ones (`.part`, `.crdownload`, `.tmp` and the like), and "Installed APKs" holds the `.apk` files whose app is already installed at the same or a newer version. Holding a file opens it at full size with its name, folder, size and date, and an "Open with" button for every kind but APKs.
 
 Files and audio in WhatsApp's `Databases`, `Backups` and sticker backup folders, and in folders whose name starts with a dot, stay hidden. Each has a switch in Settings that starts on, and turning it off shows them.
 
 ### Storage and compression
 
 **Storage** lists every photo, video, audio file and other file largest first, with nothing preselected, plus the **Folders** storage map and **Organize Downloads** on Files. From Storage you can trash big files directly or compress large photos and videos. Active and scheduled batches appear in a **Compressions** queue row.
+
+A horizontal pastel bar shows how much space photos, videos, audio, files, apps and the system use. The dots on the media tabs match their segments.
 
 #### Photos
 
@@ -123,7 +135,7 @@ Files and audio in WhatsApp's `Databases`, `Backups` and sticker backup folders,
 
 ### Background scans
 
-The scan icon and last-scan time at the top of Clean open the scan sheet, where you can start, stop or schedule a photo or video scan and manage the daily scan. The first scan starts automatically after you grant All files access. Either scan runs as a foreground service with a notification that opens the app, and a stop button.
+After granting All files access, tap **Scan now** in Clean to start the first scan. The scan icon starts or stops the scan for the current tab. The last-scan time opens the scan sheet to schedule a photo or video scan or manage the daily scan. A running scan shows a notification that opens the app and offers a stop button.
 
 - **Daily scan.** Once a day, at 02:00 at first and while the phone charges. The scan sheet shows its switch and opens the Daily scan page to change the time or what it analyses. It runs only in the 4 hours after the chosen time, and otherwise skips the day.
 - **Scheduled scan.** "Schedule" plans one photo or video scan after a time you pick, optionally waiting for the charger.
@@ -147,7 +159,7 @@ The scan icon and last-scan time at the top of Clean open the scan sheet, where 
 <table>
   <tr>
     <td><img src="docs/screenshots/home.png" width="250" alt="Clean home screen showing the photo categories and space savings"></td>
-    <td><img src="docs/screenshots/category.png" width="250" alt="Category review grid with marked photos"></td>
+    <td><img src="docs/screenshots/category.png" width="250" alt="Review grid with red borders and trash icons on marked photos and a column selector in the top bar"></td>
     <td><img src="docs/screenshots/group.png" width="250" alt="Group view showing similar copies with the best copy kept"></td>
   </tr>
   <tr>
@@ -164,6 +176,10 @@ The scan icon and last-scan time at the top of Clean open the scan sheet, where 
     <td><img src="docs/screenshots/trash.png" width="250" alt="Trash screen grouped by day with the days left before deletion"></td>
     <td><img src="docs/screenshots/settings.png" width="250" alt="Settings screen grouped into Suggestions, Scan and trash, Storage and App"></td>
     <td><img src="docs/screenshots/storage-map.png" width="250" alt="Folders storage map treemap"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/first-scan.png" width="250" alt="Clean before the first scan with a Scan now button and unknown sizes shown as ? GB"></td>
+    <td><img src="docs/screenshots/storage.png" width="250" alt="Storage with a pastel breakdown bar and matching dots on the media tabs"></td>
   </tr>
 </table>
 
@@ -218,7 +234,7 @@ cd android
 To render the README and website screenshots:
 
 ```bash
-./gradlew -PreadmeScreenshots testDebugUnitTest --tests '*ReadmeScreenshots'
+scripts/gradle-run.sh -PreadmeScreenshots testDebugUnitTest --tests '*ReadmeScreenshots'
 ```
 
 ### Python lab
