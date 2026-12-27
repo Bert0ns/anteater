@@ -134,9 +134,14 @@ class ClipLoopsTest {
     @After
     fun resetImageLoader() = SingletonImageLoader.reset()
 
-    private fun show(page: List<ReviewGroup>, owner: LifecycleOwner? = null, category: Category = Category.SHORT_CLIPS, canPlay: Boolean = true) {
+    private fun show(page: List<ReviewGroup>, owner: LifecycleOwner? = null, category: Category = Category.SHORT_CLIPS, canPlay: Boolean = true, previewSettleMs: Long = 0L) {
         compose.setContent {
-            val locals = listOfNotNull(LocalPlayerFactory provides players.factory, LocalClips provides { previews }, owner?.let { LocalLifecycleOwner provides it })
+            val locals = listOfNotNull(
+                LocalPlayerFactory provides players.factory,
+                LocalClips provides { previews },
+                LocalPreviewSettleMs provides previewSettleMs,
+                owner?.let { LocalLifecycleOwner provides it },
+            )
             CompositionLocalProvider(*locals.toTypedArray()) {
                 CategoryScreen(page, page.size, emptySet(), category in GROUP_CATEGORIES, {}, { _, _ -> }, {}, mediaType = MediaType.VIDEO, category = category, canPlay = canPlay)
             }
@@ -681,6 +686,16 @@ class ClipLoopsTest {
         show(page(clips(8)), category = Category.BLURRY)
 
         assertEquals(4, columns())
+    }
+
+    @Test
+    fun `preview transcoding waits for the settle delay so quick tab hops start nothing`() {
+        show(page(clips(2), large = setOf(0)), previewSettleMs = PREVIEW_SETTLE_MS)
+        assertTrue(previews.made.isEmpty())
+
+        compose.mainClock.advanceTimeBy(PREVIEW_SETTLE_MS + 10)
+        settle()
+        assertEquals(listOf(clip(1)), previews.made.toList())
     }
 
     @Test

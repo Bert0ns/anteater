@@ -430,6 +430,10 @@ internal class TileMotion(private val clips: Clips, private val players: LoopPla
 /** Where the moving tiles' clips come from: the video, or its preview (#482). A test hands in others. */
 internal val LocalClips = staticCompositionLocalOf<(Context) -> Clips> { { VideoPreviews.get(it) } }
 
+/** Wait before starting a hardware preview transcode after entering a video grid so quick tab hops do not launch and cancel it. */
+internal const val PREVIEW_SETTLE_MS = 350L
+internal val LocalPreviewSettleMs = staticCompositionLocalOf { PREVIEW_SETTLE_MS }
+
 /**
  * The [TileMotion] of a grid whose [movers] move, while they may: not while the system removes animations (read when the
  * screen opens), the full size view is [open] or the app is in the background. Unless [canPlay], they all show the
@@ -443,6 +447,7 @@ internal fun rememberTileMotion(grid: LazyGridState, movers: List<Mover>, open: 
     val started = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
     val moves = animations && started && !open
     val clips = LocalClips.current
+    val previewSettleMs = LocalPreviewSettleMs.current
     val motion = remember(context, clips, players) { TileMotion(clips(context.applicationContext), players) }
     LaunchedEffect(motion, movers) { motion.find(movers) }
     // The tiles' keys are their paths.
@@ -454,6 +459,7 @@ internal fun rememberTileMotion(grid: LazyGridState, movers: List<Mover>, open: 
     }
     LaunchedEffect(motion, grid, movers, moves && canPlay) {
         if (!moves || !canPlay) return@LaunchedEffect
+        if (previewSettleMs > 0) delay(previewSettleMs)
         while (true) {
             val next = snapshotFlow { if (grid.isScrollInProgress) null else motion.next(onScreen()) }.filterNotNull().first()
             motion.make(next)

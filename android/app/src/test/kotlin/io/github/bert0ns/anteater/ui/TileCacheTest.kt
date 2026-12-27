@@ -155,4 +155,18 @@ class TileCacheTest {
         assertEquals(Size(120, 120), cache.storageTileSize)
         assertEquals(Size(120, 120), TileCache(disk, prefs).storageTileSize)
     }
+
+    @Test
+    fun `a smaller tile reuses a larger prepared Storage thumbnail without decoding the original`() {
+        prefs.edit().clear().commit()
+        val file = photo("large.jpg", width = 600, height = 450)
+        load(file, size = 200, compress = true)
+        assertEquals(Size(200, 200), cache.storageTileSize)
+
+        scramble(file)
+        val smaller = load(file, size = 120) as SuccessResult
+        assertTrue(smaller.isSampled)
+        assertEquals(160, smaller.bitmap.width)
+        assertEquals(120, smaller.bitmap.height)
+    }
 }
