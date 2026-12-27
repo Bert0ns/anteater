@@ -41,7 +41,7 @@ val TileShape = RoundedCornerShape(12.dp)
 /** How far a badge or a label sits from the corner of its tile. */
 val MarkInset = 6.dp
 
-/** The ring of a copy in a group, [color] inside the tile's edge and a line of the background inside that, so it shows on any photo. */
+/** The ring of a marked or selected tile, [color] inside the tile's edge and a line of the background inside that, so it shows on any photo. */
 @Composable
 fun Modifier.ring(color: Color): Modifier = border(2.dp, color, TileShape).border(3.dp, MaterialTheme.colorScheme.background, TileShape)
 
