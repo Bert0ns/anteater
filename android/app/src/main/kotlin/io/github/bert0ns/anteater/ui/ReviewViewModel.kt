@@ -1012,7 +1012,6 @@ class ReviewViewModel @JvmOverloads constructor(
                 val grouped = mutableState.value.withTrashed(trashed)
                 val paths = trashed.mapTo(HashSet()) { it.file.path }
                 changes.withLock {
-                    trashLoaded = true
                     val stillLoading = if (holdingLoad) {
                         holdingLoad = false
                         activeLoads.decrementAndGet() > 0
@@ -1021,6 +1020,7 @@ class ReviewViewModel @JvmOverloads constructor(
                     }
                     val current = mutableState.value
                     if (current.screen == Screen.Trash && changeCount == beforeCount) {
+                        trashLoaded = true
                         val keptDay = current.trashDay?.takeIf { day -> grouped.trashDays.any { it.date == day } }
                         mutableState.value = current.withGroupedTrash(grouped).copy(
                             trashDay = keptDay,
@@ -1078,8 +1078,10 @@ class ReviewViewModel @JvmOverloads constructor(
 
     /** Re-reads the trash and recomputes day grouping off the main thread when the calendar day or time zone changes. */
     fun refreshTrashClock(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()) {
+        val today = now.atZone(zone).toLocalDate()
+        val current = mutableState.value
+        if (today == current.trashToday && zone == current.trashZone) return
         load { state ->
-            val today = now.atZone(zone).toLocalDate()
             if (today == state.trashToday && zone == state.trashZone) return@load state
             trashRead?.cancel()
             val trashed = review.trashed()

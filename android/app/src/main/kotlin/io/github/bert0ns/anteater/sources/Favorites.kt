@@ -24,7 +24,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 
 private val IMAGES: Uri get() = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -78,9 +77,8 @@ class FavoritePathsCache(
 ) : AutoCloseable {
     private class Entry(val paths: Set<String>, val expiresAtNanos: Long)
 
-    private val generation = AtomicLong(0)
-
-    @Volatile
+    private val lock = Any()
+    private var generation = 0L
     private var cached: Entry? = null
 
     private val observer = object : ContentObserver(null) {
@@ -108,12 +106,16 @@ class FavoritePathsCache(
 
     suspend fun get(): Set<String> {
         if (!observed) return query()
-        val gen = generation.get()
-        val now = clockNanos()
-        cached?.takeIf { now < it.expiresAtNanos }?.let { return it.paths }
+        val gen = synchronized(lock) {
+            val current = cached
+            if (current != null && clockNanos() < current.expiresAtNanos) return current.paths
+            generation
+        }
         val fresh = query()
-        if (generation.get() == gen) {
-            cached = Entry(fresh, clockNanos() + ttlNanos)
+        synchronized(lock) {
+            if (generation == gen) {
+                cached = Entry(fresh, clockNanos() + ttlNanos)
+            }
         }
         return fresh
     }
@@ -125,8 +127,10 @@ class FavoritePathsCache(
     }
 
     fun invalidate() {
-        generation.incrementAndGet()
-        cached = null
+        synchronized(lock) {
+            generation++
+            cached = null
+        }
     }
 
     override fun close() {
