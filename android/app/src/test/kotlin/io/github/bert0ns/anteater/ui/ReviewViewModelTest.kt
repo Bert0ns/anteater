@@ -1862,6 +1862,38 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `each tab shows immediately once Clean has loaded`() {
+        recordAudio("/sdcard/Music/song.mp3", 10)
+        recordFile("/sdcard/a.pdf", 20)
+        val model = ReviewViewModel(app)
+        model.refresh()
+        settle(model) { it.state.value.cleanLoaded }
+
+        for (tab in listOf(CleanTab.VIDEOS, CleanTab.AUDIO, CleanTab.FILES, CleanTab.PHOTOS)) {
+            model.selectCleanTab(tab)
+            assertEquals(tab, model.state.value.cleanTab)
+            if (tab == CleanTab.PHOTOS || tab == CleanTab.VIDEOS) assertFalse(model.state.value.loading)
+            settle(model) { it.state.value.cleanTab == tab }
+        }
+        assertEquals(FileCount(1, 10), model.state.value.audioSummary[AudioSource.OTHER])
+        assertEquals(FileCount(1, 20), model.state.value.fileSummary[FileKind.DOCUMENT])
+    }
+
+    @Test
+    fun `returning to Clean shows the list while it refreshes`() {
+        val model = ReviewViewModel(app)
+        model.refresh()
+        settle(model) { it.state.value.cleanLoaded }
+        model.openTrash()
+        settle(model) { it.state.value.screen == Screen.Trash }
+        blurry("/sdcard/new.jpg", 0.9f)
+
+        model.selectDestination(Destination.Clean)
+        assertEquals(Screen.Home, model.state.value.screen)
+        settle(model) { it.state.value.categories.any { row -> row.category == Category.BLURRY && row.count == 1 } }
+    }
+
+    @Test
     fun `Clean opens on the tab the user used last`() {
         val model = ReviewViewModel(app)
         model.selectCleanTab(CleanTab.VIDEOS)
