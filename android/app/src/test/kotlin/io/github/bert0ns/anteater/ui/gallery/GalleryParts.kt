@@ -68,13 +68,14 @@ import io.github.bert0ns.anteater.ui.Spacing
 import io.github.bert0ns.anteater.ui.TileShape
 import io.github.bert0ns.anteater.ui.TrashMark
 import io.github.bert0ns.anteater.ui.adaptiveGridCells
-import io.github.bert0ns.anteater.ui.dimmed
 import io.github.bert0ns.anteater.ui.icon
 import io.github.bert0ns.anteater.ui.label
+import io.github.bert0ns.anteater.ui.markColor
+import io.github.bert0ns.anteater.ui.ring
 
 /*
  * The shared parts of the redesign that no page of the app uses yet, or not in every form, on a plain page of their own.
- * The marks and the dimming are on the review pages' scenes. Sample text is written in both languages here, since the
+ * The marks are on the review pages' scenes. Sample text is written in both languages here, since the
  * strings of the pages that will use these parts do not exist yet.
  */
 
@@ -272,9 +273,10 @@ private fun Gallery.foldBasePage(folded: Boolean) {
                                     Image(
                                         bitmaps[index],
                                         contentDescription = null,
-                                        modifier = Modifier.fillMaxSize().dimmed(!kept),
+                                        modifier = Modifier.fillMaxSize(),
                                         contentScale = ContentScale.Crop,
                                     )
+                                    if (!kept) Box(Modifier.matchParentSize().ring(markColor))
                                     Box(Modifier.align(Alignment.TopEnd).padding(MarkInset)) {
                                         if (kept) KeptMark() else TrashMark()
                                     }

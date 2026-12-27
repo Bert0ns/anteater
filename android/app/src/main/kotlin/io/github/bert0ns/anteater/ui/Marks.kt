@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -30,11 +29,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bert0ns.anteater.R
-
-/** How much near black lies on a photo that goes to the trash. To try on the phone between 25% and 40%. */
-const val DIM_ALPHA = 0.36f
-
-private val DimColor = Color(0xFF121619).copy(alpha = DIM_ALPHA)
 
 /** The ground of a label on a photo. White on it reads over any picture. */
 internal val PhotoLabelColor = Color(0xFF0A0C0E).copy(alpha = 0.76f)
@@ -46,16 +40,6 @@ val TileShape = RoundedCornerShape(12.dp)
 
 /** How far a badge or a label sits from the corner of its tile. */
 val MarkInset = 6.dp
-
-/** Dims what is drawn under it, a photo marked for the trash. */
-fun Modifier.dimmed(marked: Boolean): Modifier = if (marked) {
-    drawWithContent {
-        drawContent()
-        drawRect(DimColor)
-    }
-} else {
-    this
-}
 
 /** The ring of a copy in a group, [color] inside the tile's edge and a line of the background inside that, so it shows on any photo. */
 @Composable
