@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.content.IntentSender
+import android.database.ContentObserver
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.provider.MediaStore
@@ -21,6 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
@@ -62,6 +64,85 @@ fun queryFavoritesAmong(resolver: ContentResolver, paths: Collection<String>): S
 }
 
 suspend fun favoritePaths(resolver: ContentResolver): Set<String> = withContext(Dispatchers.IO) { queryFavoritePaths(resolver) }
+
+/**
+ * Process-local cache of MediaStore favourite paths backed by a ContentObserver on external image and video tables,
+ * a short TTL, a generation counter against stale in-flight writes, and [live] for destructive trash checks.
+ */
+class FavoritePathsCache(
+    private val resolver: ContentResolver,
+    private val ttlNanos: Long = TimeUnit.SECONDS.toNanos(30),
+    private val clockNanos: () -> Long = System::nanoTime,
+    private val query: suspend () -> Set<String> = { favoritePaths(resolver) },
+) : AutoCloseable {
+    private class Entry(val paths: Set<String>, val expiresAtNanos: Long)
+
+    private val lock = Any()
+    private var generation = 0L
+    private var cached: Entry? = null
+
+    private val observer = object : ContentObserver(null) {
+        override fun onChange(selfChange: Boolean) = invalidate()
+    }
+
+    private val observed: Boolean = run {
+        var registeredAny = false
+        try {
+            for (table in TABLES) {
+                resolver.registerContentObserver(table, true, observer)
+                registeredAny = true
+            }
+            true
+        } catch (_: Exception) {
+            if (registeredAny) {
+                try {
+                    resolver.unregisterContentObserver(observer)
+                } catch (_: Exception) {
+                }
+            }
+            false
+        }
+    }
+
+    suspend fun get(): Set<String> {
+        if (!observed) return query()
+        val gen = synchronized(lock) {
+            val current = cached
+            if (current != null && clockNanos() < current.expiresAtNanos) return current.paths
+            generation
+        }
+        val fresh = query()
+        synchronized(lock) {
+            if (generation == gen) {
+                cached = Entry(fresh, clockNanos() + ttlNanos)
+            }
+        }
+        return fresh
+    }
+
+    /** Always queries MediaStore live and drops any cached snapshot; used before destructive trash confirmation. */
+    suspend fun live(): Set<String> {
+        invalidate()
+        return query()
+    }
+
+    fun invalidate() {
+        synchronized(lock) {
+            generation++
+            cached = null
+        }
+    }
+
+    override fun close() {
+        if (observed) {
+            try {
+                resolver.unregisterContentObserver(observer)
+            } catch (_: Exception) {
+            }
+        }
+        invalidate()
+    }
+}
 
 /**
  * Asks the user, with one system dialog, to mark photos as favourites again after a copy or a restore gave them

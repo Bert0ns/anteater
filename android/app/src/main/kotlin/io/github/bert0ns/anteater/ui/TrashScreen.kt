@@ -943,8 +943,15 @@ private fun TrashDayDetail(
             )
         }
 
-        val gridState = rememberSaveable(day.date.toString(), activeTab.name, saver = LazyGridState.Saver) {
+        val gridState = rememberSaveable(day.date.toString(), saver = LazyGridState.Saver) {
             LazyGridState()
+        }
+        var lastTab by rememberSaveable(day.date.toString()) { mutableStateOf(activeTab) }
+        LaunchedEffect(activeTab) {
+            if (activeTab != lastTab) {
+                gridState.scrollToItem(0)
+                lastTab = activeTab
+            }
         }
         LaunchedEffect(gridState) {
             snapshotFlow { gridState.firstVisibleItemIndex }.first { it > 0 }

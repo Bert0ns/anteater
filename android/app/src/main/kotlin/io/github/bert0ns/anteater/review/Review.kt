@@ -51,6 +51,8 @@ import io.github.bert0ns.anteater.trash.TrashedImage
 import io.github.bert0ns.anteater.trash.unheldPaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.lang.ref.SoftReference
@@ -285,6 +287,8 @@ class Review(
     private val firstDayOfWeek: () -> DayOfWeek = { WeekFields.of(Locale.getDefault()).firstDayOfWeek },
     /** The paths the gallery marks as favourites, asked on every ranking and again before an apply: it changes without a scan. */
     private val favorites: suspend () -> Set<String> = { emptySet() },
+    /** Always-live gallery favourites check for destructive trash confirmations (docs/design.md §6.2). */
+    private val liveFavorites: suspend () -> Set<String> = favorites,
     /** Volume roots and the hidden-folder rules the user turned off (docs/design.md §4). */
     private val roots: () -> List<String> = { emptyList() },
     private val shownHidden: () -> Set<String> = { emptySet() },
@@ -369,6 +373,19 @@ class Review(
         index.unreviewedVideos().filterNot { isExcluded(it.ref.path, excluded) }.map { VideoItem(it.ref, it.durationMs, it.unreadable, it.ref.path in favorites, it.pixels) }
     }
 
+    /** Whether any unreviewed video exists outside excluded folders, without sorting or querying favourites. */
+    suspend fun hasUnreviewedVideos(): Boolean = withContext(Dispatchers.Default) {
+        val version = index.version
+        val cached = last.get()?.takeIf { it.version == version }
+        if (cached != null) {
+            return@withContext cached.images.any {
+                it.ref.mediaType == MediaType.VIDEO && it.reviewState == ReviewState.UNREVIEWED && !isExcluded(it.ref.path, cached.excluded)
+            }
+        }
+        val excluded = index.excludedFolders()
+        index.unreviewedVideos().any { !isExcluded(it.ref.path, excluded) }
+    }
+
     /** Cheap key covering every input to [storage]; unchanged key means Storage need not re-read tens of thousands of rows. */
     internal suspend fun storageSnapshotKey(held: Set<String>): StorageSnapshotKey = StorageSnapshotKey(
         version = index.version,
@@ -386,20 +403,30 @@ class Review(
      * largest first, with what compressing each photo or video would save. Files and audio leave out the hidden folders
      * too (§4). A photo or video a batch still has to do ([held]) can't be compressed a second time.
      */
-    suspend fun storage(sdk: Int, heicEncoder: Boolean, hdrEncoder: () -> Boolean, held: Set<String>): List<StorageItem> = withContext(Dispatchers.Default) {
-        val excluded = index.excludedFolders()
+    suspend fun storage(sdk: Int, heicEncoder: Boolean, hdrEncoder: () -> Boolean, held: Set<String>): List<StorageItem> = coroutineScope {
+        val excludedDeferred = async(Dispatchers.IO) { index.excludedFolders() }
+        val favoritesDeferred = async(Dispatchers.IO) { favorites() }
+        val photosDeferred = async(Dispatchers.Default) { index.compressible(sdk, heicEncoder).associate { it.path to savingOf(it) } }
+        val videosDeferred = async(Dispatchers.Default) {
+            val hdr = hdrEncoder()
+            index.compressibleVideos().orEmpty().associate { it.path to savingOf(it, hdr) }
+        }
+        val itemsDeferred = async(Dispatchers.IO) { index.storageItems() }
         val roots = roots()
         val shown = shownHidden()
-        val favorites = favorites()
-        val photos = index.compressible(sdk, heicEncoder).associate { it.path to savingOf(it) }
-        val hdr = hdrEncoder()
-        val videos = index.compressibleVideos().orEmpty().associate { it.path to savingOf(it, hdr) }
-        index.storageItems()
-            .filterNot { item -> isExcluded(item.file.path, excluded) || item.file.mediaType !in PHOTOS_AND_VIDEOS && isHidden(item.file.path, roots, shown) }
-            .map { item ->
-                val path = item.file.path
-                item.copy(favorite = path in favorites, saving = if (path in held) 0 else photos[path] ?: videos[path] ?: 0)
-            }
+        val excluded = excludedDeferred.await()
+        val favorites = favoritesDeferred.await()
+        val photos = photosDeferred.await()
+        val videos = videosDeferred.await()
+        val items = itemsDeferred.await()
+        withContext(Dispatchers.Default) {
+            items
+                .filterNot { item -> isExcluded(item.file.path, excluded) || item.file.mediaType !in PHOTOS_AND_VIDEOS && isHidden(item.file.path, roots, shown) }
+                .map { item ->
+                    val path = item.file.path
+                    item.copy(favorite = path in favorites, saving = if (path in held) 0 else photos[path] ?: videos[path] ?: 0)
+                }
+        }
     }
 
     /** At "Balanced", or at "Smallest" once compressed at "Balanced": a photo at "Smallest" has no smaller level left (§8). */
@@ -729,7 +756,7 @@ class Review(
      */
     suspend fun favoritesAmong(images: Collection<MediaRef>): Set<String> {
         if (images.none { it.mediaType in PHOTOS_AND_VIDEOS }) return emptySet()
-        val favorites = favorites()
+        val favorites = liveFavorites()
         return images.map { it.path }.filterTo(HashSet()) { it in favorites }
     }
 

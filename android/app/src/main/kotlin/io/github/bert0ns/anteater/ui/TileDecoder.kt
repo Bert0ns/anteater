@@ -127,7 +127,8 @@ internal class TileStoreQueue(
     }
 }
 
-private const val MAX_PENDING_TILE_STORES = 8
+// Covers a full open-Fold screen of tiles plus prefetch so misses on large Storage photos are not dropped before caching.
+private const val MAX_PENDING_TILE_STORES = 24
 private val tileStoreQueue = TileStoreQueue()
 
 internal class PermitDecoder(

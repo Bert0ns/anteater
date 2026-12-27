@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,39 +65,48 @@ private val SizeTab.wraps get() = detail.none { it.isDigit() || it == '?' }
 @Composable
 fun SizeTabs(tabs: List<SizeTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.padding(horizontal = Spacing.margin)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val width = constraints.maxWidth
-            Layout(
-                { tabs.forEachIndexed { index, tab -> OneTab(tab, index, index == selected) { onSelect(index) } } },
-                Modifier.horizontalScroll(rememberScrollState()).selectableGroup().semantics {
-                    collectionInfo = CollectionInfo(rowCount = 1, columnCount = tabs.size)
-                },
-            ) { measurables, _ ->
-                val widths = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
-                val needed = widths.sum()
-                val least = measurables.mapIndexed { index, it -> if (tabs[index].wraps) it.minIntrinsicWidth(Constraints.Infinity) else widths[index] }
-                val fitted = when {
-                    widths.all { it * widths.size <= width } -> widths.indices.map { (width + it) / widths.size }
-                    needed <= width -> widths.mapIndexed { index, it -> it + (width - needed + index) / widths.size }
-                    // Only the tabs that wrap give room up, the widest first.
-                    least.sum() <= width -> widths.toMutableList().also { fitted ->
-                        repeat(needed - width) {
-                            val widest = fitted.indices.filter { fitted[it] > least[it] }.maxBy { fitted[it] }
-                            fitted[widest]--
+        // Capture viewport width in an outer Layout rather than BoxWithConstraints to avoid subcomposition during layout.
+        var viewportWidth = 0
+        Layout(
+            content = {
+                Layout(
+                    { tabs.forEachIndexed { index, tab -> OneTab(tab, index, index == selected) { onSelect(index) } } },
+                    Modifier.horizontalScroll(rememberScrollState()).selectableGroup().semantics {
+                        collectionInfo = CollectionInfo(rowCount = 1, columnCount = tabs.size)
+                    },
+                ) { measurables, _ ->
+                    val width = viewportWidth
+                    val widths = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+                    val needed = widths.sum()
+                    val least = measurables.mapIndexed { index, it -> if (tabs[index].wraps) it.minIntrinsicWidth(Constraints.Infinity) else widths[index] }
+                    val fitted = when {
+                        widths.all { it * widths.size <= width } -> widths.indices.map { (width + it) / widths.size }
+                        needed <= width -> widths.mapIndexed { index, it -> it + (width - needed + index) / widths.size }
+                        // Only the tabs that wrap give room up, the widest first.
+                        least.sum() <= width -> widths.toMutableList().also { fitted ->
+                            repeat(needed - width) {
+                                val widest = fitted.indices.filter { fitted[it] > least[it] }.maxBy { fitted[it] }
+                                fitted[widest]--
+                            }
+                        }
+                        else -> widths
+                    }
+                    val height = measurables.indices.maxOf { measurables[it].minIntrinsicHeight(fitted[it]) }
+                    val placeables = measurables.mapIndexed { index, it -> it.measure(Constraints.fixed(fitted[index], height)) }
+                    layout(fitted.sum(), height) {
+                        var x = 0
+                        for (placeable in placeables) {
+                            placeable.placeRelative(x, 0)
+                            x += placeable.width
                         }
                     }
-                    else -> widths
                 }
-                val height = measurables.indices.maxOf { measurables[it].minIntrinsicHeight(fitted[it]) }
-                val placeables = measurables.mapIndexed { index, it -> it.measure(Constraints.fixed(fitted[index], height)) }
-                layout(fitted.sum(), height) {
-                    var x = 0
-                    for (placeable in placeables) {
-                        placeable.placeRelative(x, 0)
-                        x += placeable.width
-                    }
-                }
-            }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { measurables, constraints ->
+            viewportWidth = constraints.maxWidth
+            val child = measurables.single().measure(constraints)
+            layout(child.width, child.height) { child.placeRelative(0, 0) }
         }
         HorizontalDivider()
     }

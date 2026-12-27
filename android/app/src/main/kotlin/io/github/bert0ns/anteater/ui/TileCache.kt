@@ -84,13 +84,30 @@ internal class TileCache(private val disk: DiskCache, private val prefs: SharedP
     var storageTileSize: Size?
         get() = rememberedSize ?: prefs.getString(STORAGE_SIZE, null)?.let(::parseSize)?.also { rememberedSize = it }
         set(value) {
-            if (value == null || value == storageTileSize) return
+            if (value == null) return
+            val largest = largestStorageTileSize
+            if (largest == null || isAtLeast(value, largest)) {
+                largestStorageTileSize = value
+            }
+            if (value == storageTileSize) return
             rememberedSize = value
             prefs.edit { putString(STORAGE_SIZE, "${(value.width as Dimension.Pixels).px}x${(value.height as Dimension.Pixels).px}") }
         }
 
+    /** The largest Storage photo tile size seen so smaller grids can reuse its prepared thumbnails across all tiles. */
+    internal var largestStorageTileSize: Size?
+        get() = rememberedLargestSize ?: prefs.getString(LARGEST_STORAGE_SIZE, null)?.let(::parseSize)?.also { rememberedLargestSize = it } ?: storageTileSize
+        set(value) {
+            if (value == null || value == rememberedLargestSize) return
+            rememberedLargestSize = value
+            prefs.edit { putString(LARGEST_STORAGE_SIZE, "${(value.width as Dimension.Pixels).px}x${(value.height as Dimension.Pixels).px}") }
+        }
+
     @Volatile
     private var rememberedSize: Size? = null
+
+    @Volatile
+    private var rememberedLargestSize: Size? = null
 
     /**
      * Fetches a tile's file through the cache: its thumbnail on a hit, else the original, as the loader's own fetcher gives it, marked
@@ -104,9 +121,23 @@ internal class TileCache(private val disk: DiskCache, private val prefs: SharedP
             val fetched = imageLoader.components.newFetcher(uri, options, imageLoader)?.first?.fetch()
             val original = fetched as? SourceFetchResult ?: return fetched
             val path = uri.filePath ?: return original
-            val key = cache.key(File(path), options.size, options.scale, options.precision, if (frames) frameKey(options) else "") ?: return original
+            val file = File(path)
+            val frame = if (frames) frameKey(options) else ""
+            val key = cache.key(file, options.size, options.scale, options.precision, frame) ?: return original
+            // Check whether a larger prepared Storage thumbnail can be downscaled instead of decoding a huge original.
+            val fallbackSizes = if (!frames) {
+                listOfNotNull(cache.storageTileSize, cache.largestStorageTileSize)
+                    .distinct()
+                    .filter { it != options.size && isAtLeast(it, options.size) }
+            } else {
+                emptyList()
+            }
             if (options.getExtra(STORAGE_TILE)) cache.storageTileSize = options.size
             val hit = cache.source(key)
+                ?: fallbackSizes.firstNotNullOfOrNull { larger ->
+                    tileKey(file.path, key.length, key.modified, larger, options.scale, options.precision)
+                        ?.let { cache.source(Key(it, file, key.length, key.modified)) }
+                }
             if (hit == null) {
                 trace(if (frames) "Frame.miss" else "Tile.miss") {}
                 val source = ImageSource(original.source.file(), original.source.fileSystem, metadata = Miss(cache, key))
@@ -135,6 +166,7 @@ internal class TileCache(private val disk: DiskCache, private val prefs: SharedP
 
         const val QUALITY = 85
         private const val STORAGE_SIZE = "storage_tile_size"
+        private const val LARGEST_STORAGE_SIZE = "largest_storage_tile_size"
 
         /** On Storage's photo tiles' requests: their size is the one the preparing job decodes at. */
         val STORAGE_TILE = coil3.Extras.Key(default = false)
@@ -184,4 +216,13 @@ internal fun tileKey(path: String, length: Long, modified: Long, size: Size, sca
 private fun parseSize(text: String): Size? {
     val (width, height) = text.split("x").mapNotNull(String::toIntOrNull).takeIf { it.size == 2 } ?: return null
     return Size(width, height)
+}
+
+/** True when [larger] has pixel dimensions at least as big as [target], so downscaling its thumbnail loses no sharpness. */
+private fun isAtLeast(larger: Size, target: Size): Boolean {
+    val lw = (larger.width as? Dimension.Pixels)?.px ?: return false
+    val lh = (larger.height as? Dimension.Pixels)?.px ?: return false
+    val tw = (target.width as? Dimension.Pixels)?.px ?: return false
+    val th = (target.height as? Dimension.Pixels)?.px ?: return false
+    return lw >= tw && lh >= th
 }

@@ -7,7 +7,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.files.FileKind
-import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -25,7 +24,6 @@ import io.github.bert0ns.anteater.ranker.Preset
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.Decision
-import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.review.ReviewGroup
@@ -1156,8 +1154,6 @@ class ReviewViewModelTest {
         if (unreadable) app.index.setUnreadable(path)
     }
 
-    private fun videoPaths(model: ReviewViewModel) = model.state.value.videos.map { it.video.path }
-
     @Test
     fun `a page of takes opens with no take marked`() {
         val takes = listOf("/sdcard/DCIM/Camera/1.mp4", "/sdcard/DCIM/Camera/2.mp4")
@@ -1175,14 +1171,16 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `the home reads the videos, largest first`() {
-        clip("/sdcard/small.mp4", 10)
-        clip("/sdcard/big.mp4", 300)
+    fun `the home records whether any unreviewed video exists`() {
         val model = ReviewViewModel(app)
         model.refresh()
-        settle(model) { it.state.value.videos.isNotEmpty() }
+        settle(model) { it.state.value.cleanLoaded }
+        assertFalse(model.state.value.hasUnreviewedVideos)
 
-        assertEquals(listOf("/sdcard/big.mp4", "/sdcard/small.mp4"), videoPaths(model))
+        clip("/sdcard/big.mp4", 300)
+        model.refresh()
+        settle(model) { it.state.value.hasUnreviewedVideos }
+        assertTrue(model.state.value.hasUnreviewedVideos)
     }
 
     /** A view model on Storage, open on [tab] with its files read. */
@@ -1450,21 +1448,18 @@ class ReviewViewModelTest {
     private fun recordFile(path: String, size: Long) = runBlocking { app.index.record(MediaRef(path, size, 1L, MediaType.FILE)) }
 
     @Test
-    fun `the files are read when the Files tab opens, and the other tabs' reload leaves them alone`() {
+    fun `the home records that files are indexed without loading a Clean file summary`() {
         recordFile("/sdcard/a.pdf", 10)
         recordFile("/sdcard/b.zip", 20)
         val model = ReviewViewModel(app)
         model.selectCleanTab(CleanTab.PHOTOS)
         model.refresh()
-        settle(model) { it.state.value.cleanTab == CleanTab.PHOTOS }
-        // The Files tab's label needs to know there are files; what "Largest files" holds by kind waits for that tab.
-        assertEquals(emptyMap<FileKind, FileCount>(), model.state.value.fileSummary)
+        settle(model) { it.state.value.cleanTab == CleanTab.PHOTOS && it.state.value.cleanLoaded }
         assertTrue(model.state.value.filesIndexed)
 
         model.selectCleanTab(CleanTab.FILES)
-        settle(model) { it.state.value.fileSummary.isNotEmpty() }
-
-        assertEquals(mapOf(FileKind.DOCUMENT to FileCount(1, 10), FileKind.ARCHIVE to FileCount(1, 20)), model.state.value.fileSummary)
+        assertEquals(CleanTab.FILES, model.state.value.cleanTab)
+        assertFalse(model.state.value.loading)
     }
 
     @Test
@@ -1512,18 +1507,17 @@ class ReviewViewModelTest {
     private fun recordAudio(path: String, size: Long) = runBlocking { app.index.record(MediaRef(path, size, 1L, MediaType.AUDIO)) }
 
     @Test
-    fun `the audio is read when the Audio tab opens, and the other tabs' reload leaves it alone`() {
+    fun `the home records that audio is indexed and switches to Audio immediately`() {
         recordAudio("/sdcard/Music/a.mp3", 10)
         val model = ReviewViewModel(app)
         model.selectCleanTab(CleanTab.PHOTOS)
         model.refresh()
-        settle(model) { it.state.value.cleanTab == CleanTab.PHOTOS }
-        assertEquals(emptyMap<AudioSource, FileCount>(), model.state.value.audioSummary)
+        settle(model) { it.state.value.cleanTab == CleanTab.PHOTOS && it.state.value.cleanLoaded }
+        assertTrue(model.state.value.audioIndexed)
 
         model.selectCleanTab(CleanTab.AUDIO)
-        settle(model) { it.state.value.audioIndexed }
-
-        assertEquals(mapOf(AudioSource.OTHER to FileCount(1, 10)), model.state.value.audioSummary)
+        assertEquals(CleanTab.AUDIO, model.state.value.cleanTab)
+        assertFalse(model.state.value.loading)
     }
 
     @Test
@@ -1873,11 +1867,11 @@ class ReviewViewModelTest {
         for (tab in listOf(CleanTab.VIDEOS, CleanTab.AUDIO, CleanTab.FILES, CleanTab.PHOTOS)) {
             model.selectCleanTab(tab)
             assertEquals(tab, model.state.value.cleanTab)
-            if (tab == CleanTab.PHOTOS || tab == CleanTab.VIDEOS) assertFalse(model.state.value.loading)
+            assertFalse(model.state.value.loading)
             settle(model) { it.state.value.cleanTab == tab }
         }
-        assertEquals(FileCount(1, 10), model.state.value.audioSummary[AudioSource.OTHER])
-        assertEquals(FileCount(1, 20), model.state.value.fileSummary[FileKind.DOCUMENT])
+        assertTrue(model.state.value.audioIndexed)
+        assertTrue(model.state.value.filesIndexed)
     }
 
     @Test

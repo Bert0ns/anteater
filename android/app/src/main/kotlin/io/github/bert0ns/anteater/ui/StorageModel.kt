@@ -13,6 +13,8 @@ import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.review.VIDEO_PAGE_SIZE
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -161,7 +163,7 @@ data class StorageState(
     val compressible: List<StorageItem> get() = chosen.filter { it.saving > 0 }
 
     /** The day, week or month [item] is listed under when the audio is sorted by date. */
-    fun period(item: StorageItem): LocalDate? = periodOf(item.day, order, firstDayOfWeek)
+    fun period(item: StorageItem): LocalDate? = if (order == ReviewOrder.OFF || order == ReviewOrder.SIZE) null else periodOf(item.day, order, firstDayOfWeek)
 
     private fun hearted(item: StorageItem) = hearts[item.file.path]?.let { item.copy(favorite = it) } ?: item
 
@@ -194,10 +196,11 @@ class StorageModel(
      * Reads the files again. A selected file that left the list leaves the selection, and so do those just [acted] on.
      * What was chosen while the read ran stays: a read that arrives late undoes no tap.
      */
-    suspend fun reload(acted: Set<String> = emptySet()) {
+    suspend fun reload(acted: Set<String> = emptySet()) = coroutineScope {
         val firstDayOfWeek = state.value.firstDayOfWeek
+        val storageDeferred = async { device() }
         val files = withContext(Dispatchers.Default) { StorageFiles(read(), firstDayOfWeek) }
-        val storage = device()
+        val storage = storageDeferred.await()
         mutableState.update { it.copy(files = files, device = storage, hearts = emptyMap(), selected = it.selected - acted).settled() }
         onLoaded()
     }
