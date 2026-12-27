@@ -114,7 +114,7 @@
       },
       {
         "caption": "Storage and compression",
-        "alt": "Photos tab of Storage listing photos largest first, with three selected to compress or trash"
+        "alt": "Photos tab of Storage listing photos largest first, with two selected to compress or trash"
       },
       {
         "caption": "Before and after",
@@ -406,7 +406,7 @@
     "scan": {
       "nav": "Scanning",
       "title": "How it scans",
-      "intro": "A scan finds every photo, video, audio file and other file on the phone and reads what the detectors need. Opening the app starts none: you tap Scan now, schedule one for later, or leave it to the daily scan.",
+      "intro": "A scan finds every photo, video, audio file and other file on the phone and reads what the detectors need. The first scan starts automatically after you grant All files access; after that, opening the app starts none until you run one from the scan sheet, schedule one for later, or leave it to the daily scan.",
       "items": [
         {
           "id": "scan-folders",
@@ -500,7 +500,7 @@
         {
           "id": "review-marked",
           "term": "Marked for you",
-          "desc": "The suggested photos are already marked, with a red border. Tap one to keep it. The button under the grid says how many go to the trash and how many stay, such as Trash 45, keep 3, and pressing it moves the marked ones to the trash."
+          "desc": "The suggested photos are already marked, dimmed with a red bin (and a red ring in duplicate and burst groups). Tap one to keep it. The button under the grid says how many go to the trash and how many stay, such as Trash 45, keep 3, and pressing it moves the marked ones to the trash."
         },
         {
           "id": "review-full-size",
@@ -542,7 +542,7 @@
     "videos": {
       "nav": "Videos",
       "title": "Videos",
-      "intro": "The Videos tab has its own Scan videos button, its own counts and its own total. A video tile shows a frame, the length and the size. In the video lists some tiles move, muted, over their frame, so you can decide at a glance: two play their clip and the others cycle through frames of the video. Hold a tile to open the video in the app, with a strip of frames to jump to.",
+      "intro": "The Videos tab of Clean has its own scan in the scan sheet, its own counts and its own total. A video tile shows a frame, the length and the size. In the video lists some tiles move, muted, over their frame, so you can decide at a glance: two play their clip and the others cycle through frames of the video. Hold a tile to open the video in the app, with a strip of frames to jump to.",
       "items": [
         {
           "id": "videos-largest",
@@ -594,7 +594,7 @@
     "audio": {
       "nav": "Audio",
       "title": "Audio",
-      "intro": "The Audio tab of Clean lists the voice notes, music and other recordings on the phone. Scan now and the daily scan find them and read how long each one is, so audio has no scan button of its own.",
+      "intro": "The Audio tab of Clean lists leftover audio categories, while Storage lists every voice note, song and recording on the phone largest first. The normal scan and the daily scan find them and read how long each one is, so audio has no scan of its own.",
       "items": [
         {
           "id": "audio-largest",
@@ -621,7 +621,7 @@
     "files": {
       "nav": "Files",
       "title": "Files",
-      "intro": "The Files tab of Clean lists what is not a photo, a video or audio: documents, archives, APKs and the rest. Scan now and the daily scan find them. Files in WhatsApp's databases, backups and sticker backups, and in folders whose name starts with a dot, stay hidden until you turn their switch off in Settings.",
+      "intro": "The Files tab of Clean lists leftover file categories, while Storage lists every document, archive, APK and other file largest first. The normal scan and the daily scan find them. Files in WhatsApp's databases, backups and sticker backups, and in folders whose name starts with a dot, stay hidden until you turn their switch off in Settings.",
       "items": [
         {
           "id": "files-largest",
@@ -658,7 +658,7 @@
         {
           "id": "compress-levels",
           "term": "Three photo quality levels",
-          "desc": "High quality is quality 90 at full resolution. Balanced is quality 85, and scales photos above 50 MP down to 50 MP. Smallest is quality 80, and scales photos above 12 MP down to 12 MP. In the lab, Balanced saved a median 47% on one phone's camera photos. The slider starts on Balanced."
+          "desc": "High quality is quality 90 at full resolution. Balanced is quality 85, and scales photos above 50 MP down to 50 MP. Smallest is quality 80, and scales photos above 12 MP down to 12 MP. In the lab, Balanced saved a median 47% on one phone's camera photos. The comparison starts on Balanced."
         },
         {
           "id": "compress-preview",
@@ -668,7 +668,7 @@
         {
           "id": "compress-formats",
           "term": "Photos it compresses",
-          "desc": "JPEG, WebP, PNG and HEIC photos (PNGs are saved as lossy WebP, HEIC photos stay HEIC), Ultra HDR JPEG photos on Android 14 and newer, and photos compressed before if you pick them again. Those are listed apart, under Already compressed."
+          "desc": "JPEG, WebP, PNG and HEIC photos (PNGs are saved as lossy WebP, HEIC photos stay HEIC), Ultra HDR JPEG photos on Android 14 and newer, and photos compressed before if you pick them again. Those stay in Storage badged Compressed."
         },
         {
           "id": "compress-skipped",
@@ -688,7 +688,7 @@
         {
           "id": "compress-videos",
           "term": "Video settings",
-          "desc": "For videos you pick the highest resolution (Original, 1440p, 1080p or 720p) and frame rate (30 or 60 fps) a copy may have, at first 1080p and 60 fps. Nothing is scaled up. The phone re-encodes each video to HEVC, and the tab shows the estimated saving of your selection. In the summary, a before-and-after slider plays a 3-second clip of the original next to the compressed copy for up to three videos, with synchronized zoom."
+          "desc": "For videos you pick the highest resolution (Original, 1440p, 1080p or 720p) and frame rate (30 or 60 fps) a copy may have, at first 1080p and 60 fps. Nothing is scaled up. The phone re-encodes each video to HEVC, and the comparison page shows the estimated saving of your selection with a before-and-after slider that plays a 3-second clip of the original next to the compressed copy for up to three videos, with synchronized zoom."
         },
         {
           "id": "compress-videos-which",
@@ -801,7 +801,7 @@
         {
           "id": "settings-daily",
           "term": "Daily scan",
-          "desc": "A switch turns the daily scan off and on. Two more, Analyse images in the daily scan and Analyse videos in the daily scan, choose what it analyses, videos only once you have run Scan videos. With both off, it only empties the expired trash. Its time is set on Clean."
+          "desc": "A switch turns the daily scan off and on. Two more, Analyse images in the daily scan and Analyse videos in the daily scan, choose what it analyses, videos only once you have run Scan videos. With both off, it only empties the expired trash. Its time is set here or from the scan sheet on Clean."
         },
         {
           "id": "settings-language",
@@ -866,7 +866,7 @@
           {
             "id": "first-scan",
             "q": "How long does the first scan take?",
-            "a": "About 15 to 20 minutes for 10,000 photos, and you can leave the app. Videos have their own Scan videos button and take longer.",
+            "a": "About 15 to 20 minutes for 10,000 photos, and you can leave the app. Videos have their own scan in the scan sheet and take longer.",
             "link": {
               "label": "How scanning works",
               "to": "features#scan"

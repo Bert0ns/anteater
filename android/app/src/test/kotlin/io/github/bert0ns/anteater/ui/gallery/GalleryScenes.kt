@@ -526,7 +526,7 @@ private fun Gallery.settings(model: ReviewViewModel) {
 val scenes: List<Scene> = listOf(
     // Clean
     Scene("clean-results", "Clean, the home with a finished scan", "See how many images each category lists and how much they can free, and when the last scan ran. Open a category, scan again, open Settings from the gear, or use the bar to go to Storage or the trash.", Variant.review) {
-        world.library()
+        world.library(thumbnails = true)
         world.commit()
         app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
         val model = app()
@@ -885,7 +885,9 @@ val scenes: List<Scene> = listOf(
         awaitModel(model, "videos tab") { it.state.value.cleanTab == CleanTab.VIDEOS }
     },
     Scene("videos-tab-categories", "Clean, the Videos tab with its categories", "See the video categories, each with how many videos it lists and how much space they take. Open one, or start Scan videos.", Variant.full + Variant.foldOpen) {
+        world.library(thumbnails = true)
         clipsLibrary()
+        app.lastScan.record(Stats(images = 2_350, videos = 15), finishedAt = lastNight(), durationMs = 412_000, videos = true)
         val model = app()
         awaitHome(model)
         clickTab(R.string.tab_videos)

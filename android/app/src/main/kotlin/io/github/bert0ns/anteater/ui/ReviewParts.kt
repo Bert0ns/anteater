@@ -174,7 +174,7 @@ internal fun LengthLabel(length: String, modifier: Modifier = Modifier) = Row(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Icon(Icons.Filled.PlayArrow, null, Modifier.size(14.dp), tint = Color.White)
-    Text(length, color = Color.White, style = MaterialTheme.typography.labelMedium)
+    if (length.isNotEmpty()) Text(length, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
 }
 
 /**

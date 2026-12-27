@@ -3,7 +3,9 @@ package io.github.bert0ns.anteater.ui
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -493,6 +495,27 @@ class AccessibilityTest {
     }
 
     @Test
+    fun `PhotoLabel keeps both lines by default and stays single-line when maxLines is 1`() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        compose.setContent {
+            AnteaterTheme {
+                Column(Modifier.width(76.dp)) {
+                    PhotoLabel("12 MP\n4.1 MB")
+                    PhotoLabel("Compressa", maxLines = 1)
+                }
+            }
+        }
+
+        val multi = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("12 MP\n4.1 MB").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(multi) }
+        assertEquals(2, multi.single().lineCount)
+
+        val single = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Compressa").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(single) }
+        assertEquals(1, single.single().lineCount)
+    }
+
+    @Test
     fun `type tabs expose collection info for TalkBack`() {
         val tabs = listOf(
             SizeTab("Photos", "2.8 GB"),
@@ -502,9 +525,36 @@ class AccessibilityTest {
         )
         compose.setContent { AnteaterTheme { SizeTabs(tabs, 1, {}) } }
 
+        val group = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionInfo)).fetchSemanticsNodes().single()
+        val info = group.config[SemanticsProperties.CollectionInfo]
+        assertEquals(1, info.rowCount)
+        assertEquals(4, info.columnCount)
         val nodes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionItemInfo)).fetchSemanticsNodes()
         assertEquals(4, nodes.size)
         assertEquals(listOf(0, 1, 2, 3), nodes.map { it.config[SemanticsProperties.CollectionItemInfo].columnIndex })
+    }
+
+    @Test
+    fun `full size viewer exposes MarkChoice collection info and Show the best live region on toggle`() {
+        val best = ReviewItem(images[0], suggestTrash = false, isCandidate = false, isBest = true)
+        val copy = ReviewItem(images[1], suggestTrash = true, isCandidate = true)
+        val groups = listOf(ReviewGroup("g1", listOf(best, copy)))
+        compose.setContent {
+            AnteaterTheme {
+                ReviewViewer(groups, copy.image, setOf(copy.image.path), {}, LoopPlayers(), {}, { _, _ -> }, {})
+            }
+        }
+
+        val collections = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionInfo)).fetchSemanticsNodes()
+        assertTrue(collections.any { it.config[SemanticsProperties.CollectionInfo].let { info -> info.rowCount == 1 && info.columnCount == 2 } })
+        assertEquals(0, compose.onNodeWithText("Keep").fetchSemanticsNode().config[SemanticsProperties.CollectionItemInfo].columnIndex)
+        assertEquals(1, compose.onNodeWithText("Trash").fetchSemanticsNode().config[SemanticsProperties.CollectionItemInfo].columnIndex)
+
+        val showBest = compose.onNodeWithText("Show the best")
+        assertEquals(null, showBest.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
+        showBest.performClick()
+        val showingBest = compose.onNodeWithText("You are seeing the best").assertIsDisplayed()
+        assertTrue(showingBest.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion) != null)
     }
 
     @Test
@@ -512,24 +562,34 @@ class AccessibilityTest {
     fun `the open Fold bottom bar keeps all destinations and actions inside the screen at twice the font size`() {
         RuntimeEnvironment.setQualifiers("+it")
         RuntimeEnvironment.setFontScale(2f)
-        val destinations = Destination.entries.mapIndexed { index, destination ->
-            FoldDestination(destination.name, destination.icon, index == 0) {}
-        }
         val actions = listOf(
             PageAction("Cestina 45, tieni 3") {},
             PageAction("Salta", ActionStyle.OTHER) {},
         )
         compose.setContent {
             AnteaterTheme {
+                val destinations = Destination.entries.mapIndexed { index, destination ->
+                    FoldDestination(destination.label(), destination.icon, index == 0) {}
+                }
                 FoldBottomBar(destinations, actions)
             }
         }
 
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        for (text in listOf("Cestina 45, tieni 3", "Salta")) {
-            val bounds = compose.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            assertTrue("$text inside screen: $bounds", bounds.right <= screen.right)
+        val destBounds = listOf("Pulisci", "Spazio", "Cestino", "Opzioni").map { label ->
+            val bounds = compose.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$label inside screen: $bounds", bounds.left >= screen.left && bounds.right <= screen.right)
+            bounds
         }
+        for (i in 0 until destBounds.lastIndex) {
+            assertTrue("destinations do not overlap: ${destBounds[i]} vs ${destBounds[i + 1]}", destBounds[i].right <= destBounds[i + 1].left)
+        }
+        val actionBounds = listOf("Cestina 45, tieni 3", "Salta").map { text ->
+            val bounds = compose.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$text inside screen: $bounds", bounds.left >= destBounds.last().right && bounds.right <= screen.right)
+            bounds
+        }
+        assertTrue("actions do not overlap: ${actionBounds[0]} vs ${actionBounds[1]}", actionBounds[0].right <= actionBounds[1].left)
         assertTouchTargets("open Fold bottom bar at 2x")
     }
 }

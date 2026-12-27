@@ -59,6 +59,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -391,6 +392,7 @@ class ReviewViewModel @JvmOverloads constructor(
             shownHidden = { it.hiddenFolders.shown },
         )
     },
+    private val clock: Clock = Clock.systemDefaultZone(),
     /**
      * Asks the user to mark the image at the path as a favourite, or to take the mark off. True once they agreed.
      * A file that left MediaStore since the heart was offered gets a toast with the reason (#524), as a tap on the dimmed heart does.
@@ -1755,7 +1757,7 @@ class ReviewViewModel @JvmOverloads constructor(
 
     private suspend fun ReviewState.withTrashed(
         trashed: List<TrashedImage>,
-        now: Instant = Instant.now(),
+        now: Instant = clock.instant(),
         zone: ZoneId = ZoneId.systemDefault(),
     ): ReviewState = withContext(Dispatchers.Default) {
         val today = now.atZone(zone).toLocalDate()

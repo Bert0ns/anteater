@@ -82,13 +82,13 @@ private fun Badge(icon: ImageVector, color: Color, tint: Color, modifier: Modifi
 
 /** A short text on a photo, such as a length or a size. */
 @Composable
-fun PhotoLabel(text: String, modifier: Modifier = Modifier) = Text(
+fun PhotoLabel(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) = Text(
     text,
     modifier.clip(MaterialTheme.shapes.small).background(PhotoLabelColor).padding(horizontal = 7.dp, vertical = 3.dp),
     color = Color.White,
     style = MaterialTheme.typography.labelMedium,
-    maxLines = 1,
-    softWrap = false,
+    maxLines = maxLines,
+    softWrap = maxLines != 1,
     overflow = TextOverflow.Ellipsis,
 )
 

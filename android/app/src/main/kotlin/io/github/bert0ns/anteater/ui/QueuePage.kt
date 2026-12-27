@@ -46,8 +46,6 @@ fun CompressionsPage(model: CompressViewModel, progress: ScanProgress?, onBack: 
     val batches by model.batches.state.collectAsStateWithLifecycle()
     // For the retention the results name.
     LaunchedEffect(Unit) { model.refresh() }
-    // Said here, so no other page says it again.
-    LaunchedEffect(state.stayedUntold) { if (state.stayedUntold > 0) model.stayedTold() }
     CompressionsContent(
         batches,
         state,

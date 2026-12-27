@@ -788,8 +788,8 @@ private fun StorageTile(item: StorageItem, selected: Boolean, motion: TileMotion
         ) {
             if (video) LengthLabel(millis?.let(::formatLength).orEmpty())
             if (item.favorite) FavoriteHeart()
-            if (item.compressed) PhotoLabel(stringResource(if (video) R.string.storage_compressed_other else R.string.storage_compressed))
-            if (item.kept) PhotoLabel(stringResource(if (video) R.string.kept_other else R.string.storage_kept_photo))
+            if (item.compressed) PhotoLabel(stringResource(if (video) R.string.storage_compressed_other else R.string.storage_compressed), maxLines = 1)
+            if (item.kept) PhotoLabel(stringResource(if (video) R.string.kept_other else R.string.storage_kept_photo), maxLines = 1)
         }
         if (selected) SelectedCheck(Modifier.align(Alignment.TopEnd).padding(MarkInset))
         Text(

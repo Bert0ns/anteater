@@ -114,7 +114,7 @@
       },
       {
         "caption": "Spazio e compressione",
-        "alt": "Scheda Foto di Spazio con le foto in ordine dalla più grande e tre selezionate per comprimerle o cestinarle"
+        "alt": "Scheda Foto di Spazio con le foto in ordine dalla più grande e due selezionate per comprimerle o cestinarle"
       },
       {
         "caption": "Prima e dopo",
@@ -406,7 +406,7 @@
     "scan": {
       "nav": "Scansione",
       "title": "Come analizza",
-      "intro": "Una scansione trova tutte le foto, i video, gli audio e gli altri file del telefono e legge ciò che serve ai rilevatori. Aprire l'app non ne avvia nessuna: tocchi Scansiona ora, ne programmi una per dopo o lasci fare alla scansione giornaliera.",
+      "intro": "Una scansione trova tutte le foto, i video, gli audio e gli altri file del telefono e legge ciò che serve ai rilevatori. La prima scansione parte da sola appena concedi l'accesso a tutti i file; in seguito aprire l'app non ne avvia nessuna finché non ne avvii una dal pannello della scansione, ne programmi una per dopo o lasci fare alla scansione giornaliera.",
       "items": [
         {
           "id": "scan-folders",
@@ -500,7 +500,7 @@
         {
           "id": "review-marked",
           "term": "Segnate per te",
-          "desc": "Le foto suggerite sono già segnate, con un bordo rosso. Toccane una per tenerla. Il pulsante sotto la griglia dice quante vanno nel cestino e quante restano, per esempio Cestina 45, tieni 3, e premerlo sposta nel cestino quelle segnate."
+          "desc": "Le foto suggerite sono già segnate, oscurate con un cestino rosso (e un bordo rosso nei gruppi di copie e raffiche). Toccane una per tenerla. Il pulsante sotto la griglia dice quante vanno nel cestino e quante restano, per esempio Cestina 45, tieni 3, e premerlo sposta nel cestino quelle segnate."
         },
         {
           "id": "review-full-size",
@@ -542,7 +542,7 @@
     "videos": {
       "nav": "Video",
       "title": "Video",
-      "intro": "La scheda Video ha il suo pulsante Scansiona i video, i suoi conteggi e il suo totale. Il riquadro di un video mostra un fotogramma, la durata e la dimensione. Negli elenchi dei video alcuni riquadri si muovono, senza audio, sopra il loro fotogramma, così decidi a colpo d'occhio: due riproducono la clip e gli altri scorrono i fotogrammi del video. Tieni premuto un riquadro per aprire il video nell'app, con una striscia di fotogrammi a cui saltare.",
+      "intro": "La scheda Video di Pulisci ha la sua scansione nel pannello della scansione, i suoi conteggi e il suo totale. Il riquadro di un video mostra un fotogramma, la durata e la dimensione. Negli elenchi dei video alcuni riquadri si muovono, senza audio, sopra il loro fotogramma, così decidi a colpo d'occhio: due riproducono la clip e gli altri scorrono i fotogrammi del video. Tieni premuto un riquadro per aprire il video nell'app, con una striscia di fotogrammi a cui saltare.",
       "items": [
         {
           "id": "videos-largest",
@@ -594,7 +594,7 @@
     "audio": {
       "nav": "Audio",
       "title": "Audio",
-      "intro": "La scheda Audio di Pulisci elenca i messaggi vocali, la musica e le altre registrazioni del telefono. Scansiona ora e la scansione giornaliera li trovano e leggono quanto dura ciascuno, quindi l'audio non ha un pulsante di scansione tutto suo.",
+      "intro": "La scheda Audio di Pulisci elenca le categorie di audio superflui, mentre Spazio elenca tutti i messaggi vocali, i brani e le registrazioni del telefono dal più grande. La scansione normale e la scansione giornaliera li trovano e leggono quanto dura ciascuno, quindi l'audio non ha una scansione tutta sua.",
       "items": [
         {
           "id": "audio-largest",
@@ -621,7 +621,7 @@
     "files": {
       "nav": "File",
       "title": "File",
-      "intro": "La scheda File di Pulisci elenca ciò che non è una foto, un video o un audio: documenti, archivi, APK e il resto. Scansiona ora e la scansione giornaliera li trovano. I file nei database, nei backup e nei backup degli sticker di WhatsApp, e nelle cartelle il cui nome inizia con un punto, restano nascosti finché non spegni il loro interruttore nelle Opzioni.",
+      "intro": "La scheda File di Pulisci elenca le categorie di file superflui, mentre Spazio elenca tutti i documenti, gli archivi, gli APK e gli altri file dal più grande. La scansione normale e la scansione giornaliera li trovano. I file nei database, nei backup e nei backup degli sticker di WhatsApp, e nelle cartelle il cui nome inizia con un punto, restano nascosti finché non spegni il loro interruttore nelle Opzioni.",
       "items": [
         {
           "id": "files-largest",
@@ -658,7 +658,7 @@
         {
           "id": "compress-levels",
           "term": "Tre livelli di qualità per le foto",
-          "desc": "Alta qualità è qualità 90 a risoluzione piena. Bilanciato è qualità 85, e riduce a 50 MP le foto sopra i 50 MP. Più piccolo è qualità 80, e riduce a 12 MP le foto sopra i 12 MP. In laboratorio, Bilanciato ha risparmiato in mediana il 47% sulle foto della fotocamera di un telefono. Il cursore parte da Bilanciato."
+          "desc": "Alta qualità è qualità 90 a risoluzione piena. Bilanciato è qualità 85, e riduce a 50 MP le foto sopra i 50 MP. Più piccolo è qualità 80, e riduce a 12 MP le foto sopra i 12 MP. In laboratorio, Bilanciato ha risparmiato in mediana il 47% sulle foto della fotocamera di un telefono. Il confronto parte da Bilanciato."
         },
         {
           "id": "compress-preview",
@@ -668,7 +668,7 @@
         {
           "id": "compress-formats",
           "term": "Quali foto comprime",
-          "desc": "Le foto JPEG, WebP, PNG e HEIC (i PNG vengono salvati come WebP, le HEIC restano HEIC), le foto JPEG Ultra HDR su Android 14 e successivi e le foto già compresse se le scegli di nuovo. Queste ultime sono elencate a parte, sotto Già compresse."
+          "desc": "Le foto JPEG, WebP, PNG e HEIC (i PNG vengono salvati come WebP, le HEIC restano HEIC), le foto JPEG Ultra HDR su Android 14 e successivi e le foto già compresse se le scegli di nuovo. Queste ultime restano in Spazio con l'etichetta Compressa."
         },
         {
           "id": "compress-skipped",
@@ -688,7 +688,7 @@
         {
           "id": "compress-videos",
           "term": "Impostazioni dei video",
-          "desc": "Per i video scegli la risoluzione (Originale, 1440p, 1080p o 720p) e la frequenza dei fotogrammi (30 o 60 fps) massime di una copia, all'inizio 1080p e 60 fps. Nulla viene ingrandito. Il telefono ricodifica ogni video in HEVC, e la scheda mostra il risparmio stimato di ciò che hai selezionato. Nel riepilogo, un cursore prima e dopo riproduce una clip di 3 secondi dell'originale accanto alla copia compressa fino a tre video, con zoom sincronizzato."
+          "desc": "Per i video scegli la risoluzione (Originale, 1440p, 1080p o 720p) e la frequenza dei fotogrammi (30 o 60 fps) massime di una copia, all'inizio 1080p e 60 fps. Nulla viene ingrandito. Il telefono ricodifica ogni video in HEVC, e la pagina di confronto mostra il risparmio stimato di ciò che hai selezionato, con un cursore prima e dopo che riproduce una clip di 3 secondi dell'originale accanto alla copia compressa fino a tre video, con zoom sincronizzato."
         },
         {
           "id": "compress-videos-which",
@@ -801,7 +801,7 @@
         {
           "id": "settings-daily",
           "term": "Scansione giornaliera",
-          "desc": "Un interruttore disattiva e riattiva la scansione giornaliera. Altri due, Analizza le immagini nella scansione giornaliera e Analizza i video nella scansione giornaliera, scelgono cosa analizza, i video solo dopo che hai usato Scansiona i video. Con entrambi spenti, svuota soltanto il cestino scaduto. L'orario si sceglie in Pulisci."
+          "desc": "Un interruttore disattiva e riattiva la scansione giornaliera. Altri due, Analizza le immagini nella scansione giornaliera e Analizza i video nella scansione giornaliera, scelgono cosa analizza, i video solo dopo che hai usato Scansiona i video. Con entrambi spenti, svuota soltanto il cestino scaduto. L'orario si sceglie qui o dal pannello della scansione su Pulisci."
         },
         {
           "id": "settings-language",
@@ -866,7 +866,7 @@
           {
             "id": "first-scan",
             "q": "Quanto dura la prima scansione?",
-            "a": "Circa 15–20 minuti per 10.000 foto, e puoi uscire dall'app. I video hanno il loro pulsante Scansiona i video e richiedono più tempo.",
+            "a": "Circa 15–20 minuti per 10.000 foto, e puoi uscire dall'app. I video hanno la loro scansione nel pannello della scansione e richiedono più tempo.",
             "link": {
               "label": "Come funziona la scansione",
               "to": "features#scan"
