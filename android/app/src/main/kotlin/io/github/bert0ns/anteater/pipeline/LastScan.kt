@@ -16,7 +16,8 @@ data class FailedFile(val step: String, val name: String)
  * [durationMs] is null and [phaseMs] empty in a report saved before the times were kept.
  * [images] and [videos] say which steps it ran: the normal scan's, the video scan's, or both in a night pass.
  * [imagesAt] and [videosAt] are when the last scan that ran each of them finished, this one or an earlier one, for the
- * line beside each tab's button. [videosFound] is null in a report saved before the scan counted the videos.
+ * line beside each tab's button. [videosFound] is null in a report saved before the scan counted the videos, as
+ * [audioFound] and [filesFound] are in one saved before it counted those.
  */
 data class ScanReport(
     val finishedAt: Long,
@@ -31,6 +32,8 @@ data class ScanReport(
     val imagesAt: Long? = finishedAt.takeIf { images },
     val videosAt: Long? = finishedAt.takeIf { videos },
     val videosFound: Int? = null,
+    val audioFound: Int? = null,
+    val filesFound: Int? = null,
 )
 
 /** The report of the last scan that finished, kept with the other settings. A scan that stops leaves the previous report. */
@@ -42,6 +45,17 @@ class LastScan(private val preferences: SharedPreferences) {
     var failed: Boolean
         get() = preferences.getBoolean(KEY_FAILED, false)
         set(value) = preferences.edit { putBoolean(KEY_FAILED, value) }
+
+    /**
+     * Whether a scan of [kind] started and has not reached its end: stopped, failed, killed or still running. What it
+     * fills may be empty only because it did not get there.
+     */
+    fun unfinished(kind: ScanKind): Boolean = preferences.getBoolean(unfinishedKey(kind), false)
+
+    /** Set once the first scan has started by itself, so that it never does again (docs/design.md §4). */
+    var firstScanStarted: Boolean
+        get() = preferences.getBoolean(KEY_FIRST_SCAN, false)
+        set(value) = preferences.edit { putBoolean(KEY_FIRST_SCAN, value) }
 
     fun recordFailure() {
         preferences.edit { putBoolean(KEY_FAILED, true) }
@@ -60,6 +74,10 @@ class LastScan(private val preferences: SharedPreferences) {
         elapsed: () -> Long = SystemClock::elapsedRealtime,
         scan: suspend (imagesDone: suspend (Stats) -> Unit) -> Stats,
     ): Stats {
+        preferences.edit {
+            if (images) putBoolean(unfinishedKey(ScanKind.IMAGES), true)
+            if (videos) putBoolean(unfinishedKey(ScanKind.VIDEOS), true)
+        }
         val start = elapsed()
         val stats = scan { record(it, now(), elapsed() - start, images = true, videos = false) }
         val durationMs = elapsed() - start
@@ -90,6 +108,8 @@ class LastScan(private val preferences: SharedPreferences) {
             .put("images", images)
             .put("videos", videos)
             .put("videos_found", stats.videos)
+            .put("audio_found", stats.audio)
+            .put("files_found", stats.files)
         if (durationMs != null) json.put("duration_ms", durationMs)
         // A video scan does not change when the photos were last scanned, nor the other way round.
         (if (images) finishedAt else previous?.imagesAt)?.let { json.put("images_at", it) }
@@ -98,6 +118,8 @@ class LastScan(private val preferences: SharedPreferences) {
         preferences.edit {
             putString(KEY, json.toString())
             putBoolean(KEY_FAILED, hasFailed)
+            if (images) remove(unfinishedKey(ScanKind.IMAGES))
+            if (videos) remove(unfinishedKey(ScanKind.VIDEOS))
         }
     }
 
@@ -124,6 +146,8 @@ class LastScan(private val preferences: SharedPreferences) {
             time("images_at", images),
             time("videos_at", videos),
             if (json.has("videos_found")) json.getInt("videos_found") else null,
+            if (json.has("audio_found")) json.getInt("audio_found") else null,
+            if (json.has("files_found")) json.getInt("files_found") else null,
         )
     }
 
@@ -132,6 +156,9 @@ class LastScan(private val preferences: SharedPreferences) {
         const val MAX_FILES = 100
         private const val KEY = "last_scan"
         private const val KEY_FAILED = "last_scan_failed"
+        private const val KEY_FIRST_SCAN = "first_scan_started"
+
+        private fun unfinishedKey(kind: ScanKind) = if (kind == ScanKind.VIDEOS) "video_scan_unfinished" else "image_scan_unfinished"
 
         /** The log tag of the scan times, for `adb logcat -s`. */
         const val TIME_TAG = "scan-time"

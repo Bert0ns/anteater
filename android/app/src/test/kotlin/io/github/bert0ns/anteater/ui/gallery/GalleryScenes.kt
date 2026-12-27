@@ -540,11 +540,14 @@ val scenes: List<Scene> = listOf(
         awaitHome(model)
         scanRunning("detectors", 4_320, 10_220, 11 * 60_000L)
     },
-    Scene("clean-scanning-first", "Clean, the first scan still finding files", "Watch the count of images found so far. Nothing can be reviewed yet.", Variant.base) {
+    Scene("clean-scanning-first", "Clean, the first scan running with categories appearing", "Watch categories appear while the first scan runs, open one, or stop the scan. Types not read yet show an ellipsis.", storageVariants) {
+        repeat(4) { world.picture(SCREENSHOTS, "Screenshot_2026101${it}_120000.png", GalleryPictures.screenshot(500 + it), 2_100_000L, taken(it), world.signal(Category.SCREENSHOT, 0.9f - it * 0.02f)) }
+        repeat(4) { world.picture(CAMERA, "IMG_2026101${it}_120000.jpg", GalleryPictures.scene(400 + it), 4_200_000L, taken(it), world.signal(Category.BLURRY, 0.9f - it * 0.02f)) }
+        world.file("Download", "old-app.apk", 140_000_000L, taken(2), world.signal(Category.INSTALLED_APK, 1f))
         world.commit(scanned = false)
         val model = app()
-        awaitModel(model, "an empty index") { it.state.value.indexEmpty }
-        scanRunning("scan", 1_230, 0)
+        awaitHome(model)
+        scanRunning("detectors", 3_110, 10_220, 14 * 60_000L)
     },
     Scene("clean-scan-sheet", "Clean, the scan sheet open", "Start or schedule a photo or video scan, or toggle the daily scan.", Variant.full + Variant.foldOpen) {
         world.library()
@@ -625,14 +628,24 @@ val scenes: List<Scene> = listOf(
         clickTab(R.string.tab_videos)
         awaitText(str(R.string.clean_videos_unscanned_title))
     },
-    Scene("clean-all-done", "Clean, nothing left to clean among the photos", "Read that the photos are done and see in the tabs what is left among the audio and the files.", Variant.full + Variant.foldOpen) {
+    Scene("clean-all-done", "Clean, nothing left to clean among the photos", "Read that the photos are done, see the space freed so far, switch to another type or open Storage.", storageVariants) {
         repeat(3) { world.picture(CAMERA, "IMG_2026101${it}_120000.jpg", GalleryPictures.scene(700 + it), 4_200_000L, taken(it)) }
         shortAudio()
         installers()
         app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
+        app.spaceFreed.add(listOf(Freed(LocalDate.now(), FreedKind.DELETED_VIDEOS, 41_000_000_000L)))
         val model = app()
         awaitHome(model)
         awaitText(str(R.string.clean_all_done_photos))
+    },
+    Scene("clean-nothing-left", "Clean, nothing left to clean in any type", "Read that every type is done, see the space freed so far, or open Storage.", storageVariants) {
+        repeat(3) { world.picture(CAMERA, "IMG_2026101${it}_120000.jpg", GalleryPictures.scene(700 + it), 4_200_000L, taken(it)) }
+        world.commit(scanned = false)
+        app.lastScan.record(Stats(images = 2_350, videos = 0, audio = 0, files = 0), finishedAt = lastNight(), durationMs = 412_000)
+        app.spaceFreed.add(listOf(Freed(LocalDate.now(), FreedKind.DELETED_VIDEOS, 41_000_000_000L)))
+        val model = app()
+        awaitModel(model, "clean loaded") { it.state.value.cleanLoaded }
+        awaitText(str(R.string.clean_nothing_header))
     },
     Scene("clean-audio", "Clean, Audio tab with its categories", "See audio categories sorted heaviest first.", Variant.base) {
         shortAudio()
@@ -1463,7 +1476,7 @@ val scenes: List<Scene> = listOf(
         openSettingsPage(model, Screen.Diagnostics)
     },
     // Permissions
-    Scene("permission-all-files", "First run, the screen that asks for All files access", "Open the system settings to grant All files access. Nothing else in the app works before that.", Variant.wide) {
+    Scene("permission-all-files", "First run, the screen that asks for All files access", "Open the system settings to grant All files access. Nothing else in the app works before that.", storageVariants) {
         launchMainActivity(allFilesAccess = false)
         awaitText(str(R.string.access_title))
     },

@@ -387,6 +387,9 @@ interface IndexDao {
     )
     suspend fun resetImage(path: String, size: Long, mtimeNs: Long, mediaType: String, fileKind: String?)
 
+    @Query("SELECT EXISTS(SELECT 1 FROM images LIMIT 1)")
+    suspend fun hasImages(): Boolean
+
     @Query("SELECT path, size, mtime_ns, media_type FROM images ORDER BY path")
     suspend fun images(): List<StoredRef>
 

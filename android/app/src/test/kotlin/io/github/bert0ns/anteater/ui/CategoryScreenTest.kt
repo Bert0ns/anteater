@@ -61,6 +61,7 @@ import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.ROLE_KEY
 import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
@@ -302,7 +303,7 @@ class CategoryScreenTest {
 
         compose.onNodeWithText("3.0 MB").assertExists()
 
-        state = ReviewState(cleanLoaded = true, categories = emptyList(), freeableBytes = 0)
+        state = ReviewState(cleanLoaded = true, categories = emptyList(), freeableBytes = 0, lastScan = ScanReport(1, 0, emptyMap(), emptyList()))
         compose.onNodeWithText("No photos left to clean").assertExists()
     }
 
@@ -316,7 +317,7 @@ class CategoryScreenTest {
         compose.setContent {
             AnteaterTheme {
                 CleanScreen(
-                    state = ReviewState(cleanLoaded = true, categories = categories, freeableBytes = 0),
+                    state = ReviewState(cleanLoaded = true, categories = categories, freeableBytes = 0, lastScan = ScanReport(1, 0, emptyMap(), emptyList())),
                     progress = null,
                     heat = null,
                     compressing = false,

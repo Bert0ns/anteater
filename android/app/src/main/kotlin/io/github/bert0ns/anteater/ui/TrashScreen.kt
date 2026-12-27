@@ -59,7 +59,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -539,27 +538,7 @@ private fun TrashEmptyState(
         )
         if (spaceFreedBytes != null && spaceFreedBytes > 0L && onOpenSpaceFreed != null) {
             Spacer(Modifier.height(8.dp))
-            Surface(
-                onClick = onOpenSpaceFreed,
-                shape = RoundedCornerShape(24.dp),
-                color = palette.card,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Row(
-                    Modifier.padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        Formatter.formatShortFileSize(context, spaceFreedBytes),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.keep,
-                    )
-                    Text(stringResource(R.string.trash_freed_so_far), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(22.dp), tint = palette.muted)
-                }
-            }
+            SpaceFreedPill(spaceFreedBytes, onOpenSpaceFreed)
         }
     }
 }

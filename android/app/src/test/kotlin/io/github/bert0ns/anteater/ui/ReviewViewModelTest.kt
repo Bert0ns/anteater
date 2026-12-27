@@ -941,6 +941,23 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `a category the running scan finds goes after the rows on screen, however heavy`() {
+        blurry("/sdcard/small.jpg", 0.9f)
+        val model = ReviewViewModel(app)
+        model.refresh()
+        settle(model) { it.state.value.categories.isNotEmpty() }
+
+        runBlocking {
+            app.index.record(MediaRef("/sdcard/Screenshots/big.png", 9_000_000, 1L))
+            app.index.setSignals("/sdcard/Screenshots/big.png", "screenshot", 1, listOf(Signal("screenshot", 1, Category.SCREENSHOT, 1f)))
+        }
+        model.refresh() // a step of the scan is over
+        settle(model) { it.state.value.cleanCategoriesFor(CleanTab.PHOTOS).size == 2 }
+
+        assertEquals(listOf(Category.BLURRY, Category.SCREENSHOT), model.state.value.cleanCategoriesFor(CleanTab.PHOTOS).map { it.category })
+    }
+
+    @Test
     fun `settings shows what each detector analysed and the last finished scan`() {
         blurry("/sdcard/a.jpg", 0.9f)
         app.lastScan.record(Stats(unreadable = 3), finishedAt = 5)

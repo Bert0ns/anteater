@@ -1,5 +1,5 @@
-// Background indexing with WorkManager (docs/design.md §4): a scan when the user asks for one, "Scan now" or
-// "Scan videos", and an incremental one every day at the time the Clean tabs show.
+// Background indexing with WorkManager (docs/design.md §4): a first scan by itself after install, one when the user asks,
+// "Scan now" or "Scan videos", and an incremental one every day at the time the Clean tabs show.
 package io.github.bert0ns.anteater.pipeline
 
 import android.app.NotificationChannel
@@ -53,6 +53,7 @@ import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.trash.ExpiredPurge
 import io.github.bert0ns.anteater.ui.TilePreparing
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -120,6 +121,39 @@ object Indexing {
      */
     val DAILY_WINDOW: Duration = Duration.ofHours(4)
 
+    /**
+     * Whether granting All files access will start the first scan by itself. False if the first scan already ran,
+     * if a scan report or any indexed file already exists, or if the app was updated from an earlier version
+     * (`lastUpdateTime > firstInstallTime`, such as an update from 5.x with an empty index).
+     */
+    suspend fun firstScanAhead(context: Context): Boolean {
+        val app = context.applicationContext as AnteaterApp
+        val prior = withContext(Dispatchers.IO) {
+            app.lastScan.firstScanStarted || app.lastScan.report != null || isUpdate(app)
+        }
+        return !prior && !app.index.hasAny()
+    }
+
+    /** True when the app was updated from an earlier install rather than freshly installed. */
+    private fun isUpdate(context: Context): Boolean = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        info.lastUpdateTime > info.firstInstallTime
+    }.getOrDefault(false)
+
+    /**
+     * The first scan after install starts by itself once the access is granted, and never again by itself (docs/design.md
+     * §4). An install that was scanned before, or updated from 5.x, has had its first.
+     */
+    suspend fun startFirstScan(context: Context) {
+        val app = context.applicationContext as AnteaterApp
+        if (withContext(Dispatchers.IO) { app.lastScan.firstScanStarted }) return
+        if (firstScanAhead(app)) {
+            // Persist the flag only after WorkManager's enqueue succeeds, so a failed enqueue does not suppress startup.
+            withContext(Dispatchers.IO) { scanNow(app).result.get() }
+        }
+        app.lastScan.firstScanStarted = true
+    }
+
     /** Starts a scan now, unless one is running. */
     fun scanNow(context: Context) = enqueue(context, OneTimeWorkRequestBuilder<IndexWorker>().addTag(TAG))
 
@@ -130,9 +164,7 @@ object Indexing {
      * Both buttons share one unique work, so a tap on one while the other's request waits to start adds nothing: the button
      * of the other tab is only hidden once the scan runs, and two requests would run one after the other.
      */
-    private fun enqueue(context: Context, request: OneTimeWorkRequest.Builder) {
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, request.build())
-    }
+    private fun enqueue(context: Context, request: OneTimeWorkRequest.Builder) = WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, request.build())
 
     /**
      * Schedules "Scan now", or "Scan videos" for [kind], at the next [at] after [now], replacing the schedule of that kind there was.

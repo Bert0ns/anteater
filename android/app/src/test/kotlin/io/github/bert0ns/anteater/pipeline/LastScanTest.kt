@@ -176,7 +176,7 @@ class LastScanTest {
 
         scan.record(Stats(), finishedAt = 2)
 
-        assertEquals(ScanReport(finishedAt = 2, unreadable = 0, failures = emptyMap(), files = emptyList(), videosFound = 0), scan.report)
+        assertEquals(ScanReport(finishedAt = 2, unreadable = 0, failures = emptyMap(), files = emptyList(), videosFound = 0, audioFound = 0, filesFound = 0), scan.report)
     }
 
     @Test
@@ -187,7 +187,7 @@ class LastScanTest {
         assertThrows(IllegalStateException::class.java) { runBlocking { scan.run(now = { 2 }) { error("disk gone") } } }
         assertThrows(CancellationException::class.java) { runBlocking { scan.run(now = { 3 }) { throw CancellationException("stopped") } } }
 
-        assertEquals(ScanReport(finishedAt = 1, unreadable = 1, failures = emptyMap(), files = emptyList(), durationMs = 0, phaseMs = mapOf("walk" to 7L), videosFound = 0), scan.report)
+        assertEquals(ScanReport(finishedAt = 1, unreadable = 1, failures = emptyMap(), files = emptyList(), durationMs = 0, phaseMs = mapOf("walk" to 7L), videosFound = 0, audioFound = 0, filesFound = 0), scan.report)
         runBlocking { scan.run(now = { 4 }) { Stats() } }
         assertEquals(4, scan.report!!.finishedAt)
     }
@@ -223,5 +223,47 @@ class LastScanTest {
         val trashStats = Stats().apply { failures += Failure("", "trash", "error") }
         scan.record(trashStats, finishedAt = 5)
         assertTrue(scan.failed)
+    }
+
+    @Test
+    fun `a scan that did not reach its end leaves its kind unfinished until one does`() {
+        val scans = LastScan(preferences)
+
+        assertThrows(CancellationException::class.java) { runBlocking { scans.run { throw CancellationException() } } }
+
+        assertTrue(LastScan(preferences).unfinished(ScanKind.IMAGES))
+        assertFalse(LastScan(preferences).unfinished(ScanKind.VIDEOS))
+
+        runBlocking { scans.run { Stats() } }
+        assertFalse(scans.unfinished(ScanKind.IMAGES))
+    }
+
+    @Test
+    fun `a night pass stopped in its video steps leaves only the videos unfinished`() {
+        val scans = LastScan(preferences)
+
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                scans.run(videos = true) { imagesDone ->
+                    imagesDone(Stats())
+                    throw CancellationException()
+                }
+            }
+        }
+
+        assertFalse(scans.unfinished(ScanKind.IMAGES))
+        assertTrue(scans.unfinished(ScanKind.VIDEOS))
+    }
+
+    @Test
+    fun `a report keeps how many audio and files the walk found, and an older one does not know`() {
+        LastScan(preferences).record(Stats(audio = 3, files = 0), finishedAt = 1)
+
+        assertEquals(3, LastScan(preferences).report!!.audioFound)
+        assertEquals(0, LastScan(preferences).report!!.filesFound)
+
+        preferences.edit().putString("last_scan", """{"finished_at":1,"unreadable":0,"failures":{},"files":[]}""").commit()
+        assertNull(LastScan(preferences).report!!.audioFound)
+        assertNull(LastScan(preferences).report!!.filesFound)
     }
 }
