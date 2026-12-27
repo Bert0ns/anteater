@@ -41,6 +41,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -255,9 +256,10 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App(model: ReviewViewModel = viewModel()) {
-    val state by model.state.collectAsStateWithLifecycle()
+    val state = model.state.collectAsStateWithLifecycle()
+    val hapticsEnabled by remember(state) { derivedStateOf { state.value.hapticsEnabled } }
     val resolver = LocalContext.current.contentResolver
-    WithHaptics(state.hapticsEnabled) {
+    WithHaptics(hapticsEnabled) {
         // The heart of the full size view is off for a file MediaStore does not index (#524).
         val canFavorite = remember(resolver) { suspend { path: String -> isInGallery(resolver, path) } }
         // What the sheet of a file's details reads (#568).
@@ -366,7 +368,8 @@ private fun AppContent(model: ReviewViewModel) {
     LaunchedEffect(batches.map { it.id to (it.state is BatchState.Finished) }) { if (state.screen == Screen.Storage) model.reloadStorage() }
     // The open Fold shows the thresholds beside the list of Settings before an entry is picked.
     LaunchedEffect(openFold, state.screen) { if (openFold && state.screen == Screen.Settings) model.reloadThresholds() }
-    val storage by model.storagePage.state.collectAsStateWithLifecycle()
+    val storage = model.storagePage.state.collectAsStateWithLifecycle()
+    val selectionEmpty by remember(storage) { derivedStateOf { storage.value.selected.isEmpty() } }
     var wasOpenFold by remember { mutableStateOf(openFold) }
     LaunchedEffect(openFold, state.screen, state.loading, state.cleanTab, state.categories, state.videoCategories, state.audioCategories, state.fileCategories, state.videoScanRan) {
         if (openFold && state.screen == Screen.Home && !state.loading) {
@@ -421,7 +424,7 @@ private fun AppContent(model: ReviewViewModel) {
         model.dismissChangeFailed()
     }
     val favoriteAppeared = state.favoriteAppeared
-    val favoriteAppearedMessage = stringResource(if (state.screen == Screen.Storage && storage.tab == StorageTab.VIDEOS || (state.screen as? Screen.Category)?.mediaType == MediaType.VIDEO) R.string.favorite_appeared_videos_snackbar else R.string.favorite_appeared_snackbar)
+    val favoriteAppearedMessage = stringResource(if (favoriteAppeared && state.screen == Screen.Storage && storage.value.tab == StorageTab.VIDEOS || (state.screen as? Screen.Category)?.mediaType == MediaType.VIDEO) R.string.favorite_appeared_videos_snackbar else R.string.favorite_appeared_snackbar)
     LaunchedEffect(favoriteAppeared) {
         if (!favoriteAppeared) return@LaunchedEffect
         snackbar.showSnackbar(favoriteAppearedMessage, withDismissAction = true, duration = SnackbarDuration.Long)
@@ -687,7 +690,7 @@ private fun AppContent(model: ReviewViewModel) {
                                 Screen.Home -> Unit
                                 is Screen.Category -> categoryContent()
                                 Screen.Storage -> StorageScreen(
-                                    storage,
+                                    storage.value,
                                     storageActions,
                                     Modifier.fillMaxSize().ignoringTaps(settling),
                                     snackbar = snackbar,
@@ -766,7 +769,7 @@ private fun AppContent(model: ReviewViewModel) {
     // selection or an open day.
     val barShown = when (screen) {
         Screen.Home -> true
-        Screen.Storage -> storage.selected.isEmpty()
+        Screen.Storage -> selectionEmpty
         Screen.Trash -> state.trashDay == null
         is Screen.Category, Screen.Compare, Screen.Compressions, Screen.StorageMap, Screen.OrganizeDownloads, Screen.Settings,
         Screen.Thresholds, Screen.ExcludedFolders, Screen.HiddenFolders, Screen.DailyScan, Screen.ScanStatus, Screen.Retention,

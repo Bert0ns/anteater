@@ -438,6 +438,7 @@ class ReviewViewModel @JvmOverloads constructor(
     init {
         // The first read of the preferences can block, so it stays off the main thread.
         load {
+            storagePage.setOrder(withContext(Dispatchers.IO) { app.reviewOrder.audio })
             withContext(Dispatchers.IO) {
                 it.copy(
                     retentionDays = app.trashRetention.days,
@@ -689,11 +690,29 @@ class ReviewViewModel @JvmOverloads constructor(
     /** The tab Clean opens on from now on, and shows now. On the open Fold, selects its heaviest (or last) category. */
     fun selectCleanTab(tab: CleanTab, openFold: Boolean = false) {
         app.cleanTab.tab = tab
+        // A queued tap may land on a category, which must save its session before leaving.
+        val current = state.value
+        val ready = current.screen == Screen.Home && current.cleanLoaded
+        if (!openFold && ready && !changes.isLocked && (tab == CleanTab.PHOTOS || tab == CleanTab.VIDEOS)) {
+            queue { it.copy(cleanTab = tab, returnTo = emptyList()) }
+            return
+        }
         load { state ->
             val saved = state.savingCurrentCategory()
-            val updated = saved.copy(cleanTab = tab, returnTo = emptyList()).withFileSummary().withAudioSummary()
+            val selected = saved.copy(cleanTab = tab, returnTo = emptyList())
+            if (!openFold && saved.screen is Screen.Category) return@load selected.home()
+            val updated = if (saved.cleanLoaded && saved.screen == Screen.Home) {
+                if (!openFold) mutableState.value = selected
+                when (tab) {
+                    CleanTab.FILES -> selected.copy(fileSummary = review.fileSummary())
+                    CleanTab.AUDIO -> selected.copy(audioSummary = review.audioSummary())
+                    CleanTab.PHOTOS, CleanTab.VIDEOS -> selected
+                }
+            } else {
+                selected.withFileSummary().withAudioSummary()
+            }
             if (!openFold) {
-                if (saved.screen is Screen.Category) updated.home() else updated
+                updated
             } else {
                 if (tab == CleanTab.VIDEOS && !updated.videoScanRan) {
                     lastCleanScreen = Screen.Home
@@ -721,7 +740,7 @@ class ReviewViewModel @JvmOverloads constructor(
     fun openStorage() {
         if (!storageOpened) {
             storageOpened = true
-            storagePage.open(StorageTab.VIDEOS, app.reviewOrder.audio, WeekFields.of(app.resources.configuration.locales[0]).firstDayOfWeek)
+            storagePage.open(StorageTab.VIDEOS, storagePage.state.value.order, WeekFields.of(app.resources.configuration.locales[0]).firstDayOfWeek)
         }
         queue { it.savingCurrentCategory().copy(screen = Screen.Storage, returnTo = emptyList()) }
         reloadStorage()
@@ -797,13 +816,8 @@ class ReviewViewModel @JvmOverloads constructor(
             if (before.screen == Screen.Trash) return@load before
             // The open day, its tab and the selection are as the user left them.
             val opened = before.savingCurrentCategory().copy(screen = Screen.Trash, returnTo = emptyList())
-            mutableState.value = opened.copy(loading = true)
-            val trashed = try {
-                traceSuspend("Trash.list") { review.trashed() }
-            } catch (e: Exception) {
-                if (e !is CancellationException) mutableState.value = before.copy(loading = true)
-                throw e
-            }
+            mutableState.value = opened
+            val trashed = traceSuspend("Trash.list") { review.trashed() }
             opened.withTrashList(trashed)
         }
     }
@@ -901,16 +915,17 @@ class ReviewViewModel @JvmOverloads constructor(
         refreshSettingsFigures()
     }
 
-    private suspend fun ReviewState.withSettings(): ReviewState = copy(
-        excludedFolders = app.index.excludedFolders(),
-        embeddingCount = app.index.embeddingCount(),
-        spaceFreed = readSpaceFreed(),
-        shownHiddenFolders = withContext(Dispatchers.IO) { app.hiddenFolders.shown },
-        // The list says which sensitivity is in use.
-        thresholds = app.thresholds.values,
-        videoThresholds = app.thresholds.videoValues,
-        audioThresholds = app.thresholds.audioValues,
-    )
+    private suspend fun ReviewState.withSettings(): ReviewState = withContext(Dispatchers.IO) {
+        copy(
+            excludedFolders = app.index.excludedFolders(),
+            embeddingCount = app.index.embeddingCount(),
+            spaceFreed = app.spaceFreed.records(),
+            shownHiddenFolders = app.hiddenFolders.shown,
+            thresholds = app.thresholds.values,
+            videoThresholds = app.thresholds.videoValues,
+            audioThresholds = app.thresholds.audioValues,
+        )
+    }
 
     /** The figures that are slow to read, filled in once the page is up. */
     private fun refreshSettingsFigures() {
@@ -923,7 +938,7 @@ class ReviewViewModel @JvmOverloads constructor(
         hiddenFoldersJob?.cancel()
         hiddenFoldersJob = viewModelScope.launch {
             val summaries = withContext(Dispatchers.Default) { review.hiddenFolderSummaries() }
-            load { if (it.destination == Destination.Settings) it.copy(hiddenFolders = summaries) else it }
+            queue { if (it.destination == Destination.Settings) it.copy(hiddenFolders = summaries) else it }
         }
     }
 
@@ -946,7 +961,7 @@ class ReviewViewModel @JvmOverloads constructor(
         val coverage = withContext(Dispatchers.Default) { app.index.coverage() }
         val lastScan = withContext(Dispatchers.IO) { app.lastScan.report }
         val lastScanFailed = withContext(Dispatchers.IO) { app.lastScan.failed }
-        load { if (it.destination == Destination.Settings) it.copy(coverage = coverage, lastScan = lastScan, lastScanFailed = lastScanFailed) else it }
+        queue { if (it.destination == Destination.Settings) it.copy(coverage = coverage, lastScan = lastScan, lastScanFailed = lastScanFailed) else it }
     }
 
     /**
@@ -955,8 +970,8 @@ class ReviewViewModel @JvmOverloads constructor(
      */
     private fun refreshStorage(after: Job? = null) = viewModelScope.launch {
         after?.join()
-        val storage = measureStorage(app, review)
-        load { if (it.destination == Destination.Settings) it.copy(storage = storage) else it }
+        val storage = withContext(Dispatchers.Default) { measureStorage(app, review) }
+        queue { if (it.destination == Destination.Settings) it.copy(storage = storage) else it }
     }
 
     /** Hides the folder of a category's image or of a file of Storage, subfolders included, and shows the page again without it. */
@@ -1295,7 +1310,13 @@ class ReviewViewModel @JvmOverloads constructor(
         when (destination) {
             Destination.Clean -> {
                 storageRead?.cancel()
-                load { if (it.destination == destination) it else it.showingClean().copy(returnTo = emptyList()) }
+                load { before ->
+                    if (before.destination == destination) return@load before
+                    if (lastCleanScreen is Screen.Category || !before.cleanLoaded) return@load before.showingClean().copy(returnTo = emptyList())
+                    val home = before.homeScreen(keepUndo = true).copy(returnTo = emptyList())
+                    mutableState.value = home
+                    home.readHome()
+                }
             }
             Destination.Storage -> openStorage()
             Destination.Trash -> openTrash()
@@ -1415,10 +1436,13 @@ class ReviewViewModel @JvmOverloads constructor(
      * The home read again, with what [refresh] reads: a scan reloads the home only while it shows (HomeReloads), so one that
      * moved on or ended while another screen showed has left the empty index and the last scan to read here.
      */
-    private suspend fun ReviewState.home(keepUndo: Boolean = false): ReviewState {
+    private suspend fun ReviewState.home(keepUndo: Boolean = false): ReviewState = homeScreen(keepUndo).readHome()
+
+    private fun ReviewState.homeScreen(keepUndo: Boolean): ReviewState = copy(screen = Screen.Home, page = emptyList(), marked = emptySet(), onPhone = emptySet(), visit = emptyList(), end = null, holdEnd = false, lastDecision = lastDecision.takeIf { keepUndo }, lastExclusion = lastExclusion.takeIf { keepUndo }, skipped = emptySet())
+
+    private suspend fun ReviewState.readHome(): ReviewState {
         val lastScan = withContext(Dispatchers.IO) { app.lastScan.report }
-        return copy(screen = Screen.Home, page = emptyList(), marked = emptySet(), onPhone = emptySet(), visit = emptyList(), end = null, holdEnd = false, lastDecision = lastDecision.takeIf { keepUndo }, lastExclusion = lastExclusion.takeIf { keepUndo }, skipped = emptySet(), indexEmpty = photosUnscanned(lastScan), lastScan = lastScan)
-            .withCleanData()
+        return copy(indexEmpty = photosUnscanned(lastScan), lastScan = lastScan).withCleanData()
     }
 
     /**
@@ -1912,7 +1936,8 @@ class ReviewViewModel @JvmOverloads constructor(
     private fun load(change: suspend (ReviewState) -> ReviewState) = viewModelScope.launch {
         changes.withLock {
             changeCount++
-            mutableState.update { it.copy(loading = true) }
+            val before = mutableState.value
+            mutableState.value = before.copy(loading = true)
             try {
                 val changed = change(mutableState.value)
                 // The change is made: a read of the end page that fails must not put the old screen back.
@@ -1931,7 +1956,7 @@ class ReviewViewModel @JvmOverloads constructor(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Change failed", e)
-                mutableState.update { it.copy(loading = false, changeFailed = true) }
+                mutableState.value = before.copy(loading = false, changeFailed = true)
             }
         }
     }

@@ -233,12 +233,17 @@ fun TrashScreen(
     val currentTabItems = remember(activeDayForDetail, effectiveTab) {
         activeDayForDetail.itemsFor(effectiveTab)
     }
-    val audioPaths = remember(currentTabItems) {
-        currentTabItems.filter { it.original.mediaType == MediaType.AUDIO }.map { it.file.path }
+    val playsAudio = effectiveTab == TrashDayTab.ALL || effectiveTab == TrashDayTab.AUDIO
+    val audioPaths = remember(activeDayForDetail, playsAudio) {
+        if (playsAudio) activeDayForDetail.itemsFor(TrashDayTab.AUDIO).map { it.file.path } else emptyList()
     }
     LaunchedEffect(audioPaths) { audio.setQueue(audioPaths) }
 
-    val latestTrashed by rememberUpdatedState(trashed)
+    val selectedTargets by rememberUpdatedState(
+        remember(trashed, selected) {
+            if (selected.isEmpty()) emptyList() else trashed.filter { it.file.path in selected }
+        },
+    )
     val latestSelected by rememberUpdatedState(selected)
     val latestToday by rememberUpdatedState(resolvedToday)
     val latestLocale by rememberUpdatedState(locale)
@@ -254,7 +259,6 @@ fun TrashScreen(
     val dayDetail = remember {
         movableContentOf<TrashDay, TrashDayTab, Boolean> { day, tab, isFold ->
             val tabItems = day.itemsFor(tab)
-            val selectedTargets = latestTrashed.filter { it.file.path in latestSelected }
             TrashDayDetail(
                 day = day,
                 today = latestToday,
@@ -300,7 +304,7 @@ fun TrashScreen(
     }
 
     if (openFold) {
-        val totalSize = Formatter.formatShortFileSize(context, trashed.sumOf { it.original.size })
+        val totalSize = Formatter.formatShortFileSize(context, resolvedDays.sumOf { it.totalBytes })
         val palette = LocalPalette.current
         FoldSplit(
             folded = panelFolded,
@@ -428,7 +432,7 @@ fun TrashScreen(
     } else {
         TrashOverview(
             days = resolvedDays,
-            totalBytes = trashed.sumOf { it.original.size },
+            totalBytes = resolvedDays.sumOf { it.totalBytes },
             expiry = resolvedExpiry,
             today = resolvedToday,
             locale = locale,
@@ -939,18 +943,8 @@ private fun TrashDayDetail(
                 else -> tabItems
             }
         }
-        val audioItems = remember(tabItems, activeTab) {
-            when (activeTab) {
-                TrashDayTab.AUDIO, TrashDayTab.ALL -> tabItems.filter { it.original.mediaType == MediaType.AUDIO }
-                else -> emptyList()
-            }
-        }
-        val fileItems = remember(tabItems, activeTab) {
-            when (activeTab) {
-                TrashDayTab.FILES, TrashDayTab.ALL -> tabItems.filter { it.original.mediaType == MediaType.FILE }
-                else -> emptyList()
-            }
-        }
+        val audioItems = if (activeTab == TrashDayTab.AUDIO || activeTab == TrashDayTab.ALL) day.itemsFor(TrashDayTab.AUDIO) else emptyList()
+        val fileItems = if (activeTab == TrashDayTab.FILES || activeTab == TrashDayTab.ALL) day.itemsFor(TrashDayTab.FILES) else emptyList()
 
         LazyVerticalGrid(
             columns = adaptiveGridCells(),
