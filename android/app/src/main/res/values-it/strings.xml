@@ -1456,4 +1456,9 @@
     <string name="viewer_next_group">Gruppo successivo</string>
     <string name="viewer_video_error">Anteater non riesce ad aprire questo video. Può essere danneggiato, o in un formato che il telefono non supporta.</string>
     <string name="viewer_photo_error">Anteater non riesce ad aprire questa foto. Può essere danneggiata, o in un formato che il telefono non supporta.</string>
+    <plurals name="grid_columns_action">
+        <item quantity="one">%1$d colonna per riga, passa a %2$d</item>
+        <item quantity="other">%1$d colonne per riga, passa a %2$d</item>
+        <item quantity="many">%1$d colonne per riga, passa a %2$d</item>
+    </plurals>
 </resources>

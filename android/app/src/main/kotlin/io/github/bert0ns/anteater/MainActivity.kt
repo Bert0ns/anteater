@@ -95,6 +95,7 @@ import io.github.bert0ns.anteater.ui.FoldScaffold
 import io.github.bert0ns.anteater.ui.Folder
 import io.github.bert0ns.anteater.ui.FreeNowDialog
 import io.github.bert0ns.anteater.ui.FreeNowVisuals
+import io.github.bert0ns.anteater.ui.GridColumnsState
 import io.github.bert0ns.anteater.ui.Haptic
 import io.github.bert0ns.anteater.ui.HapticsPage
 import io.github.bert0ns.anteater.ui.HiddenFoldersPage
@@ -103,6 +104,7 @@ import io.github.bert0ns.anteater.ui.LanguagePage
 import io.github.bert0ns.anteater.ui.LicensesScreen
 import io.github.bert0ns.anteater.ui.LocalCanFavorite
 import io.github.bert0ns.anteater.ui.LocalFileDetails
+import io.github.bert0ns.anteater.ui.LocalGridColumns
 import io.github.bert0ns.anteater.ui.LocalShareThenTrash
 import io.github.bert0ns.anteater.ui.OrganizeDownloadsScreen
 import io.github.bert0ns.anteater.ui.PAGE_SETTLE_MILLIS
@@ -259,8 +261,21 @@ fun App(model: ReviewViewModel = viewModel()) {
         val canFavorite = remember(resolver) { suspend { path: String -> isInGallery(resolver, path) } }
         // What the sheet of a file's details reads (#568).
         val context = LocalContext.current.applicationContext
-        val details = remember(context, resolver) { suspend { file: String, original: String -> readFileDetails(file, original, (context as AnteaterApp).index, resolver) } }
-        CompositionLocalProvider(LocalCanFavorite provides canFavorite, LocalFileDetails provides details, LocalShareThenTrash provides model.shareThenTrash) {
+        val app = context as AnteaterApp
+        val details = remember(context, resolver) { suspend { file: String, original: String -> readFileDetails(file, original, app.index, resolver) } }
+        val gridColumns = remember(app.gridColumns) {
+            GridColumnsState(
+                phoneInitial = app.gridColumns.columns(openFold = false),
+                openFoldInitial = app.gridColumns.columns(openFold = true),
+                onPersist = { openFold, count -> app.gridColumns.setColumns(openFold, count) },
+            )
+        }
+        CompositionLocalProvider(
+            LocalCanFavorite provides canFavorite,
+            LocalFileDetails provides details,
+            LocalShareThenTrash provides model.shareThenTrash,
+            LocalGridColumns provides gridColumns,
+        ) {
             AppContent(model = model)
         }
     }

@@ -1308,4 +1308,8 @@
     <string name="viewer_next_group">Next group</string>
     <string name="viewer_video_error">Anteater cannot open this video. It may be damaged or in a format your phone does not support.</string>
     <string name="viewer_photo_error">Anteater cannot open this photo. It may be damaged or in a format your phone does not support.</string>
+    <plurals name="grid_columns_action">
+        <item quantity="one">%1$d column per row, switch to %2$d</item>
+        <item quantity="other">%1$d columns per row, switch to %2$d</item>
+    </plurals>
 </resources>
