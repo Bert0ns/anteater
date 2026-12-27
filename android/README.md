@@ -260,7 +260,7 @@ scripts/generate_profile.sh
 
 `ADB` overrides the adb command, and under WSL with the Windows adb the script runs from a folder Windows can reach, as `measure.sh` does. Check the new profile before committing it: it lists class and method names only.
 
-`:baselineprofile` holds the generator, `HomeAndCategoriesGenerator`, an instrumented test that starts the app, waits for the home, opens a plain and a grouped category and scrolls them. It never taps anything else. It runs against the plugin's `nonMinifiedRelease` build, which differs from a build for users in three ways, so it can run on a phone that has the real app with a real library:
+`:baselineprofile` holds the generator, `HomeAndCategoriesGenerator`, an instrumented test that starts the app, opens a plain and a grouped category and scrolls them, then visits Storage (scrolling Photos), Trash and Settings. It never taps anything else. It runs against the plugin's `nonMinifiedRelease` build, which differs from a build for users in three ways, so it can run on a phone that has the real app with a real library:
 
 - Its application id is `io.github.bert0ns.anteater.profile`, so it installs beside the real app and the script uninstalls it at the end.
 - Its manifest drops `MANAGE_EXTERNAL_STORAGE`, so it can't reach a real image or the real trash, and a scan stops at once. The script refuses a build that asks for it.
