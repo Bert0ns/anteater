@@ -7,14 +7,24 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +37,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -109,18 +120,20 @@ internal fun VideoTile(item: VideoItem, selected: Boolean, motion: TileMotion, o
  * that off (§8). Without [onFavorite] the heart only shows a favourite.
  */
 @Composable
-internal fun VideosFullSize(videos: List<VideoItem>, start: VideoItem, selected: Set<String>, onToggle: (String) -> Unit, onFavorite: ((MediaRef, Boolean) -> Unit)?, loops: LoopPlayers, onClose: () -> Unit) {
+internal fun VideosFullSize(videos: List<VideoItem>, start: VideoItem, selected: Set<String>, onToggle: (String) -> Unit, onFavorite: ((MediaRef, Boolean) -> Unit)?, loops: LoopPlayers, onClose: () -> Unit, onExclude: (MediaRef) -> Unit) {
     val haptics = LocalHapticFeedback.current
     val playback = rememberVideoPlayback(loops = loops)
     // A video that leaves the list while it plays leaves the pager's page where it was, so no swipe stops it.
     val paths = videos.map { it.video.path }
     LaunchedEffect(paths) { if (playback.loaded != null && playback.loaded !in paths) playback.stop() }
     val image: @Composable (Int) -> Unit = { page ->
-        videos.getOrNull(page)?.let { VideoPage(File(it.video.path), "Videos.fullSize", playback, it.unreadable, onClose) }
+        videos.getOrNull(page)?.let {
+            if (it.unreadable) UnreadableMedia(it.video.path, video = true, onClose = onClose) else VideoPage(File(it.video.path), "Videos.fullSize", playback, false, onClose)
+        }
     }
-    FullSizeViewer(videos.map { it.video.path }, start.video.path, onClose, image, onPage = { if (playback.loaded != paths.getOrNull(it)) playback.stop() }) { page ->
+    FullSizeViewer(videos.map { it.video.path }, start.video.path, onClose, image, onPage = { if (playback.loaded != paths.getOrNull(it)) playback.stop() }, customHeader = { videos.getOrNull(it)?.unreadable == true }) { page ->
         val item = videos.getOrNull(page) ?: return@FullSizeViewer // the list emptied under the dialog; the screen closes it next
-        FullSizeToggle(item.video.path in selected, stringResource(R.string.video_tile_selected), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { onToggle(item.video.path) }
+
         // A selected video is one the user means to trash, and a favourite and a trash contradict each other, as in the review.
         val heart: @Composable () -> Unit = if (onFavorite == null) {
             { if (item.isFavorite) FavoriteHeart() }
@@ -132,10 +145,30 @@ internal fun VideosFullSize(videos: List<VideoItem>, start: VideoItem, selected:
                 }
             }
         }
+        if (item.unreadable) {
+            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).testTag("unreadableTopBar"), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClose) { Icon(Icons.Default.Close, stringResource(R.string.close), tint = Color.White) }
+                Text(stringResource(R.string.storage_kind_video), Modifier.weight(1f), color = Color.White)
+                heart()
+                ViewerMenu(item.video, false, onExclude)
+            }
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(16.dp).testTag("unreadableBottomBar")) {
+                Text(File(item.video.path).name, color = Color.White)
+                val folder = File(item.video.path).parentFile?.name.orEmpty()
+                val size = Formatter.formatShortFileSize(LocalContext.current, item.video.size)
+                Text(if (folder.isEmpty()) size else "$folder · $size", color = LocalPalette.current.muted)
+                Button({ onToggle(item.video.path) }, Modifier.fillMaxWidth()) {
+                    Text(stringResource(if (item.video.path in selected) R.string.action_deselect else R.string.action_select))
+                }
+            }
+            return@FullSizeViewer
+        }
+        FullSizeToggle(item.video.path in selected, stringResource(R.string.video_tile_selected), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary) { onToggle(item.video.path) }
         FullSizeBar(item.video.path, item.isFavorite, heart = heart, playback = playback) {
             val file = File(item.video.path)
             val length = item.durationMs ?: if (item.unreadable) null else rememberLengthMillis(file, "${item.video.path}|${item.video.size}|${item.video.mtimeNs}")
-            VideoControls(playback, file, "Videos.fullSize", length, item.unreadable)
+            if (playback.failed == file.path) OpenWithButton(file.path)
+            VideoControls(playback, file, "Videos.fullSize", length, false)
             Text(videoDetails(item.video.size, item.lengthText()), color = Color.White, style = MaterialTheme.typography.bodyMedium)
         }
     }

@@ -894,7 +894,10 @@ private fun FullSize(shown: List<StorageItem>, start: StorageItem, state: Storag
     when (state.tab) {
         StorageTab.VIDEOS -> {
             val videos = shown.map { VideoItem(it.file, it.durationMs, it.unreadable, it.favorite, it.pixels) }
-            VideosFullSize(videos, videos.first { it.video.path == start.file.path }, selected, toggle, actions.onFavorite, loops, onClose)
+            VideosFullSize(videos, videos.first { it.video.path == start.file.path }, selected, toggle, actions.onFavorite, loops, onClose) {
+                onClose()
+                actions.onExcludeFolder(it)
+            }
         }
         StorageTab.PHOTOS -> FullSizeViewer(shown.map { it.file.path }, start.file.path, onClose) { page ->
             val item = shown.getOrNull(page) ?: return@FullSizeViewer

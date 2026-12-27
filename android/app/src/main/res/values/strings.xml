@@ -1296,4 +1296,14 @@
         <item quantity="one">%d hidden</item>
         <item quantity="other">%d hidden</item>
     </plurals>
+    <string name="viewer_trash">Trash</string>
+    <string name="viewer_confirm">The mark applies when you confirm the page.</string>
+    <string name="viewer_position">%1$d of %2$d</string>
+    <string name="viewer_show_best">Show the best</string>
+    <string name="viewer_showing_best">You are seeing the best</string>
+    <string name="viewer_group">Group of %1$d</string>
+    <string name="viewer_zoom">Both photos share the same zoom</string>
+    <string name="viewer_next_group">Next group</string>
+    <string name="viewer_video_error">Anteater cannot open this video. It may be damaged or in a format your phone does not support.</string>
+    <string name="viewer_photo_error">Anteater cannot open this photo. It may be damaged or in a format your phone does not support.</string>
 </resources>

@@ -38,6 +38,9 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -187,6 +190,36 @@ class VideosScreenTest {
         compose.waitForIdle()
 
         compose.onNodeWithTag("fullSize").assertDoesNotExist()
+    }
+
+    @Test
+    fun `unreadable video bars only pad their own vertical edge and handle files without a parent folder`() {
+        val bareVideo = VideoItem(MediaRef("broken.mp4", 700_000_000, 1L, MediaType.VIDEO), durationMs = null, unreadable = true, isFavorite = false)
+        show(listOf(bareVideo))
+        openFullSize("broken.mp4")
+        compose.waitForIdle()
+
+        compose.onAllNodesWithText("null", substring = true).assertCountEquals(0)
+
+        val decor = ShadowDialog.getLatestDialog()!!.window!!.decorView
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, 100, 0, 120))
+            .build()
+        fun dispatchAll(view: View) {
+            ViewCompat.dispatchApplyWindowInsets(view, insets)
+            if (view is ViewGroup) view.children.forEach(::dispatchAll)
+        }
+        compose.runOnUiThread { dispatchAll(decor) }
+        compose.waitForIdle()
+
+        val topBar = compose.onNodeWithTag("unreadableTopBar").fetchSemanticsNode().boundsInRoot
+        val close = compose.onNodeWithContentDescription("Close").fetchSemanticsNode().boundsInRoot
+        assertTrue("top inset must reach top bar: close=$close", close.top >= 100f)
+        assertTrue("top bar should not take bottom inset: topBar=$topBar close=$close", topBar.bottom - close.bottom < 20f)
+
+        val bottomBar = compose.onNodeWithTag("unreadableBottomBar").fetchSemanticsNode().boundsInRoot
+        val fileName = compose.onNodeWithText("broken.mp4").fetchSemanticsNode().boundsInRoot
+        assertTrue("bottom bar should not take top inset: bottomBar=$bottomBar fileName=$fileName", fileName.top - bottomBar.top < 40f)
     }
 
     /** The surface the video draws on, which lives in the full size dialog's window. */
@@ -481,6 +514,7 @@ class VideosScreenTest {
 
         compose.onNodeWithText("This video can't be played.").assertExists()
         compose.onNodeWithTag("fullSize").assertExists()
+        compose.onNodeWithText("Open with").assertExists()
         compose.onAllNodesWithContentDescription("Play video").onFirst().assertExists() // it can be tried again
     }
 
@@ -491,6 +525,9 @@ class VideosScreenTest {
         openFullSize("broken.mp4")
 
         compose.onNodeWithTag("fullSize").assertExists()
+        compose.onNodeWithText("Open with").assertExists()
+        compose.onNodeWithText("Select").performClick()
+        compose.onNodeWithText("Deselect").assertExists()
         compose.onAllNodesWithText("Can't be read").assertCountEquals(2) // the tile's and the page's
         compose.onAllNodesWithContentDescription("Play video").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("Go to", substring = true).assertCountEquals(0)
