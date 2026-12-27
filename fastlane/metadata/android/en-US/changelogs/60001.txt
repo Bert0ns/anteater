@@ -1,0 +1,4 @@
+- Faster switching between Clean, Storage, Trash, and Settings, skipping redundant Storage reloads when nothing changed.
+- Smoother media grid scrolling with indexed tile cache keys, background tile disk writes, and fewer recompositions.
+- Faster folder rule matching, trash listing, and smoother Fold panel animations.
+- Updated Baseline Profile covering all 6.0 screens.

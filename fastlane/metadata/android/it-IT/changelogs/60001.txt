@@ -1,0 +1,4 @@
+- Cambio scheda più veloce tra Pulisci, Spazio, Cestino e Opzioni, evitando ricaricamenti inutili di Spazio quando nulla è cambiato.
+- Scorrimento più fluido delle griglie con chiavi cache dall'indice, salvataggio tile in background e meno ricomposizioni.
+- Regole cartelle e caricamento del Cestino più veloci e animazioni più fluide del pannello su Fold aperto.
+- Baseline Profile aggiornato con tutte le schermate della 6.0.
