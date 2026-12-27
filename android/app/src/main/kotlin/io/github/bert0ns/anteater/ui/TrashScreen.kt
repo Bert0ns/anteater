@@ -877,7 +877,8 @@ private fun TrashDayDetail(
                 },
                 actions = {
                     val gridColumns = LocalGridColumns.current
-                    val displayColumns = gridColumns.columns(openFold) ?: defaultGridColumns(openFold)
+                    val effectiveColumns = gridColumns.columns(openFold) ?: adaptiveGridColumnCount()
+                    val displayColumns = effectiveColumns.coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
                     val hasMediaGrid = activeTab != TrashDayTab.AUDIO && activeTab != TrashDayTab.FILES && tabItems.any { it.original.mediaType in PHOTOS_AND_VIDEOS }
                     if (hasMediaGrid) GridColumnsButton(displayColumns) { gridColumns.cycle(openFold, fallback = displayColumns) }
                     overflowMenu()
@@ -901,7 +902,8 @@ private fun TrashDayDetail(
                 },
                 actions = {
                     val gridColumns = LocalGridColumns.current
-                    val displayColumns = gridColumns.columns(openFold) ?: defaultGridColumns(openFold)
+                    val effectiveColumns = gridColumns.columns(openFold) ?: adaptiveGridColumnCount()
+                    val displayColumns = effectiveColumns.coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
                     val hasMediaGrid = activeTab != TrashDayTab.AUDIO && activeTab != TrashDayTab.FILES && tabItems.any { it.original.mediaType in PHOTOS_AND_VIDEOS }
                     if (hasMediaGrid) GridColumnsButton(displayColumns) { gridColumns.cycle(openFold, fallback = displayColumns) }
                     overflowMenu()
@@ -965,9 +967,9 @@ private fun TrashDayDetail(
             }
         }
 
-        val selectedColumns = LocalGridColumns.current.columns(openFold)
+        val effectiveColumns = LocalGridColumns.current.columns(openFold) ?: adaptiveGridColumnCount()
         LazyVerticalGrid(
-            columns = if (selectedColumns != null) GridCells.Fixed(selectedColumns) else adaptiveGridCells(),
+            columns = GridCells.Fixed(effectiveColumns),
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("trashGrid"),
             state = gridState,
             contentPadding = PaddingValues(horizontal = Spacing.margin, vertical = 12.dp),

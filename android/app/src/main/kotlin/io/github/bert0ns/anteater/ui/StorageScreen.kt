@@ -163,11 +163,8 @@ fun StorageScreen(
     val short = !openFold && windowHeight < SHORT_WINDOW_DP.dp
     val tab = state.tab
     val media = tab == StorageTab.PHOTOS || tab == StorageTab.VIDEOS
-    val displayColumns = selectedColumns ?: when {
-        openFold -> 4
-        tab == StorageTab.PHOTOS -> 3
-        else -> 2
-    }
+    val effectiveMediaColumns = selectedColumns ?: adaptiveGridColumnCount(minTile = 176.dp, minColumns = if (tab == StorageTab.PHOTOS) 3 else 2)
+    val displayColumns = effectiveMediaColumns.coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
     val selecting = state.selected.isNotEmpty()
     val shown = state.shown
     val dated = tab == StorageTab.AUDIO && state.order != ReviewOrder.SIZE
@@ -254,11 +251,7 @@ fun StorageScreen(
         }
         val loops = remember { LoopPlayers() }
         val motion = rememberTileMotion(grid, movers, fullSize != null, canPlay, loops)
-        val cells = when {
-            media && selectedColumns != null -> GridCells.Fixed(selectedColumns)
-            media -> adaptiveGridCells(minTile = 176.dp, minColumns = if (tab == StorageTab.PHOTOS) 3 else 2)
-            else -> GridCells.Fixed(if (openFold) 2 else 1)
-        }
+        val cells = if (media) GridCells.Fixed(effectiveMediaColumns) else GridCells.Fixed(if (openFold) 2 else 1)
         LazyVerticalGrid(
             cells,
             Modifier.weight(1f),
