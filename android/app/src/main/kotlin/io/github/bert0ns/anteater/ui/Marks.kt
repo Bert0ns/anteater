@@ -87,6 +87,9 @@ fun PhotoLabel(text: String, modifier: Modifier = Modifier) = Text(
     modifier.clip(MaterialTheme.shapes.small).background(PhotoLabelColor).padding(horizontal = 7.dp, vertical = 3.dp),
     color = Color.White,
     style = MaterialTheme.typography.labelMedium,
+    maxLines = 1,
+    softWrap = false,
+    overflow = TextOverflow.Ellipsis,
 )
 
 /**

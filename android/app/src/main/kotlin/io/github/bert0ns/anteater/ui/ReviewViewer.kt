@@ -66,8 +66,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CollectionInfo
+import androidx.compose.ui.semantics.CollectionItemInfo
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,8 +91,12 @@ import java.io.File
 @Composable
 private fun MarkChoice(marked: Boolean, enabled: Boolean = true, onToggle: () -> Unit) {
     val colors = LocalPalette.current
-    Row(Modifier.fillMaxWidth().alpha(if (enabled) 1f else .4f).selectableGroup().background(colors.raised, CircleShape).padding(4.dp)) {
-        for (trash in listOf(false, true)) {
+    Row(
+        Modifier.fillMaxWidth().alpha(if (enabled) 1f else .4f).selectableGroup()
+            .semantics { collectionInfo = CollectionInfo(rowCount = 1, columnCount = 2) }
+            .background(colors.raised, CircleShape).padding(4.dp),
+    ) {
+        for ((index, trash) in listOf(false, true).withIndex()) {
             val selected = marked == trash
             val fill = if (!selected) {
                 Color.Transparent
@@ -98,6 +108,7 @@ private fun MarkChoice(marked: Boolean, enabled: Boolean = true, onToggle: () ->
             Row(
                 Modifier.weight(1f).clip(CircleShape).background(fill)
                     .selectable(selected, enabled, Role.RadioButton) { if (!selected) onToggle() }
+                    .semantics { collectionItemInfo = CollectionItemInfo(rowIndex = 0, rowSpan = 1, columnIndex = index, columnSpan = 1) }
                     .heightIn(min = 48.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
@@ -221,7 +232,9 @@ internal fun ReviewViewer(
                                     stringResource(if (preview) R.string.viewer_showing_best else R.string.viewer_show_best),
                                     Modifier.align(Alignment.BottomCenter).padding(10.dp).clip(CircleShape)
                                         .background(if (preview) LightPalette.keepc else LocalPalette.current.popup.copy(alpha = .92f))
-                                        .toggleable(preview, role = Role.Switch) { showingBest = it }.padding(horizontal = 20.dp, vertical = 14.dp),
+                                        .toggleable(preview, role = Role.Switch) { showingBest = it }
+                                        .semantics { liveRegion = LiveRegionMode.Polite }
+                                        .padding(horizontal = 20.dp, vertical = 14.dp),
                                     color = if (preview) LightPalette.onkeepc else Color.White,
                                     style = MaterialTheme.typography.labelLarge,
                                 )

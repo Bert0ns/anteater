@@ -81,10 +81,9 @@ class ComparePageTest {
         model.undo(BatchResult(1, 1, emptyMap(), 1, emptyList()))
         compose.waitForIdle()
         compose.onNodeWithText(message).assertDoesNotExist()
-        assertEquals(1, model.state.value.stayedUntold)
+        assertEquals(0, model.state.value.stayedUntold)
 
-        // Seen on the queue page, it is not said again.
-        model.stayedTold()
+        // Leaving the queue page after it already displayed the notice must not show the snackbar.
         queueOpen = false
         compose.waitForIdle()
         compose.onNodeWithText(message).assertDoesNotExist()

@@ -65,7 +65,10 @@ done
 forks="${ANTEATER_TEST_FORKS:-}"
 if [[ -z "$forks" ]]; then
     forks=2
-    if [[ " $*" == *" -PuiGallery"* && "$*" == *UiGallery* ]] && awk '/^MemAvailable/ { exit !($2 >= 14 * 1024 * 1024) }' /proc/meminfo; then forks=4; fi
+    if [[ (" $*" == *" -PuiGallery"* || " $*" == *" -P uiGallery"*) && "$*" == *UiGallery* ]] &&
+        awk '/^MemAvailable/ { found=1; ok=($2 >= 14 * 1024 * 1024) } END { exit !(found && ok) }' /proc/meminfo 2>/dev/null; then
+        forks=4
+    fi
 fi
 
 cd "$android_dir"

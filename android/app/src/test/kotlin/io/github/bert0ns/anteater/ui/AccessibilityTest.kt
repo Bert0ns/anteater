@@ -491,4 +491,45 @@ class AccessibilityTest {
         compose.onNode(hasText("Compress 1 photo") and hasClickAction()).assertIsDisplayed().performClick()
         assertEquals(1, confirmed)
     }
+
+    @Test
+    fun `type tabs expose collection info for TalkBack`() {
+        val tabs = listOf(
+            SizeTab("Photos", "2.8 GB"),
+            SizeTab("Videos", "61 GB"),
+            SizeTab("Audio", "30 MB"),
+            SizeTab("Files", "212 MB"),
+        )
+        compose.setContent { AnteaterTheme { SizeTabs(tabs, 1, {}) } }
+
+        val nodes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionItemInfo)).fetchSemanticsNodes()
+        assertEquals(4, nodes.size)
+        assertEquals(listOf(0, 1, 2, 3), nodes.map { it.config[SemanticsProperties.CollectionItemInfo].columnIndex })
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w750dp-h840dp-night")
+    fun `the open Fold bottom bar keeps all destinations and actions inside the screen at twice the font size`() {
+        RuntimeEnvironment.setQualifiers("+it")
+        RuntimeEnvironment.setFontScale(2f)
+        val destinations = Destination.entries.mapIndexed { index, destination ->
+            FoldDestination(destination.name, destination.icon, index == 0) {}
+        }
+        val actions = listOf(
+            PageAction("Cestina 45, tieni 3") {},
+            PageAction("Salta", ActionStyle.OTHER) {},
+        )
+        compose.setContent {
+            AnteaterTheme {
+                FoldBottomBar(destinations, actions)
+            }
+        }
+
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for (text in listOf("Cestina 45, tieni 3", "Salta")) {
+            val bounds = compose.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$text inside screen: $bounds", bounds.right <= screen.right)
+        }
+        assertTouchTargets("open Fold bottom bar at 2x")
+    }
 }

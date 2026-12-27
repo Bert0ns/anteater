@@ -782,7 +782,7 @@ private fun StorageTile(item: StorageItem, selected: Boolean, motion: TileMotion
         }
         // The description says all of this, so the labels stay out of the screen reader's way.
         FlowRow(
-            Modifier.align(Alignment.TopStart).padding(start = MarkInset, top = MarkInset, end = if (selected) 40.dp else MarkInset).clearAndSetSemantics {},
+            Modifier.align(Alignment.TopStart).padding(start = MarkInset, top = MarkInset, end = if (selected) 36.dp else MarkInset).clearAndSetSemantics {},
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -794,11 +794,14 @@ private fun StorageTile(item: StorageItem, selected: Boolean, motion: TileMotion
         if (selected) SelectedCheck(Modifier.align(Alignment.TopEnd).padding(MarkInset))
         Text(
             size,
-            Modifier.align(Alignment.BottomStart).padding(MarkInset).clip(MaterialTheme.shapes.small).background(PhotoLabelColor)
+            Modifier.align(Alignment.BottomStart).padding(start = MarkInset, bottom = MarkInset, end = 40.dp).clip(MaterialTheme.shapes.small).background(PhotoLabelColor)
                 .padding(horizontal = 8.dp, vertical = 4.dp).clearAndSetSemantics {},
             color = Color.White,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
         ExpandMark(onOpen, Modifier.align(Alignment.BottomEnd))
     }
