@@ -85,7 +85,12 @@ class VideosScreenTest {
     private fun show(items: List<VideoItem>, owner: LifecycleOwner? = null, canPlay: Boolean = true): StorageHarness {
         page = StorageHarness(items.map { it.stored() }, StorageTab.VIDEOS)
         compose.setContent {
-            val locals = listOfNotNull(LocalPlayerFactory provides players.factory, LocalClips provides { previews }, owner?.let { LocalLifecycleOwner provides it })
+            val locals = listOfNotNull(
+                LocalPlayerFactory provides players.factory,
+                LocalClips provides { previews },
+                LocalPreviewSettleMs provides 0L,
+                owner?.let { LocalLifecycleOwner provides it },
+            )
             CompositionLocalProvider(*locals.toTypedArray()) { page.Page(canPlay = canPlay) }
         }
         return page

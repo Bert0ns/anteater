@@ -1868,69 +1868,69 @@ class ReviewViewModel @JvmOverloads constructor(
         storageRead?.cancel()
         trashRead?.cancel()
         load { state ->
-        if (state.lastDecision != decision) return@load state
-        val stayed = review.undo(decision)
-        val elsewhere = elsewhere(decision.items, stayed)
-        // What stayed in the trash is still for the category's Undo, and nothing else of this one.
-        val remainder = decision.copy(trashed = stayed, kept = emptyList(), items = decision.items.filter { it.original in stayed })
-        val visit = if (decision in state.visit) state.visit - decision + listOfNotNull(remainder.takeIf { stayed.isNotEmpty() }) else state.visit
-        // Also update whichever saved category session owns [decision], even if Undo was tapped from another screen.
-        val updatedSessions = state.categorySessions.mapValues { (_, session) ->
-            if (decision in session.visit || session.lastDecision == decision) {
-                val nextVisit = if (decision in session.visit) {
-                    session.visit - decision + listOfNotNull(remainder.takeIf { stayed.isNotEmpty() })
+            if (state.lastDecision != decision) return@load state
+            val stayed = review.undo(decision)
+            val elsewhere = elsewhere(decision.items, stayed)
+            // What stayed in the trash is still for the category's Undo, and nothing else of this one.
+            val remainder = decision.copy(trashed = stayed, kept = emptyList(), items = decision.items.filter { it.original in stayed })
+            val visit = if (decision in state.visit) state.visit - decision + listOfNotNull(remainder.takeIf { stayed.isNotEmpty() }) else state.visit
+            // Also update whichever saved category session owns [decision], even if Undo was tapped from another screen.
+            val updatedSessions = state.categorySessions.mapValues { (_, session) ->
+                if (decision in session.visit || session.lastDecision == decision) {
+                    val nextVisit = if (decision in session.visit) {
+                        session.visit - decision + listOfNotNull(remainder.takeIf { stayed.isNotEmpty() })
+                    } else {
+                        session.visit
+                    }
+                    val undoneCount = (decision.items.size - stayed.size).coerceAtLeast(0)
+                    val undoneBytes = (decision.items.sumOf { it.original.size } - remainder.items.sumOf { it.original.size }).coerceAtLeast(0L)
+                    // A file trashed after a share is no page, so the page counters stay.
+                    val pageHandled = if (decision.afterShare) 0 else session.lastHandled
+                    session.copy(
+                        visit = nextVisit,
+                        lastDecision = if (session.lastDecision == decision) null else session.lastDecision,
+                        pagesDone = (session.pagesDone - if (pageHandled > 0) 1 else 0).coerceAtLeast(0),
+                        handled = (session.handled - pageHandled).coerceAtLeast(0),
+                        lastHandled = session.lastHandled - pageHandled,
+                        // The page that comes back is another one: it opens at its top.
+                        pageTurn = session.pageTurn + 1,
+                        firstVisibleItemIndex = 0,
+                        trashedCount = (session.trashedCount - undoneCount).coerceAtLeast(0),
+                        trashedBytes = (session.trashedBytes - undoneBytes).coerceAtLeast(0L),
+                    )
                 } else {
-                    session.visit
+                    session
                 }
-                val undoneCount = (decision.items.size - stayed.size).coerceAtLeast(0)
-                val undoneBytes = (decision.items.sumOf { it.original.size } - remainder.items.sumOf { it.original.size }).coerceAtLeast(0L)
-                // A file trashed after a share is no page, so the page counters stay.
-                val pageHandled = if (decision.afterShare) 0 else session.lastHandled
-                session.copy(
-                    visit = nextVisit,
-                    lastDecision = if (session.lastDecision == decision) null else session.lastDecision,
-                    pagesDone = (session.pagesDone - if (pageHandled > 0) 1 else 0).coerceAtLeast(0),
-                    handled = (session.handled - pageHandled).coerceAtLeast(0),
-                    lastHandled = session.lastHandled - pageHandled,
-                    // The page that comes back is another one: it opens at its top.
-                    pageTurn = session.pageTurn + 1,
-                    firstVisibleItemIndex = 0,
-                    trashedCount = (session.trashedCount - undoneCount).coerceAtLeast(0),
-                    trashedBytes = (session.trashedBytes - undoneBytes).coerceAtLeast(0L),
-                )
-            } else {
-                session
             }
-        }
-        val undone = state.copy(lastDecision = null, visit = visit, categorySessions = updatedSessions, stayedInTrash = stayed, stayedElsewhere = elsewhere)
-        if (decision.afterShare) {
-            if (state.screen is Screen.Category) refreshPanelInBackground()
-            return@load undone.afterShareChange()
-        }
-        if (state.screen == Screen.Storage) return@load undone.also { storagePage.reload() }
-        if (state.screen is Screen.Trash) {
-            val trashed = review.trashed()
-            return@load undone.withTrashed(trashed).withLiveTrashSummary(trashFigures(trashed))
-        }
-        val category = (state.screen as? Screen.Category)?.category
-        if (category == null) {
+            val undone = state.copy(lastDecision = null, visit = visit, categorySessions = updatedSessions, stayedInTrash = stayed, stayedElsewhere = elsewhere)
+            if (decision.afterShare) {
+                if (state.screen is Screen.Category) refreshPanelInBackground()
+                return@load undone.afterShareChange()
+            }
+            if (state.screen == Screen.Storage) return@load undone.also { storagePage.reload() }
+            if (state.screen is Screen.Trash) {
+                val trashed = review.trashed()
+                return@load undone.withTrashed(trashed).withLiveTrashSummary(trashFigures(trashed))
+            }
+            val category = (state.screen as? Screen.Category)?.category
+            if (category == null) {
+                refreshPanelInBackground()
+                return@load undone
+            }
+            // One of Storage's, undone from a category: the page is read again and its counters stay.
+            if (decision !in state.visit) {
+                refreshPanelInBackground()
+                return@load undone.showing(pageFor(category, state), keepMarksOf = state).syncingCurrentSession()
+            }
+            val next = undone.showing(pageFor(category, state)).copy(
+                pageTurn = state.pageTurn + 1,
+                pagesDone = state.pagesDone - if (state.lastHandled > 0) 1 else 0,
+                handled = state.handled - state.lastHandled,
+                lastHandled = 0,
+                categoryScrollIndex = 0,
+            ).syncingCurrentSession()
             refreshPanelInBackground()
-            return@load undone
-        }
-        // One of Storage's, undone from a category: the page is read again and its counters stay.
-        if (decision !in state.visit) {
-            refreshPanelInBackground()
-            return@load undone.showing(pageFor(category, state), keepMarksOf = state).syncingCurrentSession()
-        }
-        val next = undone.showing(pageFor(category, state)).copy(
-            pageTurn = state.pageTurn + 1,
-            pagesDone = state.pagesDone - if (state.lastHandled > 0) 1 else 0,
-            handled = state.handled - state.lastHandled,
-            lastHandled = 0,
-            categoryScrollIndex = 0,
-        ).syncingCurrentSession()
-        refreshPanelInBackground()
-        next
+            next
         }
     }
 

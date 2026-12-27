@@ -17,7 +17,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -396,7 +395,7 @@ private fun AppContent(model: ReviewViewModel) {
     // Only observe whether Storage has an active selection so tab/filter switches inside Storage do not recompose AppContent.
     val selectionEmpty by remember(model) {
         model.storagePage.state.map { it.selected.isEmpty() }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = model.storagePage.state.value.selected.isEmpty())
+    }.collectAsStateWithLifecycle(initialValue = true)
     var wasOpenFold by remember { mutableStateOf(openFold) }
     LaunchedEffect(openFold, state.screen, state.loading, state.cleanTab, state.categories, state.videoCategories, state.audioCategories, state.fileCategories, state.videoScanRan) {
         if (openFold && state.screen == Screen.Home && !state.loading) {
@@ -451,10 +450,17 @@ private fun AppContent(model: ReviewViewModel) {
         model.dismissChangeFailed()
     }
     val favoriteAppeared = state.favoriteAppeared
-    val favoriteAppearedMessage = stringResource(if (favoriteAppeared && state.screen == Screen.Storage && model.storagePage.state.value.tab == StorageTab.VIDEOS || (state.screen as? Screen.Category)?.mediaType == MediaType.VIDEO) R.string.favorite_appeared_videos_snackbar else R.string.favorite_appeared_snackbar)
+    val favoriteAppearedPhotos = stringResource(R.string.favorite_appeared_snackbar)
+    val favoriteAppearedVideos = stringResource(R.string.favorite_appeared_videos_snackbar)
     LaunchedEffect(favoriteAppeared) {
         if (!favoriteAppeared) return@LaunchedEffect
-        snackbar.showSnackbar(favoriteAppearedMessage, withDismissAction = true, duration = SnackbarDuration.Long)
+        val videos = (state.screen == Screen.Storage && model.storagePage.state.value.tab == StorageTab.VIDEOS) ||
+            (state.screen as? Screen.Category)?.mediaType == MediaType.VIDEO
+        snackbar.showSnackbar(
+            if (videos) favoriteAppearedVideos else favoriteAppearedPhotos,
+            withDismissAction = true,
+            duration = SnackbarDuration.Long,
+        )
         model.dismissFavoriteAppeared()
     }
     val copiesGone = state.copiesGone
