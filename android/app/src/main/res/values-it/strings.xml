@@ -42,8 +42,8 @@
         <item quantity="many">Quello che cestini resta recuperabile per %d giorni.</item>
         <item quantity="other">Quello che cestini resta recuperabile per %d giorni.</item>
     </plurals>
-    <string name="access_scan_title">Poi parte la prima scansione</string>
-    <string name="access_scan_body">Circa 15–20 minuti per 10.000 immagini. Intanto puoi uscire dall\'app. Poi si aggiorna ogni notte, se vuoi.</string>
+    <string name="access_scan_title">Avvia la scansione quando vuoi</string>
+    <string name="access_scan_body">Dopo aver consentito l\'accesso, tocca Scansiona ora. Per 10.000 immagini ci vogliono circa 15–20 minuti. Nel frattempo puoi uscire dall\'app.</string>
     <string name="access_grant">Consenti l\'accesso</string>
     <string name="scan_channel">Ricerca di immagini</string>
     <string name="scan_phase_scan">Ricerca di immagini</string>
@@ -79,7 +79,7 @@
     <string name="daily_scan">Scansione giornaliera</string>
     <string name="daily_scan_hint">Ogni giorno la scansione parte tra quest\'ora e 4 ore dopo, quando la batteria non è scarica.</string>
     <string name="daily_scan_save">Salva</string>
-    <string name="scan_empty">Nessuna immagine trovata finora. Tocca Scansiona ora per cercarle. La prima volta ci vogliono circa 15–20 minuti per 10.000 immagini, e puoi uscire dall\'app. Poi Anteater ripete la scansione ogni giorno all\'ora indicata qui sotto, se non la disattivi.</string>
+    <string name="scan_empty">Nessuna immagine trovata finora. Tocca Scansiona ora per cercarle. La prima volta ci vogliono circa 15–20 minuti per 10.000 immagini, e puoi uscire dall\'app. Se la scansione giornaliera è attiva, Anteater ripete la scansione all\'ora programmata.</string>
     <string name="scan_last">Ultima scansione: %1$s</string>
     <string name="scan_step_scan">File trovati: finora %1$d</string>
     <string name="scan_left_minutes">Circa %1$d min rimanenti in questa fase</string>
@@ -1330,6 +1330,11 @@
     </plurals>
     <string name="clean_tab_done">a posto</string>
     <string name="clean_tab_to_scan">da scansionare</string>
+    <string name="size_unknown">\? GB</string>
+    <string name="size_unknown_spoken">Dimensione non ancora disponibile</string>
+    <string name="clean_welcome_title">Benvenuto in Anteater</string>
+    <string name="clean_welcome_scan">La scansione cerca file che potresti eliminare, come copie, foto mosse e file temporanei. Puoi aprire le categorie man mano che arrivano i risultati.</string>
+    <string name="clean_welcome_review">Rivedi i suggerimenti in Pulisci. In Spazio vedi cosa occupa memoria e dal Cestino puoi ripristinare i file che hai spostato.</string>
     <string name="clean_tab_not_scanned">Non ancora scansionato</string>
     <string name="clean_tab_spoken">%1$s, %2$s da liberare</string>
     <string name="clean_tab_spoken_state">%1$s, %2$s</string>
@@ -1350,14 +1355,12 @@
     <string name="clean_panel_progress_spoken">%1$s. Pagina %2$d di %3$d, restano %4$s.</string>
     <string name="clean_panel_done">%1$d nel cestino</string>
     <string name="clean_panel_done_spoken">%1$s. Finita, %2$s nel cestino.</string>
-    <string name="clean_fold_type_spoken">Tipo: %1$s, %2$s. Apre un menu</string>
+    <string name="clean_fold_type_spoken">%1$s. Apre un menu</string>
     <string name="clean_fold_menu_scan">Scansione</string>
     <string name="clean_videos_unscanned_title">I video non sono ancora stati scansionati</string>
     <string name="clean_videos_unscanned_body">Hanno una scansione a parte, più lenta di quella delle foto. Puoi avviarla ora o programmarla per stanotte. Poi si aggiorna ogni notte.</string>
     <string name="clean_videos_unscanned_header">Quanto puoi liberare dai video</string>
     <string name="clean_videos_unscanned_after">Si vede dopo la scansione</string>
-    <string name="clean_videos_not_searched_f">Non ancora cercate</string>
-    <string name="clean_videos_not_searched_m">Non ancora cercati</string>
     <string name="clean_nothing_header">Niente da pulire</string>
     <string name="clean_all_done_photos">Niente da pulire tra le foto</string>
     <string name="clean_all_done_videos">Niente da pulire tra i video</string>

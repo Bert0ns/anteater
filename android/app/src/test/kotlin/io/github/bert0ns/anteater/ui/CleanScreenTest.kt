@@ -6,8 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -117,6 +121,15 @@ class CleanScreenTest {
     }
 
     @Test
+    fun `the first Scan now button stays in view once the empty index loads`() {
+        show(ReviewState(cleanLoaded = false))
+        compose.onNodeWithText("Scan now").assertDoesNotExist()
+
+        state = state.copy(cleanLoaded = true, indexEmpty = true)
+        compose.onNodeWithText("Scan now").assertIsDisplayed()
+    }
+
+    @Test
     fun `a phone the last scan found no video on says so instead of offering to scan them`() {
         show(ReviewState(cleanLoaded = true, cleanTab = CleanTab.VIDEOS, lastScan = ScanReport(0, 0, emptyMap(), emptyList(), videosFound = 0)))
 
@@ -172,7 +185,7 @@ class CleanScreenTest {
             ),
         )
 
-        compose.onNodeWithText("Exact copies").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Exact copies, 0 files, Size not available yet.").assertIsDisplayed().assertHasNoClickAction()
         compose.onNodeWithText("2 files").assertExists()
         compose.onNodeWithText("Installed APKs").performClick()
 
@@ -412,9 +425,63 @@ class CleanScreenTest {
     }
 
     @Test
-    fun `a tab whose step has not run speaks Not scanned yet instead of an ellipsis`() {
+    fun `an unknown tab size shows question mark GB and speaks Not scanned yet`() {
         show(ReviewState(cleanLoaded = true))
 
         compose.onNodeWithContentDescription("Audio, Not scanned yet").assertExists()
+        compose.onNode(hasText("? GB") and hasAnyAncestor(hasContentDescription("Audio, Not scanned yet")), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `each tab shows its empty categories before during and after scanning`() {
+        val fresh = ReviewState(cleanLoaded = true, indexEmpty = true)
+        show(fresh)
+        val exampleRows = mapOf(
+            CleanTab.PHOTOS to "Exact copies",
+            CleanTab.VIDEOS to "Takes of one moment",
+            CleanTab.AUDIO to "Short audio",
+            CleanTab.FILES to "Installed APKs",
+        )
+        for ((tab, category) in exampleRows) {
+            state = fresh.copy(cleanTab = tab)
+            compose.onNodeWithContentDescription("$category,", substring = true).assertIsDisplayed().assertHasNoClickAction()
+
+            progress = ScanProgress("walk", 0, 0, kind = if (tab == CleanTab.VIDEOS) ScanKind.VIDEOS else ScanKind.IMAGES)
+            compose.onNodeWithContentDescription("$category,", substring = true).assertIsDisplayed().assertHasNoClickAction()
+
+            progress = null
+            state = done(tab)
+            compose.onNodeWithContentDescription("$category,", substring = true).assertIsDisplayed().assertHasNoClickAction()
+        }
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `the open Fold shows the welcome and empty rows until a category opens`() {
+        show(ReviewState(cleanLoaded = true, indexEmpty = true), openFold = true)
+        compose.onNodeWithText("Welcome to Anteater").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Exact copies,", substring = true).assertIsDisplayed().assertHasNoClickAction()
+
+        progress = ScanProgress("walk", 0, 0)
+        compose.onNodeWithText("Welcome to Anteater").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Exact copies,", substring = true).assertHasNoClickAction()
+
+        state = state.copy(categories = rows(Category.EXACT_DUPLICATE))
+        compose.onNodeWithContentDescription("Exact copies,", substring = true).performClick()
+        assertEquals(listOf("IMAGE EXACT_DUPLICATE"), opened)
+
+        state = state.copy(screen = Screen.Category(Category.EXACT_DUPLICATE, MediaType.IMAGE))
+        compose.onNodeWithText("Welcome to Anteater").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "it-w750dp-h832dp-xhdpi")
+    fun `the folded panel and its menu describe unknown sizes in Italian`() {
+        show(ReviewState(cleanLoaded = true, panelFolded = true), openFold = true)
+        compose.onNodeWithContentDescription("Foto, Non ancora scansionato. Apre un menu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Copie identiche, 0 foto, Dimensione non ancora disponibile.").assertIsDisplayed()
+        compose.onNodeWithTag("foldTypeCell").performClick()
+        compose.onNodeWithContentDescription("Audio, Non ancora scansionato").assertIsDisplayed()
     }
 }

@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 data class SizeTab(val name: String, val detail: String, val done: Boolean = false, val spoken: String? = null)
 
 /** A [SizeTab.detail] in words, as "to scan", can take two lines. A size cannot: "3 / GB" reads as two things. */
-private val SizeTab.wraps get() = detail.none(Char::isDigit)
+private val SizeTab.wraps get() = detail.none { it.isDigit() || it == '?' }
 
 /**
  * Tabs of equal width with a line under the selected one. A tab whose text is wider takes what it needs from the

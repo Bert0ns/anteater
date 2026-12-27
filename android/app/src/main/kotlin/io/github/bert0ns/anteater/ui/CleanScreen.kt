@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -85,6 +84,7 @@ import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -100,11 +100,16 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
+import io.github.bert0ns.anteater.pipeline.AUDIO_CATEGORIES
+import io.github.bert0ns.anteater.pipeline.DETECTOR_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.DailyScan
+import io.github.bert0ns.anteater.pipeline.FILE_CATEGORIES
 import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.pipeline.ScanProgress
 import io.github.bert0ns.anteater.pipeline.ScheduledScan
+import io.github.bert0ns.anteater.pipeline.VIDEO_DETECTOR_CATEGORIES
+import io.github.bert0ns.anteater.pipeline.VIDEO_ONLY_CATEGORIES
 import io.github.bert0ns.anteater.review.CategorySummary
 import java.io.File
 import java.text.NumberFormat
@@ -154,7 +159,7 @@ fun CleanScreen(
         if (isVideoTab) onScanVideos() else onScanImages()
     }
     val tabLastScanAt = if (isVideoTab) state.lastScan?.videosAt else state.lastScan?.imagesAt
-    // What fills the place of the rows when a tab has none.
+    // What to show when the tab has no candidates.
     val emptyPage: @Composable (Modifier) -> Unit = { emptyModifier ->
         CleanEmptyPage(
             state = state,
@@ -259,10 +264,18 @@ fun CleanScreen(
 private val ReviewState.videosToScan: Boolean
     get() = cleanLoaded && !videoScanRan && !noVideos
 
+private val CleanTab.detectorCategories: Set<Category>
+    get() = when (this) {
+        CleanTab.PHOTOS -> DETECTOR_CATEGORIES - VIDEO_ONLY_CATEGORIES
+        CleanTab.VIDEOS -> VIDEO_DETECTOR_CATEGORIES
+        CleanTab.AUDIO -> AUDIO_CATEGORIES
+        CleanTab.FILES -> FILE_CATEGORIES
+    }
+
 @Composable
 private fun buildCleanTabs(state: ReviewState, progress: ScanProgress?): List<SizeTab> {
     val context = LocalContext.current
-    val waitingText = stringResource(R.string.clean_tab_waiting)
+    val waitingText = stringResource(R.string.size_unknown)
     val doneText = stringResource(R.string.clean_tab_done)
     val toScanText = stringResource(R.string.clean_tab_to_scan)
     return CleanTab.entries.map { tab ->
@@ -383,124 +396,98 @@ private fun CleanPhoneContent(
             onOpenSettings = onOpenSettings,
         )
         SizeTabs(tabs = tabs, selected = tab.ordinal, onSelect = { onSelectTab(CleanTab.entries[it]) })
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val pageHeight = maxHeight
-            when {
-                tab == CleanTab.VIDEOS && state.videosToScan -> {
-                    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val rows = categories + (tab.detectorCategories - categories.map { it.category }.toSet()).sorted().map { CategorySummary(it, 0) }
+            val sizesKnown = state.scanResultsReady(tab)
+            val unscannedVideos = tab == CleanTab.VIDEOS && state.videosToScan && !filling(tab, progress)
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("cleanList")
+                    .semantics { collectionInfo = CollectionInfo(rowCount = rows.size, columnCount = 1) },
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                if (unscannedVideos) {
+                    item(key = "cleanSummary") {
                         VideosUnscannedState(
                             compressing = compressing || progress != null,
                             onScanVideos = onScanVideos,
                             onSchedule = onScheduleVideos,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                         )
                     }
-                }
-                else -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("cleanList")
-                            .semantics {
-                                if (categories.isNotEmpty()) {
-                                    collectionInfo = CollectionInfo(rowCount = categories.size, columnCount = 1)
-                                }
-                            },
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                    ) {
-                        if (categories.isEmpty()) {
-                            if (state.hasCleanedInSession && state.cleanTrashBytes > 0) {
-                                item(key = "trashSummary") {
-                                    CleanTrashSummaryRow(
-                                        bytes = state.cleanTrashBytes,
-                                        nextPurge = state.cleanTrashNextPurge,
-                                        onClick = onOpenTrash,
-                                    )
-                                }
-                            }
-                            if (tab == CleanTab.VIDEOS && state.videosWaiting > 0) {
-                                item(key = "videosWaiting") {
-                                    VideosWaitingRow(count = state.videosWaiting, onClick = onOpenScanSheet)
-                                }
-                            }
-                            item(key = "empty") {
-                                // In the middle of the page, unless a row above already takes part of it.
-                                val alone = !(state.hasCleanedInSession && state.cleanTrashBytes > 0) && !(tab == CleanTab.VIDEOS && state.videosWaiting > 0)
-                                emptyPage(if (alone && !filling(tab, progress)) Modifier.heightIn(min = pageHeight) else Modifier)
-                            }
-                        } else {
-                            item(key = "hero") {
-                                val sizeText = Formatter.formatShortFileSize(context, bytes)
-                                val label = freeableLabel(tab, hasProgress, state.firstScanRunning(tab, progress))
-                                val buttonText = stringResource(if (hasProgress) R.string.clean_continue else R.string.clean_start)
-                                val startTarget = categories.first().category
-                                Column(Modifier.fillMaxWidth().padding(start = Spacing.margin, end = Spacing.margin, top = 12.dp, bottom = 8.dp)) {
-                                    Text(label, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
-                                    if (largeText) {
-                                        Text(sizeText, style = MaterialTheme.typography.displayMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Spacer(Modifier.height(8.dp))
-                                        StartCleanButton(buttonText) { onOpenCategory(startTarget, mediaType) }
-                                    } else {
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                sizeText,
-                                                Modifier.weight(1f),
-                                                style = MaterialTheme.typography.displayMedium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = MaterialTheme.typography.displayMedium.fontSize),
-                                            )
-                                            StartCleanButton(buttonText) { onOpenCategory(startTarget, mediaType) }
-                                        }
-                                    }
-                                }
-                            }
-                            if (state.hasCleanedInSession && state.cleanTrashBytes > 0) {
-                                item(key = "trashSummary") {
-                                    CleanTrashSummaryRow(
-                                        bytes = state.cleanTrashBytes,
-                                        nextPurge = state.cleanTrashNextPurge,
-                                        onClick = onOpenTrash,
-                                    )
-                                }
-                            }
-                            if (tab == CleanTab.VIDEOS && state.videosWaiting > 0) {
-                                item(key = "videosWaiting") {
-                                    VideosWaitingRow(count = state.videosWaiting, onClick = onOpenScanSheet)
-                                }
-                            }
-                            itemsIndexed(categories, key = { _, summary -> summary.category.name }) { index, summary ->
-                                val session = state.categorySessions[Screen.Category(summary.category, mediaType)]
-                                CleanCategoryRow(
-                                    summary = summary,
-                                    mediaType = mediaType,
-                                    session = session,
-                                    index = index,
-                                    onClick = { onOpenCategory(summary.category, mediaType) },
-                                )
-                            }
-                        }
-                        // Copies are found by the last step, so their rows come last.
-                        if (tab == CleanTab.PHOTOS && state.firstScanRunning(tab, progress)) {
-                            item(key = "copiesLater") {
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = Spacing.margin, vertical = 14.dp)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(palette.card)
-                                        .padding(16.dp),
+                } else if (categories.isNotEmpty()) {
+                    item(key = "cleanSummary") {
+                        val sizeText = Formatter.formatShortFileSize(context, bytes)
+                        val label = freeableLabel(tab, hasProgress, state.firstScanRunning(tab, progress))
+                        val buttonText = stringResource(if (hasProgress) R.string.clean_continue else R.string.clean_start)
+                        val startTarget = categories.first().category
+                        Column(Modifier.fillMaxWidth().padding(start = Spacing.margin, end = Spacing.margin, top = 12.dp, bottom = 8.dp)) {
+                            Text(label, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+                            if (largeText) {
+                                Text(sizeText, style = MaterialTheme.typography.displayMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(8.dp))
+                                StartCleanButton(buttonText) { onOpenCategory(startTarget, mediaType) }
+                            } else {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(stringResource(R.string.clean_copies_later_title), style = MaterialTheme.typography.titleMedium)
-                                    Text(stringResource(R.string.clean_copies_later_body), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+                                    Text(
+                                        sizeText,
+                                        Modifier.weight(1f),
+                                        style = MaterialTheme.typography.displayMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        autoSize = TextAutoSize.StepBased(minFontSize = 28.sp, maxFontSize = MaterialTheme.typography.displayMedium.fontSize),
+                                    )
+                                    StartCleanButton(buttonText) { onOpenCategory(startTarget, mediaType) }
                                 }
                             }
                         }
                     }
+                }
+                if (state.hasCleanedInSession && state.cleanTrashBytes > 0) {
+                    item(key = "trashSummary") {
+                        CleanTrashSummaryRow(bytes = state.cleanTrashBytes, nextPurge = state.cleanTrashNextPurge, onClick = onOpenTrash)
+                    }
+                }
+                if (tab == CleanTab.VIDEOS && state.videosWaiting > 0 && !unscannedVideos) {
+                    item(key = "videosWaiting") { VideosWaitingRow(count = state.videosWaiting, onClick = onOpenScanSheet) }
+                }
+                if (categories.isEmpty() && !unscannedVideos) {
+                    item(key = "cleanSummary") {
+                        // Keep the list at the summary while Clean reads the index.
+                        Box(Modifier.heightIn(min = 1.dp)) { emptyPage(Modifier) }
+                    }
+                }
+                if (tab == CleanTab.PHOTOS && state.firstScanRunning(tab, progress)) {
+                    item(key = "copiesLater") {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Spacing.margin, vertical = 14.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(palette.card)
+                                .padding(16.dp),
+                        ) {
+                            Text(stringResource(R.string.clean_copies_later_title), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.clean_copies_later_body), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+                        }
+                    }
+                }
+                itemsIndexed(rows, key = { _, summary -> summary.category.name }) { index, summary ->
+                    val session = state.categorySessions[Screen.Category(summary.category, mediaType)]
+                    CleanCategoryRow(
+                        summary = summary,
+                        mediaType = mediaType,
+                        session = session,
+                        index = index,
+                        sizeKnown = sizesKnown || summary.count > 0,
+                        onClick = { onOpenCategory(summary.category, mediaType) },
+                    )
                 }
             }
             if (snackbar != null) {
@@ -696,13 +683,18 @@ private fun CleanCategoryRow(
     mediaType: MediaType,
     session: CategorySession?,
     index: Int,
+    sizeKnown: Boolean,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val palette = LocalPalette.current
     val name = categoryName(summary.category, mediaType)
     val countText = countLabel(mediaType, summary.count)
-    val sizeText = Formatter.formatShortFileSize(context, summary.bytes)
+    val sizeText = if (sizeKnown) Formatter.formatShortFileSize(context, summary.bytes) else stringResource(R.string.size_unknown)
+    val sizeSpoken = if (sizeKnown) sizeText else stringResource(R.string.size_unknown_spoken)
+    val enabled = summary.count > 0
+    val spoken = stringResource(R.string.clean_row_spoken, name, countText, sizeSpoken)
+    val itemInfo = CollectionItemInfo(rowIndex = index, rowSpan = 1, columnIndex = 0, columnSpan = 1)
     val subtitle = if (session != null && session.inProgress && session.pageCount > 1) {
         stringResource(R.string.review_page, session.pageNumber, session.pageCount)
     } else {
@@ -712,26 +704,38 @@ private fun CleanCategoryRow(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 72.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) {
-                collectionItemInfo = CollectionItemInfo(rowIndex = index, rowSpan = 1, columnIndex = 0, columnSpan = 1)
-            }
+            .then(
+                if (enabled) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick).semantics { collectionItemInfo = itemInfo }
+                } else {
+                    Modifier.clearAndSetSemantics {
+                        contentDescription = spoken
+                        collectionItemInfo = itemInfo
+                        disabled()
+                    }
+                },
+            )
             .padding(horizontal = Spacing.margin, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CategoryThumb(summary.category, mediaType, summary.samples, sizeDp = 54)
+        CategoryThumb(summary.category, mediaType, summary.samples, sizeDp = 54, muted = !enabled)
         Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(name, style = MaterialTheme.typography.titleMedium, color = if (enabled) palette.text else palette.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(sizeText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+        Text(
+            sizeText,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (enabled) palette.text else palette.muted,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
 /** Stacked 2-photo/video thumbnail or rounded category icon for Clean rows and Fold panel rows. */
 @Composable
-private fun CategoryThumb(category: Category, mediaType: MediaType, samples: List<MediaRef>, sizeDp: Int) {
+private fun CategoryThumb(category: Category, mediaType: MediaType, samples: List<MediaRef>, sizeDp: Int, muted: Boolean = false) {
     val palette = LocalPalette.current
     val boxSize = sizeDp.dp
     if (mediaType in PHOTOS_AND_VIDEOS && samples.isNotEmpty()) {
@@ -766,12 +770,12 @@ private fun CategoryThumb(category: Category, mediaType: MediaType, samples: Lis
             }
         }
     } else {
-        TypeThumb(mediaType, sizeDp, apk = category == Category.INSTALLED_APK)
+        TypeThumb(mediaType, sizeDp, apk = category == Category.INSTALLED_APK, muted = muted)
     }
 }
 
 @Composable
-private fun TypeThumb(mediaType: MediaType, sizeDp: Int = 48, apk: Boolean = false) {
+private fun TypeThumb(mediaType: MediaType, sizeDp: Int = 48, apk: Boolean = false, muted: Boolean = false) {
     val palette = LocalPalette.current
     val iconRes = when (mediaType) {
         MediaType.VIDEO -> R.drawable.ic_file_video
@@ -782,6 +786,7 @@ private fun TypeThumb(mediaType: MediaType, sizeDp: Int = 48, apk: Boolean = fal
     Box(
         Modifier
             .size(sizeDp.dp)
+            .alpha(if (muted) 0.6f else 1f)
             .clip(RoundedCornerShape(12.dp))
             .background(palette.raised)
             .clearAndSetSemantics {},
@@ -892,7 +897,8 @@ private fun CleanFoldContent(
     val tab = state.cleanTab
     val mediaType = tab.mediaType
     val isVideoTab = tab == CleanTab.VIDEOS
-    val unscannedVideos = isVideoTab && state.videosToScan
+    val unscannedVideos = isVideoTab && state.videosToScan && !filling(tab, progress)
+    val sizesKnown = state.scanResultsReady(tab)
     val liveCategories = state.cleanCategoriesFor(tab)
     val bytes = state.freeableBytesFor(tab)
     val activeCategory = (state.screen as? Screen.Category)?.takeIf { it.mediaType == mediaType }?.category
@@ -906,12 +912,12 @@ private fun CleanFoldContent(
         val finishedByCategory = state.categorySessions.values
             .filter { it.screen.mediaType == mediaType && it.finished && it.screen.category !in liveByCategory }
             .associateBy { it.screen.category }
-        val all = (liveByCategory.keys + finishedByCategory.keys).toList()
+        val all = liveByCategory.keys + finishedByCategory.keys + tab.detectorCategories
         val frozen = state.stableCategoryOrder[tab].orEmpty()
         val rank = frozen.withIndex().associate { (i, c) -> c to i }
         val ordered = all.sortedWith(
             compareBy<Category> { rank[it] ?: Int.MAX_VALUE }
-                .thenByDescending { liveByCategory[it]?.bytes ?: finishedByCategory[it]?.trashedBytes ?: 0L }
+                .thenByDescending { liveByCategory[it]?.bytes ?: finishedByCategory[it]?.trashedBytes ?: -1L }
                 .thenBy { it.ordinal },
         )
         ordered.map { cat ->
@@ -926,14 +932,14 @@ private fun CleanFoldContent(
                     finished = false,
                 )
             } else {
-                val session = finishedByCategory.getValue(cat)
+                val session = finishedByCategory[cat]
                 FoldCategoryItem(
                     category = cat,
-                    count = session.trashedCount,
-                    bytes = session.trashedBytes,
-                    samples = session.samples,
+                    count = session?.trashedCount ?: 0,
+                    bytes = session?.trashedBytes ?: 0,
+                    samples = session?.samples.orEmpty(),
                     session = session,
-                    finished = true,
+                    finished = session != null,
                 )
             }
         }
@@ -971,12 +977,15 @@ private fun CleanFoldContent(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val unknown = !done && liveCategories.isEmpty()
+                    val unknownSpoken = stringResource(R.string.size_unknown_spoken)
                     Text(
                         when {
                             done -> stringResource(R.string.clean_nothing_header)
                             liveCategories.isNotEmpty() -> Formatter.formatShortFileSize(context, bytes)
-                            else -> stringResource(R.string.clean_tab_waiting)
+                            else -> stringResource(R.string.size_unknown)
                         },
+                        modifier = if (unknown) Modifier.clearAndSetSemantics { contentDescription = unknownSpoken } else Modifier,
                         style = MaterialTheme.typography.headlineMedium,
                         color = palette.text,
                         maxLines = if (done) 2 else 1,
@@ -988,7 +997,7 @@ private fun CleanFoldContent(
         panelSubheader = { folded, openAlpha ->
             if (folded) {
                 val activeTab = tabs[tab.ordinal]
-                val spoken = stringResource(R.string.clean_fold_type_spoken, activeTab.name, activeTab.detail)
+                val spoken = stringResource(R.string.clean_fold_type_spoken, activeTab.spoken ?: activeTab.name)
                 val lineColor = MaterialTheme.colorScheme.onSurface
                 Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                     Column(
@@ -1032,7 +1041,11 @@ private fun CleanFoldContent(
                             val itemTab = tabs[idx]
                             DropdownMenuItem(
                                 text = {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(
+                                        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = itemTab.spoken ?: itemTab.name },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
                                         RadioButton(selected = entry == tab, onClick = null)
                                         Text(itemTab.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                                         Text(itemTab.detail, style = MaterialTheme.typography.bodyMedium, color = palette.muted)
@@ -1071,101 +1084,72 @@ private fun CleanFoldContent(
             }
         },
         panelRows = { folded, openAlpha ->
-            if (unscannedVideos) {
-                val unscannedCategories = state.videoCategories.ifEmpty {
-                    listOf(Category.TAKES, Category.NEAR_DUPLICATE, Category.FORWARDED, Category.SHORT_CLIPS).map { CategorySummary(it, 0) }
-                }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(vertical = 6.dp)
-                        .semantics { collectionInfo = CollectionInfo(rowCount = unscannedCategories.size, columnCount = 1) },
-                ) {
-                    itemsIndexed(unscannedCategories, key = { _, item -> item.category.name }) { index, item ->
-                        val name = categoryName(item.category, MediaType.VIDEO)
-                        val notSearched = stringResource(
-                            if (item.category == Category.FORWARDED) R.string.clean_videos_not_searched_m else R.string.clean_videos_not_searched_f,
-                        )
-                        FoldPanelRow(
-                            selected = false,
-                            folded = folded,
-                            openAlpha = openAlpha,
-                            leading = { CategoryThumb(item.category, MediaType.VIDEO, emptyList(), sizeDp = 48) },
-                            title = name,
-                            subtitle = notSearched,
-                            index = index,
-                            spokenDescription = "$name. $notSearched",
-                            onClick = onOpenScanSheet,
-                        )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("foldPanelList")
+                    .padding(vertical = 6.dp)
+                    .semantics { collectionInfo = CollectionInfo(rowCount = panelItems.size, columnCount = 1) },
+            ) {
+                if (!folded && isVideoTab && state.videosWaiting > 0) {
+                    item(key = "foldVideosWaiting") {
+                        VideosWaitingRow(count = state.videosWaiting, onClick = onOpenScanSheet, compact = true)
                     }
                 }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("foldPanelList")
-                        .padding(vertical = 6.dp)
-                        .semantics { collectionInfo = CollectionInfo(rowCount = panelItems.size, columnCount = 1) },
-                ) {
-                    if (!folded && isVideoTab && state.videosWaiting > 0) {
-                        item(key = "foldVideosWaiting") {
-                            VideosWaitingRow(count = state.videosWaiting, onClick = onOpenScanSheet, compact = true)
+                if (liveCategories.isEmpty() && panelItems.none { it.finished } && tabs[tab.ordinal].done) {
+                    leftToCheck(state, tab, tabs, folded, openAlpha, onSelectTab)
+                }
+                itemsIndexed(panelItems, key = { _, item -> item.category.name }) { index, item ->
+                    val name = categoryName(item.category, mediaType)
+                    val enabled = item.count > 0 || item.finished
+                    val sizeKnown = sizesKnown || enabled
+                    val sizeText = if (sizeKnown) Formatter.formatShortFileSize(context, item.bytes) else stringResource(R.string.size_unknown)
+                    val sizeSpoken = if (sizeKnown) sizeText else stringResource(R.string.size_unknown_spoken)
+                    val countText = countLabel(mediaType, item.count)
+                    val session = item.session
+                    val subtitle: String
+                    val spoken: String
+                    when {
+                        item.finished -> {
+                            subtitle = stringResource(R.string.clean_panel_done, item.count)
+                            spoken = stringResource(R.string.clean_panel_done_spoken, name, countText)
+                        }
+                        session != null && session.inProgress && session.pageCount > 1 -> {
+                            subtitle = stringResource(R.string.clean_panel_subtitle, stringResource(R.string.review_page, session.pageNumber, session.pageCount), sizeText)
+                            spoken = stringResource(R.string.clean_panel_progress_spoken, name, session.pageNumber, session.pageCount, sizeText)
+                        }
+                        else -> {
+                            subtitle = stringResource(R.string.clean_panel_subtitle, countText, sizeText)
+                            spoken = stringResource(R.string.clean_row_spoken, name, countText, sizeSpoken)
                         }
                     }
-                    itemsIndexed(panelItems, key = { _, item -> item.category.name }) { index, item ->
-                        val name = categoryName(item.category, mediaType)
-                        val sizeText = Formatter.formatShortFileSize(context, item.bytes)
-                        val countText = countLabel(mediaType, item.count)
-                        val session = item.session
-                        val subtitle: String
-                        val spoken: String
-                        when {
-                            item.finished -> {
-                                subtitle = stringResource(R.string.clean_panel_done, item.count)
-                                spoken = stringResource(R.string.clean_panel_done_spoken, name, countText)
-                            }
-                            session != null && session.inProgress && session.pageCount > 1 -> {
-                                subtitle = stringResource(R.string.clean_panel_subtitle, stringResource(R.string.review_page, session.pageNumber, session.pageCount), sizeText)
-                                spoken = stringResource(R.string.clean_panel_progress_spoken, name, session.pageNumber, session.pageCount, sizeText)
-                            }
-                            else -> {
-                                subtitle = stringResource(R.string.clean_panel_subtitle, countText, sizeText)
-                                spoken = stringResource(R.string.clean_row_spoken, name, countText, sizeText)
-                            }
-                        }
-                        FoldPanelRow(
-                            selected = item.category == activeCategory,
-                            folded = folded,
-                            openAlpha = openAlpha,
-                            leading = { CategoryThumb(item.category, mediaType, item.samples, sizeDp = 48) },
-                            title = name,
-                            subtitle = subtitle,
-                            index = index,
-                            badge = if (item.finished) {
-                                { KeptMark() }
-                            } else {
-                                null
-                            },
-                            spokenDescription = spoken,
-                            onClick = { onOpenCategory(item.category, mediaType) },
-                            onLongClick = if (folded) ({ Toast.makeText(context, name, Toast.LENGTH_SHORT).show() }) else null,
+                    FoldPanelRow(
+                        selected = item.category == activeCategory,
+                        folded = folded,
+                        openAlpha = openAlpha,
+                        leading = { CategoryThumb(item.category, mediaType, item.samples, sizeDp = 48, muted = !enabled) },
+                        title = name,
+                        subtitle = subtitle,
+                        index = index,
+                        badge = if (item.finished) {
+                            { KeptMark() }
+                        } else {
+                            null
+                        },
+                        spokenDescription = spoken,
+                        onClick = if (enabled) ({ onOpenCategory(item.category, mediaType) }) else null,
+                        onLongClick = if (folded && enabled) ({ Toast.makeText(context, name, Toast.LENGTH_SHORT).show() }) else null,
+                    )
+                }
+                if (!folded && tab == CleanTab.PHOTOS && state.firstScanRunning(tab, progress)) {
+                    item(key = "foldCopiesLater") {
+                        Text(
+                            stringResource(R.string.clean_copies_later_panel),
+                            Modifier.padding(horizontal = 12.dp, vertical = 16.dp).alpha(openAlpha),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.muted,
                         )
-                    }
-                    if (!folded && tab == CleanTab.PHOTOS && state.firstScanRunning(tab, progress)) {
-                        item(key = "foldCopiesLater") {
-                            Text(
-                                stringResource(R.string.clean_copies_later_panel),
-                                Modifier.padding(horizontal = 12.dp, vertical = 16.dp).alpha(openAlpha),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.muted,
-                            )
-                        }
-                    }
-                    // A type with nothing left leads to the others, once its finished rows are gone too.
-                    if (panelItems.isEmpty() && tabs[tab.ordinal].done) {
-                        leftToCheck(state, tab, tabs, folded, openAlpha, onSelectTab)
                     }
                 }
             }
@@ -1298,24 +1282,26 @@ private fun CleanFoldContent(
         },
         modifier = modifier,
     ) {
-        when {
-            unscannedVideos -> {
-                FoldPageActions(emptyList())
-                SnackbarBox(snackbar) {
-                    VideosUnscannedState(
-                        compressing = compressing || progress != null,
-                        onScanVideos = onScanVideos,
-                        onSchedule = onScheduleVideos,
-                    )
-                }
-            }
-            state.screen is Screen.Category -> {
-                categoryDetail()
-            }
-            else -> {
-                FoldPageActions(emptyList())
-                SnackbarBox(snackbar) {
-                    emptyPage(Modifier.verticalScroll(rememberScrollState()))
+        if (state.screen is Screen.Category) {
+            categoryDetail()
+        } else {
+            FoldPageActions(emptyList())
+            SnackbarBox(snackbar) {
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    CleanWelcomePane()
+                    if (unscannedVideos) {
+                        VideosUnscannedState(
+                            compressing = compressing || progress != null,
+                            onScanVideos = onScanVideos,
+                            onSchedule = onScheduleVideos,
+                            modifier = Modifier.padding(top = 24.dp),
+                        )
+                    } else if (liveCategories.isEmpty()) {
+                        emptyPage(Modifier)
+                    }
                 }
             }
         }
