@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -874,7 +875,13 @@ private fun TrashDayDetail(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                actions = { overflowMenu() },
+                actions = {
+                    val gridColumns = LocalGridColumns.current
+                    val displayColumns = gridColumns.columns(openFold) ?: defaultGridColumns(openFold)
+                    val hasMediaGrid = activeTab != TrashDayTab.AUDIO && activeTab != TrashDayTab.FILES && tabItems.any { it.original.mediaType in PHOTOS_AND_VIDEOS }
+                    if (hasMediaGrid) GridColumnsButton(displayColumns) { gridColumns.cycle(openFold, fallback = displayColumns) }
+                    overflowMenu()
+                },
             )
         } else {
             TopAppBar(
@@ -892,7 +899,13 @@ private fun TrashDayDetail(
                         Text(daySummary, style = MaterialTheme.typography.bodySmall, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
-                actions = { overflowMenu() },
+                actions = {
+                    val gridColumns = LocalGridColumns.current
+                    val displayColumns = gridColumns.columns(openFold) ?: defaultGridColumns(openFold)
+                    val hasMediaGrid = activeTab != TrashDayTab.AUDIO && activeTab != TrashDayTab.FILES && tabItems.any { it.original.mediaType in PHOTOS_AND_VIDEOS }
+                    if (hasMediaGrid) GridColumnsButton(displayColumns) { gridColumns.cycle(openFold, fallback = displayColumns) }
+                    overflowMenu()
+                },
             )
         }
 
@@ -952,8 +965,9 @@ private fun TrashDayDetail(
             }
         }
 
+        val selectedColumns = LocalGridColumns.current.columns(openFold)
         LazyVerticalGrid(
-            columns = adaptiveGridCells(),
+            columns = if (selectedColumns != null) GridCells.Fixed(selectedColumns) else adaptiveGridCells(),
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("trashGrid"),
             state = gridState,
             contentPadding = PaddingValues(horizontal = Spacing.margin, vertical = 12.dp),

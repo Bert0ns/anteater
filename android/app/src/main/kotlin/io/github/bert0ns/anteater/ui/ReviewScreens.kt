@@ -486,6 +486,14 @@ fun CategoryScreen(
     val movers = remember(page, category, videos) { if (videos && category != null) movingTiles(category, page) else emptyList() }
     val motion = rememberTileMotion(grid, movers, fullSize != null, canPlay, loops)
 
+    val gridColumns = LocalGridColumns.current
+    val gridOpenFold = isOpenFold()
+    val selectedColumns = gridColumns.columns(gridOpenFold)
+    val displayColumns = selectedColumns ?: when {
+        videos && category in SINGLE_VIDEO_CATEGORIES -> if (gridOpenFold) 4 else 2
+        else -> defaultGridColumns(gridOpenFold)
+    }
+
     val header: @Composable () -> Unit = {
         ReviewHeader(
             title = category?.let { categoryName(it, mediaType) },
@@ -498,6 +506,9 @@ fun CategoryScreen(
             sortMenu = {
                 // A file category is already largest first, and a file has no capture date to group by.
                 if (!files && category != null) ReviewOrderMenu(reviewOrder, ReviewOrder.optionsFor(category), onSelect = onReviewOrder)
+            },
+            columnsButton = {
+                if (!files) GridColumnsButton(displayColumns) { gridColumns.cycle(gridOpenFold, fallback = displayColumns) }
             },
             focusedTurn = focusedTurn,
             showBack = showBack,
@@ -535,12 +546,13 @@ fun CategoryScreen(
     val content: @Composable ColumnScope.(width: Dp, minTile: Dp, hintInGrid: Boolean) -> Unit = { width, minTile, hintInGrid ->
         val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
         val fit = adaptiveColumns(width, minTile)
-        // Groups have six cells on any width: two copies take half each, and more take a third each.
-        val sixths = grouped && !files
+        // Groups have six cells on any width when using the default adaptive layout: two copies take half each, more take a third.
+        val sixths = selectedColumns == null && grouped && !files
         // A phone's three tiles to a row are too small for a video or for large text, so their groups are halved too.
         val halves = fit <= 3 && (videos || largeText)
         val columns = when {
             files -> GridCells.Fixed(1)
+            selectedColumns != null -> GridCells.Fixed(selectedColumns)
             videos && category in SINGLE_VIDEO_CATEGORIES -> videoColumns()
             sixths -> GridCells.Fixed(6)
             else -> GridCells.Fixed(fit)

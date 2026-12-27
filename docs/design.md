@@ -783,6 +783,8 @@ The sizes were measured on the maintainer's Fold7 (SM-F966B, Android 17, default
 
 The grid uses an adaptive minimum of about 136 dp and one spacing of 4 dp, with no gutter at the crease. Groups of two copies are in two columns, larger ones in three. With large text the panel is 20 dp wider, so the minimum is lowered by the same share, or three columns are fixed while the panel is open.
 
+Every screen that shows media in a grid (Clean category review grids, Storage Photos and Videos grids, and the Trash media grid) also has a quick column selector icon in its top bar (#753). Tapping it cycles through 4, 3, 2, and 1 columns per row (`4 -> 3 -> 2 -> 1 -> 4`), and the icon shows the same number of squares as the current column count. The choice is persisted across sessions, stored separately for the closed phone (default 3) and open Fold (default 4) layouts.
+
 Page sizes stay as they are in every layout: 48 images, 50 audio or files, 16 videos where tiles move and in Storage, 15 groups of video copies. They never derive from the number of columns, or the page and the count on the button would change when the Fold opens.
 
 #### Navigation on the open Fold
