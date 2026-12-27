@@ -143,7 +143,7 @@ internal fun ReviewViewer(
     var geometry by remember(current.image.path, best?.image?.path) { mutableStateOf(PhotoGeometry() to PhotoGeometry()) }
     LaunchedEffect(current.image.path, best?.image?.path) {
         if (!video) {
-            geometry = withContext(Dispatchers.Default) {
+            geometry = withContext(Dispatchers.IO) {
                 try {
                     photoGeometry(File(current.image.path), best?.let { File(it.image.path) })
                 } catch (_: SecurityException) {
@@ -206,13 +206,13 @@ internal fun ReviewViewer(
                         }
                     } else if (item == current && paired) {
                         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Box(Modifier.weight(1f).clipToBounds()) { ZoomableImage(best.image.path, close, position, geometry.second) }
-                            Box(Modifier.weight(1f).clipToBounds()) { ZoomableImage(current.image.path, close, position, geometry.first) }
+                            Box(Modifier.weight(1f).clipToBounds()) { ZoomableImage(best.image.path, close, position, geometry.second, showUnreadable = true) }
+                            Box(Modifier.weight(1f).clipToBounds()) { ZoomableImage(current.image.path, close, position, geometry.first, showUnreadable = true) }
                         }
                     } else {
                         Box(Modifier.fillMaxSize()) {
                             if (item == current) {
-                                ZoomableImage(shown.image.path, close, position, if (preview) geometry.second else geometry.first)
+                                ZoomableImage(shown.image.path, close, position, if (preview) geometry.second else geometry.first, showUnreadable = true)
                             } else {
                                 ZoomableImage(item.image.path, close)
                             }
@@ -345,7 +345,7 @@ internal fun ViewerMenu(image: MediaRef, inMenu: Boolean, onExclude: (MediaRef) 
                 DropdownMenuItem({ Text(stringResource(R.string.share)) }, {
                     open = false
                     share()
-                })
+                }, leadingIcon = { Icon(ShareIcon, null) })
             }
             if (bar.offersTrashAfterShare) {
                 Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

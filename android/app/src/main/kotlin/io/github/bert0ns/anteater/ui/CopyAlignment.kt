@@ -108,6 +108,14 @@ private fun correlation(a: Gray, b: Gray, box: CropBox): Double {
 
 internal data class PhotoGeometry(val aspect: Float = 1f, val copyAspect: Float = aspect, val box: CropBox = CropBox()) {
     fun widthRatio(viewport: Float) = minOf(viewport, copyAspect) / minOf(viewport, aspect)
+
+    fun settle(position: PhotoPosition, viewport: Float, zoomed: Boolean): PhotoPosition {
+        if (!zoomed && box != CropBox()) return position
+        val ratio = widthRatio(viewport)
+        val view = box.map(position, ratio).visible(aspect, viewport)
+        if (view.scale >= FIT_SNAP) return position
+        return box.inverse().map(PhotoPosition(), 1 / ratio)
+    }
 }
 
 private const val THUMB_SIDE = 96

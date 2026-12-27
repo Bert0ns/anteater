@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -35,6 +37,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -143,15 +146,17 @@ internal fun VideosFullSize(videos: List<VideoItem>, start: VideoItem, selected:
             }
         }
         if (item.unreadable) {
-            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).testTag("unreadableTopBar"), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose) { Icon(Icons.Default.Close, stringResource(R.string.close), tint = Color.White) }
                 Text(stringResource(R.string.storage_kind_video), Modifier.weight(1f), color = Color.White)
                 heart()
                 ViewerMenu(item.video, false, onExclude)
             }
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(16.dp).testTag("unreadableBottomBar")) {
                 Text(File(item.video.path).name, color = Color.White)
-                Text("${File(item.video.path).parentFile?.name} · ${Formatter.formatShortFileSize(LocalContext.current, item.video.size)}", color = LocalPalette.current.muted)
+                val folder = File(item.video.path).parentFile?.name.orEmpty()
+                val size = Formatter.formatShortFileSize(LocalContext.current, item.video.size)
+                Text(if (folder.isEmpty()) size else "$folder · $size", color = LocalPalette.current.muted)
                 Button({ onToggle(item.video.path) }, Modifier.fillMaxWidth()) {
                     Text(stringResource(if (item.video.path in selected) R.string.action_deselect else R.string.action_select))
                 }

@@ -1634,5 +1634,45 @@ class CategoryScreenTest {
         assertEquals(listOf(Haptic.TICK.type), given)
     }
 
+    @Test
+    fun `panning and zooming out on a crop-aligned best pane stays in the best pane's coordinates`() {
+        val cropped = PhotoGeometry(aspect = 1f, copyAspect = .8f, box = CropBox(.2f, 0f, .8f, 1f))
+        val position = mutableStateOf(PhotoPosition())
+        compose.setContent {
+            ZoomableImage("/sdcard/best.jpg", {}, position, cropped)
+        }
+
+        // Panning best (shown at 1.25x while copy is 1.0x) into the cropped-off left margin must not snap back on finger lift.
+        compose.onNodeWithContentDescription("best.jpg").performTouchInput { swipeRight(startX = centerX - 40f, endX = centerX + 40f) }
+        assertTrue(position.value.centerU < .5f)
+
+        // Pinching out to fit on best must snap best to 1x rather than resetting to 1.25x.
+        compose.onNodeWithContentDescription("best.jpg").performTouchInput {
+            pinch(center - Offset(100f, 0f), center - Offset(50f, 0f), center + Offset(100f, 0f), center + Offset(50f, 0f))
+        }
+        val bounds = compose.onNodeWithContentDescription("best.jpg").fetchSemanticsNode().boundsInRoot
+        val viewport = bounds.width / bounds.height
+        val bestView = cropped.box.map(position.value, cropped.widthRatio(viewport)).visible(cropped.aspect, viewport)
+        assertEquals(1f, bestView.scale, .001f)
+    }
+
+    @Test
+    fun `pinching out to fit on a letterboxed best pane snaps to 1x`() {
+        val letterboxed = PhotoGeometry(aspect = 1f, copyAspect = 1f, box = CropBox(-.25f, -.25f, 1.5f, 1.5f))
+        val position = mutableStateOf(PhotoPosition(.5f, .5f, 1.8f)) // 1.2x on best
+        compose.setContent {
+            ZoomableImage("/sdcard/best.jpg", {}, position, letterboxed)
+        }
+
+        // Scale best by 100.5 / 120 -> 1.005x (below FIT_SNAP), while copy scale stays ~1.5075x.
+        compose.onNodeWithContentDescription("best.jpg").performTouchInput {
+            pinch(center - Offset(120f, 0f), center - Offset(100.5f, 0f), center + Offset(120f, 0f), center + Offset(100.5f, 0f))
+        }
+        val bounds = compose.onNodeWithContentDescription("best.jpg").fetchSemanticsNode().boundsInRoot
+        val viewport = bounds.width / bounds.height
+        val bestView = letterboxed.box.map(position.value, letterboxed.widthRatio(viewport)).visible(letterboxed.aspect, viewport)
+        assertEquals(1f, bestView.scale, .001f)
+    }
+
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
 }

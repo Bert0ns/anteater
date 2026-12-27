@@ -47,4 +47,18 @@ class CopyAlignmentTest {
         assertEquals(PhotoPosition(.5f, .7f, 2f), detail.visible(1f, 2f))
         assertEquals(detail, detail.visible(1f, 1f))
     }
+
+    @Test
+    fun settleUsesActivePaneScaleAndPreservesPanOnAlignedPairs() {
+        val cropped = PhotoGeometry(aspect = 1f, copyAspect = .8f, box = CropBox(.2f, 0f, .8f, 1f))
+        val panned = PhotoPosition(.6f, .5f, 1f)
+        assertEquals(panned, cropped.settle(panned, viewport = 1f, zoomed = false))
+
+        val zoomedOutCrop = cropped.settle(PhotoPosition(.5f, .5f, .804f), viewport = 1f, zoomed = true)
+        assertEquals(1f, cropped.box.map(zoomedOutCrop, cropped.widthRatio(1f)).visible(1f, 1f).scale, .001f)
+
+        val letterboxed = PhotoGeometry(aspect = 1f, copyAspect = 1f, box = CropBox(-.25f, -.25f, 1.5f, 1.5f))
+        val zoomedOutLetterbox = letterboxed.settle(PhotoPosition(.5f, .5f, 1.505f), viewport = 1f, zoomed = true)
+        assertEquals(1f, letterboxed.box.map(zoomedOutLetterbox, letterboxed.widthRatio(1f)).visible(1f, 1f).scale, .001f)
+    }
 }

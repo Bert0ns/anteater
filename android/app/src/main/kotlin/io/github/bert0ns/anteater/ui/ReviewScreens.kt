@@ -973,8 +973,13 @@ private val FavoriteOutline: ImageVector by lazy {
  * up and down, to [swipeBar], whose swipe down closes the view. A tap hides or shows the bar.
  */
 @Composable
-internal fun ZoomableImage(path: String, onClose: () -> Unit, position: MutableState<PhotoPosition> = remember(path) { mutableStateOf(PhotoPosition()) }, photo: PhotoGeometry? = null) {
-    val geometry = photo ?: PhotoGeometry()
+internal fun ZoomableImage(
+    path: String,
+    onClose: () -> Unit,
+    position: MutableState<PhotoPosition> = remember(path) { mutableStateOf(PhotoPosition()) },
+    geometry: PhotoGeometry = PhotoGeometry(),
+    showUnreadable: Boolean = false, // Storage/Trash and callers without it keep the fallback off.
+) {
     val bar = LocalFullSizeBar.current
     val tapLabel = if (bar.screenReader) stringResource(R.string.close) else null
     var failed by remember(path) { mutableStateOf(false) }
@@ -991,11 +996,13 @@ internal fun ZoomableImage(path: String, onClose: () -> Unit, position: MutableS
                 .pointerInput(position, geometry) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
                         val viewport = size.width.toFloat() / size.height
                         val width = minOf(size.width.toFloat(), size.height * geometry.aspect)
                         val ratio = geometry.widthRatio(viewport)
                         var dragging = false
                         var transformed = false
+                        var zoomed = false
                         do {
                             val event = awaitPointerEvent()
                             dragging = dragging || event.isPastTap(down, viewConfiguration.touchSlop)
@@ -1008,14 +1015,16 @@ internal fun ZoomableImage(path: String, onClose: () -> Unit, position: MutableS
                                 val moved = PhotoPosition(view.centerU + delta.x / width, view.centerV + delta.y * geometry.aspect / width, next)
                                 position.value = geometry.box.inverse().map(moved.visible(geometry.aspect, viewport), 1 / ratio)
                                 transformed = true
+                                zoomed = zoomed || zoom != 1f
                                 event.changes.forEach { if (it.pressed) it.consume() }
                             }
                         } while (event.changes.any { it.pressed })
-                        if (transformed && position.value.scale < FIT_SNAP) position.value = PhotoPosition()
+                        if (transformed) position.value = geometry.settle(position.value, viewport, zoomed)
                     }
                 }
                 .clickable(interactionSource = null, indication = null, onClickLabel = tapLabel) { if (bar.tapPhoto()) onClose() }
                 .graphicsLayer {
+                    if (size.width <= 0f || size.height <= 0f) return@graphicsLayer
                     val viewport = size.width / size.height
                     val width = minOf(size.width, size.height * geometry.aspect)
                     val view = geometry.box.map(position.value, geometry.widthRatio(viewport)).visible(geometry.aspect, viewport)
@@ -1025,6 +1034,6 @@ internal fun ZoomableImage(path: String, onClose: () -> Unit, position: MutableS
                     translationY = (.5f - view.centerV) * width / geometry.aspect * view.scale
                 },
         )
-        if (failed && photo != null) UnreadableMedia(path, video = false)
+        if (failed && showUnreadable) UnreadableMedia(path, video = false)
     }
 }
