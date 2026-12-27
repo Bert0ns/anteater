@@ -1,0 +1,4 @@
+- Cambio più veloce tra schede e categorie di Pulisci: niente riepiloghi inutili, sessioni in cache subito visibili e controlli in parallelo.
+- Caricamento parallelo di Spazio con precaricamento in background di Spazio e Cestino e cache dei preferiti.
+- Meno ricomposizioni con barra di avanzamento ritardata, posizione di scorrimento preservata e anteprime video differite.
+- Riutilizzo dalla cache disco delle miniature di Spazio più grandi già pronte.
