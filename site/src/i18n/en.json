@@ -42,12 +42,12 @@
         "home": {
           "tab": "Clean",
           "caption": "Nine photo categories, with the space that can be freed.",
-          "alt": "Photos tab of Clean showing 3.0 GB that can be freed across nine photo categories, each with a file count and a size"
+          "alt": "Photos tab of Clean with the total space that can be freed and the priority categories at the top."
         },
         "category": {
           "tab": "Blurry",
           "caption": "Suggested photos start marked. Tap any photo to keep it.",
-          "alt": "Blurry category showing a 3-column grid of out-of-focus photos pre-marked in red, with a Trash button at the bottom"
+          "alt": "Blurry photos with red borders and trash icons on marked tiles, a column selector in the top bar and a Trash button below the grid."
         },
         "group": {
           "tab": "Similar",
@@ -85,8 +85,12 @@
         "alt": "Photos tab of Clean with the space that can be freed and the photo categories, each with a count and a size"
       },
       {
+        "caption": "Before the first scan",
+        "alt": "Clean with the circular Anteater mark, the Scan now button and unknown sizes shown as ? GB."
+      },
+      {
         "caption": "Review grid",
-        "alt": "Blurry category as a grid of photos, most of them marked for the trash, with a Trash button under it"
+        "alt": "Blurry photos with red borders and trash icons on marked tiles, a column selector in the top bar and a Trash button below the grid."
       },
       {
         "caption": "Copies in groups",
@@ -111,6 +115,10 @@
       {
         "caption": "Audio with playback",
         "alt": "Audio tab of Storage with source filter menu, row play buttons and a mini-player bar with seek and speed controls"
+      },
+      {
+        "caption": "Storage breakdown",
+        "alt": "Photos tab of Storage with a pastel breakdown bar, matching dots on the media tabs and photos ordered largest first."
       },
       {
         "caption": "Storage and compression",
@@ -183,7 +191,7 @@
   },
   "videos": {
     "title": "Videos",
-    "intro": "The Videos tab of Clean has its own counts, its own total and six video categories. Large videos come first, and Storage lists every video from the largest.",
+    "intro": "Videos has its own scan, counts and total in Clean. When they have results, Exact copies, Similar copies, Takes of one moment, Short clips and Blurry come first, in that order. The other categories with results are ordered by how much space they can free.",
     "items": [
       {
         "id": "videos-largest",
@@ -218,7 +226,7 @@
   },
   "audioFiles": {
     "title": "Audio and other files",
-    "intro": "Clean has Audio and Files tabs for leftover categories, and Storage lists every audio file and document largest first with nothing marked.",
+    "intro": "In the Audio and Files tabs of Clean, categories with results are ordered by how much space they can free. Storage lists every audio file and document largest first with nothing selected.",
     "items": [
       {
         "term": "Audio",
@@ -241,7 +249,7 @@
   },
   "compress": {
     "title": "Storage and compression",
-    "intro": "Storage lists every photo, video, audio file and document from the largest, with nothing selected. Select large photos or videos to compress them instead of deleting them, or trash them straight away.",
+    "intro": "Storage lists every photo, video, audio file and document from the largest, with nothing selected. Select large photos or videos to compress them instead of deleting them, or trash them straight away. A pastel bar shows how much space photos, videos, audio, files, apps and the system use. The dots on the media tabs match their segments.",
     "items": [
       {
         "term": "Three photo quality levels",
@@ -370,7 +378,7 @@
       },
       {
         "title": "Scan and review",
-        "body": "The first scan starts once you grant access. Open any category in Clean to review what it found."
+        "body": "After granting access, tap Scan now in Clean. When the scan finds items, open a category to review them."
       }
     ],
     "verify": {
@@ -401,12 +409,12 @@
       "ogDescription": "Every photo, video, audio and file category Anteater finds, how a review goes, how compression works, and what the trash and Settings do."
     },
     "title": "What Anteater does",
-    "lead": "The detail behind the short version. Anteater is simple to use: open a category, check what is marked, and press one button. This page says what it looks for, what happens to your files and what you can change.",
+    "lead": "Use the bottom bar to switch between Clean, Storage and Trash, and the gear to open Settings. On an open Fold, Settings joins the bottom bar and lists can sit beside their detail pages. Switching destinations keeps your review marks, selections and scroll positions.",
     "toc": "On this page",
     "scan": {
       "nav": "Scanning",
       "title": "How it scans",
-      "intro": "A scan finds every photo, video, audio file and other file on the phone and reads what the detectors need. The first scan starts automatically after you grant All files access; after that, opening the app starts none until you run one from the scan sheet, schedule one for later, or leave it to the daily scan.",
+      "intro": "A scan finds every photo, video, audio file and other file on the phone and reads what the detectors need. After granting All files access, tap Scan now in Clean to start the first scan. All categories stay visible before and during the scan. Unknown sizes show ? GB and empty categories cannot be opened. Use the scan sheet to schedule a scan or set up the daily scan.",
       "items": [
         {
           "id": "scan-folders",
@@ -443,7 +451,7 @@
     "photos": {
       "nav": "Photos",
       "title": "Photos: what it finds",
-      "intro": "The Photos tab of Clean lists nine categories. Each one opens into a grid with the suggested photos already marked.",
+      "intro": "Clean shows all nine photo categories. When they have results, Exact copies, Similar copies, Documents and notes, and Bursts come first, in that order. The other categories with results are ordered by how much space they can free.",
       "items": [
         {
           "id": "photos-exact",
@@ -495,17 +503,17 @@
     "review": {
       "nav": "Reviewing",
       "title": "How a review goes",
-      "intro": "Every category opens into a grid, one page at a time. Videos work the same way.",
+      "intro": "Photo and video categories open in grids. Audio and file categories open in lists.",
       "items": [
         {
           "id": "review-marked",
           "term": "Marked for you",
-          "desc": "The suggested photos are already marked, dimmed with a red bin (and a red ring in duplicate and burst groups). Tap one to keep it. The button under the grid says how many go to the trash and how many stay, such as Trash 45, keep 3, and pressing it moves the marked ones to the trash."
+          "desc": "Suggested photos and videos have a red border and a red trash icon. The image stays fully visible. Tap a tile to change its mark. The button below the grid shows how many files will go to the trash and how many will stay. Tap it to move the marked files to the trash."
         },
         {
           "id": "review-full-size",
           "term": "Full size, with the reason",
-          "desc": "Hold a photo to see it at full size, over the other photos of the page. It says why the photo was flagged, and offers to skip its whole folder from now on. A button there shares the file, with a Move to trash after sharing switch if you want to offload it, and the heart adds it to your gallery favourites or removes it. Swipe down to close the photo, or tap it to hide the bar."
+          "desc": "Hold a photo to see it at full size, over the other photos of the page. It says why the photo was flagged and offers to skip its whole folder. Use the Keep or Trash switch to change the mark before confirming the page. You can share the file, set it to go to the trash after sharing, or tap the heart to change its favourite status. Swipe down to close the photo, or tap it to hide the bar."
         },
         {
           "id": "review-details",
@@ -521,6 +529,11 @@
           "id": "review-order",
           "term": "Order",
           "desc": "The suggested order comes first. Blurry, Too dark or too bright, Screenshots, Documents and notes and Forwarded can also be grouped by day, week or month, and every category can be sorted largest first."
+        },
+        {
+          "id": "review-columns",
+          "term": "Grid columns",
+          "desc": "Tap the grid icon to cycle through 4, 3, 2 and 1 columns in the media grids in Clean, Storage and Trash. Anteater remembers the choice separately for the closed and open Fold layouts."
         },
         {
           "id": "review-skip",
@@ -542,7 +555,7 @@
     "videos": {
       "nav": "Videos",
       "title": "Videos",
-      "intro": "The Videos tab of Clean has its own scan in the scan sheet, its own counts and its own total. A video tile shows a frame, the length and the size. In the video lists some tiles move, muted, over their frame, so you can decide at a glance: two play their clip and the others cycle through frames of the video. Hold a tile to open the video in the app, with a strip of frames to jump to.",
+      "intro": "Videos has its own scan, counts and total in Clean. When they have results, Exact copies, Similar copies, Takes of one moment, Short clips and Blurry come first, in that order. The other categories with results are ordered by how much space they can free. A video tile shows a frame, the length and the size. In the video lists some tiles move, muted, over their frame, so you can decide at a glance: two play their clip and the others cycle through frames of the video. Hold a tile to open the video in the app, with a strip of frames to jump to.",
       "items": [
         {
           "id": "videos-largest",
@@ -806,7 +819,7 @@
         {
           "id": "settings-language",
           "term": "Language and look",
-          "desc": "Haptics on or off, and English or Italian on Android 13 and newer. The app follows the phone's light or dark theme."
+          "desc": "Haptics on or off, and English or Italian on Android 13 and newer. The app follows the phone's light or dark theme. On Android 12 and newer, Material You supplies the accent colors. The circular Anteater mark appears at the top of Clean and on the access and welcome screens."
         },
         {
           "id": "settings-storage",

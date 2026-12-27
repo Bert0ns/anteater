@@ -42,12 +42,12 @@
         "home": {
           "tab": "Pulisci",
           "caption": "Nove categorie di foto, con lo spazio che si può liberare.",
-          "alt": "Scheda Foto di Pulisci con 3,0 GB da liberare divisi in nove categorie di foto, ciascuna con il numero di file e la dimensione"
+          "alt": "Scheda Foto di Pulisci con lo spazio totale che puoi liberare e le categorie prioritarie in cima."
         },
         "category": {
           "tab": "Sfocate",
           "caption": "Le foto suggerite partono già segnate. Toccane una per tenerla.",
-          "alt": "Categoria Sfocate con una griglia a tre colonne di foto fuori fuoco segnate in rosso e il pulsante Cestina in basso"
+          "alt": "Foto sfocate con bordi e cestini rossi sui riquadri segnati, il selettore delle colonne in alto e il pulsante Cestina sotto la griglia."
         },
         "group": {
           "tab": "Simili",
@@ -85,8 +85,12 @@
         "alt": "Scheda Foto di Pulisci con lo spazio che si può liberare e le categorie di foto, ciascuna con un numero e una dimensione"
       },
       {
+        "caption": "Prima della scansione",
+        "alt": "Pulisci con il simbolo circolare di Anteater, il pulsante Scansiona ora e le dimensioni sconosciute indicate con ? GB."
+      },
+      {
         "caption": "Griglia di controllo",
-        "alt": "La categoria Sfocate come griglia di foto, quasi tutte segnate per il cestino, con un pulsante Cestina sotto"
+        "alt": "Foto sfocate con bordi e cestini rossi sui riquadri segnati, il selettore delle colonne in alto e il pulsante Cestina sotto la griglia."
       },
       {
         "caption": "Copie in gruppi",
@@ -111,6 +115,10 @@
       {
         "caption": "Audio con riproduzione",
         "alt": "Scheda Audio di Spazio con il menu dei filtri per origine, i pulsanti di riproduzione su ogni riga e la barra di riproduzione con avanzamento e velocità"
+      },
+      {
+        "caption": "Spazio occupato",
+        "alt": "Scheda Foto di Spazio con la barra color pastello, i puntini sulle schede abbinati ai segmenti e le foto dalla più grande."
       },
       {
         "caption": "Spazio e compressione",
@@ -183,7 +191,7 @@
   },
   "videos": {
     "title": "Video",
-    "intro": "La scheda Video di Pulisci ha i suoi conteggi, il suo totale e sei categorie di video. I video grandi vengono per primi, e Spazio elenca tutti i video dal più grande.",
+    "intro": "La scheda Video di Pulisci ha la sua scansione, i suoi conteggi e il suo totale. Quando hanno risultati, Copie identiche, Copie simili, Riprese dello stesso momento, Clip brevi e Sfocate compaiono per prime, in quest'ordine. Le altre categorie con risultati sono ordinate per spazio liberabile, a partire da quella che ne libera di più.",
     "items": [
       {
         "id": "videos-largest",
@@ -218,7 +226,7 @@
   },
   "audioFiles": {
     "title": "Audio e altri file",
-    "intro": "Pulisci ha le schede Audio e File per le categorie di avanzi, mentre Spazio elenca ogni audio e file dal più grande senza segnare niente per te.",
+    "intro": "Nelle schede Audio e File di Pulisci, le categorie con risultati sono ordinate per spazio liberabile. Spazio elenca gli audio e i file dal più grande, senza preselezionarli.",
     "items": [
       {
         "term": "Audio",
@@ -241,7 +249,7 @@
   },
   "compress": {
     "title": "Spazio e compressione",
-    "intro": "Spazio elenca ogni foto, video, audio e file dal più grande, senza selezionare nulla. Seleziona foto o video grandi per comprimerli invece di eliminarli, oppure cestinali subito.",
+    "intro": "Spazio elenca ogni foto, video, audio e file dal più grande, senza selezionare nulla. Seleziona foto o video grandi per comprimerli invece di eliminarli, oppure cestinali subito. Una barra con segmenti color pastello mostra lo spazio occupato da foto, video, audio, file, app e sistema. I puntini sulle schede riprendono i colori della barra.",
     "items": [
       {
         "term": "Tre livelli di qualità per le foto",
@@ -370,7 +378,7 @@
       },
       {
         "title": "Scansiona e controlla",
-        "body": "La prima scansione parte da sola appena concedi l'accesso. Apri una categoria in Pulisci per controllare cosa ha trovato."
+        "body": "Dopo aver consentito l'accesso, tocca Scansiona ora in Pulisci. Quando la scansione trova dei file, apri una categoria per controllarli."
       }
     ],
     "verify": {
@@ -401,12 +409,12 @@
       "ogDescription": "Ogni categoria di foto, video, audio e file che Anteater trova, come funziona un controllo, come funziona la compressione e cosa fanno il cestino e le Opzioni."
     },
     "title": "Cosa fa Anteater",
-    "lead": "I dettagli dietro la versione breve. Anteater è semplice da usare: apri una categoria, controlla cosa è segnato e premi un pulsante. Questa pagina dice cosa cerca, cosa succede ai tuoi file e cosa puoi cambiare.",
+    "lead": "Usa la barra in basso per passare tra Pulisci, Spazio e Cestino, e l'ingranaggio per aprire Opzioni. Sul Fold aperto, Opzioni compare nella barra in basso e gli elenchi possono affiancare le pagine di dettaglio. Quando cambi sezione, i file segnati, le selezioni e la posizione negli elenchi restano dove li hai lasciati.",
     "toc": "In questa pagina",
     "scan": {
       "nav": "Scansione",
       "title": "Come analizza",
-      "intro": "Una scansione trova tutte le foto, i video, gli audio e gli altri file del telefono e legge ciò che serve ai rilevatori. La prima scansione parte da sola appena concedi l'accesso a tutti i file; in seguito aprire l'app non ne avvia nessuna finché non ne avvii una dal pannello della scansione, ne programmi una per dopo o lasci fare alla scansione giornaliera.",
+      "intro": "Una scansione trova tutte le foto, i video, gli audio e gli altri file del telefono e legge ciò che serve ai rilevatori. Dopo aver consentito l'accesso a tutti i file, tocca Scansiona ora in Pulisci per avviare la prima scansione. Tutte le categorie restano visibili prima e durante la scansione. Le dimensioni ancora sconosciute appaiono come ? GB e le categorie vuote non si possono aprire. Dal pannello puoi programmare una scansione o impostare quella giornaliera.",
       "items": [
         {
           "id": "scan-folders",
@@ -443,7 +451,7 @@
     "photos": {
       "nav": "Foto",
       "title": "Foto: cosa trova",
-      "intro": "La scheda Foto di Pulisci elenca nove categorie. Ognuna si apre in una griglia con le foto suggerite già segnate.",
+      "intro": "Pulisci mostra tutte e nove le categorie di foto. Quando hanno risultati, Copie identiche, Copie simili, Documenti e appunti e Raffiche compaiono per prime, in quest'ordine. Le altre categorie con risultati sono ordinate per spazio liberabile, a partire da quella che ne libera di più.",
       "items": [
         {
           "id": "photos-exact",
@@ -495,17 +503,17 @@
     "review": {
       "nav": "Controllo",
       "title": "Come funziona un controllo",
-      "intro": "Ogni categoria si apre in una griglia, una pagina alla volta. Con i video funziona allo stesso modo.",
+      "intro": "Le categorie di foto e video si aprono in griglie. Quelle di audio e file si aprono in elenchi.",
       "items": [
         {
           "id": "review-marked",
           "term": "Segnate per te",
-          "desc": "Le foto suggerite sono già segnate, oscurate con un cestino rosso (e un bordo rosso nei gruppi di copie e raffiche). Toccane una per tenerla. Il pulsante sotto la griglia dice quante vanno nel cestino e quante restano, per esempio Cestina 45, tieni 3, e premerlo sposta nel cestino quelle segnate."
+          "desc": "Le foto e i video suggeriti hanno un bordo rosso e un cestino rosso. L'immagine resta ben visibile. Tocca un riquadro per cambiare la scelta. Il pulsante sotto la griglia indica quanti file vanno nel cestino e quanti restano. Toccalo per cestinare i file segnati."
         },
         {
           "id": "review-full-size",
           "term": "A schermo intero, con il motivo",
-          "desc": "Tieni premuta una foto per vederla a schermo intero, sopra le altre foto della pagina. Dice perché è stata segnalata e permette di non suggerire più l'intera cartella. Un pulsante lì condivide il file, con l'interruttore Sposta nel cestino dopo la condivisione se vuoi spostarlo altrove, e il cuore la aggiunge ai preferiti della galleria o la toglie. Scorri verso il basso per chiudere la foto, o toccala per nascondere la barra."
+          "desc": "Tieni premuta una foto per vederla a schermo intero, sopra le altre foto della pagina. Vedi il motivo della segnalazione e puoi escludere l'intera cartella dai suggerimenti. Usa il comando Tieni o Cestina per cambiare la scelta prima di confermare la pagina. Un pulsante lì condivide il file, con l'interruttore Sposta nel cestino dopo la condivisione se vuoi spostarlo altrove, e il cuore la aggiunge ai preferiti della galleria o la toglie. Scorri verso il basso per chiudere la foto, o toccala per nascondere la barra."
         },
         {
           "id": "review-details",
@@ -521,6 +529,11 @@
           "id": "review-order",
           "term": "Ordine",
           "desc": "Prima viene l'ordine suggerito. Sfocate, Troppo scure o troppo chiare, Screenshot, Documenti e appunti e Inoltrate si possono anche raggruppare per giorno, settimana o mese, e ogni categoria si può ordinare partendo dalle più grandi."
+        },
+        {
+          "id": "review-columns",
+          "term": "Colonne della griglia",
+          "desc": "Tocca l'icona della griglia per passare tra 4, 3, 2 e 1 colonna nelle griglie di Pulisci, Spazio e Cestino. Anteater ricorda la scelta separatamente per il Fold chiuso e aperto."
         },
         {
           "id": "review-skip",
@@ -542,7 +555,7 @@
     "videos": {
       "nav": "Video",
       "title": "Video",
-      "intro": "La scheda Video di Pulisci ha la sua scansione nel pannello della scansione, i suoi conteggi e il suo totale. Il riquadro di un video mostra un fotogramma, la durata e la dimensione. Negli elenchi dei video alcuni riquadri si muovono, senza audio, sopra il loro fotogramma, così decidi a colpo d'occhio: due riproducono la clip e gli altri scorrono i fotogrammi del video. Tieni premuto un riquadro per aprire il video nell'app, con una striscia di fotogrammi a cui saltare.",
+      "intro": "La scheda Video di Pulisci ha la sua scansione, i suoi conteggi e il suo totale. Quando hanno risultati, Copie identiche, Copie simili, Riprese dello stesso momento, Clip brevi e Sfocate compaiono per prime, in quest'ordine. Le altre categorie con risultati sono ordinate per spazio liberabile, a partire da quella che ne libera di più. Il riquadro di un video mostra un fotogramma, la durata e la dimensione. Negli elenchi dei video alcuni riquadri si muovono, senza audio, sopra il loro fotogramma, così decidi a colpo d'occhio: due riproducono la clip e gli altri scorrono i fotogrammi del video. Tieni premuto un riquadro per aprire il video nell'app, con una striscia di fotogrammi a cui saltare.",
       "items": [
         {
           "id": "videos-largest",
@@ -806,7 +819,7 @@
         {
           "id": "settings-language",
           "term": "Lingua e aspetto",
-          "desc": "Feedback tattile attivo o disattivo, e inglese o italiano su Android 13 e successivi. L'app segue il tema chiaro o scuro del telefono."
+          "desc": "Feedback tattile attivo o disattivo, e inglese o italiano su Android 13 e successivi. L'app segue il tema chiaro o scuro del telefono. Da Android 12, i colori d'accento seguono la palette di Material You. Il simbolo circolare di Anteater compare in alto in Pulisci e nelle schermate di accesso e di benvenuto."
         },
         {
           "id": "settings-storage",

@@ -78,6 +78,9 @@ class ReadmeScreenshots(private val language: String) {
     fun home() = render("clean-results", "home.png")
 
     @Test
+    fun firstScan() = render("clean-first-run", "first-scan.png")
+
+    @Test
     fun category() = render("review-blurry", "category.png")
 
     @Test
@@ -97,6 +100,9 @@ class ReadmeScreenshots(private val language: String) {
 
     @Test
     fun audio() = render("storage-audio-playing", "audio.png")
+
+    @Test
+    fun storage() = render("storage-breakdown", "storage.png")
 
     @Test
     fun compress() = render("storage-photos-recompress", "compress.png")
