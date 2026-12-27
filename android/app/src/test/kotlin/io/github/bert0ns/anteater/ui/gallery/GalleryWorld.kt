@@ -97,7 +97,7 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
         firstDayOfWeek = { WeekFields.of(app.resources.configuration.locales[0]).firstDayOfWeek },
     )
 
-    fun model(trash: Trash = this.trash) = ReviewViewModel(app, review(trash))
+    fun model(trash: Trash = this.trash) = ReviewViewModel(app, review(trash), clock = clock)
 
     fun path(folder: String, name: String) = File(root, "$folder/$name").path
 

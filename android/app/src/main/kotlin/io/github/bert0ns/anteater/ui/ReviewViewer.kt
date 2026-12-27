@@ -228,12 +228,16 @@ internal fun ReviewViewer(
                                 ZoomableImage(item.image.path, close)
                             }
                             if (item == current && best != null) {
+                                var toggledBest by remember(current.image.path) { mutableStateOf(false) }
                                 Text(
                                     stringResource(if (preview) R.string.viewer_showing_best else R.string.viewer_show_best),
                                     Modifier.align(Alignment.BottomCenter).padding(10.dp).clip(CircleShape)
                                         .background(if (preview) LightPalette.keepc else LocalPalette.current.popup.copy(alpha = .92f))
-                                        .toggleable(preview, role = Role.Switch) { showingBest = it }
-                                        .semantics { liveRegion = LiveRegionMode.Polite }
+                                        .toggleable(preview, role = Role.Switch) {
+                                            toggledBest = true
+                                            showingBest = it
+                                        }
+                                        .then(if (toggledBest) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier)
                                         .padding(horizontal = 20.dp, vertical = 14.dp),
                                     color = if (preview) LightPalette.onkeepc else Color.White,
                                     style = MaterialTheme.typography.labelLarge,

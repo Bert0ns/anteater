@@ -97,12 +97,12 @@ Files and audio in WhatsApp's `Databases`, `Backups` and sticker backup folders,
 - **Which videos.** A video scan has to read them first. Only `.mp4` files with one video track and at most one audio track qualify, and only when their bitrate is at least 1.5 times the target for the chosen caps. MOV files and videos saved by Samsung's editor stay out.
 - **HDR.** HLG stays HDR, on a phone with an HDR encoder (Android 13 or newer). HDR10 and HDR10+ videos are left as they are.
 - **What is lost.** The date, the place and the rotation are kept. Samsung's recording data is lost, and a slow motion video loses Samsung's slow motion editing.
-- **Checked first.** A copy replaces its original only if it is smaller and passes checks on its codec, length, frame count and first and last frames. There is no before and after for videos.
+- **Checked first.** A copy replaces its original only if it is smaller and passes checks on its codec, length, frame count and first and last frames. Before confirming, a slider plays a 3-second clip of the original next to the compressed copy with synchronized zoom.
 
 #### Batches
 
 - **Reversible.** Originals go to the trash, and one button undoes the whole batch.
-- **Background.** A batch holds photos or videos and runs with a notification that opens the Compress page. A photo batch pauses while the phone is severely hot, and a video batch does not.
+- **Background.** A batch holds photos or videos and runs with a notification that opens the Compressions queue. A photo batch pauses while the phone is severely hot, and a video batch does not.
 - **Pause and resume.** Pause waits for the photo in progress. A video in progress stops and starts again from the beginning on Resume. A paused batch can also be ended.
 - **Later.** A new or paused batch can be scheduled after a time, with the option to wait for the charger.
 - **Kept across restarts.** The batch is saved after each file, so one that Android kills, or that a reboot interrupts, goes on later.
@@ -139,7 +139,7 @@ The scan icon and last-scan time at the top of Clean open the scan sheet, where 
 - **Excluded folders.** Folders and their subfolders left out of the review and the map.
 - **Hidden app folders.** One switch per preset folder rule that matches something on the phone. It starts on, which hides the rule's files and audio, and turning it off shows them.
 - **Storage map.** A treemap of the space per folder, with lines for videos, audio and other files. Tap a block for its size and file count, open it, or exclude the folder.
-- **Organize Downloads.** Opens from Settings and from the Files tab of Clean, before the first scan too. Moves the photos, videos, audio and documents sitting directly in `Download/` to `Pictures/`, `Movies/`, `Music/` and `Documents/` on the same volume. Nothing is preselected and nothing is overwritten: a file whose name is taken stays in `Download/`. Subfolders, archives, APKs, other files, empty and temporary files, and files modified in the last 5 minutes stay put.
+- **Organize Downloads.** Opens from Settings and from the Files tab of Storage, before the first scan too. Moves the photos, videos, audio and documents sitting directly in `Download/` to `Pictures/`, `Movies/`, `Music/` and `Documents/` on the same volume. Nothing is preselected and nothing is overwritten: a file whose name is taken stays in `Download/`. Subfolders, archives, APKs, other files, empty and temporary files, and files modified in the last 5 minutes stay put.
 - **Scan report.** The last scan, the steps that have not covered every file, what the app takes on the phone, and Space freed, the history of what deletions and compression gave back.
 
 ## Screenshots

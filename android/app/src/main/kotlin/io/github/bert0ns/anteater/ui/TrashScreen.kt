@@ -1085,6 +1085,7 @@ private fun LazyGridScope.trashMediaTiles(
                     .align(Alignment.BottomStart)
                     .padding(start = MarkInset, bottom = MarkInset, end = 40.dp)
                     .clearAndSetSemantics {},
+                maxLines = 1,
             )
             ExpandMark({ onOpenFullSize(item) }, Modifier.align(Alignment.BottomEnd))
         }

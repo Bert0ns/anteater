@@ -93,7 +93,7 @@ class ReadmeScreenshots(private val language: String) {
     fun shortClips() = render("review-short-clips", "short-clips.png")
 
     @Test
-    fun videoFullSize() = render("storage-videos-full-size", "video-full-size.png")
+    fun videoFullSize() = render("storage-videos-paused", "video-full-size.png")
 
     @Test
     fun audio() = render("storage-audio-playing", "audio.png")
