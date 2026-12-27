@@ -153,17 +153,21 @@ val LocalDetailTargetWidth = compositionLocalOf { Dp.Unspecified }
 /** Open width of the enclosing [FoldSplit] panel, used to keep row heights identical when folded. */
 internal val LocalPanelOpenWidth = compositionLocalOf { PANEL_OPEN_WIDTH }
 
-/** Adaptive [GridCells] with no gutter at the crease, using [LocalDetailTargetWidth] inside [FoldSplit]. */
+/** Adaptive column count with no gutter at the crease, using [LocalDetailTargetWidth] inside [FoldSplit]. */
 @Composable
-fun adaptiveGridCells(minTile: Dp = 136.dp, minColumns: Int = 3): GridCells {
+fun adaptiveGridColumnCount(minTile: Dp = 136.dp, minColumns: Int = 3): Int {
     val target = LocalDetailTargetWidth.current
     val width = if (target != Dp.Unspecified) {
         target
     } else {
         with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     }
-    return GridCells.Fixed(adaptiveColumns(width, minTile = minTile, minColumns = minColumns))
+    return adaptiveColumns(width, minTile = minTile, minColumns = minColumns)
 }
+
+/** Adaptive [GridCells] with no gutter at the crease, using [LocalDetailTargetWidth] inside [FoldSplit]. */
+@Composable
+fun adaptiveGridCells(minTile: Dp = 136.dp, minColumns: Int = 3): GridCells = GridCells.Fixed(adaptiveGridColumnCount(minTile = minTile, minColumns = minColumns))
 
 /** Remembers whether the side panel of the open Fold is folded to its 72 dp strip: one value for all pages. */
 class PanelSetting(private val preferences: SharedPreferences) {

@@ -486,7 +486,26 @@ fun CategoryScreen(
     val movers = remember(page, category, videos) { if (videos && category != null) movingTiles(category, page) else emptyList() }
     val motion = rememberTileMotion(grid, movers, fullSize != null, canPlay, loops)
 
-    val header: @Composable () -> Unit = {
+    val gridColumns = LocalGridColumns.current
+    val gridOpenFold = isOpenFold()
+    val selectedColumns = gridColumns.columns(gridOpenFold)
+
+    @Composable
+    fun effectiveGridColumns(width: Dp, minTile: Dp): Int {
+        val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
+        val fit = adaptiveColumns(width, minTile)
+        val sixths = selectedColumns == null && grouped && !files
+        val halves = fit <= 3 && (videos || largeText)
+        return when {
+            files -> 1
+            selectedColumns != null -> selectedColumns
+            videos && category in SINGLE_VIDEO_CATEGORIES -> videoColumnCount()
+            sixths -> if (halves || (page.isNotEmpty() && page.all { it.images.size == 2 })) 2 else 3
+            else -> fit
+        }
+    }
+
+    val header: @Composable (displayColumns: Int) -> Unit = { displayColumns ->
         ReviewHeader(
             title = category?.let { categoryName(it, mediaType) },
             subtitle = subtitle,
@@ -498,6 +517,9 @@ fun CategoryScreen(
             sortMenu = {
                 // A file category is already largest first, and a file has no capture date to group by.
                 if (!files && category != null) ReviewOrderMenu(reviewOrder, ReviewOrder.optionsFor(category), onSelect = onReviewOrder)
+            },
+            columnsButton = {
+                if (!files) GridColumnsButton(displayColumns) { gridColumns.cycle(gridOpenFold, fallback = displayColumns) }
             },
             focusedTurn = focusedTurn,
             showBack = showBack,
@@ -535,12 +557,13 @@ fun CategoryScreen(
     val content: @Composable ColumnScope.(width: Dp, minTile: Dp, hintInGrid: Boolean) -> Unit = { width, minTile, hintInGrid ->
         val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
         val fit = adaptiveColumns(width, minTile)
-        // Groups have six cells on any width: two copies take half each, and more take a third each.
-        val sixths = grouped && !files
+        // Groups have six cells on any width when using the default adaptive layout: two copies take half each, more take a third.
+        val sixths = selectedColumns == null && grouped && !files
         // A phone's three tiles to a row are too small for a video or for large text, so their groups are halved too.
         val halves = fit <= 3 && (videos || largeText)
         val columns = when {
             files -> GridCells.Fixed(1)
+            selectedColumns != null -> GridCells.Fixed(selectedColumns)
             videos && category in SINGLE_VIDEO_CATEGORIES -> videoColumns()
             sixths -> GridCells.Fixed(6)
             else -> GridCells.Fixed(fit)
@@ -657,9 +680,10 @@ fun CategoryScreen(
             // A phone on its side is too low for a header over the grid: what is around the grid goes beside it.
             if (maxWidth >= 600.dp && maxHeight < 480.dp) {
                 val gridWidth = maxWidth - SIDE_WIDTH
+                val displayColumns = effectiveGridColumns(gridWidth, SIDE_MIN_TILE).coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
                 Row {
                     Column(Modifier.width(SIDE_WIDTH).fillMaxHeight()) {
-                        header()
+                        header(displayColumns)
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.margin)) {
                             if (images.isNotEmpty() && pageNumber == 1) hintText(Modifier)
                         }
@@ -669,8 +693,9 @@ fun CategoryScreen(
                 }
             } else {
                 val gridWidth = if (detailWidth != Dp.Unspecified) detailWidth else maxWidth
+                val displayColumns = effectiveGridColumns(gridWidth, MIN_TILE).coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
                 Column {
-                    header()
+                    header(displayColumns)
                     content(gridWidth, MIN_TILE, true)
                     actions()
                 }
