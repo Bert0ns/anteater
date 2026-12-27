@@ -4,29 +4,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import io.github.bert0ns.anteater.files.FileKind
+import io.github.bert0ns.anteater.index.StorageItem
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.Signal
-import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.FileCount
-import io.github.bert0ns.anteater.review.FileItem
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -34,8 +34,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+/** The files of Storage, the file category reviews and the Files tab of Clean. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36]) // Compose tests reach InputManager.getInstance, which SDK 37 removed
+@Config(sdk = [36], qualifiers = "w411dp-h891dp") // Compose tests reach InputManager.getInstance, which SDK 37 removed
 class FilesScreenTest {
     @get:Rule
     val compose = createComposeRule()
@@ -44,81 +45,84 @@ class FilesScreenTest {
     val folder = TemporaryFolder()
 
     private val files = listOf(
-        FileItem(MediaRef("/sdcard/Download/backup.zip", 1_500_000_000, 0, MediaType.FILE), FileKind.ARCHIVE),
-        FileItem(MediaRef("/sdcard/Documents/report.pdf", 2_000_000, 0, MediaType.FILE), FileKind.DOCUMENT),
+        storageFile("/sdcard/Download/backup.zip", 1_500_000_000, MediaType.FILE, kind = FileKind.ARCHIVE),
+        storageFile("/sdcard/Documents/report.pdf", 2_000_000, MediaType.FILE, kind = FileKind.DOCUMENT),
     )
     private val summary = mapOf(FileKind.ARCHIVE to FileCount(1, 1_500_000_000), FileKind.DOCUMENT to FileCount(1, 2_000_000))
+    private lateinit var page: StorageHarness
+    private val excluded = mutableListOf<MediaRef>()
+    private var organized = 0
 
-    private class Applied(var paths: Set<String>? = null, var trash: Boolean? = null)
+    private fun show(shown: List<StorageItem> = files): StorageHarness {
+        page = StorageHarness(shown, StorageTab.FILES)
+        val actions = page.actions.copy(onExcludeFolder = { excluded += it }, onOrganizeDownloads = { organized++ })
+        compose.setContent { page.Page(actions) }
+        return page
+    }
 
-    private fun show(applied: Applied = Applied(), onKind: (FileKind?) -> Unit = {}, onExclude: (MediaRef) -> Unit = {}, shown: List<FileItem> = files) {
-        compose.setContent {
-            var selected by remember { mutableStateOf(emptySet<String>()) }
-            FilesScreen(shown, summary, null, 0, selected, onKind, {}, { selected = if (it in selected) selected - it else selected + it }, { paths, trash ->
-                applied.paths = paths
-                applied.trash = trash
-            }, onExclude)
-        }
+    private fun row(name: String) = compose.onNodeWithTag(name)
+
+    @Test
+    fun `a row says the name, the size, the folder and the kind, and nothing is selected to begin with`() {
+        show()
+
+        compose.onNodeWithContentDescription("Files, 1.5\u00A0GB").assertExists() // the tab
+        compose.onNodeWithContentDescription("backup.zip, 1.5 GB, Download folder, Archive. Not selected").assertExists()
+        row("backup.zip").assertIsNotSelected()
+        compose.onNodeWithText("Keep", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun `a row shows the name, the folder and the size, and nothing is selected to begin with`() {
-        show()
+    fun `an installer of an app already on the phone says so`() {
+        show(listOf(storageFile("/sdcard/Download/chat.apk", 1_000, MediaType.FILE, kind = FileKind.APK, installedApk = true)))
 
-        compose.onNodeWithText("2 files · 1.5 GB").assertExists()
-        compose.onNodeWithText("backup.zip").assertIsOff()
-        compose.onNodeWithText("Download").assertExists()
-        compose.onNodeWithText("2.0 MB").assertExists()
-        compose.onNodeWithText("Keep").assertDoesNotExist()
+        compose.onNodeWithContentDescription("APK, already installed", substring = true).assertExists()
     }
 
     @Test
     fun `a tap selects a row, and Keep applies the selection as a keep`() {
-        val applied = Applied()
-        show(applied)
+        show()
 
-        compose.onNodeWithText("report.pdf").performClick()
-        compose.onNodeWithText("report.pdf").assertIsOn()
-        compose.onNodeWithText("Keep").performClick()
+        row("report.pdf").performClick()
+        row("report.pdf").assertIsSelected()
+        compose.onNodeWithText("Keep 1").performClick()
 
-        assertEquals(setOf("/sdcard/Documents/report.pdf"), applied.paths)
-        assertEquals(false, applied.trash)
+        assertEquals(setOf("/sdcard/Documents/report.pdf"), page.applied)
+        assertEquals(false, page.trashed)
     }
 
     @Test
-    fun `the main button says how many files and how much space it moves, and trashes the selection`() {
-        val applied = Applied()
-        show(applied)
+    fun `the buttons say how many files and how much space they move, and trash the selection`() {
+        show()
 
-        compose.onNodeWithText("backup.zip").performClick()
-        compose.onNodeWithText("report.pdf").performClick()
-        compose.onNodeWithText("Trash 2 files, 1.5\u00A0GB").performClick()
+        row("backup.zip").performClick()
+        row("report.pdf").performClick()
+        compose.onNodeWithText("2 files · 1.5\u00A0GB").assertExists()
+        compose.onNodeWithText("Trash 2").performClick()
 
-        assertEquals(setOf("/sdcard/Download/backup.zip", "/sdcard/Documents/report.pdf"), applied.paths)
-        assertEquals(true, applied.trash)
+        assertEquals(setOf("/sdcard/Download/backup.zip", "/sdcard/Documents/report.pdf"), page.applied)
+        assertEquals(true, page.trashed)
     }
 
     @Test
     fun `a long press opens the file at full size, and its checkbox selects it`() {
         show()
 
-        compose.onNodeWithText("report.pdf").performTouchInput { longClick() }
+        row("report.pdf").performTouchInput { longClick() }
 
-        compose.onAllNodesWithText("report.pdf").assertCountEquals(2) // the row and the view
-        compose.onAllNodesWithText("Documents").assertCountEquals(3) // the chip, the row's folder and the view's
         compose.onNodeWithText("2.0 MB · ", substring = true).assertExists()
         compose.onNodeWithText("Open with").assertExists()
         compose.onNodeWithText("Selected").performClick()
         compose.onNodeWithText("Selected").assertIsOn()
-        compose.onNodeWithText("Trash 1 file, 2.0\u00A0MB").assertExists()
+        assertEquals(setOf("/sdcard/Documents/report.pdf"), page.state.selected)
     }
 
     @Test
     fun `a text file shows its text at full size`() {
         val note = folder.newFile("notes.txt").apply { writeText("buy milk") }
-        show(shown = listOf(FileItem(MediaRef(note.path, 8, 0, MediaType.FILE), FileKind.DOCUMENT)))
+        show(listOf(storageFile(note.path, 8, MediaType.FILE, kind = FileKind.DOCUMENT)))
 
-        compose.onNodeWithText("notes.txt").performTouchInput { longClick() }
+        row("notes.txt").performTouchInput { longClick() }
 
         compose.waitUntil { compose.onAllNodesWithText("buy milk").fetchSemanticsNodes().isNotEmpty() }
         // A screen reader reads the text on its own, not as the label of the tap that hides the bar.
@@ -127,9 +131,9 @@ class FilesScreenTest {
 
     @Test
     fun `an APK has no Open with`() {
-        show(shown = listOf(FileItem(MediaRef("/sdcard/Download/app.apk", 1_000, 0, MediaType.FILE), FileKind.APK)))
+        show(listOf(storageFile("/sdcard/Download/app.apk", 1_000, MediaType.FILE, kind = FileKind.APK)))
 
-        compose.onNodeWithText("app.apk").performTouchInput { longClick() }
+        row("app.apk").performTouchInput { longClick() }
 
         compose.onNodeWithText("Selected").assertExists()
         compose.onNodeWithText("Open with").assertDoesNotExist()
@@ -137,10 +141,9 @@ class FilesScreenTest {
 
     @Test
     fun `excluding the folder from the full size view closes it`() {
-        val excluded = mutableListOf<MediaRef>()
-        show(onExclude = { excluded += it })
+        show()
 
-        compose.onNodeWithText("report.pdf").performTouchInput { longClick() }
+        row("report.pdf").performTouchInput { longClick() }
         compose.onNodeWithText("Never suggest this folder or its subfolders").performClick()
 
         assertEquals(listOf(files[1].file), excluded)
@@ -148,69 +151,26 @@ class FilesScreenTest {
     }
 
     @Test
-    fun `a chip filters by kind, and the chip already on does nothing`() {
-        val kinds = mutableListOf<FileKind?>()
-        show(onKind = { kinds += it })
+    fun `the chip filters by kind, and says which one is on`() {
+        show()
 
-        compose.onNodeWithText("All").performClick() // on already
+        compose.onNodeWithContentDescription("Filter: All, 1.5\u00A0GB").performClick()
         compose.onNodeWithText("Archives").performClick()
 
-        assertEquals(listOf(FileKind.ARCHIVE), kinds)
+        compose.onNodeWithContentDescription("Filter: Archives, 1.5\u00A0GB, on").assertExists()
+        row("report.pdf").assertDoesNotExist()
+        row("backup.zip").assertExists()
     }
 
     @Test
-    fun `the tab says files appear after the next scan until one is recorded, then opens the list`() {
-        var indexed by mutableStateOf(false)
-        var opened = false
-        compose.setContent { FilesTab(summary, indexed, { opened = true }) }
-        compose.onNodeWithText("Files appear after the next scan.").assertExists()
+    fun `the files of Storage lead to Organize Downloads, until files are selected`() {
+        show()
 
-        indexed = true
-        compose.onNodeWithText("Largest files").performClick()
-
-        assertTrue(opened)
-        compose.onNodeWithText("Up to 1.5 GB can be freed").assertExists()
-    }
-
-    @Test
-    fun `the tab opens Organize Downloads, before the first scan too`() {
-        var indexed by mutableStateOf(false)
-        var opened = 0
-        compose.setContent { FilesTab(summary, indexed, {}, onOpenOrganizeDownloads = { opened++ }) }
         compose.onNodeWithText("Organize Downloads").performClick()
+        row("report.pdf").performClick()
 
-        indexed = true
-        compose.onNodeWithText("Organize Downloads").performClick()
-
-        assertEquals(2, opened)
-    }
-
-    @Test
-    fun `the tabs switch to Files`() {
-        var tab = CleanTab.PHOTOS
-        compose.setContent { CleanTabs(tab, { tab = it }) }
-
-        compose.onNodeWithText("Files").performClick()
-
-        assertEquals(CleanTab.FILES, tab)
-    }
-
-    @Test
-    fun `the tab lists the file categories under Largest files, and opens one with files in it`() {
-        val opened = mutableListOf<Category>()
-        compose.setContent { FilesTab(summary, true, {}, categories = listOf(CategorySummary(Category.INSTALLED_APK, 2, bytes = 3_000_000)), onOpenCategory = { opened += it }) }
-
-        compose.onNodeWithText("2 files · 3.0 MB").assertExists()
-        compose.onNodeWithText("Installed APKs").performClick()
-
-        assertEquals(listOf(Category.INSTALLED_APK), opened)
-    }
-
-    @Test
-    fun `a file category with nothing to open is greyed out`() {
-        compose.setContent { FilesTab(summary, true, {}, categories = listOf(CategorySummary(Category.INSTALLED_APK, 0))) }
-
-        compose.onNodeWithText("Installed APKs").assertIsNotEnabled()
+        assertEquals(1, organized)
+        compose.onNodeWithText("Organize Downloads").assertDoesNotExist()
     }
 
     @Test
@@ -224,10 +184,10 @@ class FilesScreenTest {
             CategoryScreen(page, 1, marked, false, { marked = if (it.path in marked) marked - it.path else marked + it.path }, { toTrash, _ -> trashed = toTrash }, {}, mediaType = MediaType.FILE, category = Category.INSTALLED_APK)
         }
 
-        compose.onNodeWithText("The last file").assertExists()
-        compose.onNodeWithText("Marked files go to the trash. Tap one to keep it, hold it to see it full size.").assertExists()
-        compose.onNodeWithText("Download\nA newer version is installed").assertExists()
-        compose.onNodeWithText("chat.apk").assertIsOn()
+        compose.onNodeWithText("1 file · 3.0 MB").assertExists()
+        compose.onNodeWithText("Installers of apps already on the phone. Those with the bin go to the trash, those with the check stay.").assertExists()
+        compose.onNodeWithText("A newer version is installed", useUnmergedTree = true).assertExists()
+        compose.onNodeWithContentDescription("chat.apk, 3.0 MB, Download folder, A newer version is installed. Marked for the trash").assertExists()
         compose.onNodeWithText("Trash 1, keep 0").performClick()
 
         assertEquals(setOf(apk.path), trashed)
@@ -250,9 +210,8 @@ class FilesScreenTest {
             CategoryScreen(listOf(group), 1, marked, true, { marked = if (it.path in marked) marked - it.path else marked + it.path }, { _, _ -> }, {}, mediaType = MediaType.FILE, category = Category.EXACT_DUPLICATE)
         }
 
-        compose.onNodeWithText("report.pdf").assertIsOff()
-        compose.onNodeWithText("report copy.pdf").assertIsOn()
-        compose.onNodeWithText("report.pdf").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("report copy.pdf, 2.0 MB, Download folder. Marked for the trash").assertExists()
+        compose.onNodeWithContentDescription("report.pdf, 2.0 MB, Documents folder. Kept").performTouchInput { longClick() }
 
         compose.onNodeWithText("Open with").assertExists()
         compose.onNodeWithText("Selected").assertIsOff()
@@ -266,7 +225,7 @@ class FilesScreenTest {
         }
 
         compose.onNodeWithText("The best copy is in a hidden app folder").assertExists()
-        compose.onNodeWithText("Nothing is marked for you. Tap a file to mark it for the trash, hold it to see it full size.").assertExists()
+        compose.onNodeWithText("Nothing is marked: tap what should go to the trash.").assertExists()
     }
 
     @Test
@@ -280,7 +239,7 @@ class FilesScreenTest {
             CategoryScreen(page, 1, marked, false, { marked = if (it.path in marked) marked - it.path else marked + it.path }, { _, _ -> }, {}, onExcludeFolder = { excluded += it }, mediaType = MediaType.FILE, category = Category.INSTALLED_APK)
         }
 
-        compose.onNodeWithText("chat.apk").performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("chat.apk", substring = true).performTouchInput { longClick() }
 
         compose.onNodeWithText("Its app is installed").assertExists()
         compose.onNodeWithText("Open with").assertDoesNotExist() // an APK

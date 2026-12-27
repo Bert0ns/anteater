@@ -33,7 +33,17 @@
         as in "1.000.000 di immagini".
     -->
     <string name="access_title">Anteater ha bisogno dell\'accesso a tutti i file</string>
-    <string name="access_body">Molte immagini si trovano in cartelle che la galleria non mostra, come le foto ricevute su WhatsApp. Per trovarle, Anteater legge ogni cartella del telefono. Niente esce dal telefono e niente viene eliminato senza la tua conferma.</string>
+    <string name="access_body">Molte immagini si trovano in cartelle che la galleria non mostra, come le foto ricevute su WhatsApp. Per trovarle, Anteater legge ogni cartella del telefono.</string>
+    <string name="access_private_title">Niente esce dal telefono</string>
+    <string name="access_private_body">Foto e file si analizzano qui.</string>
+    <string name="access_decide_title">Decidi tu cosa cestinare</string>
+    <plurals name="access_decide_body">
+        <item quantity="one">Quello che cestini resta recuperabile per %d giorno.</item>
+        <item quantity="many">Quello che cestini resta recuperabile per %d giorni.</item>
+        <item quantity="other">Quello che cestini resta recuperabile per %d giorni.</item>
+    </plurals>
+    <string name="access_scan_title">Avvia la scansione quando vuoi</string>
+    <string name="access_scan_body">Dopo aver consentito l\'accesso, tocca Scansiona ora. Per 10.000 immagini ci vogliono circa 15–20 minuti. Nel frattempo puoi uscire dall\'app.</string>
     <string name="access_grant">Consenti l\'accesso</string>
     <string name="scan_channel">Ricerca di immagini</string>
     <string name="scan_phase_scan">Ricerca di immagini</string>
@@ -67,19 +77,11 @@
     <string name="scan_schedule_cancel_images">Annulla la scansione delle foto programmata</string>
     <string name="scan_schedule_cancel_videos">Annulla la scansione dei video programmata</string>
     <string name="daily_scan">Scansione giornaliera</string>
-    <string name="daily_scan_window">Ogni giorno tra le ore %1$s e le %2$s</string>
-    <string name="daily_scan_window_charging">Ogni giorno tra le ore %1$s e le %2$s, durante la ricarica</string>
     <string name="daily_scan_hint">Ogni giorno la scansione parte tra quest\'ora e 4 ore dopo, quando la batteria non è scarica.</string>
-    <string name="daily_scan_change">Modifica</string>
-    <string name="daily_scan_change_description">Modifica la scansione giornaliera</string>
     <string name="daily_scan_save">Salva</string>
-    <string name="daily_scan_turn_off">Disattiva</string>
-    <string name="daily_scan_turn_off_description">Disattiva la scansione giornaliera</string>
-    <string name="settings_daily_scan_hint">Ogni giorno, all\'ora indicata in Pulisci, analizza le nuove immagini e svuota il cestino scaduto.</string>
-    <string name="scan_empty">Nessuna immagine trovata finora. Tocca Scansiona ora per cercarle. La prima volta ci vogliono circa 15–20 minuti per 10.000 immagini, e puoi uscire dall\'app. Poi Anteater ripete la scansione ogni giorno all\'ora indicata qui sotto, se non la disattivi.</string>
+    <string name="scan_empty">Nessuna immagine trovata finora. Tocca Scansiona ora per cercarle. La prima volta ci vogliono circa 15–20 minuti per 10.000 immagini, e puoi uscire dall\'app. Se la scansione giornaliera è attiva, Anteater ripete la scansione all\'ora programmata.</string>
     <string name="scan_last">Ultima scansione: %1$s</string>
     <string name="scan_step_scan">File trovati: finora %1$d</string>
-    <string name="scan_step">%1$s: %2$d di %3$d</string>
     <string name="scan_left_minutes">Circa %1$d min rimanenti in questa fase</string>
     <string name="scan_left_hours">Circa %1$d h %2$d min rimanenti in questa fase</string>
     <string name="scan_left_under_a_minute">Meno di un minuto rimanente in questa fase</string>
@@ -98,34 +100,143 @@
     <string name="category_empty_temporary">File vuoti e temporanei</string>
     <string name="category_short_audio">Audio brevi</string>
     <string name="category_installed_apk">APK già installati</string>
-    <string name="category_coming_soon">In arrivo</string>
     <plurals name="candidates">
         <item quantity="one">%d immagine da controllare</item>
         <item quantity="other">%d immagini da controllare</item>
         <item quantity="many">%d di immagini da controllare</item>
     </plurals>
-    <string name="freeable_total">Si possono liberare fino a %1$s</string>
     <plurals name="category_images">
         <item quantity="one">%d immagine</item>
         <item quantity="other">%d immagini</item>
         <item quantity="many">%d di immagini</item>
     </plurals>
-    <plurals name="page_more">
-        <item quantity="one">%1$d di %2$d immagine</item>
-        <item quantity="other">%1$d di %2$d immagini</item>
-        <item quantity="many">%1$d di %2$d di immagini</item>
-    </plurals>
-    <plurals name="page_last">
-        <item quantity="one">L\'ultima immagine</item>
-        <item quantity="other">Le ultime %2$d immagini</item>
-        <item quantity="many">Le ultime %2$d di immagini</item>
-    </plurals>
     <string name="back">Indietro</string>
     <string name="trash">Cestino</string>
-    <string name="review_hint">Le immagini segnate vanno nel cestino.</string>
-    <string name="review_hint_gestures">Toccane una per tenerla, tienila premuta per vederla a schermo intero.</string>
-    <string name="review_hint_unmarked">Nessuna immagine è segnata in anticipo. Tocca un\'immagine per segnarla per il cestino, tienila premuta per vederla a schermo intero.</string>
     <string name="review_done">Non ci sono altre immagini da controllare. Quelle saltate tornano quando riapri questa categoria.</string>
+    <string name="review_page">Pagina %1$d di %2$d</string>
+    <plurals name="review_copies">
+        <item quantity="one">%d copia</item>
+        <item quantity="many">%d copie</item>
+        <item quantity="other">%d copie</item>
+    </plurals>
+    <plurals name="review_photos">
+        <item quantity="one">%d foto</item>
+        <item quantity="many">%d foto</item>
+        <item quantity="other">%d foto</item>
+    </plurals>
+    <plurals name="review_videos">
+        <item quantity="one">%d video</item>
+        <item quantity="many">%d video</item>
+        <item quantity="other">%d video</item>
+    </plurals>
+    <plurals name="review_audio">
+        <item quantity="one">%d audio</item>
+        <item quantity="many">%d audio</item>
+        <item quantity="other">%d audio</item>
+    </plurals>
+    <plurals name="review_files">
+        <item quantity="one">%d file</item>
+        <item quantity="many">%d file</item>
+        <item quantity="other">%d file</item>
+    </plurals>
+    <plurals name="review_groups">
+        <item quantity="one">%d gruppo</item>
+        <item quantity="many">%d gruppi</item>
+        <item quantity="other">%d gruppi</item>
+    </plurals>
+    <string name="review_info">Cosa vogliono dire i segni</string>
+    <plurals name="group_identical">
+        <item quantity="one">%d foto identica</item>
+        <item quantity="many">%d foto identiche</item>
+        <item quantity="other">%d foto identiche</item>
+    </plurals>
+    <plurals name="group_identical_videos">
+        <item quantity="one">%d video identico</item>
+        <item quantity="many">%d video identici</item>
+        <item quantity="other">%d video identici</item>
+    </plurals>
+    <plurals name="group_identical_audio">
+        <item quantity="one">%d audio identico</item>
+        <item quantity="many">%d audio identici</item>
+        <item quantity="other">%d audio identici</item>
+    </plurals>
+    <plurals name="group_identical_files">
+        <item quantity="one">%1$d file identico, %2$s</item>
+        <item quantity="many">%1$d file identici, %2$s l\'uno</item>
+        <item quantity="other">%1$d file identici, %2$s l\'uno</item>
+    </plurals>
+    <plurals name="group_similar">
+        <item quantity="one">%d foto simile</item>
+        <item quantity="many">%d foto simili</item>
+        <item quantity="other">%d foto simili</item>
+    </plurals>
+    <plurals name="group_similar_videos">
+        <item quantity="one">%d video simile</item>
+        <item quantity="many">%d video simili</item>
+        <item quantity="other">%d video simili</item>
+    </plurals>
+    <plurals name="group_burst">
+        <item quantity="one">%d scatto di una raffica</item>
+        <item quantity="many">%d scatti di una raffica</item>
+        <item quantity="other">%d scatti di una raffica</item>
+    </plurals>
+    <plurals name="group_takes">
+        <item quantity="one">%d ripresa</item>
+        <item quantity="many">%d riprese</item>
+        <item quantity="other">%d riprese</item>
+    </plurals>
+    <plurals name="group_marked">
+        <item quantity="one">%d segnata per il cestino</item>
+        <item quantity="many">%d segnate per il cestino</item>
+        <item quantity="other">%d segnate per il cestino</item>
+    </plurals>
+    <plurals name="group_marked_other">
+        <item quantity="one">%d segnato per il cestino</item>
+        <item quantity="many">%d segnati per il cestino</item>
+        <item quantity="other">%d segnati per il cestino</item>
+    </plurals>
+    <string name="keep_all">Tieni tutte</string>
+    <string name="keep_all_other">Tieni tutti</string>
+    <string name="tile_best_copy">Copia migliore</string>
+    <string name="tile_copy">Copia %1$d di %2$d</string>
+    <plurals name="spoken_megapixels">
+        <item quantity="one">%s megapixel</item>
+        <item quantity="many">%s megapixel</item>
+        <item quantity="other">%s megapixel</item>
+    </plurals>
+    <plurals name="spoken_seconds">
+        <item quantity="one">%d secondo</item>
+        <item quantity="many">%d secondi</item>
+        <item quantity="other">%d secondi</item>
+    </plurals>
+    <plurals name="spoken_minutes">
+        <item quantity="one">%d minuto</item>
+        <item quantity="many">%d minuti</item>
+        <item quantity="other">%d minuti</item>
+    </plurals>
+    <string name="row_folder">cartella %1$s</string>
+    <string name="audio_not_playable">non riproducibile</string>
+    <string name="selected_for_trash_other">Segnato per il cestino</string>
+    <string name="kept_other">Tenuto</string>
+    <string name="hint_exact_duplicate">Sono copie identiche.</string>
+    <string name="hint_near_duplicate">Sono quasi uguali.</string>
+    <string name="hint_burst">Scattate una dopo l\'altra.</string>
+    <string name="hint_blurry">Il soggetto non è a fuoco.</string>
+    <string name="hint_bad_exposure">Troppo scure, troppo chiare o quasi senza contrasto.</string>
+    <string name="hint_bad_exposure_videos">Troppo scuri, troppo chiari o quasi senza contrasto.</string>
+    <string name="hint_screenshot">Sono catture dello schermo.</string>
+    <string name="hint_document">Foto di documenti, lavagne e appunti.</string>
+    <string name="hint_forwarded">Sembrano ricevute da un\'app di messaggi.</string>
+    <string name="hint_forwarded_videos">Sembrano ricevuti da un\'app di messaggi.</string>
+    <string name="hint_sticker">Stanno nelle cartelle degli sticker.</string>
+    <string name="hint_takes">Più riprese dello stesso momento.</string>
+    <string name="hint_short_clips">Sono video molto brevi.</string>
+    <string name="hint_empty_temporary">File vuoti, temporanei o incompleti.</string>
+    <string name="hint_short_audio">Durano pochi secondi.</string>
+    <string name="hint_installed_apk">Programmi di installazione di app che hai già.</string>
+    <string name="hint_marks">Vanno via quelle con il cestino, restano quelle con la spunta.</string>
+    <string name="hint_marks_other">Vanno via quelli con il cestino, restano quelli con la spunta.</string>
+    <string name="hint_nothing_marked">Non c\'è niente di segnato: tocca ciò che va nel cestino.</string>
     <string name="best_copy">Migliore</string>
     <string name="apply">Cestina %1$d, tieni %2$d</string>
     <string name="skip">Salta</string>
@@ -190,6 +301,7 @@
     </plurals>
     <string name="change_failed_snackbar">Non ha funzionato. Riprova.</string>
     <string name="favorite_appeared_snackbar">Un\'immagine è diventata preferita nel frattempo. Controlla la pagina.</string>
+    <string name="copies_gone_snackbar">Le copie che stavi tenendo non sono più sul telefono, quindi niente è stato spostato nel cestino. Controlla la pagina.</string>
     <string name="free_now">Libera %1$s ora</string>
     <plurals name="free_now_body">
         <item quantity="one">Libera %2$s. Si elimina solo il file appena spostato nel cestino, e non si potrà ripristinare.</item>
@@ -197,44 +309,69 @@
         <item quantity="many">Libera %2$s. Si eliminano solo i %1$d di file appena spostati nel cestino, e non si potranno ripristinare.</item>
     </plurals>
     <string name="undo">Annulla</string>
-    <string name="trash_empty">Il cestino è vuoto.</string>
+    <string name="trash_empty_title">Il cestino è vuoto</string>
+    <plurals name="trash_empty_body">
+        <item quantity="one">Quello che cestini resta qui per %d giorno, poi si elimina da solo.</item>
+        <item quantity="other">Quello che cestini resta qui per %d giorni, poi si elimina da solo.</item>
+        <item quantity="many">Quello che cestini resta qui per %d di giorni, poi si elimina da solo.</item>
+    </plurals>
+    <string name="trash_freed_so_far">liberati finora</string>
+    <string name="trash_still_takes_up">Occupa ancora</string>
+    <string name="trash_empty_action">Svuota</string>
+    <plurals name="trash_first_deleted">
+        <item quantity="one">Il primo file si elimina il %2$s.</item>
+        <item quantity="other">I primi %1$d file si eliminano il %2$s.</item>
+        <item quantity="many">I primi %1$d di file si eliminano il %2$s.</item>
+    </plurals>
+    <string name="trash_day_today">Oggi</string>
+    <string name="trash_day_yesterday">Ieri</string>
+    <string name="trash_day_summary">%1$s, %2$s. %3$s</string>
+    <string name="trash_day_panel_summary">%1$s · %2$s\n%3$s</string>
+    <string name="trash_day_spoken">%1$s, %2$s, %3$s, %4$s</string>
+    <string name="trash_day_short_days">%1$d g</string>
+    <string name="trash_trashed_on_today">Cestinati oggi, %1$s</string>
+    <string name="trash_trashed_on_yesterday">Cestinati ieri, %1$s</string>
+    <string name="trash_trashed_on_date">Cestinati %1$s, %2$s</string>
+    <string name="trash_tab_all">Tutto</string>
+    <string name="trash_audio_and_files">Audio e file</string>
+    <string name="trash_selection_summary">%1$s · %2$s</string>
+    <plurals name="trash_selection_announced">
+        <item quantity="one">%1$d file selezionato, %2$s</item>
+        <item quantity="other">%1$d file selezionati, %2$s</item>
+        <item quantity="many">%1$d di file selezionati, %2$s</item>
+    </plurals>
+    <string name="trash_clear_selection">Annulla selezione</string>
+    <string name="trash_more_options">Altre opzioni</string>
+    <string name="trash_empty_spoken">Svuota il cestino, %1$s</string>
+    <plurals name="trash_restored_snackbar">
+        <item quantity="one">%d file ripristinato</item>
+        <item quantity="other">%d file ripristinati</item>
+        <item quantity="many">%d di file ripristinati</item>
+    </plurals>
+    <plurals name="trash_delete_failed_snackbar">
+        <item quantity="one">Non è stato possibile eliminare %d file</item>
+        <item quantity="other">Non è stato possibile eliminare %d file</item>
+        <item quantity="many">Non è stato possibile eliminare %d di file</item>
+    </plurals>
+    <plurals name="trash_undo_restore_failed_snackbar">
+        <item quantity="one">Non è stato possibile rimettere %d file nel cestino</item>
+        <item quantity="other">Non è stato possibile rimettere %d file nel cestino</item>
+        <item quantity="many">Non è stato possibile rimettere %d di file nel cestino</item>
+    </plurals>
     <string name="tab_stickers">Sticker</string>
-    <string name="trash_empty_photos">Nessuna foto nel cestino.</string>
-    <string name="trash_empty_videos">Nessun video nel cestino.</string>
-    <string name="trash_empty_audio">Nessun audio nel cestino.</string>
-    <string name="trash_empty_files">Nessun file nel cestino.</string>
-    <string name="trash_empty_stickers">Nessuno sticker nel cestino.</string>
-    <string name="trash_hint">Tocca per selezionare, tieni premuto per vedere a schermo intero.</string>
-    <string name="days_left">%1$d gg</string>
     <plurals name="trash_tile_days_left">
         <item quantity="one">%d giorno rimasto</item>
         <item quantity="other">%d giorni rimasti</item>
         <item quantity="many">%d di giorni rimasti</item>
     </plurals>
     <string name="restore">Ripristina %1$d</string>
-    <string name="trash_holds">Il cestino occupa ancora %1$s.</string>
     <string name="empty_trash">Svuota il cestino</string>
     <string name="select_all">Seleziona tutto</string>
     <string name="deselect_all">Deseleziona tutto</string>
-    <plurals name="trash_section_images">
-        <item quantity="one">%d immagine</item>
-        <item quantity="other">%d immagini</item>
-        <item quantity="many">%d di immagini</item>
-    </plurals>
-    <plurals name="trash_section_videos">
-        <item quantity="one">%d video</item>
-        <item quantity="other">%d video</item>
-        <item quantity="many">%d di video</item>
-    </plurals>
     <plurals name="trash_section_files">
         <item quantity="one">%d file</item>
         <item quantity="other">%d file</item>
         <item quantity="many">%d di file</item>
-    </plurals>
-    <plurals name="trash_section_stickers">
-        <item quantity="one">%d sticker di WhatsApp</item>
-        <item quantity="other">%d sticker di WhatsApp</item>
-        <item quantity="many">%d di sticker di WhatsApp</item>
     </plurals>
     <plurals name="empty_trash_title">
         <item quantity="one">Eliminare %d immagine definitivamente?</item>
@@ -273,7 +410,6 @@
     <string name="tab_videos">Video</string>
     <string name="tab_files">File</string>
     <string name="tab_audio">Audio</string>
-    <string name="videos_largest">Video più grandi</string>
     <plurals name="videos_count">
         <item quantity="one">%d video</item>
         <item quantity="other">%d video</item>
@@ -286,15 +422,9 @@
         <item quantity="other">%d video non ancora analizzati</item>
         <item quantity="many">%d di video non ancora analizzati</item>
     </plurals>
-    <string name="videos_none_left">Non ci sono altri video da rivedere.</string>
     <!-- The Files tab of Clean and "Largest files" (docs/design.md §6.7, §8). -->
-    <string name="files_largest">File più grandi</string>
     <string name="files_after_scan">I file compaiono dopo la prossima scansione.</string>
-    <string name="files_none_left">Non ci sono altri file da rivedere.</string>
-    <string name="files_hint">Tocca un file per selezionarlo, tienilo premuto per vederlo a schermo intero. Nessun file è selezionato in anticipo.</string>
-    <string name="audio_largest">Audio più grandi</string>
     <string name="audio_after_scan">L\'audio compare dopo la prossima scansione.</string>
-    <string name="audio_none_left">Non c\'è altro audio da rivedere.</string>
     <string name="audio_source_voice_notes">Messaggi vocali</string>
     <string name="audio_source_chat">Audio delle chat</string>
     <string name="audio_order_size">Prima i più grandi</string>
@@ -307,51 +437,14 @@
     <string name="open_with_failed">Impossibile aprire questo file</string>
     <string name="file_pdf_page">Pagina %1$d di %2$d</string>
     <string name="file_text_cut">Viene mostrato solo l\'inizio del file</string>
-    <plurals name="files_trash">
-        <item quantity="one">Cestina %1$d file, %2$s</item>
-        <item quantity="other">Cestina %1$d file, %2$s</item>
-        <item quantity="many">Cestina %1$d di file, %2$s</item>
-    </plurals>
     <string name="file_kind_all">Tutti</string>
     <string name="file_kind_document">Documenti</string>
     <string name="file_kind_archive">Archivi</string>
     <string name="file_kind_apk">APK</string>
     <string name="file_kind_other">Altro</string>
     <!-- A category of the Videos tab, and its review page (docs/design.md §8). -->
-    <string name="videos_category_needs_scan">Richiede Scansiona i video</string>
-    <plurals name="page_more_videos">
-        <item quantity="one">%1$d di %2$d video</item>
-        <item quantity="other">%1$d di %2$d video</item>
-        <item quantity="many">%1$d di %2$d di video</item>
-    </plurals>
-    <plurals name="page_last_videos">
-        <item quantity="one">L\'ultimo video</item>
-        <item quantity="other">Gli ultimi %2$d video</item>
-        <item quantity="many">Gli ultimi %2$d di video</item>
-    </plurals>
-    <string name="review_hint_videos">I video segnati vanno nel cestino.</string>
-    <string name="review_hint_unmarked_videos">Nessun video è segnato in anticipo. Tocca un video per segnarlo per il cestino, tienilo premuto per vederlo a schermo intero.</string>
     <string name="review_done_videos">Non ci sono altri video da controllare. Quelli saltati tornano quando riapri questa categoria.</string>
-    <plurals name="page_more_files">
-        <item quantity="one">%1$d di %2$d file</item>
-        <item quantity="other">%1$d di %2$d file</item>
-        <item quantity="many">%1$d di %2$d di file</item>
-    </plurals>
-    <plurals name="page_last_files">
-        <item quantity="one">L\'ultimo file</item>
-        <item quantity="other">Gli ultimi %2$d file</item>
-        <item quantity="many">Gli ultimi %2$d di file</item>
-    </plurals>
-    <string name="review_hint_files">I file segnati vanno nel cestino. Toccane uno per tenerlo, tienilo premuto per vederlo a schermo intero.</string>
-    <string name="review_hint_unmarked_files">Nessun file è segnato in anticipo. Tocca un file per segnarlo per il cestino, tienilo premuto per vederlo a schermo intero.</string>
     <string name="review_done_files">Non ci sono altri file da rivedere. Quelli saltati tornano quando riapri questa categoria.</string>
-    <string name="videos_hint">Tocca un video per selezionarlo, tienilo premuto per vederlo a schermo intero. Nessun video è selezionato in anticipo.</string>
-    <plurals name="videos_trash">
-        <item quantity="one">Cestina %1$d video, %2$s</item>
-        <item quantity="other">Cestina %1$d video, %2$s</item>
-        <item quantity="many">Cestina %1$d di video, %2$s</item>
-    </plurals>
-    <string name="videos_keep">Tieni</string>
     <string name="video_tile_selected">Selezionato</string>
     <string name="video_tile_not_selected">Non selezionato</string>
     <plurals name="videos_summary_title">
@@ -393,7 +486,6 @@
     <string name="delete_selected">Elimina %1$d</string>
     <string name="selected_for_trash">Segnata per il cestino</string>
     <string name="kept">Tenuta</string>
-    <string name="kept_best_copy">Copia migliore, tenuta</string>
     <string name="action_keep">Tieni</string>
     <string name="action_trash">Segna per il cestino</string>
     <string name="action_open_full_size">Apri a schermo intero</string>
@@ -455,14 +547,14 @@
     <string name="settings_source">Codice sorgente</string>
     <string name="settings_licenses">Licenze open source</string>
     <string name="diagnostics">Rapporto diagnostico</string>
-    <string name="settings_diagnostics_hint">Per segnalare un problema. Lo leggi prima di condividerlo.</string>
+    <string name="settings_diagnostics_hint">Lo leggi prima di condividerlo</string>
     <string name="diagnostics_intro">Questo è il rapporto completo. Non contiene nomi di file, cartelle o immagini, e Anteater non lo invia. Leggilo, poi condividilo con l\'app che scegli.</string>
     <string name="licenses_models">Modelli</string>
     <string name="licenses_libraries">Librerie</string>
+    <string name="licenses_fonts">Caratteri</string>
     <string name="licenses_toggle">Mostra o nascondi il testo della licenza</string>
     <string name="licenses_shown">Testo della licenza mostrato</string>
     <string name="licenses_hidden">Testo della licenza nascosto</string>
-    <string name="settings_trash_retention">Tieni nel cestino i file per</string>
     <plurals name="settings_trash_days">
         <item quantity="one">%d giorno</item>
         <item quantity="other">%d giorni</item>
@@ -481,10 +573,6 @@
     <string name="settings_trash_retention_applies">Vale anche per i file già nel cestino.</string>
     <string name="settings_uninstall_warning">Disinstallando l\'app la cartella del cestino resta, quindi svuotalo prima.</string>
     <string name="settings_haptics">Feedback tattile</string>
-    <string name="settings_images_at_night">Analizza le immagini nella scansione giornaliera</string>
-    <string name="settings_images_at_night_hint">La scansione giornaliera analizza le nuove immagini e svuota il cestino scaduto. Se non analizza nemmeno i video, svuota solo il cestino.</string>
-    <string name="settings_videos_at_night">Analizza i video nella scansione giornaliera</string>
-    <string name="settings_videos_at_night_hint">Dopo che hai usato Scansiona i video, la scansione giornaliera analizza anche i nuovi video, dopo le foto.</string>
     <string name="settings_haptics_hint">Una breve vibrazione quando selezioni, salti, tieni o cestini immagini e video. Segue anche l\'impostazione del feedback al tocco del telefono.</string>
     <string name="settings_language">Lingua</string>
     <string name="settings_thresholds">Soglie di rilevamento</string>
@@ -541,7 +629,7 @@
         <item quantity="many">%d di audio in meno rispetto al valore predefinito</item>
     </plurals>
     <string name="settings_excluded_folders">Cartelle escluse</string>
-    <string name="settings_no_excluded_folders">Nessuna cartella è esclusa. Escludine una dalla mappa dell\'archiviazione o da un\'immagine o un video a schermo intero.</string>
+    <string name="settings_no_excluded_folders">Nessuna cartella è esclusa. Escludine una da Cartelle in Spazio, o da un\'immagine o un video a schermo intero.</string>
     <string name="settings_hidden_folders">Cartelle nascoste delle app</string>
     <string name="settings_hidden_folders_hint">I file in queste cartelle restano fuori dalle liste dei file a meno che non disattivi l\'opzione. Foto e video vengono comunque scansionati.</string>
     <string name="hidden_rule_whatsapp_databases">Database di WhatsApp (backup delle chat)</string>
@@ -664,9 +752,8 @@
     <string name="storage_map_root">Tutte le cartelle esplorate</string>
     <string name="storage_map_exclude">Escludi questa cartella</string>
     <string name="storage_map_open">Mostra il contenuto</string>
-    <string name="settings_storage_map_hint">Dove immagini e video occupano spazio, cartella per cartella. Da lì puoi escludere una cartella.</string>
     <string name="organize_downloads">Organizza Download</string>
-    <string name="settings_organize_downloads_hint">Sposta foto, video, audio e documenti di Download in Pictures, Movies, Music e Documents.</string>
+    <string name="settings_organize_downloads_hint">Sposta i file nelle cartelle giuste</string>
     <string name="organize_empty">Niente da spostare in Download</string>
     <string name="organize_wait">Aspetta che finisca la scansione o la compressione prima di spostare.</string>
     <plurals name="organize_move">
@@ -684,7 +771,6 @@
         <item quantity="other">%d file sono rimasti in Download: nella loro cartella c\'è già un file con quel nome.</item>
         <item quantity="many">%d di file sono rimasti in Download: nella loro cartella c\'è già un file con quel nome.</item>
     </plurals>
-    <string name="settings_details">Scansioni e archiviazione</string>
     <string name="storage_map_empty">Nessuna immagine e nessun video trovati finora</string>
     <string name="storage_map_no_subfolders">Nessuna sottocartella</string>
     <plurals name="storage_map_summary">
@@ -742,46 +828,17 @@
     <string name="compress_sheet_hdr">Le foto HDR, con questa versione di Android</string>
     <string name="compress_sheet_extra">Le foto con altri dati, come le mappe di profondità o i contenitori multi-immagine</string>
     <string name="compress_sheet_other">RAW, AVIF, i JPEG a 12 bit, i PNG a 16 bit o HDR, le HEIC a 10 bit o a gamma cromatica estesa, e le HEIC sui telefoni che non sanno salvarle</string>
-    <string name="compress_level_heading">Livello</string>
     <string name="compress_level_high">Alta qualità</string>
     <string name="compress_level_balanced">Bilanciato</string>
     <string name="compress_level_smallest">Più piccolo</string>
     <string name="compress_level_detail_full">Qualità %1$d, risoluzione piena</string>
     <string name="compress_level_detail_limit">Qualità %1$d, fino a %2$d MP</string>
-    <string name="compress_level_saving">Risparmia circa %1$s</string>
-    <string name="compress_level_state">%1$s, %2$s</string>
-    <plurals name="compress_photos_heading">
-        <item quantity="one">%d foto, dalla più grande</item>
-        <item quantity="other">%d foto, dalla più grande</item>
-        <item quantity="many">%d di foto, dalla più grande</item>
-    </plurals>
-    <string name="compress_none">Nessuna foto da comprimere. Compaiono qui dopo una scansione.</string>
-    <plurals name="compress_already_heading">
-        <item quantity="one">Già compresse (%d)</item>
-        <item quantity="other">Già compresse (%d)</item>
-        <item quantity="many">Già compresse (%d)</item>
-    </plurals>
-    <string name="compress_already_hint">Hai già compresso queste immagini una volta. Se vuoi, puoi comprimerle di nuovo.</string>
-    <string name="compress_select_page">Seleziona tutte</string>
-    <string name="compress_deselect_page">Deseleziona tutte</string>
-    <string name="compress_page_position">Da %1$,d a %2$,d su %3$,d</string>
     <string name="compress_page_previous">Pagina precedente</string>
     <string name="compress_page_next">Pagina successiva</string>
-    <string name="compress_expand">Mostra le foto già compresse</string>
-    <string name="compress_collapse">Nascondi le foto già compresse</string>
-    <plurals name="compress_continue">
-        <item quantity="one">Continua con %d foto</item>
-        <item quantity="other">Continua con %d foto</item>
-        <item quantity="many">Continua con %d di foto</item>
-    </plurals>
-    <string name="compress_tile_description">%1$s, %2$s pixel, %3$s</string>
-    <string name="compress_tile_before">Già compressa con %1$s</string>
     <string name="tile_selected">Selezionata</string>
     <string name="compress_tile_not_selected">Non selezionata</string>
     <string name="compress_heat_pause">In pausa finché il telefono non si raffredda.</string>
     <string name="compress_waiting_scan">In attesa che la scansione finisca. La compressione parte da sola dopo.</string>
-    <string name="compress_batch_photos">Compressione delle foto</string>
-    <string name="compress_batch_videos">Compressione dei video</string>
     <string name="compress_queued">Parte dopo le compressioni prima di questa</string>
     <string name="compress_previews_wait">Le anteprime aspettano la fine della compressione in corso.</string>
     <string name="compress_screen_pause_hint">La pausa aspetta la foto in corso. Un video in corso si ferma e ricomincia dall\'inizio quando riprendi. Quello che è già compresso resta compresso.</string>
@@ -899,25 +956,17 @@
         <item quantity="other">%d video hanno perso il segno dei preferiti, perché la richiesta di rimetterlo è stata rifiutata</item>
         <item quantity="many">%d di video hanno perso il segno dei preferiti, perché la richiesta di rimetterlo è stata rifiutata</item>
     </plurals>
-    <plurals name="compress_summary_title">
-        <item quantity="one">Comprimere %d foto?</item>
-        <item quantity="other">Comprimere %d foto?</item>
-        <item quantity="many">Comprimere %d di foto?</item>
-    </plurals>
     <plurals name="compress_summary_confirm">
         <item quantity="one">Comprimi %d foto</item>
         <item quantity="other">Comprimi %d foto</item>
         <item quantity="many">Comprimi %d di foto</item>
     </plurals>
-    <string name="compress_preview_before">Originale \u2022 %1$s \u2022 %2$d \u00D7 %3$d</string>
-    <string name="compress_preview_after">Compressa \u2022 %1$s \u2022 %2$d \u00D7 %3$d</string>
     <string name="compress_preview_loading">Compressione della foto per l\'anteprima\u2026</string>
     <string name="compress_preview_failed">Questa foto non si può comprimere con questo livello, quindi non c\'è un\'anteprima. Resterebbe com\'è.</string>
     <string name="compress_preview_hint">Trascina la maniglia per spostare la linea. Pizzica per ingrandire, trascina per spostare la foto, tocca due volte per vedere tutta la foto.</string>
     <string name="compress_preview_before_description">Originale</string>
     <string name="compress_compare_image">Originale a sinistra, compressa con il livello scelto a destra</string>
     <string name="compress_compare_slider">Linea di confronto. L\'originale è alla sua sinistra, la copia compressa alla sua destra.</string>
-    <string name="compress_compare_tab">Foto %1$d</string>
     <string name="compress_compare_tab_ready">Foto %1$d di %2$d: %3$s prima, %4$s dopo</string>
     <string name="compress_compare_tab_loading">Foto %1$d di %2$d: %3$s prima, compressione per l\'anteprima in corso</string>
     <string name="compress_compare_tab_failed">Foto %1$d di %2$d: %3$s prima, non si può comprimere con questo livello</string>
@@ -966,33 +1015,10 @@
         <item quantity="many">%d di originali sono rimasti nel cestino, perché altri file hanno preso il loro posto. Ripristinali dal cestino.</item>
     </plurals>
     <string name="compress_scan_blocked">Una compressione è in corso. Scansiona ora torna quando finisce.</string>
-    <string name="compress_scan_videos_blocked">Una compressione è in corso. Scansiona i video torna quando finisce.</string>
     <string name="compress_undoing">Rimetto a posto gli originali. Aspetta la fine di una scansione o di una compressione in corso, e può volerci qualche minuto.</string>
-    <string name="compress_videos_not_scanned">Nessun video letto finora. Avvia Scansiona i video da Pulisci e compariranno qui.</string>
-    <string name="compress_videos_none">Nessun video da comprimere con queste impostazioni. Un video compare quando il suo bitrate è molto sopra quello che gli danno le impostazioni, quindi impostazioni più basse ne elencano di più.</string>
-    <plurals name="compress_videos_heading">
-        <item quantity="one">%d video da comprimere</item>
-        <item quantity="other">%d video da comprimere</item>
-        <item quantity="many">%d di video da comprimere</item>
-    </plurals>
-    <plurals name="compress_videos_continue">
-        <item quantity="one">Continua con %d video</item>
-        <item quantity="other">Continua con %d video</item>
-        <item quantity="many">Continua con %d di video</item>
-    </plurals>
-    <string name="compress_videos_select_all">Seleziona tutti</string>
-    <string name="compress_videos_deselect_all">Deseleziona tutti</string>
-    <string name="compress_videos_caps_heading">Impostazioni</string>
-    <string name="compress_resolution_heading">Risoluzione, al massimo</string>
     <string name="compress_resolution_original">Originale</string>
     <string name="compress_resolution_p">%1$dp</string>
-    <string name="compress_frame_rate_heading">Frequenza dei fotogrammi, al massimo</string>
     <string name="compress_frame_rate_fps">%1$d fps</string>
-    <plurals name="compress_video_summary_title">
-        <item quantity="one">Comprimere %d video?</item>
-        <item quantity="other">Comprimere %d video?</item>
-        <item quantity="many">Comprimere %d di video?</item>
-    </plurals>
     <plurals name="compress_video_summary_confirm">
         <item quantity="one">Comprimi %d video</item>
         <item quantity="other">Comprimi %d video</item>
@@ -1031,10 +1057,7 @@
         <item quantity="other">%d video in slow motion perdono la modifica dello slow motion di Samsung. La parte lenta resta lenta e il resto va a velocità normale, ma non potrai più cambiarle.</item>
         <item quantity="many">%d di video in slow motion perdono la modifica dello slow motion di Samsung. La parte lenta resta lenta e il resto va a velocità normale, ma non potrai più cambiarle.</item>
     </plurals>
-    <string name="compress_video_compare_tab">Video %1$d</string>
     <string name="compress_video_compare_tab_description">Video %1$d di %2$d: %3$s prima, circa %4$s dopo</string>
-    <string name="compress_video_preview_before">Originale \u2022 %1$s \u2022 %2$dp \u2022 %3$d fps</string>
-    <string name="compress_video_preview_after">Compresso \u2022 circa %1$s \u2022 %2$dp \u2022 %3$d fps</string>
     <string name="compress_video_preview_loading">Compressione di un estratto di 3 s per l\'anteprima</string>
     <string name="compress_video_preview_refused">Non c\'è un\'anteprima: %1$s.</string>
     <string name="compress_video_preview_play_failed">Non è possibile riprodurre l\'anteprima su questo telefono.</string>
@@ -1042,4 +1065,400 @@
     <string name="compress_video_compare">Originale a sinistra, compresso a destra. Trascina la maniglia per spostare la linea.</string>
     <string name="compress_video_compare_alone">Estratto compresso.</string>
     <string name="compress_video_preview_hint">Tocca per riprodurre o mettere in pausa. Pizzica per ingrandire, trascina per spostare il video, tocca due volte per vedere tutto il video.</string>
+    <string name="filter_description">Filtro: %1$s, %2$s</string>
+    <string name="filter_description_plain">Filtro: %1$s</string>
+    <string name="filter_description_plain_on">Filtro: %1$s, attivo</string>
+    <string name="filter_description_on">Filtro: %1$s, %2$s, attivo</string>
+    <string name="filter_open">aprire il menu</string>
+    <string name="fold_panel_collapse">Riduci l\'elenco</string>
+    <string name="fold_panel_expand">Espandi l\'elenco</string>
+    <string name="fold_panel_collapsed">Elenco ridotto</string>
+    <string name="fold_panel_expanded">Elenco espanso</string>
+    <string name="fold_pane_list">Elenco</string>
+    <string name="fold_pane_detail">Dettagli</string>
+    <string name="fold_pane_bar">Navigazione</string>
+
+    <!-- The page at the end of a category (docs/design.md, section 8). -->
+    <string name="end_title">Hai finito con %1$s</string>
+    <string name="end_title_photos">Hai finito con le foto</string>
+    <string name="end_title_videos">Hai finito con i video</string>
+    <string name="end_title_audio">Hai finito con gli audio</string>
+    <string name="end_title_files">Hai finito con i file</string>
+    <string name="end_nothing">Niente è finito nel cestino.</string>
+    <string name="end_skipped_photos">Quelle saltate tornano quando riapri questa categoria.</string>
+    <string name="end_skipped_other">Quelli saltati tornano quando riapri questa categoria.</string>
+    <string name="end_undo_type">Annulla %1$s, %2$s</string>
+    <string name="end_next">Prossima</string>
+    <string name="end_go">Vai a %1$s</string>
+    <string name="end_back">Torna a Pulisci</string>
+    <string name="end_review_again">Rivedi la categoria</string>
+    <string name="end_other_photos">Passa alle foto, %1$s</string>
+    <string name="end_other_videos">Passa ai video, %1$s</string>
+    <string name="end_other_audio">Passa agli audio, %1$s</string>
+    <string name="end_other_files">Passa ai file, %1$s</string>
+    <string name="end_until">Tutto resta nel cestino fino al %1$s</string>
+    <string name="end_until_vowel">Tutto resta nel cestino fino all\'%1$s</string>
+    <plurals name="end_trashed_photos">
+        <item quantity="one">nel cestino, con %d foto.</item>
+        <item quantity="other">nel cestino, con %d foto.</item>
+        <item quantity="many">nel cestino, con %d di foto.</item>
+    </plurals>
+    <plurals name="end_trashed_videos">
+        <item quantity="one">nel cestino, con %d video.</item>
+        <item quantity="other">nel cestino, con %d video.</item>
+        <item quantity="many">nel cestino, con %d di video.</item>
+    </plurals>
+    <plurals name="end_trashed_audio">
+        <item quantity="one">nel cestino, con %d audio.</item>
+        <item quantity="other">nel cestino, con %d audio.</item>
+        <item quantity="many">nel cestino, con %d di audio.</item>
+    </plurals>
+    <plurals name="end_trashed_files">
+        <item quantity="one">nel cestino, con %d file.</item>
+        <item quantity="other">nel cestino, con %d file.</item>
+        <item quantity="many">nel cestino, con %d di file.</item>
+    </plurals>
+    <plurals name="end_kept_photos">
+        <item quantity="one">Ne hai tenuta %d.</item>
+        <item quantity="other">Ne hai tenute %d.</item>
+        <item quantity="many">Ne hai tenute %d.</item>
+    </plurals>
+    <plurals name="end_kept_other">
+        <item quantity="one">Ne hai tenuto %d.</item>
+        <item quantity="other">Ne hai tenuti %d.</item>
+        <item quantity="many">Ne hai tenuti %d.</item>
+    </plurals>
+    <plurals name="end_undo_photos">
+        <item quantity="one">Annulla e rimetti %d foto</item>
+        <item quantity="other">Annulla e rimetti le %d foto</item>
+        <item quantity="many">Annulla e rimetti %d di foto</item>
+    </plurals>
+    <plurals name="end_undo_videos">
+        <item quantity="one">Annulla e rimetti %d video</item>
+        <item quantity="other">Annulla e rimetti %d video</item>
+        <item quantity="many">Annulla e rimetti %d di video</item>
+    </plurals>
+    <plurals name="end_undo_audio">
+        <item quantity="one">Annulla e rimetti %d audio</item>
+        <item quantity="other">Annulla e rimetti %d audio</item>
+        <item quantity="many">Annulla e rimetti %d di audio</item>
+    </plurals>
+    <plurals name="end_undo_files">
+        <item quantity="one">Annulla e rimetti %d file</item>
+        <item quantity="other">Annulla e rimetti %d file</item>
+        <item quantity="many">Annulla e rimetti %d di file</item>
+    </plurals>
+
+    <string name="storage">Spazio</string>
+    <string name="storage_folders">Cartelle</string>
+    <string name="storage_in_use">%1$s usati su %2$s. App e sistema %3$s.</string>
+    <string name="storage_filter_all_photos">Tutte</string>
+    <string name="storage_filter_to_review">Da rivedere</string>
+    <string name="storage_filter_compressible">Comprimibili</string>
+    <string name="storage_filter_empty">Niente con questo filtro.</string>
+    <string name="storage_photos_after_scan">Le foto compaiono dopo la prossima scansione.</string>
+    <string name="storage_largest">Dal più grande</string>
+    <string name="storage_largest_photos">Dalla più grande</string>
+    <string name="storage_more">Altre opzioni</string>
+    <string name="storage_select_page">Seleziona tutta la pagina</string>
+    <string name="storage_mark_kept">Segna come tenuti</string>
+    <string name="storage_mark_kept_photos">Segna come tenute</string>
+    <string name="storage_clear_selection">Annulla la selezione</string>
+    <string name="storage_page">Pagina %1$,d di %2$,d</string>
+    <string name="storage_compress">Comprimi %1$,d</string>
+    <string name="storage_compress_of">Comprimi %1$,d di %2$,d</string>
+    <string name="storage_saves">risparmi circa %1$s</string>
+    <plurals name="storage_second_time">
+        <item quantity="one">%1$,d per la seconda volta</item>
+        <item quantity="many">%1$,d per la seconda volta</item>
+        <item quantity="other">%1$,d per la seconda volta</item>
+    </plurals>
+    <string name="storage_keep">Tieni %1$,d</string>
+    <string name="storage_trash">Cestina %1$,d</string>
+    <plurals name="storage_count_photos">
+        <item quantity="one">%1$,d foto</item>
+        <item quantity="many">%1$,d foto</item>
+        <item quantity="other">%1$,d foto</item>
+    </plurals>
+    <plurals name="storage_count_audio">
+        <item quantity="one">%1$,d audio</item>
+        <item quantity="many">%1$,d audio</item>
+        <item quantity="other">%1$,d audio</item>
+    </plurals>
+    <plurals name="storage_selected_photos">
+        <item quantity="one">%1$,d foto selezionata, %2$s</item>
+        <item quantity="many">%1$,d foto selezionate, %2$s</item>
+        <item quantity="other">%1$,d foto selezionate, %2$s</item>
+    </plurals>
+    <plurals name="storage_selected_videos">
+        <item quantity="one">%1$,d video selezionato, %2$s</item>
+        <item quantity="many">%1$,d video selezionati, %2$s</item>
+        <item quantity="other">%1$,d video selezionati, %2$s</item>
+    </plurals>
+    <plurals name="storage_selected_audio">
+        <item quantity="one">%1$,d audio selezionato, %2$s</item>
+        <item quantity="many">%1$,d audio selezionati, %2$s</item>
+        <item quantity="other">%1$,d audio selezionati, %2$s</item>
+    </plurals>
+    <plurals name="storage_selected_files">
+        <item quantity="one">%1$,d file selezionato, %2$s</item>
+        <item quantity="many">%1$,d file selezionati, %2$s</item>
+        <item quantity="other">%1$,d file selezionati, %2$s</item>
+    </plurals>
+    <plurals name="storage_favorites_title">
+        <item quantity="one">Spostare %1$,d file nel cestino?</item>
+        <item quantity="many">Spostare %1$,d file nel cestino?</item>
+        <item quantity="other">Spostare %1$,d file nel cestino?</item>
+    </plurals>
+    <plurals name="storage_favorites_body">
+        <item quantity="one">%1$s. Restano nel cestino per %2$d giorno, così li puoi ripristinare.</item>
+        <item quantity="many">%1$s. Restano nel cestino per %2$d giorni, così li puoi ripristinare.</item>
+        <item quantity="other">%1$s. Restano nel cestino per %2$d giorni, così li puoi ripristinare.</item>
+    </plurals>
+    <plurals name="storage_favorites_body_one">
+        <item quantity="one">%1$s. Resta nel cestino per %2$d giorno, così lo puoi ripristinare.</item>
+        <item quantity="many">%1$s. Resta nel cestino per %2$d giorni, così lo puoi ripristinare.</item>
+        <item quantity="other">%1$s. Resta nel cestino per %2$d giorni, così lo puoi ripristinare.</item>
+    </plurals>
+    <plurals name="storage_favorites_among">
+        <item quantity="one">%1$,d è tra i preferiti.</item>
+        <item quantity="many">%1$,d sono tra i preferiti.</item>
+        <item quantity="other">%1$,d sono tra i preferiti.</item>
+    </plurals>
+    <string name="storage_kind_photo">Foto</string>
+    <string name="storage_kind_video">Video</string>
+    <string name="storage_compressed">Compressa</string>
+    <string name="storage_compressed_other">Compresso</string>
+    <string name="storage_kept_photo">Tenuta</string>
+    <string name="storage_row_document">Documento</string>
+    <string name="storage_row_archive">Archivio</string>
+    <string name="storage_apk_installed">APK, già installato</string>
+    <string name="storage_queue_paused">In pausa, %1$,d di %2$,d</string>
+    <string name="storage_queue_finished">Compressione finita</string>
+    <string name="storage_queue_pause">Metti in pausa la compressione</string>
+    <string name="storage_queue_resume">Riprendi la compressione</string>
+    <string name="favorite_off_selected_photo">Non disponibile finché la foto è selezionata. Deselezionala prima.</string>
+
+    <!-- Compress on Storage: the compare page and the queue. -->
+    <string name="compare_hint_photos">Trascina la linea per confrontare. Pizzica per ingrandire.</string>
+    <string name="compare_hint_videos">Tre secondi di ogni video, prima e dopo. Pizzica per ingrandire.</string>
+    <string name="compare_hint_fold_photos">Lo zoom è lo stesso sulle due foto.</string>
+    <string name="compare_hint_fold_videos">Tre secondi di ogni video, prima e dopo.</string>
+    <string name="compare_compressed_photo">Compressa</string>
+    <string name="compare_compressed_video">Compresso</string>
+    <string name="compare_photo_facts">%1$s \u00B7 %2$d MP</string>
+    <string name="compare_video_facts">%1$s \u00B7 %2$dp \u00B7 %3$d fps</string>
+    <string name="compare_video_facts_about">circa %1$s \u00B7 %2$dp \u00B7 %3$d fps</string>
+    <string name="compare_sizes">%1$s \u2192 %2$s</string>
+    <string name="compare_sizes_description">%1$s ora, circa %2$s dopo la compressione</string>
+    <string name="compare_saving_limit">Risparmi circa %1$s. Fino a %2$d MP.</string>
+    <string name="compare_saving_full">Risparmi circa %1$s. Piena risoluzione.</string>
+    <string name="compare_saving_videos">Risparmi circa %1$s. È una stima, dal bitrate di ogni video.</string>
+    <string name="compare_resolution_max">Risoluzione, al massimo</string>
+    <string name="compare_frame_rate_max">Frequenza dei fotogrammi, al massimo</string>
+    <string name="compare_frame_rate_max_short">Fotogrammi, al massimo</string>
+    <plurals name="compare_photos_stay">
+        <item quantity="one">%d foto resta com\'è</item>
+        <item quantity="many">%d di foto restano come sono</item>
+        <item quantity="other">%d foto restano come sono</item>
+    </plurals>
+    <plurals name="compare_photos_stay_compressed">
+        <item quantity="one">%d è già compressa a questo livello o a uno più piccolo</item>
+        <item quantity="many">%d sono già compresse a questo livello o a uno più piccolo</item>
+        <item quantity="other">%d sono già compresse a questo livello o a uno più piccolo</item>
+    </plurals>
+    <plurals name="compare_photos_stay_no_saving">
+        <item quantity="one">%d non diventerebbe più piccola</item>
+        <item quantity="many">%d non diventerebbero più piccole</item>
+        <item quantity="other">%d non diventerebbero più piccole</item>
+    </plurals>
+    <plurals name="compare_stay_in_queue">
+        <item quantity="one">%d già in coda per la compressione</item>
+        <item quantity="many">%d già in coda per la compressione</item>
+        <item quantity="other">%d già in coda per la compressione</item>
+    </plurals>
+    <plurals name="compare_stay_unread">
+        <item quantity="one">%d che nessuna scansione ha ancora controllato</item>
+        <item quantity="many">%d che nessuna scansione ha ancora controllato</item>
+        <item quantity="other">%d che nessuna scansione ha ancora controllato</item>
+    </plurals>
+    <plurals name="compare_stay_unsupported">
+        <item quantity="one">%d di un tipo che non si può comprimere in sicurezza</item>
+        <item quantity="many">%d di un tipo che non si può comprimere in sicurezza</item>
+        <item quantity="other">%d di un tipo che non si può comprimere in sicurezza</item>
+    </plurals>
+    <plurals name="compare_photos_smallest">
+        <item quantity="one">Con \"%2$s\" ne verrebbe compressa %1$d.</item>
+        <item quantity="many">Con \"%2$s\" ne verrebbero compresse %1$d.</item>
+        <item quantity="other">Con \"%2$s\" ne verrebbero compresse %1$d.</item>
+    </plurals>
+    <string name="compare_list_failed">Impossibile leggere i file.</string>
+    <string name="compare_retry">Riprova</string>
+    <string name="queue_title">Compressioni</string>
+    <string name="queue_empty">Nessuna compressione.</string>
+    <string name="queue_allow_background">Consenti in background</string>
+
+    <!-- Clean page and scan sheet (#723) -->
+    <string name="clean_found_photos">Foto trovate finora</string>
+    <string name="clean_found_videos">Video trovati finora</string>
+    <string name="clean_found_audio">Audio trovati finora</string>
+    <string name="clean_found_files">File trovati finora</string>
+    <string name="clean_copies_later_title">Le copie arrivano alla fine</string>
+    <string name="clean_copies_later_body">L\'elenco cresce mentre la scansione va avanti. Puoi iniziare ora, o tornare quando ha finito.</string>
+    <string name="clean_copies_later_panel">Le copie arrivano alla fine. L\'elenco cresce mentre la scansione va avanti.</string>
+    <string name="clean_scan_unfinished">L\'ultima scansione non è finita. Scansiona di nuovo per trovare cosa si può pulire.</string>
+    <string name="clean_done_all_nightly">Hai controllato foto, video, audio e file. Quello che arriva si analizza ogni notte, durante la ricarica.</string>
+    <string name="clean_done_all_later">Hai controllato foto, video, audio e file. Quello che arriva si analizza alla prossima scansione.</string>
+    <string name="clean_done_photos_nightly">Hai controllato tutte quelle trovate. Le foto nuove si analizzano ogni notte, durante la ricarica.</string>
+    <string name="clean_done_photos_later">Hai controllato tutte quelle trovate. Le foto nuove si analizzano alla prossima scansione.</string>
+    <string name="clean_done_videos_nightly">Hai controllato tutti quelli trovati. I video nuovi si analizzano ogni notte, durante la ricarica.</string>
+    <string name="clean_done_videos_later">Hai controllato tutti quelli trovati. I video nuovi si analizzano alla prossima scansione.</string>
+    <string name="clean_done_audio_nightly">Hai controllato tutti quelli trovati. Gli audio nuovi si analizzano ogni notte, durante la ricarica.</string>
+    <string name="clean_done_audio_later">Hai controllato tutti quelli trovati. Gli audio nuovi si analizzano alla prossima scansione.</string>
+    <string name="clean_done_files_nightly">Hai controllato tutti quelli trovati. I file nuovi si analizzano ogni notte, durante la ricarica.</string>
+    <string name="clean_done_files_later">Hai controllato tutti quelli trovati. I file nuovi si analizzano alla prossima scansione.</string>
+    <string name="clean_switch_photos">Passa alle foto, %s</string>
+    <string name="clean_switch_videos">Passa ai video, %s</string>
+    <string name="clean_switch_audio">Passa agli audio, %s</string>
+    <string name="clean_switch_files">Passa ai file, %s</string>
+    <string name="clean_see_storage">Vedi cosa occupa di più</string>
+    <string name="clean_left_to_check">Resta da controllare</string>
+    <plurals name="clean_left_in_categories">
+        <item quantity="one">%1$s in %2$d categoria</item>
+        <item quantity="many">%1$s in %2$d categorie</item>
+        <item quantity="other">%1$s in %2$d categorie</item>
+    </plurals>
+    <string name="clean_tab_done">a posto</string>
+    <string name="clean_tab_to_scan">da scansionare</string>
+    <string name="size_unknown">\? GB</string>
+    <string name="size_unknown_spoken">Dimensione non ancora disponibile</string>
+    <string name="clean_welcome_title">Benvenuto in Anteater</string>
+    <string name="clean_welcome_scan">La scansione cerca file che potresti eliminare, come copie, foto mosse e file temporanei. Puoi aprire le categorie man mano che arrivano i risultati.</string>
+    <string name="clean_welcome_review">Rivedi i suggerimenti in Pulisci. In Spazio vedi cosa occupa memoria e dal Cestino puoi ripristinare i file che hai spostato.</string>
+    <string name="clean_tab_not_scanned">Non ancora scansionato</string>
+    <string name="clean_tab_spoken">%1$s, %2$s da liberare</string>
+    <string name="clean_tab_spoken_state">%1$s, %2$s</string>
+    <string name="clean_freeable_photos">Dalle foto puoi liberare fino a</string>
+    <string name="clean_freeable_videos">Dai video puoi liberare fino a</string>
+    <string name="clean_freeable_audio">Dagli audio puoi liberare fino a</string>
+    <string name="clean_freeable_files">Dai file puoi liberare fino a</string>
+    <string name="clean_freeable_more_photos">Dalle foto puoi liberare ancora</string>
+    <string name="clean_freeable_more_videos">Dai video puoi liberare ancora</string>
+    <string name="clean_freeable_more_audio">Dagli audio puoi liberare ancora</string>
+    <string name="clean_freeable_more_files">Dai file puoi liberare ancora</string>
+    <string name="clean_start">Inizia</string>
+    <string name="clean_continue">Continua</string>
+    <string name="clean_trash_summary">%1$s nel cestino.</string>
+    <string name="clean_trash_deletes">I file di oggi si eliminano il %1$s.</string>
+    <string name="clean_trash_deletes_vowel">I file di oggi si eliminano l\'%1$s.</string>
+    <string name="clean_row_spoken">%1$s, %2$s, %3$s.</string>
+    <string name="clean_panel_progress_spoken">%1$s. Pagina %2$d di %3$d, restano %4$s.</string>
+    <string name="clean_panel_done">%1$d nel cestino</string>
+    <string name="clean_panel_done_spoken">%1$s. Finita, %2$s nel cestino.</string>
+    <string name="clean_fold_type_spoken">%1$s. Apre un menu</string>
+    <string name="clean_fold_menu_scan">Scansione</string>
+    <string name="clean_videos_unscanned_title">I video non sono ancora stati scansionati</string>
+    <string name="clean_videos_unscanned_body">Hanno una scansione a parte, più lenta di quella delle foto. Puoi avviarla ora o programmarla per stanotte. Poi si aggiorna ogni notte.</string>
+    <string name="clean_videos_unscanned_header">Quanto puoi liberare dai video</string>
+    <string name="clean_videos_unscanned_after">Si vede dopo la scansione</string>
+    <string name="clean_nothing_header">Niente da pulire</string>
+    <string name="clean_all_done_photos">Niente da pulire tra le foto</string>
+    <string name="clean_all_done_videos">Niente da pulire tra i video</string>
+    <string name="clean_all_done_audio">Niente da pulire tra gli audio</string>
+    <string name="clean_all_done_files">Niente da pulire tra i file</string>
+    <string name="scan_sheet_title">Scansione</string>
+    <string name="scan_sheet_running_title">Scansione in corso</string>
+    <string name="scan_photos_audio_files">Foto, audio e file</string>
+    <string name="scan_videos_slower">È più lenta.</string>
+    <string name="scan_last_label">Ultima scansione</string>
+    <string name="scan_last_videos_label">Ultima scansione dei video</string>
+    <string name="scan_video_short_label">Scansione video</string>
+    <string name="scan_never">mai fatta</string>
+    <string name="scan_today">oggi, %1$s</string>
+    <string name="scan_yesterday">ieri, %1$s</string>
+    <string name="scan_bar_phase">%1$s (%2$d di %3$d)</string>
+    <string name="scan_sheet_stage">%1$s, fase %2$d di %3$d</string>
+    <string name="scan_count_of">%1$s di %2$s</string>
+    <string name="scan_sheet_count_left">%1$s, %2$s per questa fase.</string>
+    <string name="scan_fold_stage">Fase %1$d di %2$d</string>
+    <string name="scan_about_minutes">circa %1$d min</string>
+    <string name="scan_about_hours">circa %1$d h %2$d min</string>
+    <string name="scan_under_minute">&lt; 1 min</string>
+    <string name="scan_short_minutes">%1$d min</string>
+    <string name="scan_running_hint">Puoi uscire dall\'app o controllare quello che ha già trovato. I video si scansionano a parte, quando questa finisce.</string>
+    <string name="scan_running_hint_videos">Puoi uscire dall\'app o controllare quello che ha già trovato.</string>
+    <string name="scan_daily_off">Disattivata</string>
+    <string name="scan_daily_window_short">Tra le ore %1$s e le %2$s</string>
+    <string name="scan_daily_window_short_charging">Tra le ore %1$s e le %2$s, durante la ricarica</string>
+    <string name="scan_btn_photos_spoken">Scansiona foto, audio e file</string>
+    <string name="scan_btn_videos_spoken">Scansiona i video</string>
+    <string name="scan_btn_stop_spoken">Ferma la scansione, fase %1$d di %2$d</string>
+    <string name="scan_btn_stop_time_spoken">Ferma la scansione, fase %1$d di %2$d, %3$s</string>
+    <string name="scan_date_spoken">Ultima scansione: %1$s. Apre il pannello della scansione</string>
+    <string name="scan_open_sheet_action">Apri il pannello della scansione</string>
+
+    <!-- Settings in four groups, and their pages -->
+    <string name="settings_group_suggestions">Suggerimenti</string>
+    <string name="settings_group_scan">Scansione e cestino</string>
+    <string name="settings_group_storage">Archiviazione</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_scan_status">Stato della scansione</string>
+    <string name="settings_retention">Durata nel cestino</string>
+    <string name="settings_app_data">Dati di Anteater</string>
+    <string name="settings_app_data_hint">Dati dell\'analisi e file indicizzati</string>
+    <string name="settings_app_data_short">Analisi e file indicizzati</string>
+    <string name="settings_sensitivity_conservative">Sensibilità prudente</string>
+    <string name="settings_sensitivity_balanced">Sensibilità equilibrata</string>
+    <string name="settings_sensitivity_aggressive">Sensibilità aggressiva</string>
+    <string name="settings_sensitivity_custom">Sensibilità personalizzata</string>
+    <string name="settings_excluded_none">Nessuna cartella esclusa</string>
+    <string name="settings_hidden_none">Tutte le cartelle mostrate</string>
+    <string name="settings_scan_status_no_failures_short">Nessun errore</string>
+    <string name="settings_organize_short">Nelle cartelle giuste</string>
+    <string name="settings_haptics_when">Quando selezioni, salti o cestini</string>
+    <string name="settings_on">Attivo</string>
+    <string name="settings_about_hint">Versione %s, privacy, licenze</string>
+    <string name="settings_daily_both">Foto e video, tra le ore %1$s e le %2$s</string>
+    <string name="settings_daily_photos">Foto, tra le ore %1$s e le %2$s</string>
+    <string name="settings_daily_videos">Video, tra le ore %1$s e le %2$s</string>
+    <string name="settings_daily_trash_only">Solo il cestino, tra le ore %1$s e le %2$s</string>
+    <string name="daily_scan_change_time">Cambia orario</string>
+    <string name="daily_scan_what">Cosa analizza</string>
+    <string name="daily_scan_images">Immagini</string>
+    <string name="daily_scan_images_hint">Le nuove foto, ogni notte.</string>
+    <string name="daily_scan_videos">Video</string>
+    <string name="daily_scan_videos_hint">I nuovi video, dopo le foto. Vale dopo la prima volta che usi Scansiona i video.</string>
+    <string name="daily_scan_footer">Svuota anche il cestino scaduto. Se spegni immagini e video, la notte fa solo quello.</string>
+    <string name="settings_language_hint">Anteater segue la lingua del telefono, a meno che tu non ne scelga un\'altra nelle impostazioni di Android.</string>
+    <string name="settings_language_open">Apri le impostazioni di Android</string>
+    <plurals name="settings_retention_row">
+        <item quantity="one">Tieni nel cestino i file per %d giorno</item>
+        <item quantity="other">Tieni nel cestino i file per %d giorni</item>
+        <item quantity="many">Tieni nel cestino i file per %d di giorni</item>
+    </plurals>
+    <plurals name="settings_excluded_more">
+        <item quantity="one">%1$s e un\'altra</item>
+        <item quantity="other">%1$s e altre %2$d</item>
+        <item quantity="many">%1$s e altre %2$d</item>
+    </plurals>
+    <plurals name="settings_hidden_count">
+        <item quantity="one">%d nascosta</item>
+        <item quantity="other">%d nascoste</item>
+        <item quantity="many">%d nascoste</item>
+    </plurals>
+    <string name="viewer_trash">Cestina</string>
+    <string name="viewer_confirm">Il segno si applica quando confermi la pagina.</string>
+    <string name="viewer_position">%1$d di %2$d</string>
+    <string name="viewer_show_best">Vedi la migliore</string>
+    <string name="viewer_showing_best">Stai vedendo la migliore</string>
+    <string name="viewer_group">Gruppo di %1$d</string>
+    <string name="viewer_zoom">Lo zoom è lo stesso sulle due foto</string>
+    <string name="viewer_next_group">Gruppo successivo</string>
+    <string name="viewer_video_error">Anteater non riesce ad aprire questo video. Può essere danneggiato, o in un formato che il telefono non supporta.</string>
+    <string name="viewer_photo_error">Anteater non riesce ad aprire questa foto. Può essere danneggiata, o in un formato che il telefono non supporta.</string>
+    <plurals name="grid_columns_action">
+        <item quantity="one">%1$d colonna per riga, passa a %2$d</item>
+        <item quantity="other">%1$d colonne per riga, passa a %2$d</item>
+        <item quantity="many">%1$d colonne per riga, passa a %2$d</item>
+    </plurals>
 </resources>

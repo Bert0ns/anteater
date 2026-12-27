@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Measures the benchmark build on a phone over adb, one line per number (android/README.md): cold
-# start, home ready, category open and scroll jank, and the same for the Compress page, the trash
-# and the storage map. It starts the app, opens those screens one after the other, scrolls three
-# of them and goes back to the home.
+# start, home ready, category open and scroll jank, and the same for the photos of Storage, the
+# storage map and the trash. It starts the app on Clean, the home, opens those screens one after
+# the other, scrolls three of them and goes back to the home.
 #
 # Usage: android/scripts/measure.sh [-h] [CATEGORY NAME...]
 #        android/scripts/measure.sh --by-hand SECONDS
@@ -10,21 +10,20 @@
 #
 # Every tap it makes, and nothing else:
 #   1. the title of one category on the home (CATEGORY NAME, "Similar copies" by default);
-#   2. the "Compress" tab of the navigation bar, then the "Clean" tab to come back to the home;
-#   3. the trash icon in the top bar of the home, which opens the trash (not a Trash button);
-#   4. the "Settings" tab, then the "Storage map" row in it, which opens the map, a screen that
-#      only reads (not a Settings action), then the "Clean" tab again.
-# It also scrolls the category, Compress, trash and Settings screens with swipes and presses Back.
-# It never taps a tile, a checkbox, Continue, Trash, Keep, Skip, Undo, Exclude, a Settings action
-# or Scan now. The full size view and the Compress summary need a tile, so it leaves them out:
+#   2. "Storage" in the navigation bar, then its "Photos" tab;
+#   3. "Folders" on Storage, which opens the storage map, a screen that only reads;
+#   4. "Trash" in the navigation bar, which opens the trash (not a Trash button), then "Clean".
+# It also scrolls the category, Storage and trash screens with swipes and presses Back.
+# It never taps a tile, a checkbox, Compress, Trash on a selection, Keep, Skip, Undo, Exclude or
+# Scan now. The full size view and the compare page need a tile, so it leaves them out:
 # android/README.md says how to time them by hand.
 #
 # --by-hand SECONDS makes no tap and no swipe at all. It starts the app cold and records a trace for
 # that long, while you use it, and prints the times of the full size view, its tile decodes and the
-# summary's previews from the trace.
+# compare page's previews from the trace.
 #
-# --videos measures one section of the Videos tab instead ("Largest videos" by default, or a video
-# category), with its tiles moving (docs/design.md §8). Every tap it makes, and nothing else:
+# --videos measures one category of the Videos tab instead ("Short clips" by default), with its
+# tiles moving (docs/design.md §8). Every tap it makes, and nothing else:
 #   1. the "Videos" tab of Clean, then the title of the section;
 #   2. a long press on the first tile, which opens the full size view and selects or marks nothing;
 #   3. in the full size view, the centre of the video, which pauses it and plays it again, and two
@@ -69,11 +68,11 @@ video_trace=/data/misc/perfetto-traces/anteater-video.pftrace
 # The home's name of the category to open, in English and Italian.
 categories=("$@")
 if $videos; then
-    [[ ${#categories[@]} -gt 0 ]] || categories=("Largest videos" "Video più grandi")
+    [[ ${#categories[@]} -gt 0 ]] || categories=("Short clips" "Clip brevi")
 else
     [[ ${#categories[@]} -gt 0 ]] || categories=("Similar copies" "Copie simili")
 fi
-# The trace covers the whole run: the cold start, then the category, Compress, the trash and the map.
+# The trace covers the whole run: the cold start, then the category, Storage, the map and the trash.
 trace_ms=150000
 [[ -z $by_hand ]] || trace_ms=$((by_hand * 1000))
 ! $videos || trace_ms=200000
@@ -112,8 +111,8 @@ strings() {
 # Only a category title may be tapped, never a button such as Trash or Skip.
 mapfile -t titles < <(strings category_exact_duplicate category_near_duplicate category_burst category_blurry \
     category_bad_exposure category_screenshot category_document category_forwarded category_sticker category_short_clips)
-# The Videos tab lists "Largest videos" and the categories with a video detector.
-! $videos || mapfile -t titles < <(strings videos_largest category_exact_duplicate category_near_duplicate category_blurry \
+# The Videos tab lists the categories with a video detector.
+! $videos || mapfile -t titles < <(strings category_exact_duplicate category_near_duplicate category_blurry \
     category_bad_exposure category_forwarded_videos category_takes category_short_clips)
 for name in "${categories[@]}"; do
     known=false
@@ -123,19 +122,16 @@ done
 mapfile -t back < <(strings back)
 # The labels of the other things it taps, in English and Italian.
 mapfile -t nav_clean < <(strings nav_clean)
-mapfile -t nav_compress < <(strings nav_compress)
-mapfile -t nav_settings < <(strings nav_settings)
-mapfile -t trash_icon < <(strings trash)
-# The storage map row: its title, up to the apostrophe of the Italian one that the strings file escapes. A dump may
-# join the row's texts into one node, so the row is found by the start of its text.
-mapfile -t map_row < <(strings storage_map | sed 's/\\.*//')
-mapfile -t compress_none < <(strings compress_none)
-mapfile -t trash_empty < <(strings trash_empty)
-mapfile -t nav_videos < <(strings tab_videos)
+mapfile -t nav_storage < <(strings storage)
+mapfile -t nav_trash < <(strings trash)
+mapfile -t gear < <(strings nav_settings)
+mapfile -t folders < <(strings storage_folders)
+mapfile -t trash_empty < <(strings trash_empty_title)
+mapfile -t tab_photos < <(strings tab_photos)
+mapfile -t tab_videos < <(strings tab_videos)
 # A frame of the strip under a video: its label up to the time, "Go to ".
 mapfile -t go_to < <(strings video_go_to | sed 's/%1\$s.*//')
 mapfile -t share < <(strings share)
-app_name=$(strings app_name | head -n1)
 
 [[ $(shell dumpsys window) != *isKeyguardShowing=true* ]] || die "unlock the phone first"
 flags=$(shell dumpsys package "$package" | grep -m1 'pkgFlags=' || true)
@@ -243,8 +239,16 @@ shows() {
     return 1
 }
 
-# Whether the home is on screen: only its top bar is titled with the app's name. Taps are made from there.
-on_home() { dump && shows "$app_name"; }
+# Whether Clean, the home, is on screen: it has the gear, and the title of the category opened from it.
+# Taps are made from there.
+on_home() {
+    dump || return 1
+    local label
+    for label in "${gear[@]}"; do
+        [[ -z $(node content-desc "$label") ]] || { [[ -z ${tapped:-} ]] || shows "$tapped"; return; }
+    done
+    return 1
+}
 
 # The category screen has the category's name as its title and a back button, which the home lacks.
 category_open() {
@@ -288,7 +292,7 @@ pull_trace() {
     [[ -s $local_dir/trace.pftrace ]] || die "perfetto wrote no trace"
 }
 
-# Waits for the home, which a tab or Back has just brought back, and fails if it does not come.
+# Waits for the home, which the navigation bar or Back has just brought back, and fails if it does not come.
 wait_home() {
     for _ in 1 2 3 4 5; do
         on_home && return 0
@@ -297,11 +301,23 @@ wait_home() {
     die "the home did not come back"
 }
 
-# Taps one of the navigation bar's tabs ($1 is its labels' array name), and fails if the bar has none.
+# Taps an item of the navigation bar ($1 is its labels' array name), and fails if the bar has none.
+tap_bar() {
+    local -n labels=$1
+    tap_text "${labels[@]}" || die "no ${labels[*]} in the navigation bar"
+}
+
+# Taps a tab of Clean or of Storage, which a screen reader hears as its name and its size ($1 as tap_bar).
 tap_tab() {
     local -n labels=$1
-    tap_text "${labels[@]}" || die "no tab named ${labels[*]}"
+    local names=()
+    local label
+    for label in "${labels[@]}"; do names+=("$label,"); done
+    tap_node content-desc prefix "${names[@]}" || die "no tab named ${labels[*]}"
 }
+
+# Whether the last dump shows a tile: what a long press opens.
+has_tiles() { grep -q 'long-clickable="true"' "$local_dir/ui.xml"; }
 
 # --videos: saves the app's memory (dumpsys meminfo) and the codecs in use (dumpsys media.resource_manager) at the step
 # that $1 names into the kept folder, and prints the memory summary, PSS in KB.
@@ -342,7 +358,7 @@ video_run() {
     local since label opened=false tile x y
     since=$(shell "date '+%m-%d %H:%M:%S.000'")
     wait_home
-    tap_text "${nav_videos[@]}" || die "no Videos tab"
+    tap_tab tab_videos
     sleep 2
     tap_text "${categories[@]}" || die "no section named ${categories[*]} on the Videos tab"
     sleep 8
@@ -444,43 +460,23 @@ category_open || die "$tapped did not open: it may have nothing to review"
 scrolls=$(scroll scroll)
 shell input -d "$display" keyevent KEYCODE_BACK
 
-# The Compress page, opened right after the category: its first tiles load from a cold image cache. A page with nothing
-# to compress has no tiles, so it is not scrolled and the trace has no number for it.
+# Storage, opened right after the category: it opens on its videos, and the photos are the tab that is timed. Their
+# first tiles load from a cold image cache. A tab with nothing has no tiles, so it is not scrolled and has no number.
 wait_home
-tap_tab nav_compress
-sleep "$settle"
-dump || die "could not read the Compress page"
-if shows "${compress_none[@]}"; then
-    echo "compress: nothing to show, so nothing to time"
-else
-    scrolls+=$'\n'$(scroll "compress scroll")
-fi
-tap_tab nav_clean
-
-# The trash, from the icon in the top bar of the home. Back leaves it, for the home.
-wait_home
-tap_node content-desc exact "${trash_icon[@]}" || die "no trash icon on the home"
-sleep "$settle"
-dump || die "could not read the trash"
-if shows "${trash_empty[@]}"; then
-    echo "trash: empty, so nothing to time"
-else
-    scrolls+=$'\n'$(scroll "trash scroll")
-fi
-shell input -d "$display" keyevent KEYCODE_BACK
-
-# The storage map is a row of the Settings screen, which may be below the fold: swipe up to find it. The row is
-# the only thing tapped there, and the map only reads.
-wait_home
-tap_tab nav_settings
+tap_bar nav_storage
 sleep 2
-tapped=
-for _ in 1 2 3 4 5 6 7 8; do
-    tap_node text prefix "${map_row[@]}" && break
-    shell input -d "$display" swipe $((width / 2)) $((height * 3 / 4)) $((width / 2)) $((height / 4)) 150
-    sleep 1
-done
-[[ -n $tapped ]] || die "no storage map row in Settings"
+tap_tab tab_photos
+sleep "$settle"
+dump || die "could not read Storage"
+if has_tiles; then
+    scrolls+=$'\n'$(scroll "storage scroll")
+else
+    echo "storage: no photos, so nothing to time"
+fi
+
+# The storage map, from Storage. The map only reads.
+dump || die "could not read Storage"
+tap_text "${folders[@]}" || die "no Folders button on Storage"
 sleep "$settle"
 dump || die "could not read the storage map"
 map_open=false
@@ -488,9 +484,17 @@ for label in "${back[@]}"; do [[ -z $(node content-desc "$label") ]] || map_open
 $map_open || die "the storage map did not open"
 shell input -d "$display" keyevent KEYCODE_BACK
 sleep 1
-dump || die "could not read Settings"
-shows "${nav_settings[@]}" || die "Back did not return to Settings"
-tap_tab nav_clean
+
+# The trash, from the navigation bar.
+tap_bar nav_trash
+sleep "$settle"
+dump || die "could not read the trash"
+if shows "${trash_empty[@]}"; then
+    echo "trash: empty, so nothing to time"
+else
+    scrolls+=$'\n'$(scroll "trash scroll")
+fi
+tap_bar nav_clean
 
 (( SECONDS - traced_from < trace_ms / 1000 - 5 )) || die "the trace ended before the last screen did: raise trace_ms"
 pull_trace

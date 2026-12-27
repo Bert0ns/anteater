@@ -72,7 +72,7 @@ It keeps the debug build's application id and signature, so it installs over a d
 
 ### README screenshots
 
-`ReadmeScreenshots` renders the home, review pages, groups, the full size view, the video tabs and review pages, the compress page, the confirmation dialog, the trash, settings and the storage map on the JVM in the dark theme at `xhdpi` (`822x1782`), with the real composables and theme, using the sample photos in `site/src/assets/samples/`. `-PreadmeScreenshots` makes it write `docs/screenshots/*.png` and `site/screenshots/en/*.png` in English, and `site/screenshots/it/*.png` in Italian. Without the property Gradle leaves the test out, so a normal run leaves the files alone and CI does not depend on them:
+`ReadmeScreenshots` renders the home, review pages, groups, the full size view, the video tabs and review pages, the photos of Storage, the compare page, the trash, settings and the storage map on the JVM in the dark theme at `xhdpi` (`822x1782`), with the real composables and theme, using the sample photos in `site/src/assets/samples/`. `-PreadmeScreenshots` makes it write `docs/screenshots/*.png` and `site/screenshots/en/*.png` in English, and `site/screenshots/it/*.png` in Italian. Without the property Gradle leaves the test out, so a normal run leaves the files alone and CI does not depend on them:
 
 ```bash
 ./gradlew -PreadmeScreenshots testDebugUnitTest --tests '*ReadmeScreenshots'
@@ -80,13 +80,13 @@ It keeps the debug build's application id and signature, so it installs over a d
 
 ### UI gallery
 
-`UiGallery` renders every screen and key state of the app to PNG files, for a review of the UI by someone who cannot hold the phone. It drives the real `App` (the navigation bar, the top bar, the snackbar and the dialogs) with the real view models, over a library drawn in code: no photo and no file from a device is involved. It makes about 120 images, in Italian and in English, and some of them in the dark theme, with a font scale of 1.5 and on an unfolded Fold. `-PuiGallery` turns it on, and without it Gradle leaves the test out. The `ui-council` skill (`.agents/skills/ui-council/`) runs such a review with two models. The images go to `/tmp/anteater-ui-gallery`, or to the folder given as `-PuiGallery=<folder>`, with an `index.md` that says what each one shows:
+`UiGallery` renders every screen and key state of the app to PNG files, for a review of the UI by someone who cannot hold the phone. It drives the real `App` (the navigation bar, the top bar, the snackbar and the dialogs) with the real view models, over a library drawn in code: no photo and no file from a device is involved. It makes more than 300 images, in Italian and in English, and some of them in the dark theme, with a font scale of 1.5 and on an unfolded Fold. `-PuiGallery` turns it on, and without it Gradle leaves the test out. The `ui-council` skill (`.agents/skills/ui-council/`) runs such a review with two models. The images go to `/tmp/anteater-ui-gallery`, or to the folder given as `-PuiGallery=<folder>`, with an `index.md` that says what each one shows:
 
 ```bash
-./gradlew -PuiGallery testDebugUnitTest --tests '*UiGallery'
+scripts/gradle-run.sh -PuiGallery testDebugUnitTest --tests '*UiGallery*'
 ```
 
-A run takes about ten minutes and starts by emptying the folder. Nothing it writes belongs in the repository. Compare two runs by rendering into two folders. Every scene is a `Scene` in `GalleryScenes.kt`, and a new one needs only its id, its text for `index.md` and the steps that reach it.
+A run renders in four parts side by side when 14 GB of memory are free (`scripts/gradle-run.sh` decides), and takes about eight minutes then, longer with less. It starts by removing the images of the run before. To render only some scenes, name them in the filter: `--tests '*UiGallery*trash-day*'`. Nothing it writes belongs in the repository. Compare two runs by rendering into two folders. A few images always differ: the paths of audio and files hold a random folder name, and files that went into the trash together come in any order. Every scene is a `Scene` in `GalleryScenes.kt`, and a new one needs only its id, its text for `index.md` and the steps that reach it.
 
 A few things come out different from the phone. The test window has no status bar or gesture bar. A dialog is as wide as the screen, where the phone leaves a margin on each side. The paths in the full size view start with a folder in `/tmp`.
 
@@ -125,21 +125,21 @@ The code names its heavy steps with `androidx.tracing`, so a Perfetto trace of t
 | `Group.<id>.analyze`, `Group.<id>.store` | a group detector's `analyze`, and the writes of its signals and fingerprint, for `exact_duplicate`, `near_duplicate` and `burst` |
 | `Trash.items` | `AppTrash.items()`: reading every item folder of the trash, six at a time. It runs inside the calls that list, purge or restore, not the scan's `purgeExpired` |
 | `Trash.purge`, `Trash.unheld` | the scan worker's `purgeExpired`, which reads the trash one item after another, and the paths it left unheld, taken from that read with no second listing |
-| `Compress.list` | `CompressViewModel.refresh`: reading the photos, the favourites and the retention for the Compress page |
-| `Tile.wait`, `Tile.decode <bucket>` | one grid tile's decode (Compress, trash and review tiles, `TileDecoder`): the wait for one of its permits, and the decode holding it. The permits are the cores minus two, from 2 to 6; the full size views keep Coil's default 4 and have no such section. The bucket is the file's size rounded up to 1, 2, 4, 8, 16 or 32 MB (`<=8MB`, `>32MB`), never a name. On a hit of the tiles' disk cache the file is the thumbnail, so `<=1MB`. Both are async sections, so how many `Tile.decode` overlap at one time is the parallelism |
+| `Compress.list` | `CompressViewModel.refresh`: reading the photos, the favourites and the retention for the compare page and the Compressions page |
+| `Tile.wait`, `Tile.decode <bucket>` | one grid tile's decode (Storage, trash and review tiles, `TileDecoder`): the wait for one of its permits, and the decode holding it. The permits are the cores minus two, from 2 to 6; the full size views keep Coil's default 4 and have no such section. The bucket is the file's size rounded up to 1, 2, 4, 8, 16 or 32 MB (`<=8MB`, `>32MB`), never a name. On a hit of the tiles' disk cache the file is the thumbnail, so `<=1MB`. Both are async sections, so how many `Tile.decode` overlap at one time is the parallelism |
 | `Tile.hit`, `Tile.miss` | one grid tile's lookup in the tiles' disk cache (`TileCache`), a section of no length: a hit decodes the thumbnail, a miss the original. A file under 1 MB, and a tile Coil's memory cache serves, has neither. Never a name |
 | `Tile.store` | the JPEG encode and the write of a miss's thumbnail, right after its `Tile.decode` |
-| `Tile.prepare` | one load of the job that fills the tiles' disk cache after a scan (`TilePrepareWorker`), like `Compress.tile` |
-| `Compress.tile` | one Compress tile's image load, from Coil's request start to its success, error or cancel. The tiles of a screen overlap, so the time to the first screen of tiles is from the first start to the last end |
-| `Review.tile` | one review tile's image load, like `Compress.tile` |
-| `Compressor.preview` | one `Compressor.preview`, the before and after of the Compress summary, inside its lock (not the wait for the one before) |
+| `Tile.prepare` | one load of the job that fills the tiles' disk cache after a scan (`TilePrepareWorker`), like `Storage.tile` |
+| `Storage.tile` | one Storage photo tile's image load, from Coil's request start to its success, error or cancel. The tiles of a screen overlap, so the time to the first screen of tiles is from the first start to the last end |
+| `Review.tile` | one review tile's image load, like `Storage.tile` |
+| `Compressor.preview` | one `Compressor.preview`, the before and after of the compare page, inside its lock (not the wait for the one before) |
 | `Trash.list` | `ReviewViewModel.openTrash`: reading the trash's list, after the screen is already up and loading |
-| `Trash.tile` | one trash tile's image load, like `Compress.tile` |
+| `Trash.tile` | one trash tile's image load, like `Storage.tile` |
 | `StorageMap.build` | `ReviewViewModel.openStorageMap`: reading the images that are not in the trash and building the folder tree |
 | `StorageMap.layout` | `layoutTreemap` for the map on screen, in the composition, so it runs again when the folder or the size changes |
 | `FullSize.image` | the image load of the review's and the trash's full size view (`ZoomableImage`), from Coil's request start to its end |
-| `TiledImage.base` | the base image load of a `TiledImage` (the Compress full size view and the summary's before and after), like `FullSize.image` |
-| `TiledImage.prefetch` | the load of the next photo's base image while the Compress full size view shows the current one (`FullSizeLoader.prefetch`), like `TiledImage.base`. It starts after the shown photo's base ends, and a swipe that lands on it finds the image in the cache, or waits for the prefetch to end, so its `TiledImage.base` is short |
+| `TiledImage.base` | the base image load of a `TiledImage` (Storage's full size photo and the compare page's before and after), like `FullSize.image` |
+| `TiledImage.prefetch` | the load of the next photo's base image while Storage's full size view shows the current one (`FullSizeLoader.prefetch`), like `TiledImage.base`. It starts after the shown photo's base ends, and a swipe that lands on it finds the image in the cache, or waits for the prefetch to end, so its `TiledImage.base` is short |
 | `FullSize.placeholder.hit`, `FullSize.placeholder.miss` | a full size view's lookup of its file's grid tile in Coil's memory cache, a section of no length: a hit draws the tile at once, a miss leaves the view blank until the image arrives. Never a name |
 | `TiledImage.tile` | one `BitmapRegionDecoder.decodeRegion` of a `TiledImage`: a view's missing tiles are one decode of their bounding box, so it is one for the view, not for each tile |
 | `Video.start`, `Video.seek` | the full size player (`VideoPlayback`): from a new video's start, and from a seek, to the first frame the player draws (`onRenderedFirstFrame`). An async section, and only one of each is open at a time: a new start or seek ends the one before |
@@ -161,13 +161,13 @@ Sections are per image at the finest, never per pixel or row. Perfetto shows the
 - `home ready`: from the start of the process to the end of the last `Review.overview` before the category opens, from a Perfetto trace.
 - `category open`: the length of the first `Review.page`, from the same trace.
 - `scroll frames`, `scroll janky frames`, `scroll p90`, `scroll p99`: `dumpsys gfxinfo` over ten flings on the category page.
-- `compress open`: from the first `Compress.list`, which starts a frame or two after the tap on the tab, to the end of the last `Compress.tile` of the first screen. The first screen's tiles are the loads that start within a second of the first one, since a list composes them together and the script scrolls seconds later. The page is opened right after the category, so its tiles load from a cold image cache.
-- `compress tiles`: how many tile loads the first screen started, the slowest one, and the most open at once. A count of loads in flight, to tell a slow decode from a queue.
-- `compress tile cache`: the `Tile.hit` and `Tile.miss` sections while the first screen loaded. The tiles' disk cache outlives the process, so a cold start still opens the page warm when an earlier run, a scan's preparing job or the user loaded those tiles. To time it with the cache cleared, clear the app's cache first (App info, Storage, Clear cache; `adb shell pm trim-caches 999G` does it for every app on the phone).
-- `compress scroll frames`, `compress scroll janky frames`, `compress scroll p90`, `compress scroll p99`: as `scroll`, over ten flings on the Compress page.
+- `storage open`: from the start of the first `Storage.tile` to the end of the last one of the first screen, after the tap on the Photos tab of Storage. The first screen's tiles are the loads that start within a second of the first one, since a list composes them together and the script scrolls seconds later. The page is opened right after the category, so its tiles load from a cold image cache.
+- `storage tiles`: how many tile loads the first screen started, the slowest one, and the most open at once. A count of loads in flight, to tell a slow decode from a queue.
+- `storage tile cache`: the `Tile.hit` and `Tile.miss` sections while the first screen loaded. The tiles' disk cache outlives the process, so a cold start still opens the page warm when an earlier run, a scan's preparing job or the user loaded those tiles. To time it with the cache cleared, clear the app's cache first (App info, Storage, Clear cache; `adb shell pm trim-caches 999G` does it for every app on the phone).
+- `storage scroll frames`, `storage scroll janky frames`, `storage scroll p90`, `storage scroll p99`: as `scroll`, over ten flings on the photos of Storage.
 - `trash open`, `trash tiles`, `trash tile cache` and `trash scroll ...`: the same for the trash, from the first `Trash.list` to the last `Trash.tile` of the first screen.
 - `storage map open`: from the first `StorageMap.build` to the end of the `StorageMap.layout` that follows it.
-- `indexed images` and `last scan` with the new or changed files, the time of each phase and the group detectors that ran or skipped: what the last scan logged under the `scan-time` tag (`adb logcat -s scan-time`), while the log still holds it. Settings shows the total time of the last scan.
+- `indexed images` and `last scan` with the new or changed files, the time of each phase and the group detectors that ran or skipped: what the last scan logged under the `scan-time` tag (`adb logcat -s scan-time`), while the log still holds it. Scan status in Settings shows the total time of the last scan.
   The `last scan` lines also hold, after the new or changed files and before the phase times:
   - `walk folders`, `walk entries`, `walk sniffed`, `walk mediaStoreRows` and `walk duplicates`: the folders and entries listed, the files whose head the walk read, the MediaStore rows, and the photos and videos MediaStore found that the walk already had, which it leaves out before their stat;
   - `files`: the files the scan found that are neither photos nor videos, which it records with their kind (docs/design.md §4);
@@ -177,30 +177,30 @@ Sections are per image at the finest, never per pixel or row. Perfetto shows the
   - `<group detector> rewritten`: the images a group detector that ran wrote again, the others keeping their rows. An image in two groups is written again at every run by each of their detectors, since each one's rows end up before the other's;
   - after the phase times, `thermal <phase> <status>`: `PowerManager.currentThermalStatus` (0 none, 1 light, 2 moderate, 3 severe, up to 6 shutdown), read once when the phase starts.
 
-It needs the phone unlocked with its screen on, and [uv](https://docs.astral.sh/uv/), which installs the `perfetto` Python package for `scripts/trace_times.py` and downloads Perfetto's `trace_processor` the first time. It records one Perfetto trace of the whole run, which takes about two and a half minutes since the trace has a fixed length. It starts the app cold, opens one category from the home, scrolls it and goes back, then opens the Compress page, the trash and the storage map from the home, and scrolls the first two. It opens "Similar copies" (or "Copie simili"), or the category named in its arguments, which must have something to review. It refuses a name that is not a category title, and stops before the flings if the category screen did not open. It taps the title on the tab of Clean that is open, and Clean opens on the tab used last, so to measure a video category, such as "Short clips" with its tiles playing (#398), open the Videos tab by hand before the run. A Compress page or a trash with nothing in it is not scrolled and has no number.
+It needs the phone unlocked with its screen on, and [uv](https://docs.astral.sh/uv/), which installs the `perfetto` Python package for `scripts/trace_times.py` and downloads Perfetto's `trace_processor` the first time. It records one Perfetto trace of the whole run, which takes about two and a half minutes since the trace has a fixed length. It starts the app cold, opens one category from the home, scrolls it and goes back, then opens the photos of Storage, the storage map and the trash, and scrolls the photos and the trash. It opens "Similar copies" (or "Copie simili"), or the category named in its arguments, which must have something to review. It refuses a name that is not a category title, and stops before the flings if the category screen did not open. It taps the title on the tab of Clean that is open, and Clean opens on the tab used last, so to measure a video category, such as "Short clips" with its tiles playing (#398), open the Videos tab by hand before the run. A Storage or a trash with nothing in it is not scrolled and has no number.
 
 The taps are all in the header of the script and in `measure.sh -h`, and they are all it makes:
 
 - the title of one category on the home;
-- the "Compress" tab, and the "Clean" tab to come back;
-- the trash icon in the home's top bar, which opens the trash (it is not a Trash button);
-- the "Settings" tab, its "Storage map" row, which opens a screen that only reads, and the "Clean" tab.
+- "Storage" in the navigation bar, and its "Photos" tab;
+- "Folders" on Storage, which opens the storage map, a screen that only reads;
+- "Trash" in the navigation bar, which opens the trash (it is not a Trash button), and "Clean".
 
-Besides those it swipes to scroll the category, the Compress page, the trash and Settings, and presses Back. It never taps a tile, a checkbox, Continue, Trash, Keep, Skip, Undo, Exclude, a Settings action or Scan now. It only goes on from the home, which it recognises by the app's name in the top bar, and stops when a screen is not the one it expects.
+Besides those it swipes to scroll the category, Storage and the trash, and presses Back. It never taps a tile, a checkbox, Compress, Trash on a selection, Keep, Skip, Undo, Exclude or Scan now. It only goes on from the home, which it recognises by the gear and the category's title, and stops when a screen is not the one it expects.
 
-**By hand: the full size view and the summary.** Both need a tile, so the script leaves them out. Start `scripts/measure.sh --by-hand 120` instead: it makes no tap and no swipe, starts the app cold and records for that many seconds while you use it. In that time open the full size view of a review image or a trash image (long press a tile), swipe to the next one, and for the Compress ones long press a tile and zoom, or select photos, tap Continue and wait for the previews. When the trace ends it prints:
+**By hand: the full size view and the summary.** Both need a tile, so the script leaves them out. Start `scripts/measure.sh --by-hand 120` instead: it makes no tap and no swipe, starts the app cold and records for that many seconds while you use it. In that time open the full size view of a review image or a trash image (long press a tile), swipe to the next one, and for the photos of Storage long press one and zoom, or select photos, tap Compress and wait for the previews. When the trace ends it prints:
 
-- `summary previews`: the length of each `Compressor.preview`, in order. The first one is the time to the first before and after, from the moment the summary opens, since the summary starts it at once.
+- `summary previews`: the length of each `Compressor.preview`, in order. The first one is the time to the first before and after, from the moment the compare page opens, since the page starts it at once.
 - `full size image`: each `FullSize.image`, the load of the review's and the trash's full size view.
-- `zoom base image`: each `TiledImage.base`, the base image of the Compress full size view and of the summary's slider.
+- `zoom base image`: each `TiledImage.base`, the base image of Storage's full size photo and of the compare page's slider.
 - `zoom prefetch`: each `TiledImage.prefetch`, the next photo's base image, loaded while the current one shows. After a swipe to a prefetched photo, its `TiledImage.base` is a few ms.
 - `full size placeholder`: how many full size views found their grid tile (`FullSize.placeholder.hit`) and how many did not.
-- `grid tile loads after the first full size view`: the `Compress.tile`, `Review.tile` and `Trash.tile` loads that start after the first full size image of the trace. Open the view, swipe, press Back and touch nothing else: 0 means the grid kept its tiles in memory.
+- `grid tile loads after the first full size view`: the `Storage.tile`, `Review.tile` and `Trash.tile` loads that start after the first full size image of the trace. Open the view, swipe, press Back and touch nothing else: 0 means the grid kept its tiles in memory.
 - `zoom tile decodes`: how many `TiledImage.tile` decodes the zooms made and the slowest. One decode reads the bounding box of a view's missing tiles.
 
-**The Videos tab: `--videos [SECTION...]`.** `scripts/measure.sh --videos` measures one section of the Videos tab with its tiles moving, "Largest videos" by default or the video category named in its arguments (which must have something in it). It records a longer trace, 200 seconds long, with the scheduler, the frames and the codecs too, and does the following after the cold start:
+**The Videos tab: `--videos [SECTION...]`.** `scripts/measure.sh --videos` measures one category of the Videos tab with its tiles moving, "Short clips" by default or the video category named in its arguments (which must have something in it). It records a longer trace, 200 seconds long, with the scheduler, the frames and the codecs too, and does the following after the cold start:
 
-- opens the Videos tab, then the section, and waits for the first tiles;
+- opens the Videos tab, then the category, and waits for the first tiles;
 - 10 s idle, then flings over the grid;
 - a long press on the first tile, which opens its full size view without selecting or marking it;
 - 3 swipes to the next videos, a swipe up that brings back the bar (it hides while a video plays) and keeps it, 2 taps on frames of the strip, and a tap in the centre of the video to pause it and another to play it;

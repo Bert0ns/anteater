@@ -2,23 +2,29 @@ package io.github.bert0ns.anteater
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.ReviewState
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
+import io.github.bert0ns.anteater.ui.StorageTab
+import io.github.bert0ns.anteater.ui.openStorage
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert
@@ -33,7 +39,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
 
@@ -75,6 +80,7 @@ class MainActivityTest {
             shadowOf(Looper.getMainLooper()).idle()
 
             compose.onNodeWithText("Anteater needs All files access").assertIsDisplayed()
+            compose.onNodeWithText("What you trash can be restored for 30 days.").assertExists()
             val grantButton = compose.onNodeWithText("Allow access")
             grantButton.assertIsDisplayed()
             grantButton.performClick()
@@ -117,21 +123,36 @@ class MainActivityTest {
 
     @Test
     fun `a notification's tap opens its destination, in a new activity and in the open one`() {
-        Robolectric.buildActivity(MainActivity::class.java, tapped(Destination.Compress)).use { controller ->
+        Robolectric.buildActivity(MainActivity::class.java, tapped(NotificationTap.Compressions)).use { controller ->
             controller.setup()
             val model = controller.get().model
-            settle(model) { it.screen == Screen.Compress }
+            settle(model) { it.screen == Screen.Compressions }
 
-            controller.newIntent(tapped(Destination.Clean))
+            controller.newIntent(tapped(NotificationTap.Clean))
             settle(model) { it.screen == Screen.Home }
 
-            controller.newIntent(tapped(Destination.Compress))
-            settle(model) { it.screen == Screen.Compress }
+            controller.newIntent(tapped(NotificationTap.Compressions))
+            settle(model) { it.screen == Screen.Compressions }
         }
     }
 
     @Test
-    fun `a notification's tap leaves a review page, its marks and its selection as they are`() {
+    fun `a notification of a version that had a Compress destination opens Clean`() {
+        val old = Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_DESTINATION, "Compress")
+        Robolectric.buildActivity(MainActivity::class.java, old).use { controller ->
+            controller.setup()
+            val model = controller.get().model
+            settle(model) { it.screen == Screen.Home }
+
+            model.selectDestination(Destination.Settings)
+            settle(model) { it.screen == Screen.Settings }
+            controller.newIntent(old)
+            settle(model) { it.screen == Screen.Home }
+        }
+    }
+
+    @Test
+    fun `a notification's tap keeps a review's marks and a selection, and Back returns to them`() {
         val photo = MediaRef("/sdcard/blurry.jpg", 1_000, 1L)
         val video = MediaRef("/sdcard/clip.mp4", 1_000, 1L, MediaType.VIDEO)
         runBlocking {
@@ -147,13 +168,28 @@ class MainActivityTest {
             val unmarked = model.state.value.marked
             model.toggle(photo)
             settle(model) { it.marked != unmarked }
-            assertTapsChangeNothing(controller, model)
+            val marked = model.state.value.marked
 
-            model.openVideos()
-            settle(model) { it.screen == Screen.Videos && it.videos.isNotEmpty() }
-            model.toggleVideo(video.path)
-            settle(model) { it.videoSelected == setOf(video.path) }
-            assertTapsChangeNothing(controller, model)
+            // A scan's end leaves a review alone, and a compression's opens the queue over it.
+            controller.newIntent(tapped(NotificationTap.Clean))
+            settle(model)
+            assertEquals(Screen.Category(Category.BLURRY), model.state.value.screen)
+            controller.newIntent(tapped(NotificationTap.Compressions))
+            settle(model) { it.screen == Screen.Compressions }
+            model.back()
+            settle(model) { it.screen == Screen.Category(Category.BLURRY) }
+            assertEquals(marked, model.state.value.marked)
+
+            model.openStorage(StorageTab.VIDEOS)
+            settle(model) { it.screen == Screen.Storage && model.storagePage.state.value.shown.isNotEmpty() }
+            model.storagePage.toggle(video.path)
+            for (tap in NotificationTap.entries) {
+                controller.newIntent(tapped(tap))
+                settle(model) { it.screen != Screen.Storage }
+                model.back()
+                settle(model) { it.screen == Screen.Storage }
+                assertEquals(setOf(video.path), model.storagePage.state.value.selected)
+            }
         }
     }
 
@@ -165,40 +201,28 @@ class MainActivityTest {
             model.excludeFolder("/sdcard/Memes")
             settle(model) { it.lastExclusion != null }
 
-            controller.newIntent(tapped(Destination.Clean))
+            controller.newIntent(tapped(NotificationTap.Clean))
             settle(model)
 
             assertEquals("/sdcard/Memes", model.state.value.lastExclusion)
         }
     }
 
-    private fun assertTapsChangeNothing(controller: ActivityController<MainActivity>, model: ReviewViewModel) {
-        val before = model.state.value
-        for (destination in listOf(Destination.Clean, Destination.Compress)) {
-            controller.newIntent(tapped(destination))
-            settle(model)
-            val after = model.state.value
-            assertEquals(before.screen, after.screen)
-            assertEquals(before.marked, after.marked)
-            assertEquals(before.videoSelected, after.videoSelected)
-        }
-    }
-
     @Test
     fun `each notification's intent keeps its own destination once both exist`() {
-        val clean = MainActivity.opening(app, Destination.Clean)
-        val compress = MainActivity.opening(app, Destination.Compress)
+        val clean = MainActivity.opening(app, NotificationTap.Clean)
+        val compress = MainActivity.opening(app, NotificationTap.Compressions)
 
-        assertOpensApp(Destination.Clean, clean)
-        assertOpensApp(Destination.Compress, compress)
+        assertOpensApp(NotificationTap.Clean, clean)
+        assertOpensApp(NotificationTap.Compressions, compress)
     }
 
     @Test
     fun `a recreated activity stays where the user went after the tap`() {
-        Robolectric.buildActivity(MainActivity::class.java, tapped(Destination.Compress)).use { controller ->
+        Robolectric.buildActivity(MainActivity::class.java, tapped(NotificationTap.Compressions)).use { controller ->
             controller.setup()
             val model = controller.get().model
-            settle(model) { it.screen == Screen.Compress }
+            settle(model) { it.screen == Screen.Compressions }
             model.selectDestination(Destination.Settings)
             settle(model) { it.screen == Screen.Settings }
 
@@ -210,7 +234,32 @@ class MainActivityTest {
         }
     }
 
-    private fun tapped(destination: Destination) = shadowOf(MainActivity.opening(app, destination)).savedIntent
+    @Test
+    fun `granting access and recreating the app leave the first scan waiting for a tap`() {
+        var granted = false
+        MainActivity.permissions = object : Permissions by DefaultPermissions {
+            override fun hasAllFilesAccess() = granted
+            override fun hasNotificationPermission(context: Context) = true
+        }
+        fun scans() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Indexing.WORK).get().size
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            granted = true
+            controller.pause().resume()
+            settle(controller.get().model)
+            compose.waitForIdle()
+            assertEquals(0, scans())
+
+            controller.recreate()
+            compose.waitForIdle()
+            assertEquals(0, scans())
+
+            compose.onNodeWithTag("cleanScanAction").performClick()
+            waitFor { scans() == 1 }
+        }
+    }
+
+    private fun tapped(tap: NotificationTap) = shadowOf(MainActivity.opening(app, tap)).savedIntent
 
     /** Runs the main looper until no change of [model] is running and [done] holds. */
     private fun settle(model: ReviewViewModel, done: (ReviewState) -> Boolean = { true }) = waitFor { !model.state.value.loading && done(model.state.value) }

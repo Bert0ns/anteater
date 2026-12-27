@@ -20,6 +20,7 @@ import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import io.github.bert0ns.anteater.AnteaterApp
+import io.github.bert0ns.anteater.NotificationTap
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.assertOpensApp
 import io.github.bert0ns.anteater.detectors.AnalysisContext
@@ -40,7 +41,6 @@ import io.github.bert0ns.anteater.runtime.floatBuffer
 import io.github.bert0ns.anteater.text.textRuntime
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.ExpiredPurge
-import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.TilePreparing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -121,6 +121,7 @@ class IndexingWorkTest {
     @Before
     fun setUp() {
         TimeZone.setDefault(TimeZone.getTimeZone(zone))
+        (app as AnteaterApp).lastScan.firstScanStarted = true
         val configuration = Configuration.Builder()
             .setClock(clock)
             .setExecutor(SynchronousExecutor())
@@ -158,6 +159,25 @@ class IndexingWorkTest {
             // A run that has started already must not be armed for the next period.
             nightly().let { if (it.state == WorkInfo.State.ENQUEUED && it.nextScheduleTimeMillis <= millis(time)) setPeriodDelayMet(id) }
         }
+    }
+
+    @Test
+    fun `the daily job waits for a user-requested scan on a fresh install`() {
+        (app as AnteaterApp).lastScan.firstScanStarted = false
+        Indexing.schedulePeriodic(app, now)
+        startNightlyAt(at(22, 2))
+        runBlocking { withTimeout(10_000) { while (nightly().nextScheduleTimeMillis != millis(at(23, 2))) yield() } }
+        assertEquals(0, scans.get())
+
+        Indexing.scanNow(app)
+        runBlocking { withTimeout(10_000) { Indexing.progress(app).filterNotNull().first { !it.waiting } } }
+        gate.complete(Unit)
+        runBlocking { withTimeout(10_000) { while (scheduled().any { Indexing.NIGHTLY_TAG !in it.tags && !it.state.isFinished }) yield() } }
+        assertEquals(1, scans.get())
+
+        startNightlyAt(at(23, 2))
+        runBlocking { withTimeout(10_000) { while (nightly().nextScheduleTimeMillis != millis(at(24, 2))) yield() } }
+        assertEquals(2, scans.get())
     }
 
     @Test
@@ -884,7 +904,7 @@ class IndexingWorkTest {
         runBlocking { withTimeout(10_000) { Indexing.progress(app).filterNotNull().first() } }
 
         val notification = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.last()
-        assertOpensApp(Destination.Clean, notification.contentIntent)
+        assertOpensApp(NotificationTap.Clean, notification.contentIntent)
     }
 
     @Test

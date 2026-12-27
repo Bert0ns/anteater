@@ -4,10 +4,6 @@ import android.content.Context
 import android.os.Looper
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.click
@@ -57,13 +53,9 @@ class VideoSpeedTest {
         if (touchExploration) {
             shadowOf(ApplicationProvider.getApplicationContext<Context>().getSystemService(AccessibilityManager::class.java)).setTouchExplorationEnabled(true)
         }
-        compose.setContent {
-            var selected by remember { mutableStateOf(emptySet<String>()) }
-            CompositionLocalProvider(LocalPlayerFactory provides players.factory) {
-                VideosScreen(videos.toList(), selected, onToggle = { selected = if (it in selected) selected - it else selected + it }, onApply = { _, _ -> })
-            }
-        }
-        compose.onNodeWithContentDescription(videos.first().video.path.substringAfterLast('/'), substring = true).performTouchInput { longClick() }
+        val storage = StorageHarness(videos.map { it.stored() }, StorageTab.VIDEOS)
+        compose.setContent { CompositionLocalProvider(LocalPlayerFactory provides players.factory) { storage.Page() } }
+        compose.onNodeWithTag(videos.first().video.path.substringAfterLast('/')).performTouchInput { longClick() }
         compose.waitForIdle()
     }
 

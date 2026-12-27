@@ -1,5 +1,5 @@
-// Background indexing with WorkManager (docs/design.md §4): a scan when the user asks for one, "Scan now" or
-// "Scan videos", and an incremental one every day at the time the Clean tabs show.
+// Background indexing with WorkManager (docs/design.md §4): a first scan by itself after install, one when the user asks,
+// "Scan now" or "Scan videos", and an incremental one every day at the time the Clean tabs show.
 package io.github.bert0ns.anteater.pipeline
 
 import android.app.NotificationChannel
@@ -33,6 +33,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.MainActivity
+import io.github.bert0ns.anteater.NotificationTap
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.compress.CompressBatch
 import io.github.bert0ns.anteater.detectors.faceRuntime
@@ -50,9 +51,9 @@ import io.github.bert0ns.anteater.sources.MergedMediaSource
 import io.github.bert0ns.anteater.text.textRuntime
 import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.trash.ExpiredPurge
-import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.TilePreparing
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -120,6 +121,13 @@ object Indexing {
      */
     val DAILY_WINDOW: Duration = Duration.ofHours(4)
 
+    /** A fresh library waits for a user-requested scan, even if the daily job has already been scheduled. */
+    suspend fun firstScanAhead(context: Context): Boolean {
+        val app = context.applicationContext as AnteaterApp
+        if (app.lastScan.firstScanStarted) return false
+        return withContext(Dispatchers.IO) { app.lastScan.report == null && !app.index.hasAny() }
+    }
+
     /** Starts a scan now, unless one is running. */
     fun scanNow(context: Context) = enqueue(context, OneTimeWorkRequestBuilder<IndexWorker>().addTag(TAG))
 
@@ -130,9 +138,7 @@ object Indexing {
      * Both buttons share one unique work, so a tap on one while the other's request waits to start adds nothing: the button
      * of the other tab is only hidden once the scan runs, and two requests would run one after the other.
      */
-    private fun enqueue(context: Context, request: OneTimeWorkRequest.Builder) {
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, request.build())
-    }
+    private fun enqueue(context: Context, request: OneTimeWorkRequest.Builder) = WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, request.build())
 
     /**
      * Schedules "Scan now", or "Scan videos" for [kind], at the next [at] after [now], replacing the schedule of that kind there was.
@@ -524,13 +530,17 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             return when {
                 !locked -> givenWay
                 else -> try {
-                    // A compression batch asked for or running goes first, and the scan after it reads its copies (docs/design.md §9).
-                    if (CompressBatch.busy(applicationContext)) {
-                        givenWay
-                    } else {
-                        // The user asked for videos, so the night takes them from now on, whether this scan ends or not.
-                        if (videoScan) (applicationContext as AnteaterApp).videoScans.ran = true
-                        scan()
+                    when {
+                        // The scan after a compression batch reads its copies (docs/design.md §9).
+                        CompressBatch.busy(applicationContext) -> givenWay
+                        nightly && Indexing.firstScanAhead(applicationContext) -> Result.success()
+                        else -> {
+                            val app = applicationContext as AnteaterApp
+                            if (!nightly && !app.lastScan.firstScanStarted) app.lastScan.firstScanStarted = true
+                            // The user asked for videos, so the night takes them from now on, even if this scan stops.
+                            if (videoScan) app.videoScans.ran = true
+                            scan()
+                        }
                     }
                 } finally {
                     running.unlock()
@@ -667,7 +677,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             // Which scan this is, in the header beside the app's name.
             .setSubText(applicationContext.getString(Indexing.scanName(kind)))
             // Clean shows a running scan on both its tabs.
-            .setContentIntent(MainActivity.opening(applicationContext, Destination.Clean))
+            .setContentIntent(MainActivity.opening(applicationContext, NotificationTap.Clean))
             .setOngoing(true)
             .setSilent(true)
             // As the compression batch can: a scan takes minutes and heats the phone. The index keeps what is done,

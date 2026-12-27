@@ -1,0 +1,4 @@
+- Interfaccia ridisegnata con quattro schede (Pulisci, Spazio, Cestino, Opzioni), layout a due pannelli su Fold aperto e accenti Material You.
+- Spazio aggiunge una barra pastello e la compressione diretta con coda Compressioni dedicata.
+- Vista a schermo intero con interruttore Tieni/Cestina, selettore colonne griglia (4/3/2/1) e bordo rosso senza oscuramento.
+- Prima scansione manuale, categorie in ordine di priorità e cambio scheda più veloce.

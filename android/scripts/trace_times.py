@@ -7,17 +7,17 @@
 Usage: uv run android/scripts/trace_times.py [--by-hand | --videos] TRACE [PACKAGE]
 
 measure.sh calls it on the trace it records: a cold start, the home, one category, then the
-Compress page, the trash and the storage map, each opened from the home. The section names are in
-android/README.md. Lines:
+photos of Storage, the storage map and the trash. The section names are in android/README.md.
+Lines:
 
   home ready        the process start to the end of the last Review.overview before the category opens
   category open     the first Review.page
-  compress open     the first Compress.list to the end of the last tile load of the first screen
-  compress tiles    how many loads that screen started, the slowest, and the most at once
-  compress tile cache  Tile.hit and Tile.miss, the disk cache's lookups, while it loaded
+  storage open      the first photo's tile load to the end of the last one of the first screen
+  storage tiles     how many loads that screen started, the slowest, and the most at once
+  storage tile cache  Tile.hit and Tile.miss, the disk cache's lookups, while it loaded
   trash open        the first Trash.list to the end of the last tile load of the first screen
-  trash tiles       as compress tiles
-  trash tile cache  as compress tile cache
+  trash tiles       as storage tiles
+  trash tile cache  as storage tile cache
   storage map open  the first StorageMap.build to the end of the layout that follows it
 
 A line says "unknown" when the trace has no such section. The tiles of the first screen are the
@@ -25,15 +25,15 @@ loads that start within a second of the first one: a list composes them together
 waits several seconds before it scrolls.
 
 --by-hand prints the other lines instead, for a trace where someone opened the full size view or
-the Compress summary (measure.sh --by-hand). Each lists the sections of the whole trace in order:
+the compare page (measure.sh --by-hand). Each lists the sections of the whole trace in order:
 
-  summary previews     the Compressor.preview of the summary, one after the other
+  summary previews     the Compressor.preview of the compare page, one after the other
   full size image      FullSize.image, the review's and the trash's view
-  zoom base image      TiledImage.base, the Compress full size view and the summary's slider
+  zoom base image      TiledImage.base, Storage's full size photo and the compare page's slider
   zoom prefetch        TiledImage.prefetch, the next photo's base image, loaded behind the current one
   full size placeholder  FullSize.placeholder.hit and .miss, the views that found their grid tile
   grid tile loads after the first full size view
-                       Compress.tile, Review.tile and Trash.tile loads that start after the first view
+                       Storage.tile, Review.tile and Trash.tile loads that start after the first view
   zoom tile decodes    TiledImage.tile, one for each view of a zoom
 
 --videos prints the lines of a video section instead (measure.sh --videos): its grid, whose tiles
@@ -102,7 +102,7 @@ SCREEN_QUERY = (
     + SECTIONS
     + """
 select name, ts, dur from sections
-  where dur >= 0 and name in ('Compress.list', 'Compress.tile', 'Trash.list', 'Trash.tile',
+  where dur >= 0 and name in ('Storage.tile', 'Trash.list', 'Trash.tile',
                               'StorageMap.build', 'StorageMap.layout', 'Compressor.preview',
                               'Review.tile', 'FullSize.image', 'FullSize.placeholder.hit',
                               'FullSize.placeholder.miss', 'TiledImage.base',
@@ -215,7 +215,7 @@ def listed(sections: list[Section], *names: str) -> str:
     return ", ".join(ms(d) for d in durs) if durs else "unknown"
 
 
-GRID_TILES = ("Compress.tile", "Review.tile", "Trash.tile")
+GRID_TILES = ("Storage.tile", "Review.tile", "Trash.tile")
 
 
 def tile_loads_after_full_size(sections: list[Section]) -> str:
@@ -393,9 +393,10 @@ def main() -> None:
     home = None if None in (row.start, row.home_end) else row.home_end - row.start
     print(f"home ready: {ms(home)}")
     print(f"category open: {ms(row.page_dur)}")
+    # Storage is on screen before its photos are asked for, so their first load is the start.
     print(
         *screen_lines(
-            "compress", first_screen(sections, "Compress.list", "Compress.tile")
+            "storage", first_screen(sections, "Storage.tile", "Storage.tile")
         ),
         sep="\n",
     )

@@ -32,6 +32,7 @@ internal class FullSizeBarState {
     var hidden by mutableStateOf(false)
 
     /** Whether the sheet with the details of the page's file is open. */
+    var detailsPath by mutableStateOf<String?>(null)
     var details by mutableStateOf(false)
 
     /** The switch "Move to trash after sharing" of the bar (#399). Off each time the view opens. */
@@ -145,7 +146,7 @@ internal fun rememberTouchExploration(): Boolean {
  * consume it while the photo is zoomed, where it pans, and a consumed finger is not one of these. A second finger leaves it to the
  * pinch.
  */
-internal fun Modifier.swipeBar(bar: FullSizeBarState, onClose: () -> Unit, closesAtOnce: Boolean = false) = pointerInput(bar, onClose, closesAtOnce) {
+internal fun Modifier.swipeBar(bar: FullSizeBarState, onClose: () -> Unit, closesAtOnce: Boolean = false, path: String? = null) = pointerInput(bar, onClose, closesAtOnce, path) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         var dx = 0f
@@ -165,7 +166,12 @@ internal fun Modifier.swipeBar(bar: FullSizeBarState, onClose: () -> Unit, close
             if (claimed) change.consume()
             if (!change.pressed) {
                 if (claimed && dy != 0f && bar.swipe(hide = dy > 0, closesAtOnce) && abs(dy) >= SWIPE_DISTANCE.toPx()) {
-                    if (dy > 0) onClose() else bar.details = true
+                    if (dy > 0) {
+                        onClose()
+                    } else {
+                        bar.detailsPath = path
+                        bar.details = true
+                    }
                 }
                 return@awaitEachGesture
             }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,10 +63,10 @@ internal fun moveLine(line: MutableFloatState, target: Float, haptics: HapticFee
  * shows to the right of [line], a share of the width. Without a [copy] only the original shows. [tiled] holds the tiles of both layers.
  */
 @Composable
-internal fun CompareSlider(original: File, copy: File?, zoom: Zoom, line: MutableFloatState, ratio: Float, tiled: Boolean, modifier: Modifier = Modifier) {
+internal fun CompareSlider(original: File, copy: File?, zoom: Zoom, line: MutableFloatState, tiled: Boolean, modifier: Modifier = Modifier) {
     // The gestures are told to a screen reader only: on screen the handle shows them.
     val description = if (copy == null) stringResource(R.string.compress_preview_before_description) else stringResource(R.string.compress_compare_image) + ". " + stringResource(R.string.compress_preview_hint)
-    CompareBox(zoom, line, ratio, description, compare = copy != null, modifier) {
+    CompareBox(zoom, line, description, compare = copy != null, modifier) {
         TiledImage(original, zoom, Modifier.fillMaxSize(), tiled)
         if (copy != null) TiledImage(copy, zoom, Modifier.fillMaxSize().rightOfLine(line), tiled)
     }
@@ -75,15 +74,15 @@ internal fun CompareSlider(original: File, copy: File?, zoom: Zoom, line: Mutabl
 
 /**
  * The box a before and after is drawn in, of photos and of videos: [layers] zoomed by [zoom], and over them the draggable
- * [line] when there is something to [compare]. One finger on the handle moves the line; the gestures of [zoomGestures]
+ * [line] when there is something to [compare]. It is as wide as it may be, and as tall as [modifier] says. One finger on the handle moves the line; the gestures of [zoomGestures]
  * apply anywhere else, with [onTap] for a tap.
  */
 @Composable
-internal fun CompareBox(zoom: Zoom, line: MutableFloatState, ratio: Float, description: String, compare: Boolean, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null, layers: @Composable BoxScope.() -> Unit) {
+internal fun CompareBox(zoom: Zoom, line: MutableFloatState, description: String, compare: Boolean, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null, layers: @Composable BoxScope.() -> Unit) {
     val haptics = LocalHapticFeedback.current
     val state = zoomLabel(zoom)
     Box(
-        modifier.fillMaxWidth().aspectRatio(ratio).clipToBounds().onSizeChanged { zoom.size = it }.zoomGestures(zoom, onTap).dragLine(line, haptics, enabled = compare).semantics {
+        modifier.fillMaxWidth().clipToBounds().onSizeChanged { zoom.size = it }.zoomGestures(zoom, onTap).dragLine(line, haptics, enabled = compare).semantics {
             contentDescription = description
             stateDescription = state
         },

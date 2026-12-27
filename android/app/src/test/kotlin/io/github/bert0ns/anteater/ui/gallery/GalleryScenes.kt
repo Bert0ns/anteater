@@ -1,10 +1,18 @@
 package io.github.bert0ns.anteater.ui.gallery
 
+import android.app.usage.StorageStatsManager
+import android.os.Looper
+import android.os.storage.StorageManager
 import android.text.format.Formatter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -17,17 +25,18 @@ import androidx.work.WorkManager
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.compress.BatchResult
 import io.github.bert0ns.anteater.compress.BatchState
-import io.github.bert0ns.anteater.compress.FrameRateCap
 import io.github.bert0ns.anteater.compress.HdrTransfer
 import io.github.bert0ns.anteater.compress.JpegInfo
 import io.github.bert0ns.anteater.compress.JpegStatus
-import io.github.bert0ns.anteater.compress.Losses
 import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.compress.Refusal
-import io.github.bert0ns.anteater.compress.ResolutionCap
-import io.github.bert0ns.anteater.compress.SlowMotion
+import io.github.bert0ns.anteater.compress.VideoInfo
 import io.github.bert0ns.anteater.compress.VideoRefusal
+import io.github.bert0ns.anteater.compress.VideoStatus
+import io.github.bert0ns.anteater.compress.previewWindow
+import io.github.bert0ns.anteater.detectors.InstalledApkDetector
 import io.github.bert0ns.anteater.diagnostics.Crashes
+import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
@@ -48,10 +57,16 @@ import io.github.bert0ns.anteater.trash.Freed
 import io.github.bert0ns.anteater.trash.FreedKind
 import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.trash.TrashedImage
+import io.github.bert0ns.anteater.ui.CleanTab
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.Screen
+import io.github.bert0ns.anteater.ui.StorageTab
+import io.github.bert0ns.anteater.ui.openStorage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowMediaMetadataRetriever
 import java.io.File
 import java.io.IOException
 import java.time.Duration
@@ -67,19 +82,42 @@ const val NOTES = "Notes: every picture is drawn in code and the numbers are mad
 
 private fun Gallery.awaitModel(model: ReviewViewModel, what: String, condition: (ReviewViewModel) -> Boolean) = await(what) { !model.state.value.loading && condition(model) }
 
-private fun Gallery.awaitHome(model: ReviewViewModel) = awaitModel(model, "home") { it.state.value.screen == Screen.Home && it.state.value.categories.isNotEmpty() }
+/** The screens of Storage that the redesign asks for: phones, the Fold closed and open, the three text sizes and both themes. */
+private val storageVariants = (Variant.review + Variant.italianFoldClosed + Variant.foldOpen).distinct()
+
+private fun Gallery.awaitHome(model: ReviewViewModel) = awaitModel(model, "home") {
+    (it.state.value.screen == Screen.Home || it.state.value.screen is Screen.Category) &&
+        (it.state.value.categories.isNotEmpty() || it.state.value.videoCategories.isNotEmpty() || it.state.value.audioCategories.isNotEmpty() || it.state.value.fileCategories.isNotEmpty())
+}
+
+private fun Gallery.clickTab(tab: Int) {
+    val label = str(tab)
+    described(label)[0].performClick()
+    // The tab changes after the click returns, and a scene that looks for one of its rows at once can miss it.
+    await(label) { compose.onAllNodes(hasContentDescription(label, substring = true) and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+}
+
+private fun Gallery.clickCategoryRow(name: Int) {
+    val label = str(name)
+    if (compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty()) {
+        described(label)[0].performClick()
+    } else {
+        scrollTo(label)
+        click(label)
+    }
+}
 
 private fun Gallery.openCategory(model: ReviewViewModel, name: Int) {
     awaitHome(model)
-    click(str(name))
+    clickCategoryRow(name)
     awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
     awaitText(applyText(model))
 }
 
-/** The text of the button under the grid: how many images the page trashes and how many candidates it keeps. */
+/** The text of the button under the grid: how many images the page trashes and how many it keeps. */
 private fun Gallery.applyText(model: ReviewViewModel): String {
     val state = model.state.value
-    return str(R.string.apply, state.marked.size, state.page.sumOf { group -> group.images.count { it.suggestTrash && it.image.path !in state.marked } })
+    return str(R.string.apply, state.marked.size, state.page.sumOf { it.images.size } - state.marked.size)
 }
 
 private fun Gallery.goTo(model: ReviewViewModel, destination: Int, ready: (ReviewViewModel) -> Boolean) {
@@ -88,22 +126,33 @@ private fun Gallery.goTo(model: ReviewViewModel, destination: Int, ready: (Revie
     awaitModel(model, "the destination", ready)
 }
 
-/** The map opens from Settings, which it belongs to. */
+/** The gear on a phone, the bar's fourth entry on the open Fold. */
+private fun Gallery.openSettings(model: ReviewViewModel) {
+    awaitHome(model)
+    if (compose.onAllNodesWithContentDescription(str(R.string.nav_settings)).fetchSemanticsNodes().isNotEmpty()) {
+        clickDescription(str(R.string.nav_settings))
+    } else {
+        click(str(R.string.nav_settings))
+    }
+    // The rows' figures grow when the counts and the storage arrive.
+    awaitModel(model, "Settings") { it.state.value.screen == Screen.Settings && it.state.value.coverage != null && it.state.value.storage != null }
+}
+
+/** A page of Settings, as a tap on its row opens it. */
+private fun Gallery.openSettingsPage(model: ReviewViewModel, page: Screen) {
+    openSettings(model)
+    model.openSettingsPage(page)
+    awaitModel(model, "the page") { it.state.value.screen == page }
+}
+
+/** The map opens from "Folders" on Storage, which it belongs to. */
 private fun Gallery.openMap(model: ReviewViewModel, ready: (ReviewViewModel) -> Boolean) {
-    goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings }
-    scrollTo(str(R.string.storage_map))
-    click(str(R.string.storage_map))
+    openStorage(model, StorageTab.PHOTOS)
+    click(str(R.string.storage_folders))
     awaitModel(model, "the map", ready)
 }
 
-private fun Gallery.openSpaceFreed(model: ReviewViewModel) {
-    goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings }
-    scrollTo(str(R.string.space_freed))
-    click(str(R.string.space_freed))
-    awaitModel(model, "the space freed") { it.state.value.screen == Screen.SpaceFreed }
-}
-
-/** A library of videos for "Largest videos": from 1.8 GB down, one that cannot be read and one the gallery has hearted. Returns the one hearted and the unreadable one. */
+/** A library of videos for Storage: from 1.8 GB down, one that cannot be read and one the gallery has hearted. Returns the one hearted and the unreadable one. */
 private fun Gallery.videoLibrary(): Pair<MediaRef, MediaRef> {
     val clips = listOf(
         Triple("VID_20261019_201512.mp4", 1_820_000_000L, 612_000L),
@@ -178,16 +227,107 @@ private fun Gallery.clipsLibrary() {
     app.videoScans.ran = true
 }
 
-/** Opens "Largest videos" from the Videos tab of the home. */
-private fun Gallery.openVideos(model: ReviewViewModel) {
+/** Opens Storage on [tab] and waits for its files. */
+private fun Gallery.openStorage(model: ReviewViewModel, tab: StorageTab) {
+    shadowOf(app.getSystemService(StorageStatsManager::class.java)).setStorageDeviceFreeAndTotalBytes(StorageManager.UUID_DEFAULT, 107_000_000_000L, 256_000_000_000L)
     awaitHome(model)
-    click(str(R.string.tab_videos))
-    click(str(R.string.videos_largest))
-    awaitModel(model, "the videos") { it.state.value.screen == Screen.Videos && it.state.value.videos.isNotEmpty() }
-    await("the tiles") { described("VID_").fetchSemanticsNodes().isNotEmpty() }
+    model.openStorage(tab)
+    awaitModel(model, "Storage") { it.state.value.screen == Screen.Storage && it.storagePage.state.value.loaded }
 }
 
-/** Audio for "Largest audio" and the trash: voice notes, chat audio, music and a recording, and a `.wma` the player cannot play. */
+/** [videoLibrary] with the lengths and formats the video steps find, so that most of its videos can get smaller. */
+private fun Gallery.storageVideos(): Pair<MediaRef, MediaRef> {
+    val (hearted, unreadable) = videoLibrary()
+    runBlocking {
+        val videos = app.index.storageItems().map { it.file }.filter { it.mediaType == MediaType.VIDEO && it.path != unreadable.path }
+        videos.forEachIndexed { index, video ->
+            val large = index % 4 != 3
+            app.index.setVideoMetadata(video.path, VideoMetadata(if (large) 3840 else 1280, if (large) 2160 else 720, video.size / 3_000, 30.0, if (large) 40_000_000L else 3_000_000L, true, "video/hevc", false))
+            app.index.setVideo(video.path, VideoInfo(VideoStatus.ELIGIBLE))
+        }
+    }
+    return hearted to unreadable
+}
+
+/** Photos for Storage: large ones that can get smaller, one compressed already, one kept and one the gallery has hearted. */
+private fun Gallery.storagePhotos() {
+    val photos = (0 until 11).map { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.scene(1_400 + it), 24_000_000L - it * 1_900_000L, taken(it)) }
+    world.commit()
+    runBlocking {
+        photos.forEachIndexed { index, photo ->
+            val marker = if (index == 1) Marker(1, "balanced", null) else null
+            app.index.setJpegBeforeScan(photo.path, JpegInfo(JpegStatus.ELIGIBLE, quality = 95, marker = marker), 8000, 6000)
+        }
+        app.index.setReviewState(photos[3].path, ReviewState.KEPT)
+    }
+    world.favorites += photos[2].path
+}
+
+/** Three photos of [storagePhotos] on the compare page, one of them compressed at Balanced already. */
+private fun Gallery.comparePhotos() {
+    storagePhotos()
+    val model = app(compress = CompressSetup())
+    openStorage(model, StorageTab.PHOTOS)
+    repeat(3) { tap(cameraName(taken(it))) }
+    click(str(R.string.storage_compress, 3))
+    awaitText(str(R.string.compress_loss_title))
+}
+
+/** The frame each video has where its preview starts, which the comparison shows under the players. */
+private fun Gallery.previewFrames() = runBlocking {
+    app.index.compressibleVideos().orEmpty().forEachIndexed { index, video ->
+        ShadowMediaMetadataRetriever.addFrame(video.path, previewWindow(video.durationMs, video.slowMotion) { it }.first.startMs * 1000, GalleryPictures.scene(1_500 + index, 640, 360))
+    }
+}
+
+private fun Gallery.queue(vararg states: BatchState) {
+    storagePhotos()
+    val model = app(compress = CompressSetup(batches = GalleryBatches(*states)))
+    openStorage(model, StorageTab.PHOTOS)
+    model.openOverStorage(Screen.Compressions)
+    awaitText(str(R.string.queue_title))
+}
+
+private fun Gallery.queue(videos: Boolean, state: BatchState) {
+    storagePhotos()
+    val batches = GalleryBatches(state, mediaType = if (videos) MediaType.VIDEO else MediaType.IMAGE)
+    val model = app(compress = CompressSetup(batches = batches))
+    openStorage(model, StorageTab.PHOTOS)
+    model.openOverStorage(Screen.Compressions)
+    awaitText(str(R.string.queue_title))
+}
+
+/** Files for Storage: documents, archives, installers, one of them of an app already on the phone. */
+private fun Gallery.storageFiles() {
+    world.file("Download", "backup-2025.zip", 1_480_000_000L, taken(0))
+    world.file("Download", "ubuntu-24.04-desktop-arm64-with-a-rather-long-name.iso", 920_000_000L, taken(1))
+    world.file("Download", "messaggi.apk", 86_000_000L, taken(2), world.signal(Category.INSTALLED_APK, 1f))
+    world.file("Documents", "Tesi di laurea.pdf", 41_000_000L, taken(3))
+    world.file("Download", "game-setup.apk", 33_000_000L, taken(4))
+    world.file("Documents", "presentazione.pptx", 18_000_000L, taken(5))
+    world.file("Download", "dati.csv", 6_400_000L, taken(6))
+    world.commit()
+}
+
+private fun Gallery.tap(name: String) = compose.onNodeWithTag(name).performClick()
+
+private fun Gallery.hold(name: String) = compose.onNodeWithTag(name).performTouchInput { longClick() }
+
+/** Selects the two large videos of [videoLibrary] that the trash scenes move. */
+private fun Gallery.selectTwoVideos() {
+    tap("VID_20261019_201512.mp4")
+    tap("VID_20260926_153008.mp4")
+    awaitText(str(R.string.storage_trash, 2))
+}
+
+/** The video of [videoLibrary] at [name], at full size and playing. */
+private fun Gallery.playAtFullSize(name: String) {
+    hold(name)
+    awaitTag("fullSize")
+    await("the video plays") { described(str(R.string.video_pause)).fetchSemanticsNodes().isNotEmpty() }
+}
+
+/** Audio for Storage and the trash: voice notes, chat audio, music and a recording, and a `.wma` the player cannot play. */
 private fun Gallery.audioLibrary(): List<MediaRef> {
     val files = listOf(
         Triple("Music", "Live at the Roundhouse.wav", 412_000_000L),
@@ -203,29 +343,120 @@ private fun Gallery.audioLibrary(): List<MediaRef> {
     return refs
 }
 
-/** Opens "Largest audio" from the Audio tab of the home. */
-private fun Gallery.openAudio(model: ReviewViewModel) {
-    awaitHome(model)
-    click(str(R.string.tab_audio))
-    click(str(R.string.audio_largest))
-    awaitModel(model, "the audio") { it.state.value.screen == Screen.Audio && it.state.value.audio.isNotEmpty() }
-    awaitText("Live at the Roundhouse.wav")
+/** [audioLibrary] with the lengths the audio steps find. */
+private fun Gallery.storageAudio() {
+    val seconds = listOf(2_480L, 5_712L, 3_852L, 246L, 95L, 872L, 590L)
+    val refs = audioLibrary()
+    runBlocking { refs.zip(seconds).forEach { (ref, length) -> app.index.setDuration(ref.path, length * 1_000) } }
 }
 
-/** The trash with the audio of [audioLibrary] in it, on its Audio tab. */
+/** The trash with the audio of [audioLibrary] in it, open on its day. */
 private fun Gallery.openTrashedAudio() {
     val audio = audioLibrary()
-    world.trashed(audio) { 1L + it * 3 }
+    world.trashed(audio) { 0L }
     val model = app(world.model())
     openTrash(model)
     awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+    openFirstTrashDay(model)
     awaitText("Live at the Roundhouse.wav")
+}
+
+private fun Gallery.openFirstTrashDay(model: ReviewViewModel) {
+    val day = model.state.value.trashed.first().trashedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    model.openTrashDay(day)
+    awaitModel(model, "the day") { it.state.value.trashDay == day }
 }
 
 private fun Gallery.openTrash(model: ReviewViewModel) {
     awaitHome(model)
-    clickDescription(str(R.string.trash))
+    model.openTrash()
     awaitModel(model, "the trash") { it.state.value.screen is Screen.Trash }
+}
+
+/** Short recordings and voice notes, one of them a `.wma` the player cannot play. */
+private fun Gallery.shortAudio(): List<MediaRef> {
+    val files = listOf(
+        "WhatsApp/Media/WhatsApp Voice Notes/202644" to "PTT-20261104-WA0011.opus",
+        "Recordings" to "Registrazione 12.m4a",
+        "Music" to "Prova microfono.wma",
+        "WhatsApp/Media/WhatsApp Audio" to "AUD-20261020-WA0002.m4a",
+        "WhatsApp/Media/WhatsApp Voice Notes/202642" to "PTT-20261019-WA0003.opus",
+        "Recordings" to "Registrazione 9.m4a",
+    )
+    val refs = files.mapIndexed { index, (folder, name) ->
+        world.audio(folder, name, 900_000L - index * 60_000L, taken(index), world.signal(Category.SHORT_AUDIO, 0.99f - index * 0.01f))
+    }
+    world.commit()
+    runBlocking { refs.forEachIndexed { index, ref -> app.index.setDuration(ref.path, 1_000L + index % 4 * 1_000L) } }
+    return refs
+}
+
+/** Installers of apps the phone has: one of the version installed, one of an older one. */
+private fun Gallery.installers() {
+    val versions = listOf("chat-4.2.apk" to ("5" to "5"), "maps.apk" to ("3" to "9"), "weather-widget.apk" to ("7" to "7"))
+    versions.forEachIndexed { index, (name, installed) ->
+        val signal = world.signal(Category.INSTALLED_APK, 1f, InstalledApkDetector.VERSION_KEY to installed.first, InstalledApkDetector.INSTALLED_VERSION_KEY to installed.second)
+        world.file(DOWNLOAD, name, 84_000_000L - index * 21_000_000L, taken(index), signal)
+    }
+    world.commit()
+}
+
+/** Two groups of identical files, as a document saved twice leaves them. */
+private fun Gallery.fileCopies() {
+    val groups = listOf(
+        "Dispensa fisica.pdf" to listOf("Documents", DOWNLOAD, "WhatsApp/Media/WhatsApp Documents"),
+        "Foto viaggio.zip" to listOf("Documents", DOWNLOAD),
+    )
+    groups.forEachIndexed { group, (name, folders) ->
+        val bytes = 12_000_000L - group * 4_000_000L
+        val refs = folders.map { world.file(it, name, bytes, taken(group)) }
+        world.group("file-copies-$group", Category.EXACT_DUPLICATE, refs.first(), refs.drop(1).map { it to 1f })
+    }
+    world.commit()
+}
+
+/** Two groups of copies of a video, one of three, as a chat leaves them. */
+private fun Gallery.videoCopies() {
+    val lengths = mutableMapOf<String, Long>()
+    listOf(3, 2).forEachIndexed { group, size ->
+        val refs = (0 until size).map { copy ->
+            val folder = if (copy == 0) CAMERA else "WhatsApp/Media/WhatsApp Video"
+            val ref = world.video(folder, "VID_2026101${group}_17123$copy.mp4", 210_000_000L - group * 40_000_000L - copy * 55_000_000L, taken(group))
+            world.show(ref.path, 48_000L + group * 22_000L, GalleryPictures.scene(7_500 + group))
+            lengths[ref.path] = 48_000L + group * 22_000L
+            ref
+        }
+        world.group("video-copies-$group", Category.NEAR_DUPLICATE, refs.first(), refs.drop(1).map { it to 0.95f - group * 0.01f })
+    }
+    world.commit()
+    runBlocking {
+        for ((path, millis) in lengths) app.index.setVideoMetadata(path, VideoMetadata(1920, 1080, millis, 30.0, 8_000_000L, true, "video/avc", false))
+    }
+    app.videoScans.ran = true
+}
+
+/** Opens a category of the Audio or Files tab, [tab]. */
+private fun Gallery.openFileCategory(model: ReviewViewModel, tab: Int, name: Int) {
+    awaitHome(model)
+    clickTab(tab)
+    awaitModel(model, "the categories") { model.state.value.run { fileCategories + audioCategories }.any { it.count > 0 } }
+    clickCategoryRow(name)
+    awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
+    awaitText(applyText(model))
+}
+
+/** Keeps [file], a row of the page. */
+private fun Gallery.keep(file: MediaRef) {
+    described(File(file.path).nameWithoutExtension + ",")[0].performClick()
+}
+
+private fun Gallery.openCopy() {
+    world.library(pictures = setOf(Category.NEAR_DUPLICATE))
+    world.commit()
+    val model = app()
+    openCategory(model, R.string.category_near_duplicate)
+    described(str(R.string.selected_for_trash))[0].performTouchInput { longClick() }
+    awaitTag("fullSize")
 }
 
 /** Keeps the tiles at [positions] of the marked ones, from the first, one after the other. */
@@ -246,84 +477,25 @@ private fun Gallery.confirmApply(model: ReviewViewModel) {
     awaitText(str(R.string.undo))
 }
 
-/** A camera roll for the Compress page: from a 200 MP shot to ordinary phone photos, and three that were compressed before. */
-private fun Gallery.cameraRoll(): CompressSetup {
-    val eligible = JpegInfo(JpegStatus.ELIGIBLE, quality = 92)
-    fun marked(level: String) = JpegInfo(JpegStatus.ELIGIBLE, quality = 85, marker = Marker(1, level, "2026-10-21T20:04:00Z"))
-    val photos = listOf(
-        world.compressible("IMG_20261019_181144.jpg", 11, 24.1, 16320, 12240, JpegInfo(JpegStatus.ELIGIBLE, quality = 94, losses = GalleryWorld.reEdited)),
-        world.compressible("IMG_20261011_120533.jpg", 12, 15.2, 8160, 6120, JpegInfo(JpegStatus.ELIGIBLE, quality = 93)),
-        world.compressible("IMG_20260927_093208.jpg", 13, 14.7, 8160, 6120, JpegInfo(JpegStatus.ELIGIBLE, quality = 93, losses = Losses(xmp = true))),
-        world.compressible("IMG_20261024_201457.jpg", 14, 9.8, 4624, 3472, eligible),
-        world.compressible("IMG_20261003_150911.jpg", 15, 7.1, 4000, 3000, eligible),
-        world.compressible("IMG_20261008_112340.jpg", 16, 6.8, 4000, 3000, eligible),
-        world.compressible("IMG_20260921_174502.jpg", 17, 6.2, 4000, 3000, eligible),
-        world.compressible("IMG_20261014_183422.jpg", 18, 5.9, 4000, 3000, eligible),
-        world.compressible("IMG_20261030_082219.jpg", 19, 5.4, 4000, 3000, eligible),
-        world.compressible("IMG_20260915_134008.jpg", 20, 4.8, 4000, 3000, eligible),
-        world.compressible("IMG_20261001_192756.jpg", 21, 4.4, 4000, 3000, eligible),
-        world.compressible("IMG_20260929_101133.jpg", 22, 4.1, 4000, 3000, eligible),
-        world.compressible("IMG_20260918_163845.jpg", 23, 3.9, 4000, 3000, eligible),
-        world.compressible("IMG_20261021_194201.jpg", 24, 3.1, 4000, 3000, marked("balanced")),
-        world.compressible("IMG_20261021_194230.jpg", 25, 2.8, 4000, 3000, marked("high")),
-        world.compressible("IMG_20261021_194302.jpg", 26, 1.4, 3000, 2250, marked("smallest")),
-    )
-    return CompressSetup(photos, favorites = setOf(photos[1].path, photos[7].path))
+/** A short category of blurry photos and another of screenshots, so one confirmation ends a category. */
+private fun Gallery.endLibrary() {
+    repeat(23) { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.blurred(GalleryPictures.scene(1_000 + it)), 4_200_000L - it * 60_000L, taken(it), world.signal(Category.BLURRY, 0.99f - it * 0.01f)) }
+    repeat(6) { world.picture(SCREENSHOTS, "Screenshot_2026102$it-101500.png", GalleryPictures.screenshot(3_000 + it), 1_900_000L, taken(it), world.signal(Category.SCREENSHOT, 0.9f - it * 0.01f)) }
+    world.commit()
 }
 
-/** Videos for the Compress page: 4K HLG ones at 60 and 30 fps, a slow motion clip, an HDR10 one, a small one that is not listed and a 1080p one that only just is. */
-private fun Gallery.videoRoll(): CompressSetup {
-    val videos = listOf(
-        world.compressibleVideo("20261019_181144.mp4", 31, 912.0, 114_000),
-        world.compressibleVideo("20261011_120533.mp4", 32, 502.0, 33_000),
-        world.compressibleVideo("20261024_201457.mp4", 33, 301.0, 80_000, frameRate = 30.0),
-        world.compressibleVideo("20261003_150911.mp4", 34, 244.0, 42_700, frameRate = 30.0, transfer = HdrTransfer.SDR, slowMotion = SlowMotion(268, 18_900, 3)),
-        world.compressibleVideo("20261008_112340.mp4", 35, 180.0, 21_000, transfer = HdrTransfer.PQ),
-        world.compressibleVideo("20260921_174502.mp4", 36, 64.0, 60_000, 1920, 1080, 30.0, HdrTransfer.SDR),
-        world.compressibleVideo("20261014_183422.mp4", 37, 44.0, 25_000, 1920, 1080, 30.0, HdrTransfer.SDR),
-    )
-    return CompressSetup(cameraRoll().photos, videos, favorites = setOf(videos[1].path))
-}
-
-private fun Gallery.openVideoTab(model: ReviewViewModel, setup: CompressSetup) {
-    goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-    click(str(R.string.tab_videos))
-    val shown = setup.videos.orEmpty().count { it.listed(ResolutionCap.P1080, FrameRateCap.FPS_60) }
-    if (setup.videos != null) awaitText(plural(R.plurals.compress_videos_heading, shown, shown))
-}
-
-/** Selects the first [count] videos. The button of the first selection covers the last tiles, so each one is scrolled to first. */
-private fun Gallery.selectVideos(setup: CompressSetup, count: Int) {
-    for (video in setup.videos!!.take(count)) {
-        val name = File(video.path).name
-        scrollTo(hasContentDescription(name, substring = true))
-        described(name)[0].performScrollTo().performClick()
-    }
-}
-
-private fun Gallery.openCompress(model: ReviewViewModel, setup: CompressSetup) {
-    goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-    if (setup.photos.isEmpty()) return
-    awaitText(plural(R.plurals.compress_photos_heading, setup.photos.count { it.info.marker == null }, setup.photos.count { it.info.marker == null }))
-    val first = setup.photos.firstOrNull { it.info.marker == null } ?: return
-    await("the photos") { described(File(first.path).name).fetchSemanticsNodes().isNotEmpty() }
-}
-
-private fun Gallery.select(setup: CompressSetup, vararg positions: Int) {
-    for (position in positions) described(File(setup.photos[position].path).name)[0].performClick()
-}
-
-private fun Gallery.summary(setup: CompressSetup, model: ReviewViewModel) {
-    openCompress(model, setup)
-    select(setup, 0, 1, 3)
-    click(plural(R.plurals.compress_continue, 3, 3))
-    awaitText(plural(R.plurals.compress_summary_title, 3, 3))
+/** Confirms the page, which was the last one, and waits for the Undo snackbar to leave the end page. */
+private fun Gallery.finishCategory(model: ReviewViewModel) {
+    click(applyText(model))
+    awaitModel(model, "the end of the category") { it.state.value.end != null }
+    compose.mainClock.advanceTimeBy(15_000)
 }
 
 private fun Gallery.scanRunning(step: String, done: Int, total: Int, leftMs: Long? = null) {
     RunningScanWorker.progress = ScanProgress(step, done, total, leftMs)
     Indexing.scanNow(app)
-    awaitNoText(str(R.string.scan_now))
+    val stopPrefix = str(R.string.scan_btn_stop_spoken, 1, 5).substringBefore(",")
+    await("scan running") { described(stopPrefix).fetchSemanticsNodes().isNotEmpty() }
 }
 
 /** 03:12 this morning, when the nightly scan ends. */
@@ -348,58 +520,235 @@ private fun Gallery.settings(model: ReviewViewModel) {
         finishedAt = world.clock.now.toEpochMilli() - 5 * 3_600_000L,
         durationMs = 412_000,
     )
-    goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings && it.state.value.coverage != null && it.state.value.storage != null }
+    openSettings(model)
 }
 
 val scenes: List<Scene> = listOf(
     // Clean
-    Scene("clean-results", "Clean, the home with a finished scan", "See how many images each category lists and how much they can free, and when the last scan ran. Open a category, scan again, open the trash from the top bar, or use the bar to go to Compress or Settings.", Variant.full) {
-        world.library()
+    Scene("clean-results", "Clean, the home with a finished scan", "See how many images each category lists and how much they can free, and when the last scan ran. Open a category, scan again, open Settings from the gear, or use the bar to go to Storage or the trash.", Variant.review) {
+        world.library(thumbnails = true)
         world.commit()
         app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
         val model = app()
         awaitHome(model)
-        awaitText(str(R.string.scan_last, ""), substring = true)
+        await("clean ready") {
+            compose.onAllNodesWithTag("cleanStart").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty()
+        }
     },
-    Scene("clean-first-run", "Clean, first run with nothing scanned", "Start the first scan with Scan now. The categories are empty until it ends.", Variant.base) {
+    Scene("clean-first-run", "Clean, first run with nothing scanned", "Start the first scan with Scan now. See the empty categories and, on the open Fold, read what the scan finds and how to review it.", Variant.base + Variant.foldOpen) {
         world.commit(scanned = false)
         val model = app()
         awaitModel(model, "an empty index") { it.state.value.indexEmpty }
         awaitText(str(R.string.scan_empty))
     },
-    Scene("clean-scanning", "Clean, a scan running in its detector phase", "Watch the phase, the count and the time left. Stop the scan, open a category that already has candidates, or leave the app while the scan goes on.", Variant.wide) {
+    Scene("clean-fold-first-scan-welcome", "Clean on open Fold while the first scan looks for files", "Read how the scan works beside the empty categories while it looks for files. Watch its progress or stop it from the panel.", Variant.foldOpen) {
+        world.commit(scanned = false)
+        val model = app()
+        awaitModel(model, "an empty index") { it.state.value.indexEmpty }
+        scanRunning("walk", 240, 0)
+        awaitText(str(R.string.clean_welcome_title))
+    },
+    Scene("clean-scanning", "Clean, a scan running in its detector phase", "Watch the phase, the count and the time left. Stop the scan, open a category that already has candidates, or leave the app while the scan goes on.", Variant.review) {
         world.library()
         world.commit()
         val model = app()
         awaitHome(model)
         scanRunning("detectors", 4_320, 10_220, 11 * 60_000L)
     },
-    Scene("clean-scanning-first", "Clean, the first scan still finding files", "Watch the count of images found so far. Nothing can be reviewed yet.", Variant.base) {
+    Scene("clean-scanning-first", "Clean, the first scan running with categories appearing", "Open categories as results come in or stop the scan. Empty categories stay visible and unknown sizes show ? GB.", storageVariants) {
+        repeat(4) { world.picture(SCREENSHOTS, "Screenshot_2026101${it}_120000.png", GalleryPictures.screenshot(500 + it), 2_100_000L, taken(it), world.signal(Category.SCREENSHOT, 0.9f - it * 0.02f)) }
+        repeat(4) { world.picture(CAMERA, "IMG_2026101${it}_120000.jpg", GalleryPictures.scene(400 + it), 4_200_000L, taken(it), world.signal(Category.BLURRY, 0.9f - it * 0.02f)) }
+        world.file("Download", "old-app.apk", 140_000_000L, taken(2), world.signal(Category.INSTALLED_APK, 1f))
         world.commit(scanned = false)
         val model = app()
-        awaitModel(model, "an empty index") { it.state.value.indexEmpty }
-        scanRunning("scan", 1_230, 0)
+        awaitHome(model)
+        scanRunning("detectors", 3_110, 10_220, 14 * 60_000L)
+    },
+    Scene("clean-scan-sheet", "Clean, the scan sheet open", "Start or schedule a photo or video scan, or toggle the daily scan.", Variant.full + Variant.foldOpen) {
+        world.library()
+        world.commit()
+        app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
+        val model = app()
+        awaitHome(model)
+        if (compose.onAllNodesWithTag("cleanScanHeader").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("cleanScanHeader").performClick()
+        } else {
+            described(str(R.string.scan_date_spoken, "").substringBefore(":"))[0].performClick()
+        }
+        await("scan sheet") { compose.onAllNodesWithTag("scanSheet").fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("clean-scan-sheet-running", "Clean, the scan sheet while a scan runs", "Read the stage, the count and the time left, or stop the scan.", Variant.base + Variant.foldOpen) {
+        world.library()
+        world.commit()
+        val model = app()
+        awaitHome(model)
+        scanRunning("detectors", 4_320, 10_220, 11 * 60_000L)
+        if (compose.onAllNodesWithTag("cleanScanHeader").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("cleanScanHeader").performClick()
+        } else {
+            described(str(R.string.scan_open_sheet_action))[0].performClick()
+        }
+        await("scan sheet") { compose.onAllNodesWithTag("scanSheet").fetchSemanticsNodes().isNotEmpty() }
+        awaitText(str(R.string.scan_sheet_running_title))
+    },
+    Scene("clean-after-cleanup", "Clean, after trashing a category", "On phone, Continue and the trash summary row appear. On the open Fold, the finished category stays in the panel with a check.", Variant.full + Variant.foldOpen) {
+        repeat(4) { world.picture(CAMERA, "IMG_2026101${it}_120000.jpg", GalleryPictures.scene(400 + it), 4_200_000L, taken(it), world.signal(Category.BLURRY, 0.9f - it * 0.02f)) }
+        repeat(4) { world.picture(SCREENSHOTS, "Screenshot_2026101${it}_120000.png", GalleryPictures.screenshot(500 + it), 2_100_000L, taken(it), world.signal(Category.SCREENSHOT, 0.9f - it * 0.02f)) }
+        world.commit()
+        app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
+        val model = app()
+        openCategory(model, R.string.category_blurry)
+        click(applyText(model))
+        awaitModel(model, "end of blurry") { it.state.value.end != null }
+        if (compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty()) {
+            described(str(R.string.category_screenshot))[0].performClick()
+            awaitModel(model, "screenshot open") { it.state.value.screen == Screen.Category(Category.SCREENSHOT) }
+        } else {
+            model.back()
+            awaitModel(model, "back to clean") { it.state.value.screen == Screen.Home }
+            awaitText(str(R.string.clean_continue))
+        }
+    },
+    Scene("clean-fold-folded", "Clean on open Fold with the panel folded", "See the folded 72 dp strip with the type cell and thumbnails beside the review grid.", Variant.foldOpen) {
+        app.panel.folded = true
+        world.library()
+        world.commit()
+        val model = app()
+        awaitHome(model)
+        await("folded type cell") { compose.onAllNodesWithTag("foldTypeCell").fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("clean-fold-folded-scanning", "Clean on open Fold with the panel folded during a scan", "The scan button becomes a stop button inside a filling ring with minutes left.", Variant.foldOpen) {
+        app.panel.folded = true
+        world.library()
+        world.commit()
+        val model = app()
+        awaitHome(model)
+        scanRunning("detectors", 4_320, 10_220, 11 * 60_000L)
+    },
+    Scene("clean-fold-type-menu", "Clean on open Fold with the folded type menu open", "Switch type or open the scan sheet while the panel is folded.", Variant.foldOpen) {
+        app.panel.folded = true
+        world.library()
+        world.commit()
+        app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
+        val model = app()
+        awaitHome(model)
+        compose.onNodeWithTag("foldTypeCell").performClick()
+        awaitText(str(R.string.clean_fold_menu_scan))
+    },
+    Scene("clean-videos-unscanned", "Clean, Videos tab before the first video scan", "Start Scan videos or schedule it for tonight.", Variant.full + Variant.foldOpen) {
+        world.library()
+        world.commit()
+        val model = app()
+        awaitHome(model)
+        clickTab(R.string.tab_videos)
+        awaitText(str(R.string.clean_videos_unscanned_title))
+    },
+    Scene("clean-all-done", "Clean, nothing left to clean among the photos", "Read that the photos are done, see the space freed so far, switch to another type or open Storage.", storageVariants) {
+        repeat(3) { world.picture(CAMERA, "IMG_2026101${it}_120000.jpg", GalleryPictures.scene(700 + it), 4_200_000L, taken(it)) }
+        shortAudio()
+        installers()
+        app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight(), durationMs = 412_000)
+        app.spaceFreed.add(listOf(Freed(LocalDate.now(), FreedKind.DELETED_VIDEOS, 41_000_000_000L)))
+        val model = app()
+        awaitHome(model)
+        awaitText(str(R.string.clean_all_done_photos))
+    },
+    Scene("clean-nothing-left", "Clean, nothing left to clean in any type", "Read that every type is done, see the space freed so far, or open Storage.", storageVariants) {
+        repeat(3) { world.picture(CAMERA, "IMG_2026101${it}_120000.jpg", GalleryPictures.scene(700 + it), 4_200_000L, taken(it)) }
+        world.commit(scanned = false)
+        app.lastScan.record(Stats(images = 2_350, videos = 0, audio = 0, files = 0), finishedAt = lastNight(), durationMs = 412_000)
+        app.spaceFreed.add(listOf(Freed(LocalDate.now(), FreedKind.DELETED_VIDEOS, 41_000_000_000L)))
+        val model = app()
+        awaitModel(model, "clean loaded") { it.state.value.cleanLoaded }
+        awaitText(str(R.string.clean_nothing_header))
+    },
+    Scene("clean-audio", "Clean, Audio tab with its categories", "See audio categories sorted heaviest first.", Variant.base) {
+        shortAudio()
+        val model = app()
+        awaitHome(model)
+        clickTab(R.string.tab_audio)
+        awaitText(str(R.string.category_short_audio))
+    },
+    Scene("clean-files", "Clean, Files tab with its categories", "See file categories sorted heaviest first.", Variant.base) {
+        installers()
+        fileCopies()
+        val model = app()
+        awaitHome(model)
+        clickTab(R.string.tab_files)
+        awaitText(str(R.string.category_installed_apk))
     },
     // Review
-    Scene("review-near-duplicates", "Review of Similar copies, groups with their best copy", "Compare each best copy with its copies, tap a photo to flip its mark, hold one to see it full size, trash the marked ones or skip the page.", Variant.base) {
+    Scene("review-near-duplicates", "Review of Similar copies, groups with their best copy", "Compare each best copy with its copies, tap a photo to flip its mark, hold one to see it full size, trash the marked ones or skip the page.", Variant.review) {
         world.library(pictures = setOf(Category.NEAR_DUPLICATE))
         world.commit()
         val model = app()
         openCategory(model, R.string.category_near_duplicate)
         keep(1)
     },
-    Scene("review-blurry", "Review of Blurry photos, three kept", "Tap a photo to keep it or mark it for the trash, hold one to see it full size, trash the marked ones or skip the page.", Variant.full) {
+    Scene("review-blurry", "Review of Blurry photos, three kept", "Tap a photo to keep it or mark it for the trash, hold one to see it full size, trash the marked ones or skip the page.", Variant.review) {
         world.library(pictures = setOf(Category.BLURRY))
         world.commit()
         val model = app()
         openCategory(model, R.string.category_blurry)
         keep(2, 5, 8)
     },
+    Scene("review-short-audio", "Review of Short audio, the second file playing", "Play a file from its row, tap a row to keep it or mark it for the trash, open it full size with the expand mark, then trash the marked ones or skip the page.", Variant.review) {
+        val audio = shortAudio()
+        val model = app()
+        openFileCategory(model, R.string.tab_audio, R.string.category_short_audio)
+        keep(audio[3])
+        compose.onNodeWithTag("play ${File(audio[1].path).name}", useUnmergedTree = true).performClick()
+        await("the mini-player") { described(str(R.string.audio_stop)).fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("review-installed-apks", "Review of Installed APKs", "Tap an installer to keep it or mark it for the trash, open it full size with the expand mark, then trash the marked ones or skip the page.", Variant.full) {
+        installers()
+        val model = app()
+        openFileCategory(model, R.string.tab_files, R.string.category_installed_apk)
+    },
+    Scene("review-identical-files", "Review of identical files, two groups", "Tap a row to keep it or mark it for the trash, keep a whole group with Keep all, open a file full size with the expand mark, then trash the marked ones or skip the page.", Variant.full) {
+        fileCopies()
+        val model = app()
+        openFileCategory(model, R.string.tab_files, R.string.category_exact_duplicate)
+    },
+    Scene("review-second-page", "Review of Blurry photos, the second page, with no hint", "Review it as the first. The i beside the sort menu reads the hint again.", Variant.base) {
+        world.library(pictures = setOf(Category.BLURRY))
+        world.commit()
+        val model = app()
+        openCategory(model, R.string.category_blurry)
+        click(str(R.string.skip))
+        awaitModel(model, "the next page") { it.state.value.pageNumber == 2 && !it.state.value.loading }
+        compose.mainClock.advanceTimeBy(1_000)
+    },
+    Scene("review-info", "Review, the hint read again from the i", "Read why the photos are here and what the marks mean, then close.", Variant.base) {
+        world.library(pictures = setOf(Category.BLURRY))
+        world.commit()
+        val model = app()
+        openCategory(model, R.string.category_blurry)
+        clickDescription(str(R.string.review_info))
+        awaitText(str(R.string.close))
+    },
+    Scene("review-video-copies", "Review of Similar copies of videos", "Compare each best copy with its copies by length and size, keep a whole group, or trash the marked ones.", Variant.full) {
+        videoCopies()
+        val model = app()
+        awaitHome(model)
+        clickTab(R.string.tab_videos)
+        clickCategoryRow(R.string.category_near_duplicate)
+        awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
+        awaitText(applyText(model))
+    },
     Scene("review-screenshots", "Review of Screenshots", "Tap a screenshot to keep it or mark it for the trash, hold one to see it full size, trash the marked ones or skip the page.", Variant.base) {
         world.library(pictures = setOf(Category.SCREENSHOT))
         world.commit()
         val model = app()
         openCategory(model, R.string.category_screenshot)
+    },
+    Scene("review-exposure", "Review of Too dark or too bright photos, photos already dark that are marked or kept", "Tell marked photos from kept ones by the red border and bin or the green check, and flip a mark.", Variant.full) {
+        world.library(pictures = setOf(Category.BAD_EXPOSURE))
+        world.commit()
+        val model = app()
+        openCategory(model, R.string.category_bad_exposure)
+        keep(0, 2)
     },
     Scene("review-order-menu", "Review with the date order menu open", "Choose how the page is ordered: off, by day, by week, by month or largest first.", Variant.base) {
         world.library(pictures = setOf(Category.BLURRY))
@@ -418,7 +767,20 @@ val scenes: List<Scene> = listOf(
         click(str(R.string.review_order_day))
         awaitModel(model, "the day order") { it.state.value.reviewOrder == ReviewOrder.DAY && it.state.value.page.isNotEmpty() }
     },
-    Scene("review-full-size", "Review, a photo at full size with why it is a candidate", "Swipe to the next photo, pinch to zoom, tick or untick the checkbox that marks it for the trash, find the heart, which is off while the photo is marked, read its folder, never suggest the folder again, or close the view.", Variant.base) {
+    Scene("review-full-size-copy", "Review, compare a copy with the best", "Show the best at the same zoom. On the open Fold, mark either photo or share it from its menu.", Variant.wide + Variant.italianFoldLandscape) {
+        openCopy()
+    },
+    Scene("review-full-size-best", "Review, looking at the best copy", "Switch back to the copy to change its mark.", Variant.base) {
+        openCopy()
+        click(str(R.string.viewer_show_best))
+        awaitText(str(R.string.viewer_showing_best))
+    },
+    Scene("review-full-size-menu", "Review, full size menu", "Check the file details, exclude its folder or turn on trash after sharing.", Variant.base) {
+        openCopy()
+        clickDescription(str(R.string.storage_more))
+        awaitText(str(R.string.file_details))
+    },
+    Scene("review-full-size", "Review, a photo at full size with why it is a candidate", "Swipe or tap a thumbnail, pinch to zoom, mark the photo with Keep or Trash, or open its menu.", Variant.review + Variant.italianFoldClosed) {
         world.library(pictures = setOf(Category.BLURRY))
         world.commit()
         val model = app()
@@ -463,7 +825,28 @@ val scenes: List<Scene> = listOf(
         openCategory(model, R.string.category_blurry)
         confirmApply(model)
     },
-    Scene("review-snackbar-free-now", "Review, the snackbar after a page that trashed more than 1 GB", "Read how much went to the trash, free that space now or undo the page. The photos here are made larger than real ones. A page of videos reaches 1 GB much sooner, as videos-largest-snackbar-free-now shows.", Variant.base) {
+    Scene("review-end-category", "The end of a category, after its last page", "Read how much went to the trash and until when it stays there, put all of it back with one tap, or go on to the next category.", Variant.review) {
+        endLibrary()
+        val model = app()
+        openCategory(model, R.string.category_blurry)
+        keep(0, 1)
+        finishCategory(model)
+    },
+    Scene("review-end-type", "The end of the photos, after the last category", "Read what each category sent to the trash, put the last one back, go back to Clean or on to the files.", Variant.review) {
+        endLibrary()
+        installers()
+        val model = app()
+        openCategory(model, R.string.category_blurry)
+        finishCategory(model)
+        val next = str(R.string.end_go, str(R.string.category_screenshot))
+        awaitText(next)
+        // Below the fold of a low window.
+        compose.onNodeWithText(next).performScrollTo().performClick()
+        awaitModel(model, "the next category") { it.state.value.end == null && it.state.value.page.isNotEmpty() }
+        compose.mainClock.advanceTimeBy(1_000)
+        finishCategory(model)
+    },
+    Scene("review-snackbar-free-now", "Review, the snackbar after a page that trashed more than 1 GB", "Read how much went to the trash, free that space now or undo the page. The photos here are made larger than real ones. A page of videos reaches 1 GB much sooner, as storage-videos-snackbar-free-now shows.", Variant.base) {
         bigPage(world)
         val model = app()
         openCategory(model, R.string.category_blurry)
@@ -499,38 +882,43 @@ val scenes: List<Scene> = listOf(
         awaitText(str(R.string.undo))
     },
     // Videos
-    Scene("videos-tab", "Clean, the Videos tab", "See how many videos Scan videos has not analysed yet, how many wait for a review and how much space they can free. Start Scan videos, or open the largest videos. The Photos tab is one tap away, and the tab used last opens first.", Variant.wide) {
+    Scene("videos-tab", "Clean, the Videos tab", "See how many videos Scan videos has not analysed yet, how many wait for a review and how much space they can free. Start Scan videos. The Photos tab is one tap away, and the tab used last opens first.", Variant.wide) {
         world.library()
         videoLibrary()
+        app.videoScans.ran = true
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
-        awaitText(str(R.string.videos_largest))
+        clickTab(R.string.tab_videos)
+        awaitModel(model, "videos tab") { it.state.value.cleanTab == CleanTab.VIDEOS }
     },
-    Scene("videos-tab-categories", "Clean, the Videos tab with its categories", "See the video categories next to Largest videos, each with how many videos it lists and how much space they take. Open one, or start Scan videos.", Variant.base) {
+    Scene("videos-tab-categories", "Clean, the Videos tab with its categories", "See the video categories, each with how many videos it lists and how much space they take. Open one, or start Scan videos.", Variant.full + Variant.foldOpen) {
+        world.library(thumbnails = true)
         clipsLibrary()
+        app.lastScan.record(Stats(images = 2_350, videos = 15), finishedAt = lastNight(), durationMs = 412_000, videos = true)
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
-        awaitText(str(R.string.videos_largest))
+        clickTab(R.string.tab_videos)
+        await("video categories") {
+            compose.onAllNodesWithText(str(R.string.category_short_clips)).fetchSemanticsNodes().isNotEmpty() ||
+                described(str(R.string.category_short_clips)).fetchSemanticsNodes().isNotEmpty()
+        }
     },
     Scene("review-short-clips", "Review of Short clips, a page of tiles with a frame, the length and the size", "Tap a clip to keep it or mark it for the trash, hold one to see it full size, trash the marked ones or skip the page.", Variant.base) {
         clipsLibrary()
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
-        scrollTo(str(R.string.category_short_clips))
-        click(str(R.string.category_short_clips))
+        clickTab(R.string.tab_videos)
+        clickCategoryRow(R.string.category_short_clips)
         awaitModel(model, "a page") { it.state.value.screen is Screen.Category && it.state.value.page.isNotEmpty() }
         awaitText(applyText(model))
     },
-    Scene("videos-tab-before-scan", "Clean, the Videos tab before a scan has found a video", "Read that videos appear after the next scan, and start Scan videos to look for them.", Variant.base) {
+    Scene("videos-tab-before-scan", "Clean, the Videos tab before the first video scan", "Start Scan videos or schedule it for tonight.", Variant.base) {
         world.library()
         world.commit()
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
-        awaitText(str(R.string.videos_after_scan))
+        clickTab(R.string.tab_videos)
+        awaitText(str(R.string.clean_videos_unscanned_title))
     },
     Scene("videos-tab-no-videos", "Clean, the Videos tab once a scan found no video", "Read that the phone has no video. Scan videos looks again.", Variant.base) {
         world.library()
@@ -538,7 +926,7 @@ val scenes: List<Scene> = listOf(
         app.lastScan.record(Stats(images = 2_350), finishedAt = lastNight())
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
+        clickTab(R.string.tab_videos)
         awaitText(str(R.string.videos_none_found))
     },
     Scene("videos-tab-scanning", "Clean, a photo scan running, seen from the Videos tab", "Watch the photo scan's phase and count from either tab and stop it. Scan videos comes back when it ends.", Variant.base) {
@@ -546,20 +934,19 @@ val scenes: List<Scene> = listOf(
         videoLibrary()
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
-        RunningScanWorker.progress = ScanProgress("detectors", 4_320, 10_220, 11 * 60_000L)
-        Indexing.scanNow(app)
-        awaitText(str(R.string.scan_stop))
+        clickTab(R.string.tab_videos)
+        scanRunning("detectors", 4_320, 10_220, 11 * 60_000L)
     },
     Scene("videos-tab-video-scan", "Clean, Scan videos reading the videos", "Watch the video scan's own phases, its count and the time left, and stop it. What it finished stays.", Variant.wide) {
         world.library()
         videoLibrary()
         val model = app()
         awaitHome(model)
-        click(str(R.string.tab_videos))
+        clickTab(R.string.tab_videos)
         RunningScanWorker.progress = ScanProgress(VIDEO_METADATA_STEP, 312, 1_419, 9 * 60_000L)
         Indexing.scanVideos(app)
-        awaitText(str(R.string.scan_stop))
+        val stopPrefix = str(R.string.scan_btn_stop_spoken, 1, 4).substringBefore(",")
+        await("video scan running") { described(stopPrefix).fetchSemanticsNodes().isNotEmpty() }
     },
     Scene("clean-video-scan", "Clean, the Photos tab while Scan videos runs", "Read that the video scan is running, follow its phase and stop it. Scan now comes back when it ends.", Variant.base) {
         world.library()
@@ -568,7 +955,8 @@ val scenes: List<Scene> = listOf(
         awaitHome(model)
         RunningScanWorker.progress = ScanProgress("scan", 3_870, 0)
         Indexing.scanVideos(app)
-        awaitText(str(R.string.scan_stop))
+        val stopPrefix = str(R.string.scan_btn_stop_spoken, 1, 4).substringBefore(",")
+        await("video scan running") { described(stopPrefix).fetchSemanticsNodes().isNotEmpty() }
     },
     Scene("clean-scan-waiting", "Clean, the Photos tab while a Scan videos waits to start", "Read that a video scan is about to start, as after the phone restarted in the middle of one, and stop it. Scan now comes back when it ends.", Variant.base) {
         world.library()
@@ -578,131 +966,279 @@ val scenes: List<Scene> = listOf(
         // A request WorkManager put back after its process was killed: it waits, here for its delay, to start again.
         val request = OneTimeWorkRequestBuilder<IndexWorker>().addTag(Indexing.TAG).addTag(Indexing.VIDEO_TAG).setInitialDelay(Duration.ofHours(1)).build()
         WorkManager.getInstance(app).enqueueUniqueWork(Indexing.WORK, ExistingWorkPolicy.KEEP, request)
-        awaitText(str(R.string.scan_stop))
+        val stopPrefix = str(R.string.scan_btn_stop_spoken, 1, 4).substringBefore(",")
+        await("scan waiting") { described(stopPrefix).fetchSemanticsNodes().isNotEmpty() }
     },
     Scene("clean-scan-schedule", "Clean, the sheet that schedules a photo scan", "Pick the time the scan starts after, today or tomorrow, choose whether it waits for the charger, and schedule it.", Variant.base) {
         world.library()
         world.commit()
         val model = app()
         awaitHome(model)
-        click(str(R.string.scan_schedule))
+        compose.onNodeWithTag("cleanScanHeader").performClick()
+        await("scan sheet") { compose.onAllNodesWithTag("scanSheet").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText(str(R.string.scan_schedule))[0].performClick()
         awaitText(str(R.string.scan_schedule_confirm))
     },
-    Scene("clean-scan-scheduled", "Clean, the Photos tab with a scan scheduled for tonight", "Read when the scheduled scan starts and that it waits for the charger, cancel it, or scan now anyway.", Variant.base) {
+    Scene("clean-scan-scheduled", "Clean, the scan sheet with a scan scheduled for tonight", "Read when the scheduled scan starts and that it waits for the charger, cancel it, or scan now anyway.", Variant.base) {
         world.library()
         world.commit()
         val model = app()
         awaitHome(model)
-        Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.IMAGES, charging = true)
-        await("the scheduled scan") { described(str(R.string.scan_schedule_cancel_images)).fetchSemanticsNodes().isNotEmpty() }
+        Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.VIDEOS, charging = true)
+        compose.onNodeWithTag("cleanScanHeader").performClick()
+        await("the scheduled scan") { described(str(R.string.scan_schedule_cancel_videos)).fetchSemanticsNodes().isNotEmpty() }
     },
-    Scene("videos-largest", "Largest videos, the list with nothing selected", "Look at the videos from the largest, with their length and size, one with a heart from the gallery and one that cannot be read. Tap a video to select it, hold one to see it full size.", Variant.full) {
-        videoLibrary()
-        openVideos(app())
+    Scene("storage-videos", "Storage, the videos with nothing selected", "Read how full the phone is and what each type holds, look at the videos from the largest, filter them, open Folders, tap one to select it or hold it to see it full size.", storageVariants) {
+        storageVideos()
+        openStorage(app(), StorageTab.VIDEOS)
+        awaitTag("VID_20261019_201512.mp4")
     },
-    Scene("videos-largest-selected", "Largest videos, two videos selected", "Read how many videos and how many GB the main button moves to the trash, trash them, or keep them instead.", Variant.wide) {
-        videoLibrary()
+    Scene("storage-breakdown", "Storage, all four media types populated in the breakdown bar", "Inspect the distinct pastel colors for Photos, Videos, Audio, Files, and Apps and system side by side with the matching tab legend dots.", Variant.full) {
+        storagePhotos()
+        storageVideos()
+        storageAudio()
+        storageFiles()
+        // Add substantial sizes across all four types so every pastel segment of the 256 GB bar is easy to compare.
+        world.picture(CAMERA, "IMG_20261001_120000.jpg", GalleryPictures.scene(1_601), 30_000_000_000L, taken(20))
+        world.video(CAMERA, "VID_20261001_120000.mp4", 28_000_000_000L, taken(21))
+        world.audio("Music", "FLAC Archive.flac", 17_000_000_000L, taken(22))
+        world.file("Download", "archive-full.tar", 20_000_000_000L, taken(23))
+        world.commit()
+        openStorage(app(), StorageTab.PHOTOS)
+    },
+    Scene("storage-videos-selected", "Storage, two videos selected", "Read how many videos and how many GB are selected, compress the ones that can get smaller with what that saves, move them to the trash, or cancel the selection.", storageVariants) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performClick()
-        described("VID_20260926")[0].performClick()
-        awaitText(plural(R.plurals.videos_trash, 2, 2, Formatter.formatShortFileSize(app, 1_820_000_000L + 1_110_000_000L).replace(' ', '\u00A0')))
+        openStorage(model, StorageTab.VIDEOS)
+        selectTwoVideos()
     },
-    Scene("videos-largest-favorite", "Largest videos, the confirmation when a favourite is selected", "Read that one of the videos is a favourite in the gallery, then move it to the trash anyway or cancel.", Variant.base) {
-        videoLibrary()
+    Scene("storage-videos-menu", "Storage, the menu of a selection", "Select the whole page, mark the files as kept, or read what can be compressed.", Variant.base + Variant.italianFold) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261011")[0].performClick()
-        click(plural(R.plurals.videos_trash, 1, 1, Formatter.formatShortFileSize(app, 1_460_000_000L).replace(' ', '\u00A0')))
-        awaitText(plural(R.plurals.videos_summary_title, 1, 1))
+        openStorage(model, StorageTab.VIDEOS)
+        selectTwoVideos()
+        described(str(R.string.storage_more))[0].performClick()
+        awaitText(str(R.string.storage_mark_kept))
     },
-    Scene("videos-largest-full-size", "Largest videos, a video at full size", "The video starts playing, muted, as the view opens, and the sound icon says it is off. Pause it with a tap, drag the seek bar, jump to one of the five frames, unmute it, select it with the checkbox, swipe to the next one, which stops this one and plays that, or close the view. Robolectric draws no video, so the picture stays the frame.", Variant.base) {
-        videoLibrary()
-        val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performTouchInput { longClick() }
-        awaitTag("fullSize")
-        await("the video plays") { described(str(R.string.video_pause)).fetchSemanticsNodes().isNotEmpty() }
+    Scene("storage-photos", "Storage, the photos with their labels", "See which photos are compressed, kept or favourites, and tap to select.", Variant.wide + Variant.italianFoldClosed) {
+        storagePhotos()
+        openStorage(app(), StorageTab.PHOTOS)
     },
-    Scene("videos-largest-paused", "Largest videos, a video paused at full size", "Play the video again with the button over the frame or the one in the bar, or tap the picture.", Variant.base) {
-        videoLibrary()
+    Scene("storage-photos-filter", "Storage, the photos that can get smaller", "Read that a filter is on, change it, or select among what it shows.", Variant.base) {
+        storagePhotos()
         val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performTouchInput { longClick() }
-        awaitTag("fullSize")
-        await("the video plays") { described(str(R.string.video_pause)).fetchSemanticsNodes().isNotEmpty() }
+        openStorage(model, StorageTab.PHOTOS)
+        clickDescription(str(R.string.filter_description_plain, str(R.string.storage_filter_all_photos)))
+        click(str(R.string.storage_filter_compressible))
+    },
+    Scene("storage-photos-recompress", "Storage, a selection with a photo compressed already", "Read that one photo would be compressed a second time, then compress, trash or cancel.", Variant.wide) {
+        storagePhotos()
+        val model = app()
+        openStorage(model, StorageTab.PHOTOS)
+        tap(cameraName(taken(0)))
+        tap(cameraName(taken(1)))
+        awaitText(str(R.string.storage_compress, 2))
+    },
+    Scene("storage-compare-photos", "Compress from Storage, three photos", "Drag the line or pinch to compare before and after, look at the other photos, choose the level, read what the sizes become, which photo stays as it is and what is lost, then compress now, schedule it or leave.", storageVariants) {
+        comparePhotos()
+    },
+    Scene("storage-compare-videos", "Compress from Storage, two videos", "Compare a few seconds before and after, pause them, choose the resolution and frame rate, read what the sizes become and what is lost, then compress now, schedule it or leave.", storageVariants) {
+        storageVideos()
+        previewFrames()
+        val model = app(compress = CompressSetup())
+        openStorage(model, StorageTab.VIDEOS)
+        selectTwoVideos()
+        click(str(R.string.storage_compress, 2))
+        await("the comparison plays") { described(str(R.string.video_pause)).fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("storage-compare-mixed", "Compress from Storage, three videos of which one is HDR10", "Read that one of the three stays as it is and why, compare the other two, then compress them, schedule it or leave.", storageVariants) {
+        storageVideos()
+        runBlocking { app.index.setVideo(app.index.storageItems().first { it.file.path.endsWith("VID_20261011_182240.mp4") }.file.path, VideoInfo(VideoStatus.ELIGIBLE, HdrTransfer.PQ)) }
+        previewFrames()
+        val model = app(compress = CompressSetup())
+        openStorage(model, StorageTab.VIDEOS)
+        selectTwoVideos()
+        tap("VID_20261011_182240.mp4")
+        click(str(R.string.storage_compress_of, 2, 3))
+        await("the comparison plays") { described(str(R.string.video_pause)).fetchSemanticsNodes().isNotEmpty() }
+    },
+    Scene("storage-compare-unreadable", "Compress from Storage, a list that cannot be read", "Read that the files could not be read, then try again or leave.", Variant.base) {
+        storagePhotos()
+        val model = app(compress = CompressSetup(unreadable = true))
+        openStorage(model, StorageTab.PHOTOS)
+        tap(cameraName(taken(0)))
+        click(str(R.string.storage_compress, 1))
+        awaitText(str(R.string.compare_list_failed))
+    },
+    Scene("storage-undo-stayed", "Storage, after an Undo that left an original in the trash", "Read that one original stayed in the trash and where to restore it, or close the message.", Variant.wide) {
+        storagePhotos()
+        val original = MediaRef("/sdcard/DCIM/Camera/a.jpg", 1, 1)
+        val finished = BatchState.Finished(BatchResult(total = 1, compressed = 1, refused = emptyMap(), savedBytes = 4_000_000, originals = listOf(original)))
+        val scan = CompletableDeferred<Unit>()
+        val model = app(compress = CompressSetup(batches = GalleryBatches(finished, stayed = listOf(original), scan = scan)))
+        openStorage(model, StorageTab.PHOTOS)
+        model.openOverStorage(Screen.Compressions)
+        click(str(R.string.compress_result_undo))
+        // Back on Storage while the Undo still waits for a scan.
+        model.back()
+        awaitModel(model, "Storage") { it.state.value.screen == Screen.Storage }
+        scan.complete(Unit)
+        awaitText(app.resources.getQuantityString(R.plurals.compress_undo_stayed, 1, 1))
+    },
+    Scene("storage-compare-nothing", "Compress from Storage, a level that takes nothing", "Read why the photo stays as it is at this level, choose a smaller one, or leave.", Variant.base) {
+        storagePhotos()
+        val model = app(compress = CompressSetup())
+        openStorage(model, StorageTab.PHOTOS)
+        tap(cameraName(taken(1)))
+        click(str(R.string.storage_compress, 1))
+        awaitText(str(R.string.compress_loss_title))
+        click(str(R.string.compress_level_balanced))
+    },
+    Scene("storage-compare-schedule", "Compress from Storage, the sheet that schedules it", "Pick the time the compression starts after, choose whether it waits for the charger, and schedule it.", Variant.base) {
+        comparePhotos()
+        click(str(R.string.scan_schedule))
+        awaitText(str(R.string.compress_schedule_confirm))
+    },
+    Scene("storage-compressions", "The queue of compressions, opened from Storage", "Follow the running batch, pause it, resume, schedule or end the paused one, read the result of the finished one and restore its originals.", storageVariants) {
+        queue(
+            BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000),
+            BatchState.Paused(done = 2, total = 5, savedBytes = 2_100_000_000),
+            BatchState.Queued(done = 0, total = 3, savedBytes = 0),
+            BatchState.Finished(BatchResult(total = 12, compressed = 10, refused = mapOf(Refusal.NOT_SMALLER to 2), savedBytes = 96_000_000, originals = emptyList())),
+        )
+    },
+    Scene("storage-compressions-scheduled", "The queue with a scheduled video compression", "Read when it starts and that the phone may stop it, allow background use, start it now or cancel it.", Variant.wide) {
+        queue(videos = true, state = BatchState.Scheduled(LocalTime.of(23, 0), charging = true, done = 0, total = 2, savedBytes = 0))
+    },
+    Scene("storage-audio", "Storage, the audio with nothing selected", "Look at the audio files from the largest, filter them by source, sort them by date, play one with the button at the start of its row, tap a row to select it, hold it or tap the corner to see it full size.", storageVariants) {
+        storageAudio()
+        openStorage(app(), StorageTab.AUDIO)
+        awaitTag("Live at the Roundhouse.wav")
+    },
+    Scene("storage-audio-selected", "Storage, two audio files selected", "Keep them, trash them, or cancel the selection.", Variant.wide) {
+        storageAudio()
+        val model = app()
+        openStorage(model, StorageTab.AUDIO)
+        tap("Live at the Roundhouse.wav")
+        tap("Summer road trip.mp3")
+        awaitText(str(R.string.storage_keep, 2))
+    },
+    Scene("storage-audio-filter", "Storage, the sources of the audio", "Read how much each source holds and pick one.", Variant.base) {
+        storageAudio()
+        val model = app()
+        openStorage(model, StorageTab.AUDIO)
+        described(str(R.string.filter_description, str(R.string.file_kind_all), ""))[0].performClick()
+        awaitText(str(R.string.audio_source_voice_notes))
+    },
+    Scene("storage-audio-filtered", "Storage, the voice notes only", "Read how much the voice notes hold, select among them, or go back to every source from the filter.", Variant.wide) {
+        storageAudio()
+        val model = app()
+        openStorage(model, StorageTab.AUDIO)
+        model.storagePage.setSource(AudioSource.VOICE_NOTES)
+        compose.waitForIdle()
+        awaitTag("PTT-20261019-WA0003.opus")
+    },
+    Scene("storage-files", "Storage, the files with nothing selected", "Open Organize Downloads, filter the files by kind, tap one to select it, or hold it to see it full size.", storageVariants) {
+        storageFiles()
+        openStorage(app(), StorageTab.FILES)
+        awaitTag("backup-2025.zip")
+    },
+    Scene("storage-queue", "Storage, a compression running", "Read how far the batch is and what it saved, pause it, or open the queue.", Variant.wide) {
+        storageVideos()
+        val model = app(compress = CompressSetup(batches = GalleryBatches(BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000))))
+        openStorage(model, StorageTab.VIDEOS)
+    },
+    Scene("storage-page-end", "Storage, the end of a page", "Go to the next or the previous page. The selection of another page stays.", Variant.base) {
+        repeat(20) { world.video(CAMERA, "VID_202610${10 + it}_120000.mp4", 900_000_000L - it * 30_000_000L, taken(it)) }
+        world.commit()
+        val model = app()
+        openStorage(model, StorageTab.VIDEOS)
+        scrollToEnd()
+    },
+    Scene("storage-videos-favorite", "Storage, the confirmation when a favourite is selected", "Read that one of the videos is a favourite in the gallery, then move it to the trash anyway or cancel.", Variant.base) {
+        storageVideos()
+        val model = app()
+        openStorage(model, StorageTab.VIDEOS)
+        tap("VID_20261011_182240.mp4")
+        click(str(R.string.storage_trash, 1))
+        awaitText(plural(R.plurals.storage_favorites_title, 1, 1))
+    },
+    Scene("storage-videos-full-size", "Storage, a video at full size", "The video starts playing, muted, as the view opens, and the sound icon says it is off. Pause it with a tap, drag the seek bar, jump to one of the five frames, unmute it, select it with the checkbox, swipe to the next one, which stops this one and plays that, or close the view. Robolectric draws no video, so the picture stays the frame.", Variant.base) {
+        storageVideos()
+        val model = app()
+        openStorage(model, StorageTab.VIDEOS)
+        playAtFullSize("VID_20261019_201512.mp4")
+    },
+    Scene("storage-videos-paused", "Storage, a video paused at full size", "Play the video again with the button over the frame or the one in the bar, or tap the picture.", Variant.base) {
+        storageVideos()
+        val model = app()
+        openStorage(model, StorageTab.VIDEOS)
+        playAtFullSize("VID_20261019_201512.mp4")
         described(str(R.string.video_pause))[0].performClick()
         await("the video pauses") { described(str(R.string.video_play)).fetchSemanticsNodes().isNotEmpty() }
     },
-    Scene("videos-largest-play-failed", "Largest videos, a video that fails to play", "Read that the video cannot be played. The frame stays, and the video can still be selected, kept or trashed.", Variant.base) {
-        videoLibrary()
+    Scene("storage-videos-play-failed", "Storage, a video that fails to play", "Read that the video cannot be played. The frame stays, and the video can still be selected, kept or trashed.", Variant.base) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performTouchInput { longClick() }
+        openStorage(model, StorageTab.VIDEOS)
+        hold("VID_20261019_201512.mp4")
         awaitTag("fullSize")
         await("the video plays") { players.made.isNotEmpty() }
-        players.made.single().fail()
+        players.made.single { it.builtOn == Looper.getMainLooper().thread }.fail() // the tiles have players of their own
         awaitText(str(R.string.video_play_failed))
     },
-    Scene("videos-largest-unreadable-full-size", "Largest videos, a video that cannot be read at full size", "Read that the video cannot be read. It stays in the list so it can still be kept or trashed.", Variant.base) {
-        videoLibrary()
+    Scene("storage-videos-unreadable-full-size", "Storage, a video that cannot be read at full size", "Try another app or select the video for the trash.", Variant.base) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261003")[0].performTouchInput { longClick() }
+        openStorage(model, StorageTab.VIDEOS)
+        scrollTo(hasTestTag("VID_20261003_214437.mp4"))
+        hold("VID_20261003_214437.mp4")
         awaitTag("fullSize")
     },
-    Scene("videos-largest-snackbar-free-now", "Largest videos, the snackbar after trashing more than 1 GB", "Read how much went to the trash, free that space now or undo. The videos left the list.", Variant.base) {
-        videoLibrary()
+    Scene("storage-videos-snackbar-free-now", "Storage, the snackbar after trashing more than 1 GB", "Read how much went to the trash, free that space now or undo. The videos left the list.", Variant.base) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performClick()
-        described("VID_20260926")[0].performClick()
-        click(plural(R.plurals.videos_trash, 2, 2, Formatter.formatShortFileSize(app, 1_820_000_000L + 1_110_000_000L).replace(' ', '\u00A0')))
+        openStorage(model, StorageTab.VIDEOS)
+        selectTwoVideos()
+        click(str(R.string.storage_trash, 2))
         awaitText(str(R.string.undo))
         awaitText(freeNowLabel(model))
     },
-    Scene("videos-largest-empty", "Largest videos, nothing left to review", "Read that no video is left to review. A scan brings new ones.", Variant.base) {
-        val kept = world.video(CAMERA, "VID_20261019_201512.mp4", 640_000_000L, taken(0))
+    Scene("storage-empty", "Storage, before a scan found a video", "Read that videos appear after the next scan, go to another tab, or go back.", Variant.base) {
+        world.picture(CAMERA, cameraName(taken(0)), GalleryPictures.scene(1_500), 3_000_000L, taken(0))
         world.commit()
-        runBlocking { app.index.setReviewState(kept.path, ReviewState.KEPT) }
         val model = app()
-        awaitHome(model)
-        model.openVideos()
-        awaitText(str(R.string.videos_none_left))
+        openStorage(model, StorageTab.VIDEOS)
+        awaitText(str(R.string.videos_after_scan))
     },
-    Scene("videos-largest-favorite-appeared", "Largest videos, the list back after a selected video became a favourite", "Read why nothing went to the trash, find the new heart, then trash it again or keep it.", Variant.base) {
-        videoLibrary()
+    Scene("storage-videos-favorite-appeared", "Storage, the list back after a selected video became a favourite", "Read why nothing went to the trash, find the new heart, then trash it again or keep it.", Variant.base) {
+        storageVideos()
         val model = app()
-        openVideos(model)
-        described("VID_20261019")[0].performClick()
-        world.favorites += model.state.value.videoSelected.first() // hearted in the gallery while the list was open
-        click(plural(R.plurals.videos_trash, 1, 1, Formatter.formatShortFileSize(app, 1_820_000_000L).replace(' ', '\u00A0')))
+        openStorage(model, StorageTab.VIDEOS)
+        tap("VID_20261019_201512.mp4")
+        world.favorites += model.storagePage.state.value.selected.first() // hearted in the gallery while the list was open
+        click(str(R.string.storage_trash, 1))
         awaitText(str(R.string.favorite_appeared_videos_snackbar))
     },
     // Trash
-    Scene("audio-largest", "Largest audio, the list with nothing selected", "Look at the audio files from the largest, filter them by source with the chips, play one with the button at the start of its row, tap a row to select it, hold one to see it full size.", Variant.full) {
-        audioLibrary()
-        openAudio(app())
-    },
-    Scene("audio-largest-playing", "Largest audio, a file playing in the mini-player", "Pause or play the file from its row or from the bar above the buttons, drag the seek bar, change the speed between 1x, 1.5x and 2x, or stop it with the X. The next file plays when this one ends.", Variant.wide) {
-        audioLibrary()
-        openAudio(app())
-        described(str(R.string.audio_play_file, "Lecture 2026-10-14.m4a"))[0].performClick()
+    Scene("storage-audio-playing", "Storage, a file playing in the mini-player", "Pause or play the file from its row or from the bar above the buttons, drag the seek bar, change the speed between 1x, 1.5x and 2x, or stop it with the X. The next file plays when this one ends.", Variant.wide) {
+        storageAudio()
+        openStorage(app(), StorageTab.AUDIO)
+        compose.onNodeWithTag("play Lecture 2026-10-14.m4a", useUnmergedTree = true).performClick()
         await("the mini-player") { described(str(R.string.audio_stop)).fetchSemanticsNodes().isNotEmpty() }
         described(str(R.string.video_speed_label, "1x"))[0].performClick()
         val comma = java.text.DecimalFormatSymbols.getInstance(app.resources.configuration.locales[0]).decimalSeparator
         await("the speed") { described(str(R.string.video_speed_label, "1${comma}5x")).fetchSemanticsNodes().isNotEmpty() }
     },
-    Scene("audio-largest-cant-play", "Largest audio, a file the app cannot play", "Read that the file cannot be played, open it in another app with Open with, or stop with the X. It can still be selected, kept or trashed.", Variant.base) {
-        audioLibrary()
-        openAudio(app())
-        described(str(R.string.audio_play_file, "Old mixtape.wma"))[0].performClick()
-        awaitText(str(R.string.audio_cant_play))
+    Scene("storage-audio-cant-play", "Storage, a file the app cannot play", "Read that the file cannot be played. It can still be selected, kept or trashed, and opened in another app from its full size view.", Variant.base) {
+        storageAudio()
+        openStorage(app(), StorageTab.AUDIO)
+        awaitTag("Old mixtape.wma")
     },
-    Scene("audio-largest-full-size", "Largest audio, a file at full size", "Nothing plays until a tap: play it with the button in the bar or a tap on the page, drag the seek bar, change the speed, which stays for the next files, select it with the checkbox, open it in another app, never suggest its folder again, swipe to the next one, which stops this one, or close the view.", Variant.base) {
-        audioLibrary()
-        openAudio(app())
-        compose.onNodeWithText("Live at the Roundhouse.wav").performTouchInput { longClick() }
+    Scene("storage-audio-full-size", "Storage, a file at full size", "Nothing plays until a tap: play it with the button in the bar or a tap on the page, drag the seek bar, change the speed, which stays for the next files, select it with the checkbox, open it in another app, never suggest its folder again, swipe to the next one, which stops this one, or close the view.", Variant.base) {
+        storageAudio()
+        openStorage(app(), StorageTab.AUDIO)
+        hold("Live at the Roundhouse.wav")
         awaitTag("fullSize")
         described(str(R.string.audio_play))[0].performClick()
         await("the audio plays") { described(str(R.string.audio_pause)).fetchSemanticsNodes().isNotEmpty() }
@@ -717,11 +1253,12 @@ val scenes: List<Scene> = listOf(
         compose.onNodeWithText("Live at the Roundhouse.wav").performTouchInput { longClick() }
         awaitTag("fullSize")
     },
-    Scene("trash-empty", "Trash, empty", "Read that the trash is empty and go back.", Variant.base) {
+    Scene("trash-empty", "Trash, empty", "Read that the trash is empty, how long files stay, and how much space was freed so far.", Variant.base + Variant.italianFold) {
         world.commit(scanned = false)
+        app.spaceFreed.add(listOf(Freed(LocalDate.now(), io.github.bert0ns.anteater.trash.FreedKind.DELETED_VIDEOS, 41_000_000_000L)))
         val model = app()
         openTrash(model)
-        awaitText(str(R.string.trash_empty))
+        awaitText(str(R.string.trash_empty_title))
     },
     Scene("trash-loading", "Trash, opened while a big trash is still being read", "Wait under the progress bar for the photos to appear, or go back.", Variant.base) {
         world.commit(scanned = false)
@@ -730,26 +1267,53 @@ val scenes: List<Scene> = listOf(
         }
         val model = app(world.model(reading))
         awaitHome(model)
-        clickDescription(str(R.string.trash))
+        model.openTrash()
         await("the trash, still reading") { model.state.value.screen is Screen.Trash && model.state.value.loading }
     },
-    Scene("trash-items", "Trash with photos, videos, screenshots and stickers, nothing selected", "Select photos or videos to bring them back, select all, hold one to see it full size, read how much space the trash still takes, empty the trash, or go back. The days left count down to the automatic deletion, and a video shows its length and size.", Variant.full) {
+    Scene("trash-items", "Trash grouped by day, nothing selected", "See how much space the trash still takes, when the first files expire, restore a whole day in one tap, open a day, or empty the trash. On the open Fold the days sit in the left panel with Empty the trash at its foot.", Variant.full + Variant.italianFoldClosed + Variant.foldOpen) {
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
     },
-    Scene("trash-selected", "Trash with three photos selected", "Restore the selected photos to their folders, delete only those for good, or select more.", Variant.base) {
+    Scene("trash-day", "Trash, one day open with tabs for photos, stickers, audio and files", "Switch between types inside a day with stickers apart from photos, play trashed audio, or select single files.", Variant.full + Variant.italianFoldClosed) {
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
-        for (position in listOf(0, 2, 5)) described("IMG_")[position].performClick()
+        val days = model.state.value.trashed.map { it.trashedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.distinct().sortedDescending()
+        model.openTrashDay(days[1])
+        awaitModel(model, "the second day") { it.state.value.trashDay == days[1] }
+    },
+    Scene("trash-selected", "Trash, one day with three files selected", "Restore the selected files, delete only those for good, or clear the selection. On the open Fold, Empty the trash at the foot of the panel is disabled while files are selected.", Variant.base + Variant.italianDark + Variant.foldOpen) {
+        val model = app(trashed(this))
+        openTrash(model)
+        awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        openFirstTrashDay(model)
+        for (position in listOf(0, 1, 2)) described("IMG_")[position].performClick()
         awaitText(str(R.string.restore, 3))
+    },
+    Scene("trash-fold-folded", "Trash on the open Fold with the day panel folded", "See the days as thumbnails with days left in the narrow strip, widen the grid, and restore from the bottom bar.", Variant.foldOpen) {
+        val model = app(trashed(this))
+        openTrash(model)
+        awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        compose.onNodeWithTag("foldToggle").performClick()
+        awaitModel(model, "panel folded") { it.state.value.panelFolded }
+    },
+    Scene("trash-restored-undo", "Trash, Undo snackbar right after restoring files", "Undo the restore to move the files back into the trash with their original trash dates.", Variant.base) {
+        val model = app(trashed(this))
+        openTrash(model)
+        awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        val days = model.state.value.trashed.map { it.trashedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.distinct().sortedDescending()
+        model.openTrashDay(days[1])
+        awaitModel(model, "the second day") { it.state.value.trashDay == days[1] }
+        for (position in listOf(0, 1)) described("IMG_")[position].performClick()
+        click(str(R.string.restore, 2))
+        awaitText(str(R.string.undo))
     },
     Scene("trash-empty-confirm", "Trash, the confirmation before emptying it", "Read how much space deleting frees and that it is permanent, then delete everything or cancel.", Variant.base) {
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
-        click(str(R.string.empty_trash))
+        click(str(R.string.trash_empty_action))
         val count = model.state.value.trashed.size
         awaitText(plural(R.plurals.delete_files_title, count, count))
     },
@@ -757,6 +1321,7 @@ val scenes: List<Scene> = listOf(
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        openFirstTrashDay(model)
         described("IMG_")[0].performTouchInput { longClick() }
         awaitTag("fullSize")
     },
@@ -764,6 +1329,7 @@ val scenes: List<Scene> = listOf(
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        openFirstTrashDay(model)
         openTrashedVideos()
         described("VID_")[0].performTouchInput { longClick() }
         awaitTag("fullSize")
@@ -772,188 +1338,54 @@ val scenes: List<Scene> = listOf(
         val model = app(trashed(this, unreadable = setOf(1)))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        openFirstTrashDay(model)
         openTrashedVideos()
         awaitText(str(R.string.video_unreadable))
     },
-    Scene("trash-videos", "Trash, the Videos tab", "Read each video's length, size and days left on its frame, select videos to bring them back or to delete them for good, or hold one to see it full size.", Variant.base) {
+    Scene("trash-videos", "Trash, the Videos tab inside a day", "Read each video's length and size on its frame, select videos to bring them back or to delete them for good, or hold one to see it full size.", Variant.base) {
         val model = app(trashed(this))
         openTrash(model)
         awaitModel(model, "the items") { it.state.value.trashed.isNotEmpty() }
+        openFirstTrashDay(model)
         openTrashedVideos()
     },
-    // Compress
-    Scene("compress-empty", "Compress, nothing to compress", "Read why the list is empty, or open the sheet of what can be compressed.", Variant.base) {
-        world.commit(scanned = false)
-        val setup = CompressSetup()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        awaitText(str(R.string.compress_none))
-    },
-    Scene("compress-list", "Compress, the list with nothing selected", "Pick photos, change the level, open what can be compressed from the info icon, see the photos compressed before, or open the trash from the top bar.", Variant.full) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-    },
-    Scene("compress-selected", "Compress, three photos selected with the Continue button", "Change the level to see the saving, select more or fewer photos, or continue to the summary.", Variant.wide) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        select(setup, 0, 1, 3)
-        awaitText(plural(R.plurals.compress_continue, 3, 3))
-    },
-    Scene("compress-videos", "Compress, the Videos tab with nothing selected", "Pick the videos to compress, change the resolution and the frame rate, or go back to the photos. The videos worth compressing come largest first, and the hearted one is a favourite in the gallery.", Variant.full) {
-        val setup = videoRoll()
-        openVideoTab(app(compress = setup), setup)
-    },
-    Scene("compress-videos-selected", "Compress, three videos selected with the saving", "Change the resolution or the frame rate and see the saving of the selection and the list change, select more or fewer videos, or continue to the summary.", Variant.wide) {
-        val setup = videoRoll()
-        openVideoTab(app(compress = setup), setup)
-        for (position in 0..2) described(File(setup.videos!![position].path).name)[0].performClick()
-        awaitText(plural(R.plurals.compress_videos_continue, 3, 3))
-    },
-    Scene("compress-videos-before-scan", "Compress, the Videos tab before a video scan", "Read that the videos show up after Scan videos has run on Clean, or go back to the photos.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, videos = null)
-        openVideoTab(app(compress = setup), setup)
-        awaitText(str(R.string.compress_videos_not_scanned))
-    },
-    Scene("compress-videos-none", "Compress, the Videos tab with no video worth compressing", "Read why the list is empty, and lower the resolution or the frame rate to list more.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, videos = listOf(world.compressibleVideo("20261014_183422.mp4", 37, 12.0, 25_000, 1920, 1080, 30.0, HdrTransfer.SDR)))
-        goTo(app(compress = setup), R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        click(str(R.string.tab_videos))
-        awaitText(str(R.string.compress_videos_none))
-    },
-    Scene("compress-videos-summary", "Compress, the summary of videos with the slow motion warning", "Read what the copies lose, that HDR stays HLG and which videos are left as they are, change the settings, then compress or cancel.", Variant.full) {
-        val setup = videoRoll()
-        openVideoTab(app(compress = setup), setup)
-        selectVideos(setup, 5)
-        click(plural(R.plurals.compress_videos_continue, 5, 5))
-        awaitText(plural(R.plurals.compress_video_summary_title, 4, 4))
-    },
-    Scene("compress-videos-summary-end", "Compress, the summary of videos scrolled to what the copies lose", "Read the warning about slow motion and how long the originals stay in the trash, then compress or cancel.", Variant.base) {
-        val setup = videoRoll()
-        openVideoTab(app(compress = setup), setup)
-        selectVideos(setup, 5)
-        click(plural(R.plurals.compress_videos_continue, 5, 5))
-        awaitText(plural(R.plurals.compress_video_summary_title, 4, 4))
-        scrollToEnd(inDialog = true)
-    },
-    Scene("compress-videos-result", "Compress, the result of a batch of videos with Undo", "Read how many videos were compressed and how much space they saved, why the others were left as they are, close the result with Done, or undo the batch.", Variant.base) {
-        val result = BatchResult(5, 3, mapOf(VideoRefusal.NOT_SMALLER to 1, VideoRefusal.LOW_SPACE to 1), 1_480_000_000, emptyList(), mediaType = MediaType.VIDEO)
-        val model = app(compress = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Finished(result))))
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        awaitText(str(R.string.compress_result_done))
-    },
-    Scene("compress-formats", "Compress, the sheet about supported formats", "Read the two short lists of what is compressed and what is not. Close the sheet to go on.", Variant.base) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        clickDescription(str(R.string.compress_formats_open))
+    // Compressions
+    Scene("storage-formats", "Storage, the sheet of what can be compressed", "Read the two short lists of what is compressed and what is not. Close the sheet to go on.", Variant.base) {
+        storageVideos()
+        val model = app()
+        openStorage(model, StorageTab.VIDEOS)
+        described(str(R.string.storage_more))[0].performClick()
+        click(str(R.string.compress_formats_open))
         awaitText(str(R.string.compress_sheet_title))
     },
-    Scene("compress-summary", "Compress, the summary with the level and the before and after slider", "Change the level and see the previews made again, drag the line to compare the original and the compressed copy, pinch to zoom, read the saving, then compress or cancel.", Variant.full) {
-        val setup = cameraRoll()
-        summary(setup, app(compress = setup))
-    },
-    Scene("compress-summary-no-loss", "Compress, the summary of photos that lose nothing that matters", "Read that the date, the place and the camera details stay, in a neutral box with no warning, then compress or cancel.", Variant.base) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        select(setup, 3, 4)
-        click(plural(R.plurals.compress_continue, 2, 2))
-        awaitText(plural(R.plurals.compress_summary_title, 2, 2))
-        scrollToEnd(inDialog = true)
-    },
-    Scene("compress-summary-losses", "Compress, the summary scrolled to what the copy loses", "Read what the compressed copy loses and how long the originals stay in the trash, then compress or cancel.", Variant.base) {
-        val setup = cameraRoll()
-        summary(setup, app(compress = setup))
-        scrollToEnd(inDialog = true)
-    },
-    Scene("compress-full-size", "Compress, a photo at full size from the list", "Swipe through the photos of the page, zoom to the full resolution, select or deselect this photo, or tap to close.", Variant.base) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        described(File(setup.photos[0].path).name)[0].performTouchInput { longClick() }
-        awaitTag("fullSize")
-    },
-    Scene("compress-running", "Compress, a batch running", "Watch how many photos are done and how much space they saved so far, or pause after the photo in progress.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        awaitText(str(R.string.compress_pause))
-    },
-    Scene("compress-queue", "Compress, a queue of batches above the list", "See the batch that runs, one that starts after it and one scheduled for tonight, pause or cancel each, and choose more photos below them for another batch.", Variant.base) {
-        val setup = CompressSetup(
-            cameraRoll().photos,
-            batches = GalleryBatches(
-                BatchState.Running(done = 4, total = 12, savedBytes = 41_300_000),
-                BatchState.Queued(done = 0, total = 3, savedBytes = 0),
-                BatchState.Scheduled(LocalTime.of(23, 0), charging = true, done = 0, total = 20, savedBytes = 0),
-            ),
-        )
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        awaitText(str(R.string.compress_pause))
-    },
-    Scene("compress-paused", "Compress, a paused batch", "Read how many photos are left and how much space the batch saved so far, then resume it, schedule its resume for later, or end it to see the result.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Paused(done = 5, total = 12, savedBytes = 41_300_000)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        awaitText(str(R.string.compress_end_batch))
-    },
-    Scene("compress-paused-schedule", "Compress, the sheet that schedules the resume of a paused batch", "Pick the time the batch goes on after, today or tomorrow, choose whether it waits for the charger, and schedule it.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Paused(done = 5, total = 12, savedBytes = 41_300_000)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+    Scene("storage-compressions-schedule", "Compressions, the sheet that schedules the resume of a paused batch", "Pick the time the batch goes on after, today or tomorrow, choose whether it waits for the charger, and schedule it.", Variant.base) {
+        queue(BatchState.Paused(done = 5, total = 12, savedBytes = 41_300_000))
         click(str(R.string.scan_schedule))
         awaitText(str(R.string.compress_schedule_confirm))
     },
-    Scene("compress-scheduled", "Compress, a batch scheduled for tonight", "Read when the batch starts, that it waits for the charger and how many photos it has, then start it now or cancel it.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Scheduled(LocalTime.of(23, 0), charging = true, done = 0, total = 12, savedBytes = 0)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+    Scene("storage-compressions-resume-scheduled", "Compressions, a paused batch scheduled to resume", "Read when the batch goes on, how many photos are left and how much space it saved so far, then start it now or cancel it to see the result.", Variant.base) {
+        queue(BatchState.Scheduled(LocalTime.of(7, 30), charging = false, done = 5, total = 12, savedBytes = 41_300_000))
         awaitText(str(R.string.compress_start_now))
     },
-    Scene("compress-scheduled-resume", "Compress, a paused batch scheduled to resume", "Read when the batch goes on, how many photos are left and how much space it saved so far, then start it now or cancel it to see the result.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.Scheduled(LocalTime.of(7, 30), charging = false, done = 5, total = 12, savedBytes = 41_300_000)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
-        awaitText(str(R.string.compress_start_now))
-    },
-    Scene("compress-waiting-scan", "Compress, a batch waiting for the scan to end", "Read that the batch starts when the scan ends and which phase the scan is in, or pause it.", Variant.base) {
-        val setup = CompressSetup(cameraRoll().photos, batches = GalleryBatches(BatchState.WaitingForScan(total = 12)))
-        val model = app(compress = setup)
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+    Scene("storage-compressions-waiting-scan", "Compressions, a batch waiting for the scan to end", "Read that the batch starts when the scan ends and which phase the scan is in, or pause it.", Variant.base) {
+        queue(BatchState.WaitingForScan(total = 12))
         RunningScanWorker.progress = ScanProgress("embedded_detectors", 840, 1_900, 4 * 60_000L)
         Indexing.scanNow(app)
         awaitText(str(R.string.compress_waiting_scan))
         awaitText(str(R.string.scan_phase_classification), substring = true)
     },
-    Scene("compress-result", "Compress, the result of a batch with Undo", "Read how many photos were compressed and how much space they saved, close the result with Done, or undo the batch to bring the originals back.", Variant.wide) {
-        val roll = cameraRoll()
-        val result = BatchResult(12, 10, mapOf(Refusal.NOT_SMALLER to 2), 96_400_000, emptyList())
-        val model = app(compress = CompressSetup(roll.photos, batches = GalleryBatches(BatchState.Finished(result))))
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+    Scene("storage-compressions-videos-result", "Compressions, the result of a batch of videos", "Read how many videos were compressed and how much space they saved, why the others were left as they are, then close the result with Done.", Variant.base) {
+        val result = BatchResult(5, 3, mapOf(VideoRefusal.NOT_SMALLER to 1, VideoRefusal.LOW_SPACE to 1), 1_480_000_000, emptyList(), mediaType = MediaType.VIDEO)
+        queue(videos = true, state = BatchState.Finished(result))
         awaitText(str(R.string.compress_result_done))
     },
-    Scene("compress-result-partial", "Compress, a batch that stopped early with refusals", "Read why some photos were left as they are, how many were not reached, and how many favourites lost their mark, then undo or close.", Variant.base) {
-        val roll = cameraRoll()
+    Scene("storage-compressions-partial", "Compressions, a batch that stopped early with refusals", "Read why some photos were left as they are, how many were not reached, and how many favourites lost their mark, then close the result.", Variant.base) {
         val result = BatchResult(12, 6, mapOf(Refusal.NOT_SMALLER to 2, Refusal.LOW_MEMORY to 1, Refusal.GAIN_MAP_LOST to 1), 52_100_000, emptyList())
-        val model = app(compress = CompressSetup(roll.photos, batches = GalleryBatches(BatchState.Finished(result, favoritesLost = 2))))
-        goTo(model, R.string.nav_compress) { it.state.value.screen == Screen.Compress }
+        queue(BatchState.Finished(result, favoritesLost = 2))
         awaitText(str(R.string.compress_result_done))
-    },
-    Scene("compress-compressed-before", "Compress, the photos compressed before, expanded", "Read which level each photo was compressed at, select one to compress it again, or collapse the section.", Variant.base) {
-        val setup = cameraRoll()
-        val model = app(compress = setup)
-        openCompress(model, setup)
-        val heading = plural(R.plurals.compress_already_heading, 3, 3)
-        scrollTo(heading)
-        click(heading)
-        awaitText(str(R.string.compress_already_hint))
-        scrollToEnd()
     },
     // Map
-    Scene("map-root", "Storage map, opened from Settings, the treemap of the whole library", "Read the names on the larger folders, tap a folder to select it and read its size, open it, or go back to Settings.", Variant.full) {
+    Scene("map-root", "Storage map, opened from Folders on Storage, the treemap of the whole library", "Read the names on the larger folders, tap a folder to select it and read its size, open it, or go back to Storage.", Variant.full) {
         world.library(others = true)
         world.commit()
         val model = app()
@@ -1004,50 +1436,80 @@ val scenes: List<Scene> = listOf(
         val today = LocalDate.now()
         val days = listOf(0L to 210_000_000L, 1L to 40_000_000L, 3L to 1_300_000_000L, 5L to 380_000_000L, 12L to 900_000_000L, 40L to 2_100_000_000L, 95L to 650_000_000L)
         app.spaceFreed.add(days.mapIndexed { index, (ago, bytes) -> Freed(today.minusDays(ago), FreedKind.entries[index % FreedKind.entries.size], bytes) })
-        openSpaceFreed(app())
+        openSettingsPage(app(), Screen.SpaceFreed)
     },
     Scene("space-freed-empty", "Space freed, nothing recorded yet", "Read that no space was freed yet and what would show here, or go back to Settings.", Variant.base) {
-        openSpaceFreed(app())
+        openSettingsPage(app(), Screen.SpaceFreed)
     },
     // Settings
-    Scene("settings-top", "Settings, the top: what the user changes", "Choose how long the trash keeps images, remove an excluded folder, open the storage map or the detection thresholds, turn the haptics off, or keep videos out of the night scan.", Variant.full) {
+    Scene("settings-list", "Settings, the four groups", "Read what each setting is set to and open its page, or turn the haptics off. On the open Fold the list sits in the panel with the page of the picked row beside it.", storageVariants) {
         settings(app())
     },
-    Scene("settings-bottom", "Settings, scrolled to the end", "Read how many images and videos are indexed and the space they take, the storage the app takes, delete the analysis data, or read the version and open the website or the source.", Variant.base) {
+    Scene("settings-list-end", "Settings, scrolled to the end", "Open Anteater's data, the language page of Android, the diagnostic report or About.", Variant.base) {
         settings(app())
         scrollToEnd()
     },
-    Scene("settings-scan-status", "Settings, the scans and storage", "Read what the last scan did, how long it took, and how many images each step analysed.", Variant.base) {
-        settings(app())
-        scrollTo(str(R.string.settings_scan_status_hint))
+    Scene("settings-fold-folded", "Settings on the open Fold with the panel folded", "Pick a page from the icons of the narrow strip, or widen the panel again.", Variant.foldOpen) {
+        val model = app()
+        settings(model)
+        compose.onNodeWithTag("foldToggle").performClick()
+        awaitModel(model, "panel folded") { it.state.value.panelFolded }
     },
-    Scene("settings-retention-menu", "Settings, the choices of how long the trash keeps images", "Choose 7, 14, 30, 60 or 90 days.", Variant.base) {
-        settings(app())
-        scrollTo(str(R.string.settings_trash_retention))
-        click(str(R.string.settings_trash_retention))
+    Scene("settings-daily-scan", "Settings, the daily scan", "Turn the daily scan on or off, change its time, and choose whether the night analyses images and videos.", storageVariants) {
+        Indexing.scheduleDaily(app, LocalTime.of(3, 0), charging = true)
+        val model = app()
+        world.library()
+        world.commit()
+        openSettingsPage(model, Screen.DailyScan)
+    },
+    Scene("settings-excluded-folders", "Settings, the excluded folders", "Remove a folder from the list so that it is suggested again.", Variant.base) {
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.ExcludedFolders)
+    },
+    Scene("settings-scan-status", "Settings, the scan status", "Read what the last scan did, how long it took, and how many images each step analysed.", Variant.base + Variant.foldOpen) {
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.ScanStatus)
+        awaitText(str(R.string.settings_scan_status_last))
+    },
+    Scene("settings-retention", "Settings, how long the trash keeps files", "Choose 7, 14, 30, 60 or 90 days.", Variant.wide + Variant.foldOpen) {
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.Retention)
         awaitText(plural(R.plurals.settings_trash_days, 7, 7))
     },
     Scene("settings-retention-confirm", "Settings, the confirmation before a shorter retention deletes trashed photos", "Read how many trashed photos the new retention deletes at the next scan, then delete them or cancel.", Variant.base) {
         val model = app(trashed(this))
         settings(model)
-        scrollTo(str(R.string.settings_trash_retention))
-        click(str(R.string.settings_trash_retention))
+        model.openSettingsPage(Screen.Retention)
         click(plural(R.plurals.settings_trash_days, 7, 7))
         awaitModel(model, "the question") { it.state.value.pendingRetention != null }
     },
+    Scene("settings-app-data", "Settings, Anteater's data", "Delete the analysis data, and read how many files are indexed and the space they and the app take.", Variant.base + Variant.foldOpen) {
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.AppData)
+        awaitText(str(R.string.settings_delete_embeddings))
+    },
     Scene("settings-delete-embeddings", "Settings, the confirmation before deleting the analysis data", "Read that the analysis data comes back at the next scan, then delete it or cancel.", Variant.base) {
-        settings(app())
-        scrollTo(str(R.string.settings_delete_embeddings))
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.AppData)
         click(str(R.string.settings_delete_embeddings))
         awaitText(str(R.string.settings_delete_embeddings_confirm))
+    },
+    Scene("settings-about", "Settings, about the app", "Read the version, and open the website, the privacy policy, the source or the licenses.", Variant.base) {
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.About)
+        awaitText(str(R.string.settings_licenses))
     },
     Scene("thresholds", "Detection thresholds", "Pick a sensitivity preset, move a slider to list more or fewer images in a category, read how many that adds or removes, or reset to the defaults.", Variant.full) {
         world.library()
         world.commit()
         val model = app()
-        goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings }
-        scrollTo(str(R.string.settings_thresholds))
-        click(str(R.string.settings_thresholds))
+        openSettingsPage(model, Screen.Thresholds)
         awaitModel(model, "the thresholds") { it.state.value.screen == Screen.Thresholds && it.state.value.thresholdCounts.isNotEmpty() }
     },
     Scene("diagnostics", "Diagnostic report, opened from Settings", "Read the whole report, then share it as text with another app.", Variant.full) {
@@ -1055,24 +1517,20 @@ val scenes: List<Scene> = listOf(
         world.commit()
         Crashes.forDevice(app).add(IllegalStateException("not in the report", IOException("nor this")), "5.0.1 (50001)")
         val model = app()
-        // The rows above grow when the counts and the storage arrive, and push this one off the screen.
-        goTo(model, R.string.nav_settings) { it.state.value.screen == Screen.Settings && it.state.value.coverage != null && it.state.value.storage != null }
-        scrollTo(str(R.string.diagnostics))
-        click(str(R.string.diagnostics))
-        awaitModel(model, "the report") { it.state.value.screen == Screen.Diagnostics }
+        openSettingsPage(model, Screen.Diagnostics)
     },
     // Permissions
-    Scene("permission-all-files", "First run, the screen that asks for All files access", "Open the system settings to grant All files access. Nothing else in the app works before that.", Variant.wide) {
+    Scene("permission-all-files", "First run, the screen that asks for All files access", "Open the system settings to grant All files access, then return to Clean to start the first scan when ready.", storageVariants) {
         launchMainActivity(allFilesAccess = false)
         awaitText(str(R.string.access_title))
     },
-)
+) + partScenes
 
 /** The label of the snackbar's offer, with the size of the last page as the app writes it in the scene's language. */
 private fun Gallery.freeNowLabel(model: ReviewViewModel) = str(R.string.free_now, Formatter.formatShortFileSize(app, model.state.value.lastDecision!!.trashed.sumOf { it.size }))
 
 private fun Gallery.openTrashedVideos() {
-    click(str(R.string.tab_videos))
+    described(str(R.string.tab_videos))[0].performClick()
     await("the videos") { described("VID_").fetchSemanticsNodes().isNotEmpty() }
     settle()
 }
@@ -1084,17 +1542,28 @@ private fun bigPage(world: GalleryWorld) {
 }
 
 /**
- * Photos, videos, screenshots and stickers in the trash, trashed between one and 25 days ago, with the app on the empty
- * home. The three videos have a frame and a length from Robolectric's retriever ([GalleryWorld.showVideos]), except
- * those at the positions in [unreadable].
+ * Photos, videos, screenshots, stickers, audio and files in the trash grouped across three days (today, 6 days ago, and
+ * 22 days ago), with the app on the empty home.
  */
 private fun trashed(gallery: Gallery, unreadable: Set<Int> = emptySet()): ReviewViewModel = with(gallery) {
-    val photos = (0 until 12).map { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.scene(5_000 + it), 3_500_000L + it * 90_000L, taken(it)) }
-    val videos = (0 until 3).map { world.video(CAMERA, "VID_20261020_18${it}500.mp4", 180_000_000L + it * 230_000_000L, taken(it)) }
-    val shots = (0 until 3).map { world.picture(SCREENSHOTS, "Screenshot_2026102$it-1${it}2030.png", GalleryPictures.screenshot(5_100 + it), 1_800_000L, taken(it)) }
-    val stickers = (0 until 4).map { world.picture(STICKERS, "${500_000 + it}-$it.webp", GalleryPictures.sticker(5_200 + it), 120_000L, taken(it)) }
+    val todayPhotos = (0 until 8).map { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.scene(5_000 + it), 3_500_000L + it * 90_000L, taken(it)) }
+    val todayVideos = (0 until 3).map { world.video(CAMERA, "VID_20261020_18${it}500.mp4", 180_000_000L + it * 230_000_000L, taken(it)) }
+    val todayShots = (0 until 3).map { world.picture(SCREENSHOTS, "Screenshot_2026102$it-1${it}2030.png", GalleryPictures.screenshot(5_100 + it), 1_800_000L, taken(it)) }
+    val midPhotos = (8 until 12).map { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.scene(5_000 + it), 2_400_000L + it * 60_000L, taken(it)) }
+    val midStickers = (0 until 4).map { world.picture(STICKERS, "${500_000 + it}-$it.webp", GalleryPictures.sticker(5_200 + it), 120_000L, taken(it)) }
+    val midAudio = listOf(
+        world.audio("Recordings", "Intervista vecchia.m4a", 36_000_000L, taken(2)),
+        world.audio("WhatsApp/Media/WhatsApp Audio", "AUD-20261002-WA0001.m4a", 4_000_000L, taken(3)),
+    )
+    val midFiles = listOf(
+        world.file("Download", "Vecchi appunti.zip", 148_000_000L, taken(4)),
+        world.file("Download", "gioco.apk", 61_000_000L, taken(5)),
+    )
+    val oldPhotos = (12 until 16).map { world.picture(CAMERA, cameraName(taken(it)), GalleryPictures.scene(5_000 + it), 4_100_000L, taken(it)) }
     world.commit(scanned = false)
-    world.trashed(photos + videos + shots + stickers) { 1L + it * 2 }
+    world.trashed(todayPhotos + todayVideos + todayShots) { 0L }
+    world.trashed(midPhotos + midStickers + midAudio + midFiles) { 6L }
+    world.trashed(oldPhotos) { 22L }
     world.showVideos(unreadable) { GalleryPictures.scene(5_300 + it) }
     return world.model()
 }

@@ -10,6 +10,7 @@ import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.ui.CompressBatches
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -26,7 +27,11 @@ data class Variant(val language: String, val dark: Boolean, val device: String, 
         val english = phone("en")
         val italianDark = phone("it", dark = true)
         val italianLargeText = phone("it", fontScale = 1.5f, device = "phone-font15")
-        val italianFold = Variant("it", false, "fold", 673, 841)
+
+        /** Measured Fold7 sizes (#714): 750 x 832 dp open, 832 x 750 dp landscape, 411 x 960 dp closed. */
+        val italianFold = Variant("it", false, "fold", 750, 832)
+        val italianFoldClosed = Variant("it", false, "fold-closed", 411, 960)
+        val italianFoldLandscape = Variant("it", false, "fold-landscape", 832, 750)
 
         /** Italian and English on a phone, in the light theme: every scene. */
         val base = listOf(italian, english)
@@ -36,6 +41,31 @@ data class Variant(val language: String, val dark: Boolean, val device: String, 
 
         /** The wide set and the dark theme. */
         val full = wide + italianDark
+
+        /** The review pages: the full set, the maintainer's 1.15, the open Fold at every size and a phone on its side. */
+        val review = full + listOf(
+            Variant("it", false, "fold-closed-font115", 411, 960, 1.15f),
+            Variant("it", true, "fold-closed-font115", 411, 960, 1.15f),
+            Variant("it", false, "fold-open-font115", 750, 832, 1.15f),
+            Variant("it", true, "fold-open-font115", 750, 832, 1.15f),
+            Variant("it", false, "fold-open-font15", 750, 832, 1.5f),
+            Variant("it", false, "phone-landscape", 891, 411),
+        )
+
+        /** A shared part on its own page: both languages, both themes and the larger text. */
+        val parts = base + italianDark + italianLargeText
+
+        /** The open Fold at its measured sizes (#714), font scales 1, 1.15 and 1.5, both themes, portrait and landscape. */
+        val foldOpen = listOf(
+            Variant("it", false, "fold-open", 750, 832),
+            Variant("it", true, "fold-open", 750, 832),
+            Variant("it", false, "fold-open-font115", 750, 832, 1.15f),
+            Variant("it", false, "fold-open-font15", 750, 832, 1.5f),
+            Variant("it", true, "fold-open-font15", 750, 832, 1.5f),
+            italianFoldLandscape,
+            Variant("it", true, "fold-landscape", 832, 750),
+            Variant("en", false, "fold-open", 750, 832),
+        )
     }
 }
 
@@ -69,8 +99,16 @@ fun indexOf(entries: List<String>): String = buildString {
 }
 
 /** Stands in for the queue of batches: it holds the batches the scene wants and does nothing else. */
-class GalleryBatches(vararg initial: BatchState) : CompressBatches {
-    override val state: StateFlow<List<Batch>> = MutableStateFlow(initial.mapIndexed { index, it -> Batch(index + 1L, (it as? BatchState.Finished)?.result?.mediaType ?: MediaType.IMAGE, it) })
+class GalleryBatches(
+    vararg initial: BatchState,
+    mediaType: MediaType = MediaType.IMAGE,
+    /** What an Undo leaves in the trash. */
+    private val stayed: List<MediaRef> = emptyList(),
+    /** What an Undo waits for, as for a running scan. */
+    private val scan: CompletableDeferred<Unit>? = null,
+) : CompressBatches {
+    private val list = MutableStateFlow(initial.mapIndexed { index, it -> Batch(index + 1L, (it as? BatchState.Finished)?.result?.mediaType ?: mediaType, it) })
+    override val state: StateFlow<List<Batch>> = list
 
     override fun start(paths: List<String>, level: CompressionLevel, schedule: BatchSchedule?) = false
 
@@ -90,7 +128,11 @@ class GalleryBatches(vararg initial: BatchState) : CompressBatches {
 
     override fun dismiss(id: Long) = Unit
 
-    override suspend fun undo(result: BatchResult): List<MediaRef> = emptyList()
+    override suspend fun undo(result: BatchResult): List<MediaRef> {
+        scan?.await()
+        list.value = list.value.filterNot { (it.state as? BatchState.Finished)?.result == result }
+        return stayed
+    }
 
     override fun held() = emptySet<String>()
 }

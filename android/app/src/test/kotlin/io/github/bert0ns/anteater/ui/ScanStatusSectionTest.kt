@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performScrollToNode
 import io.github.bert0ns.anteater.pipeline.Coverage
 import io.github.bert0ns.anteater.pipeline.FailedFile
 import io.github.bert0ns.anteater.pipeline.ScanReport
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +31,7 @@ class ScanStatusSectionTest {
 
     private val coverage = listOf(Coverage("embedding", 1, analysed = 90, needed = 100), Coverage("blur", 1, analysed = 120, needed = 120))
 
-    private fun show(coverage: List<Coverage>?, lastScan: ScanReport?) = compose.setContent { SettingsScreen(coverage = coverage, lastScan = lastScan) }
+    private fun show(coverage: List<Coverage>?, lastScan: ScanReport?) = compose.setContent { ScanStatusPage(ReviewState(coverage = coverage, lastScan = lastScan)) }
 
     private fun scrollTo(text: String, substring: Boolean = false) {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(text, substring = substring))
@@ -56,17 +55,6 @@ class ScanStatusSectionTest {
 
         scrollTo("Every step has analysed all its images")
         compose.onNodeWithText("Analysis data").assertDoesNotExist()
-    }
-
-    @Test
-    fun `the analysis data can be deleted right after the steps`() {
-        show(coverage, null)
-
-        scrollTo("Delete the analysis data")
-        val row = compose.onNodeWithText("90 of 100 images analysed").fetchSemanticsNode().boundsInRoot
-        val delete = compose.onNodeWithText("Delete the analysis data").fetchSemanticsNode().boundsInRoot
-        // Right under the step, with nothing between them but the row's own height.
-        assertTrue(delete.top >= row.bottom && delete.top - row.bottom < 200)
     }
 
     @Test
@@ -159,7 +147,7 @@ class ScanStatusSectionTest {
     fun `the last scan says which scan it was`() {
         val photos = ScanReport(1_700_000_000_000, unreadable = 0, failures = emptyMap(), files = emptyList())
         var report by mutableStateOf(photos)
-        compose.setContent { SettingsScreen(coverage = coverage, lastScan = report) }
+        compose.setContent { ScanStatusPage(ReviewState(coverage = coverage, lastScan = report)) }
 
         scrollTo("Photo scan · ", substring = true)
         report = photos.copy(images = false, videos = true)
@@ -178,7 +166,7 @@ class ScanStatusSectionTest {
 
     @Test
     fun `when the last scan attempt failed it displays the failure message`() {
-        compose.setContent { SettingsScreen(coverage = coverage, lastScan = null, lastScanFailed = true) }
+        compose.setContent { ScanStatusPage(ReviewState(coverage = coverage, lastScan = null, lastScanFailed = true)) }
 
         scrollTo("The last scan attempt failed.")
     }

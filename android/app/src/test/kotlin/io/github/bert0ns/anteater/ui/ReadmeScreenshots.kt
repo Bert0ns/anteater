@@ -93,22 +93,22 @@ class ReadmeScreenshots(private val language: String) {
     fun shortClips() = render("review-short-clips", "short-clips.png")
 
     @Test
-    fun videoFullSize() = render("videos-largest-full-size", "video-full-size.png")
+    fun videoFullSize() = render("storage-videos-paused", "video-full-size.png")
 
     @Test
-    fun audio() = render("audio-largest-playing", "audio.png")
+    fun audio() = render("storage-audio-playing", "audio.png")
 
     @Test
-    fun compress() = render("compress-selected", "compress.png")
+    fun compress() = render("storage-photos-recompress", "compress.png")
 
     @Test
-    fun compressSummary() = render("compress-summary", "compress-summary.png")
+    fun compressSummary() = render("storage-compare-photos", "compress-summary.png")
 
     @Test
     fun trash() = render("trash-items", "trash.png")
 
     @Test
-    fun settings() = render("settings-top", "settings.png")
+    fun settings() = render("settings-list", "settings.png")
 
     @Test
     fun storageMap() = render("map-root", "storage-map.png")

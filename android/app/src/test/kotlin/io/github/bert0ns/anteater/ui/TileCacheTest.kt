@@ -60,7 +60,7 @@ class TileCacheTest {
             .fetcherFactory(TileCache.Fetcher.Factory { target }, Uri::class).decoderFactory(TileDecoder.factory)
             .size(size, size).scale(Scale.FILL).precision(Precision.INEXACT)
             .memoryCachePolicy(CachePolicy.DISABLED).allowHardware(false)
-        if (compress) builder.extras[TileCache.COMPRESS_TILE] = true
+        if (compress) builder.extras[TileCache.STORAGE_TILE] = true
         loader.execute(builder.build())
     }
 
@@ -147,12 +147,12 @@ class TileCacheTest {
     }
 
     @Test
-    fun `a Compress tile's size is remembered for the preparing job, across processes`() {
+    fun `a Storage tile's size is remembered for the preparing job, across processes`() {
         prefs.edit().clear().commit()
         load(photo("a.jpg"))
-        assertNull(cache.compressTileSize)
+        assertNull(cache.storageTileSize)
         load(photo("b.jpg"), size = 120, compress = true)
-        assertEquals(Size(120, 120), cache.compressTileSize)
-        assertEquals(Size(120, 120), TileCache(disk, prefs).compressTileSize)
+        assertEquals(Size(120, 120), cache.storageTileSize)
+        assertEquals(Size(120, 120), TileCache(disk, prefs).storageTileSize)
     }
 }

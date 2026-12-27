@@ -14,24 +14,29 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -40,30 +45,27 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.materialIcon
 import androidx.compose.material.icons.materialPath
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -71,9 +73,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -92,8 +96,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -106,9 +112,12 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.bert0ns.anteater.R
@@ -118,15 +127,22 @@ import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
-import io.github.bert0ns.anteater.review.CategorySummary
-import io.github.bert0ns.anteater.review.FileItem
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewItem
 import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.review.SINGLE_VIDEO_CATEGORIES
 import io.github.bert0ns.anteater.trash.TrashRetention
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import java.io.File
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private val MIN_TILE = 136.dp
+
+/** Beside the grid of a phone on its side, and the smaller tiles that give that grid five columns. */
+private val SIDE_WIDTH = 316.dp
+private val SIDE_MIN_TILE = 104.dp
 
 /** The category's name, which agrees with [mediaType] where a language needs it: Italian says "Inoltrate" of photos and "Inoltrati" of videos. */
 @Composable
@@ -148,41 +164,6 @@ fun categoryName(category: Category, mediaType: MediaType = MediaType.IMAGE): St
         Category.INSTALLED_APK -> R.string.category_installed_apk
     },
 )
-
-@Composable
-fun CategoryList(categories: List<CategorySummary>, freeableBytes: Long, onOpen: (Category) -> Unit, modifier: Modifier = Modifier) {
-    LazyColumn(modifier.fillMaxSize()) {
-        if (freeableBytes > 0) {
-            item {
-                Text(
-                    stringResource(R.string.freeable_total, Formatter.formatShortFileSize(LocalContext.current, freeableBytes)),
-                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        }
-        items(categories, key = { it.category }) { summary ->
-            val canOpen = summary.hasDetector && summary.count > 0
-            ListItem(
-                headlineContent = { Text(categoryName(summary.category)) },
-                supportingContent = {
-                    Text(
-                        if (!summary.hasDetector) {
-                            stringResource(R.string.category_coming_soon)
-                        } else {
-                            // The header says once what the numbers are: images to review and the space they can free.
-                            val count = pluralStringResource(R.plurals.category_images, summary.count, summary.count)
-                            if (summary.count == 0) count else stringResource(R.string.scan_joined, count, Formatter.formatShortFileSize(LocalContext.current, summary.bytes))
-                        },
-                    )
-                },
-                // Greyed out like a disabled button: there is nothing to open.
-                modifier = Modifier.clickable(enabled = canOpen) { onOpen(summary.category) }.alpha(if (canOpen) 1f else 0.5f),
-            )
-            HorizontalDivider()
-        }
-    }
-}
 
 /** The control of the category screen's top bar: one menu with the review order to choose. */
 @Composable
@@ -224,7 +205,7 @@ private val SortIcon = ImageVector.Builder("Sort", 24.dp, 24.dp, 24f, 24f).apply
     }
 }.build()
 
-private val ReviewOrder.title
+internal val ReviewOrder.title
     get() = when (this) {
         ReviewOrder.OFF -> R.string.review_order_off
         ReviewOrder.DAY -> R.string.review_order_day
@@ -234,32 +215,53 @@ private val ReviewOrder.title
     }
 
 /**
- * A thumbnail that is marked for the trash or kept. Tap toggles, a long press shows it full size.
- * A screen reader hears why the image is here and how it is marked, and gets both as actions too.
- * A video tile that moves, by [motion], plays its clip over its frame or shows its slideshow.
+ * A thumbnail that is marked for the trash or kept. Tap toggles; the expand mark and a long press show it full size.
+ * A screen reader hears why the image is here, or which copy of its group it is, and how it is marked, and gets both
+ * gestures as actions too. A video tile that moves, by [motion], plays its clip over its frame or shows its slideshow.
  */
 @Composable
-private fun Tile(item: ReviewItem, marked: Boolean, motion: TileMotion, onTap: () -> Unit, onHold: () -> Unit) {
+private fun Tile(
+    item: ReviewItem,
+    marked: Boolean,
+    grouped: Boolean,
+    /** Its number among the copies of its group that are not the best one, and how many they are, from 1. */
+    copy: Pair<Int, Int>,
+    motion: TileMotion,
+    onTap: () -> Unit,
+    onHold: () -> Unit,
+) {
+    val video = item.image.mediaType == MediaType.VIDEO
     val state = stringResource(
         when {
-            marked -> R.string.selected_for_trash
-            item.isBest -> R.string.kept_best_copy
-            else -> R.string.kept
+            marked -> if (video) R.string.selected_for_trash_other else R.string.selected_for_trash
+            else -> if (video) R.string.kept_other else R.string.kept
         },
     )
-    val why = item.reasons.firstNotNullOfOrNull(::reasonOf)?.text() ?: File(item.image.path).name
-    val video = item.image.mediaType == MediaType.VIDEO
-    // A video's tile shows its length and size, so takes of one moment compare at a glance, and the description says them too.
-    val details = lengthAndSize(item.image.size, item.durationMs?.let(::formatLength))
-    val described = stringResource(R.string.tile_description, if (video) stringResource(R.string.tile_description, File(item.image.path).name, details) else why, state)
+    val size = Formatter.formatShortFileSize(LocalContext.current, item.image.size)
+    val length = item.durationMs?.let(::formatLength)
+    val locale = LocalConfiguration.current.locales[0]
+    // A copy compares by its resolution. The index has it for every photo a scan has read since it was kept.
+    val megapixels = item.pixels?.takeIf { grouped && !video }?.let { megapixelsText(it, locale) }
+    val spokenMegapixels = megapixels?.let { pluralStringResource(R.plurals.spoken_megapixels, if (it == "1") 1 else 2, it) }
+    val what = when {
+        !grouped && video -> stringResource(R.string.tile_description, File(item.image.path).name, lengthAndSize(item.image.size, length))
+        !grouped -> stringResource(R.string.tile_description, item.reasons.firstNotNullOfOrNull(::reasonOf)?.text() ?: File(item.image.path).name, size)
+        else -> listOfNotNull(
+            if (item.isBest) stringResource(R.string.tile_best_copy) else stringResource(R.string.tile_copy, copy.first, copy.second),
+            spokenMegapixels,
+            length.takeIf { video },
+            size,
+        ).joinToString(", ")
+    }
+    val described = stringResource(R.string.tile_description, what, state)
     // The tile's own description hides the heart's from a screen reader, so it says it too.
     val favorite = stringResource(if (video) R.string.favorite_video else R.string.favorite)
     val description = if (item.isFavorite) stringResource(R.string.tile_description, described, favorite) else described
     val toggle = stringResource(if (marked) R.string.action_keep else R.string.action_trash)
     val open = stringResource(R.string.action_open_full_size)
     Box(
-        Modifier.aspectRatio(1f).padding(2.dp)
-            .border(if (marked) 3.dp else 0.dp, if (marked) markColor else Color.Transparent)
+        // Copies of a video are wider than tall, as most videos are, so two of them fit a phone's width.
+        Modifier.aspectRatio(if (grouped && video) 4f / 3 else 1f).clip(TileShape)
             .combinedClickable(onClick = onTap, onClickLabel = toggle, onLongClick = onHold, onLongClickLabel = open)
             .semantics {
                 contentDescription = description
@@ -275,35 +277,54 @@ private fun Tile(item: ReviewItem, marked: Boolean, motion: TileMotion, onTap: (
                 )
             },
     ) {
-        if (video) {
-            val file = File(item.image.path)
-            VideoFrame(file, "Review.tile", Modifier.fillMaxSize(), unreadable = item.unreadable)
-            motion.Over(item.image, item.durationMs, Modifier.fillMaxSize())
-            Text(details, Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp).clearAndSetSemantics {}, color = Color.White, style = MaterialTheme.typography.labelSmall)
-        } else {
-            TracedAsyncImage(File(item.image.path), "Review.tile", null, Modifier.fillMaxSize(), tile = true)
-        }
-        // A kept tile is a plain photo, so a check means "selected" everywhere in the app. A favourite's heart takes
-        // the top right corner when the image is marked, so the trash badge moves left of it.
-        if (marked) {
-            Row(Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Default.Delete, contentDescription = null, tint = Color.White, modifier = Modifier.background(markColor, MaterialTheme.shapes.small))
-                if (item.isFavorite) FavoriteHeart(description = favorite)
+        Box(Modifier.fillMaxSize()) {
+            if (video) {
+                VideoFrame(File(item.image.path), "Review.tile", Modifier.fillMaxSize(), unreadable = item.unreadable)
+                motion.Over(item.image, item.durationMs, Modifier.fillMaxSize())
+            } else {
+                TracedAsyncImage(File(item.image.path), "Review.tile", null, Modifier.fillMaxSize(), tile = true)
             }
-        } else if (item.isFavorite) {
-            FavoriteHeart(Modifier.align(Alignment.BottomEnd).padding(4.dp), favorite)
         }
-        if (item.isBest) {
-            Text(
-                stringResource(R.string.best_copy),
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
-                // The description already says it is the best copy.
-                // A video's size takes the bottom left corner.
-                modifier = Modifier.align(if (video) Alignment.TopStart else Alignment.BottomStart).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp).clearAndSetSemantics {},
-            )
+        // A thin edge, so a white screenshot does not run into the page.
+        val edge = Modifier.matchParentSize()
+        when {
+            marked -> Box(edge.ring(markColor))
+            grouped && item.isBest -> Box(edge.ring(LocalPalette.current.keep))
+            else -> Box(edge.border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f), TileShape))
         }
+        // The bin and the check take the same corner. The best copy has its label and ring instead of a check.
+        val corner = Modifier.align(Alignment.TopEnd).padding(MarkInset)
+        val checked = !marked && !(grouped && item.isBest)
+        if (marked) {
+            TrashMark(corner)
+        } else if (checked) {
+            KeptMark(corner)
+        }
+        if (item.isBest || item.isFavorite || (video && length != null)) {
+            // Stops short of the bin or the check, when the tile has one.
+            FlowRow(
+                Modifier.align(Alignment.TopStart).padding(start = MarkInset, top = MarkInset, end = if (marked || checked) 36.dp else MarkInset),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (item.isBest) BestLabel(check = !marked)
+                if (video && length != null) LengthLabel(length)
+                if (item.isFavorite) FavoriteHeart(Modifier.clearAndSetSemantics { testTag = "heart" })
+            }
+        }
+        // The description says what the labels say.
+        val label = if (video) size else size.takeIf { grouped }?.let { listOfNotNull(megapixels?.let { "$it MP" }, it).joinToString("\n") }
+        if (label != null) {
+            PhotoLabel(label, Modifier.align(Alignment.BottomStart).padding(MarkInset).padding(end = 34.dp).clearAndSetSemantics {})
+        }
+        ExpandMark(onHold, Modifier.align(Alignment.BottomEnd))
     }
+}
+
+/** A resolution in megapixels, "12", or "0.3" under one. */
+internal fun megapixelsText(pixels: Long, locale: Locale): String {
+    val megapixels = pixels / 1_000_000.0
+    return if (megapixels >= 1) megapixels.roundToInt().toString() else String.format(locale, "%.1f", megapixels)
 }
 
 /**
@@ -320,27 +341,11 @@ internal fun movingTiles(category: Category, page: List<ReviewGroup>): List<Move
     else -> emptyList()
 }.map { Mover(it.image, it.pixels, it.durationMs, if (category == Category.SHORT_CLIPS || category == Category.TAKES) null else LONG_LOOP_MS) }
 
-/** The badge of a tile selected for an action, in Compress and in the trash. A check means "selected" everywhere. */
-@Composable
-internal fun SelectedCheck(modifier: Modifier = Modifier) {
-    Icon(Icons.Filled.Check, null, modifier.background(MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small), tint = MaterialTheme.colorScheme.onPrimary)
-}
-
-/** Tells the image is a favourite in the gallery. The dark disc keeps the heart legible on a light photo, and the pink on a dark one. */
-@Composable
-internal fun FavoriteHeart(modifier: Modifier = Modifier, description: String = stringResource(R.string.favorite)) {
-    Icon(
-        Icons.Filled.Favorite,
-        contentDescription = description,
-        tint = Color(0xFFFF6B81),
-        modifier = modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(3.dp).size(18.dp),
-    )
-}
-
 @Composable
 fun CategoryScreen(
     page: List<ReviewGroup>,
-    remaining: Int,
+    /** Candidates of the category, for the header. */
+    total: Int,
     marked: Set<String>,
     grouped: Boolean,
     onToggle: (MediaRef) -> Unit,
@@ -349,7 +354,7 @@ fun CategoryScreen(
     /** Gets the ids of the groups on screen, so a skip is of what the user saw. */
     onSkip: (Set<String>) -> Unit,
     modifier: Modifier = Modifier,
-    /** Shown right above the button, which a snackbar at the bottom of the screen would cover. */
+    /** Shown over the bottom of the grid, so it never covers the buttons. */
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     onExcludeFolder: (MediaRef) -> Unit = {},
     /** Makes the image a gallery favourite, or takes the mark off, from the full size view. */
@@ -360,33 +365,64 @@ fun CategoryScreen(
     loading: Boolean = false,
     /** What the page holds: the texts say "images" or "videos". */
     mediaType: MediaType = MediaType.IMAGE,
-    /** The category on screen, which says which video tiles move (#457). */
+    /** The category on screen, which gives the title and the hint and says which video tiles move (#457). */
     category: Category? = null,
     /** False while the phone is hot or in battery saver: the tiles that would play show the slideshow instead. */
     canPlay: Boolean = true,
-    /** Goes up when a page was applied, so the next one is told apart from the same page read again. */
+    /** Goes up when a page was applied or undone, so the next one is told apart from the same page read again. */
     pageTurn: Int = 0,
+    pageNumber: Int = 1,
+    pageCount: Int = 1,
+    onBack: () -> Unit = {},
+    onReviewOrder: (ReviewOrder) -> Unit = {},
+    /** Takes the marks off the photos of a group. */
+    onKeepAll: (Set<String>) -> Unit = {},
+    /** The end of the category, shown in place of the grid once nothing is left (CategoryEndPage.kt). */
+    end: CategoryEnd? = null,
+    onUndoCategory: () -> Unit = {},
+    onNext: (Category) -> Unit = {},
+    onLeave: (CleanTab) -> Unit = {},
+    onReviewAgain: () -> Unit = {},
+    showBack: Boolean = !isOpenFold(),
+    initialScrollIndex: Int = 0,
+    onScrollChanged: (Int) -> Unit = {},
+    onTouch: () -> Unit = {},
+    /** The path of the image at full size. Held by the caller so it outlives the page, which a notification's can cover. */
+    fullSizeState: MutableState<String?> = remember { mutableStateOf(null) },
 ) {
     val videos = mediaType == MediaType.VIDEO
-    // Files have no picture: rows and a full size view as in "Largest files".
+    // Files have no picture: rows and a full size view as on Storage.
     val files = mediaType !in PHOTOS_AND_VIDEOS
     // Audio rows play in the list's one player, with the mini-player above the buttons (#624).
     val playback = if (mediaType == MediaType.AUDIO) rememberAudioPlayback(advance = true) else null
     val locale = LocalConfiguration.current.locales[0]
     val haptics = LocalHapticFeedback.current
     var askFavorites by remember { mutableStateOf(false) }
-    var fullSize by remember { mutableStateOf<MediaRef?>(null) }
+    var info by remember { mutableStateOf(false) }
     // The video tiles' loops, whose players the full size view waits for.
     val loops = remember { LoopPlayers() }
     val images = page.flatMap { it.images }
+    var fullSizePath by fullSizeState
+    val fullSize = images.firstOrNull { it.image.path == fullSizePath }?.image
     if (playback != null) {
         val paths = images.map { it.image.path }
         LaunchedEffect(paths) { playback.setQueue(paths) }
     }
     val toTrash = images.filter { it.image.path in marked }
     val favorites = toTrash.count { it.isFavorite }
-    // Candidates only, as the header counts: a group's best copy is there for comparison, and nobody chose to keep it.
-    val toKeepCount = if (grouped) images.count { it.isCandidate && it.image.path !in marked } else images.size - toTrash.size
+    // A second tap meant for the page that just went must not act on the one that took its place.
+    var settledTurn by remember { mutableIntStateOf(pageTurn) }
+    val settled = pageTurn == settledTurn
+    LaunchedEffect(pageTurn) {
+        if (pageTurn == settledTurn) return@LaunchedEffect
+        delay(PAGE_SETTLE_MILLIS)
+        settledTurn = pageTurn
+    }
+    // One for the headers of the grid and of the end page, so the title takes focus when one gives way to the other.
+    val focusedTurn = remember { mutableIntStateOf(pageTurn) }
+    // The height of the buttons under the grid, which the end page leaves empty.
+    val density = LocalDensity.current
+    var actionsHeight by remember { mutableStateOf(0.dp) }
     // The button with its counts, the 30 day trash and the Undo snackbar are the confirmation (D6). Only a favourite asks first.
     val apply = {
         haptics.performHapticFeedback((if (toTrash.isEmpty()) Haptic.KEEP else Haptic.TRASH).type)
@@ -395,121 +431,283 @@ fun CategoryScreen(
         playback?.stop()
         onApply(trashPaths, images.map { it.image.path }.toSet() - trashPaths)
     }
-    Column(modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            if (images.isNotEmpty()) {
-                // Candidates only: a group shows its best copy too, for comparison.
-                val shown = images.count { it.isCandidate }
-                val more = remaining > shown
-                val position = when {
-                    files -> if (more) R.plurals.page_more_files else R.plurals.page_last_files
-                    videos -> if (more) R.plurals.page_more_videos else R.plurals.page_last_videos
-                    else -> if (more) R.plurals.page_more else R.plurals.page_last
-                }
-                Text(pluralStringResource(position, remaining, shown, remaining), style = MaterialTheme.typography.titleSmall)
-            }
-            if (images.isEmpty()) {
-                val done = when {
-                    files -> R.string.review_done_files
-                    videos -> R.string.review_done_videos
-                    else -> R.string.review_done
-                }
-                Text(stringResource(done), style = MaterialTheme.typography.bodySmall)
-            } else if (images.none { it.suggestTrash && !it.isFavorite }) {
-                // Takes, or a group whose best copy is in the trash or a sticker: a tap marks, so "tap to keep" would be wrong.
-                val hint = when {
-                    files -> R.string.review_hint_unmarked_files
-                    videos -> R.string.review_hint_unmarked_videos
-                    else -> R.string.review_hint_unmarked
-                }
-                Text(stringResource(hint), style = MaterialTheme.typography.bodySmall)
-            } else if (files) {
-                Text(stringResource(R.string.review_hint_files), style = MaterialTheme.typography.bodySmall)
-            } else {
-                Text(stringResource(if (videos) R.string.review_hint_videos else R.string.review_hint) + " " + stringResource(R.string.review_hint_gestures), style = MaterialTheme.typography.bodySmall)
-            }
+    // Candidates only: a group shows its best copy too, for comparison.
+    val candidates = images.filter { it.isCandidate }
+    val subtitle = if (images.isEmpty()) {
+        null
+    } else {
+        val noun = when {
+            // The shots of a burst and the takes of a moment are not copies of one another.
+            grouped && category != Category.BURST && category != Category.TAKES -> R.plurals.review_copies
+            mediaType == MediaType.AUDIO -> R.plurals.review_audio
+            files -> R.plurals.review_files
+            videos -> R.plurals.review_videos
+            else -> R.plurals.review_photos
         }
-        // A new grouping reorders the page: start at its top instead of in the middle of it.
-        val grid = rememberLazyGridState()
-        LaunchedEffect(reviewOrder, pageTurn) { grid.scrollToItem(0) }
-        // So does the next page, or its first groups, already marked, would sit above the screen (#704): the one after an apply,
-        // which can still hold a group of the last, and any page with other groups. One that only lost some keeps its place.
-        val groups = page.map { it.id }.toSet()
-        var shownGroups by remember { mutableStateOf(groups) }
-        LaunchedEffect(groups) {
-            if (groups.none { it in shownGroups }) grid.scrollToItem(0)
-            shownGroups = groups
+        val size = Formatter.formatShortFileSize(LocalContext.current, candidates.sumOf { it.image.size })
+        when {
+            pageCount > 1 -> stringResource(R.string.scan_joined, stringResource(R.string.review_page, pageNumber, pageCount), pluralStringResource(noun, total, total))
+            grouped -> stringResource(
+                R.string.scan_joined,
+                stringResource(R.string.review_in_groups, pluralStringResource(noun, candidates.size, candidates.size), pluralStringResource(R.plurals.review_groups, page.size, page.size)),
+                size,
+            )
+            else -> stringResource(R.string.scan_joined, pluralStringResource(noun, candidates.size, candidates.size), size)
         }
-        val movers = remember(page, category, videos) { if (videos && category != null) movingTiles(category, page) else emptyList() }
-        val motion = rememberTileMotion(grid, movers, fullSize != null, canPlay, loops)
-        val columns = when {
-            files -> GridCells.Fixed(1)
-            videos && category in SINGLE_VIDEO_CATEGORIES -> videoColumns()
-            else -> GridCells.Adaptive(110.dp)
+    }
+    // Takes, or a group whose best copy is in the trash or a sticker, have nothing marked: a tap marks.
+    val hint = reviewHint(category, mediaType, nothingMarked = images.none { it.suggestTrash && !it.isFavorite })
+    // A new grouping or page turn reorders/replaces the page: start at its top, while returning to a saved category keeps its scroll index.
+    // The turn is in the key too: a destination that saved the grid before an Undo from another page must not restore it.
+    val grid = key(category, mediaType, pageTurn) { rememberLazyGridState(initialFirstVisibleItemIndex = initialScrollIndex) }
+    var lastOrder by remember(category, mediaType) { mutableStateOf(reviewOrder) }
+    var lastTurn by remember(category, mediaType) { mutableIntStateOf(pageTurn) }
+    LaunchedEffect(reviewOrder, pageTurn) {
+        if (reviewOrder != lastOrder || pageTurn != lastTurn) {
+            grid.scrollToItem(0)
+            lastOrder = reviewOrder
+            lastTurn = pageTurn
         }
-        LazyVerticalGrid(columns, Modifier.weight(1f), grid) {
-            for ((position, group) in page.withIndex()) {
-                if (group.date != null && group.date != page.getOrNull(position - 1)?.date) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "date-${group.id}") {
-                        Text(
-                            reviewOrder.label(group.date, locale),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            // At the text margin of the header above, not at the edge of the tiles.
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-                if (grouped) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "header-${group.id}") {
-                        Column {
-                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                            if (group.hasExcludedCopy) {
-                                Text(stringResource(R.string.excluded_copy), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
-                            }
-                            if (group.hasTrashedBestCopy) {
-                                Text(stringResource(R.string.trashed_best_copy), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
-                            }
-                            if (group.hasHiddenBestCopy) {
-                                Text(stringResource(R.string.hidden_best_copy), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
-                            }
-                        }
-                    }
-                }
-                items(group.images, key = { it.image.path }) { item ->
-                    val onTap = {
-                        haptics.performHapticFeedback(Haptic.TICK.type)
-                        onToggle(item.image)
-                    }
-                    if (playback != null) {
-                        val reason = item.reasons.firstNotNullOfOrNull(::reasonOf)?.text()
-                        AudioRow(item.image, item.durationMs, item.image.path in marked, playback, reason, onToggle = onTap) {
-                            playback.stop()
-                            fullSize = item.image
-                        }
-                    } else if (files) {
-                        val reason = item.reasons.firstNotNullOfOrNull(::reasonOf)?.text()
-                        FileRow(FileItem(item.image, fileKind(item.image.path)), item.image.path in marked, reason, onTap, onHold = { fullSize = item.image })
-                    } else {
-                        Tile(item, item.image.path in marked, motion, onTap, onHold = { fullSize = item.image })
-                    }
-                }
-            }
+    }
+    LaunchedEffect(grid) {
+        snapshotFlow { grid.firstVisibleItemIndex }.drop(1).collect { index ->
+            onScrollChanged(index)
+            if (index > 0) onTouch()
         }
-        AppSnackbarHost(snackbar)
-        if (playback != null) AudioMiniPlayer(playback)
+    }
+    // So does the next page, or its first groups, already marked, would sit above the screen (#704): the one after an apply,
+    // which can still hold a group of the last, and any page with other groups. One that only lost some keeps its place.
+    val groups = page.map { it.id }.toSet()
+    var shownGroups by remember(category, mediaType) { mutableStateOf(groups) }
+    LaunchedEffect(groups) {
+        if (groups.none { it in shownGroups }) grid.scrollToItem(0)
+        shownGroups = groups
+    }
+    val movers = remember(page, category, videos) { if (videos && category != null) movingTiles(category, page) else emptyList() }
+    val motion = rememberTileMotion(grid, movers, fullSize != null, canPlay, loops)
+
+    val gridColumns = LocalGridColumns.current
+    val gridOpenFold = isOpenFold()
+    val selectedColumns = gridColumns.columns(gridOpenFold)
+
+    @Composable
+    fun effectiveGridColumns(width: Dp, minTile: Dp): Int {
+        val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
+        val fit = adaptiveColumns(width, minTile)
+        val sixths = selectedColumns == null && grouped && !files
+        val halves = fit <= 3 && (videos || largeText)
+        return when {
+            files -> 1
+            selectedColumns != null -> selectedColumns
+            videos && category in SINGLE_VIDEO_CATEGORIES -> videoColumnCount()
+            sixths -> if (halves || (page.isNotEmpty() && page.all { it.images.size == 2 })) 2 else 3
+            else -> fit
+        }
+    }
+
+    val header: @Composable (displayColumns: Int) -> Unit = { displayColumns ->
+        ReviewHeader(
+            title = category?.let { categoryName(it, mediaType) },
+            subtitle = subtitle,
+            pageNumber = pageNumber,
+            pageCount = if (images.isEmpty()) 1 else pageCount,
+            pageTurn = pageTurn,
+            onBack = onBack,
+            onInfo = if (images.isEmpty()) null else ({ info = true }),
+            sortMenu = {
+                // A file category is already largest first, and a file has no capture date to group by.
+                if (!files && category != null) ReviewOrderMenu(reviewOrder, ReviewOrder.optionsFor(category), onSelect = onReviewOrder)
+            },
+            columnsButton = {
+                if (!files) GridColumnsButton(displayColumns) { gridColumns.cycle(gridOpenFold, fallback = displayColumns) }
+            },
+            focusedTurn = focusedTurn,
+            showBack = showBack,
+            focusKey = Triple(category, mediaType, pageTurn),
+        )
+    }
+    val hintText: @Composable (Modifier) -> Unit = { textModifier ->
+        Text(hint, textModifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    // The line of text at the edges of the rows, which have no margin of their own.
+    val textMargin = if (files) Modifier.padding(horizontal = Spacing.margin) else Modifier
+    val actions: @Composable () -> Unit = {
         if (images.isNotEmpty()) {
-            Buttons(Modifier.fillMaxWidth().padding(16.dp)) {
-                Button(onClick = { if (favorites > 0) askFavorites = true else apply() }, enabled = !loading) {
-                    Text(stringResource(R.string.apply, toTrash.size, toKeepCount))
-                }
-                OutlinedButton(onClick = {
+            val skip = {
+                if (settled) {
                     haptics.performHapticFeedback(Haptic.TICK.type)
                     playback?.stop()
-                    onSkip(page.map { it.id }.toSet())
-                }) { Text(stringResource(R.string.skip)) }
+                    onSkip(groups)
+                }
+            }
+            ActionBar(
+                listOf(
+                    PageAction(stringResource(R.string.apply, toTrash.size, images.size - toTrash.size), bin = true, enabled = !loading) {
+                        if (settled) {
+                            if (favorites > 0) askFavorites = true else apply()
+                        }
+                    },
+                    PageAction(stringResource(R.string.skip), ActionStyle.OTHER, enabled = !loading, onClick = skip),
+                ),
+                Modifier.onSizeChanged { actionsHeight = with(density) { it.height.toDp() } },
+            )
+        }
+    }
+    // The grid, with the snackbar over its end and the player under it. [width] is what the grid gets.
+    val content: @Composable ColumnScope.(width: Dp, minTile: Dp, hintInGrid: Boolean) -> Unit = { width, minTile, hintInGrid ->
+        val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
+        val fit = adaptiveColumns(width, minTile)
+        // Groups have six cells on any width when using the default adaptive layout: two copies take half each, more take a third.
+        val sixths = selectedColumns == null && grouped && !files
+        // A phone's three tiles to a row are too small for a video or for large text, so their groups are halved too.
+        val halves = fit <= 3 && (videos || largeText)
+        val columns = when {
+            files -> GridCells.Fixed(1)
+            selectedColumns != null -> GridCells.Fixed(selectedColumns)
+            videos && category in SINGLE_VIDEO_CATEGORIES -> videoColumns()
+            sixths -> GridCells.Fixed(6)
+            else -> GridCells.Fixed(fit)
+        }
+        val gap = if (files) 0.dp else Spacing.tile
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyVerticalGrid(
+                columns,
+                Modifier.fillMaxSize(),
+                grid,
+                contentPadding = PaddingValues(horizontal = if (files) 0.dp else Spacing.margin),
+                verticalArrangement = Arrangement.spacedBy(gap),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                if (images.isEmpty()) {
+                    val done = when {
+                        files -> R.string.review_done_files
+                        videos -> R.string.review_done_videos
+                        else -> R.string.review_done
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "done") {
+                        Text(stringResource(done), textMargin, style = MaterialTheme.typography.bodyMedium)
+                    }
+                } else if (hintInGrid && pageNumber == 1) {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "hint") { hintText(textMargin) }
+                }
+                for ((position, group) in page.withIndex()) {
+                    if (group.date != null && group.date != page.getOrNull(position - 1)?.date) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "date-${group.id}") {
+                            Text(
+                                reviewOrder.label(group.date, locale),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = textMargin.padding(vertical = 8.dp),
+                            )
+                        }
+                    }
+                    if (grouped) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "header-${group.id}") {
+                            Column(textMargin.padding(top = 8.dp)) {
+                                val note: @Composable (Int) -> Unit = { Text(stringResource(it), style = MaterialTheme.typography.labelSmall) }
+                                if (group.hasExcludedCopy) note(R.string.excluded_copy)
+                                if (group.hasTrashedBestCopy) note(R.string.trashed_best_copy)
+                                if (group.hasHiddenBestCopy) note(R.string.hidden_best_copy)
+                                val paths = group.images.map { it.image.path }.toSet()
+                                GroupHeader(group, category, mediaType, markedCount = paths.count { it in marked }) {
+                                    if (settled) {
+                                        haptics.performHapticFeedback(Haptic.TICK.type)
+                                        onKeepAll(paths)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val copies = group.images.filterNot { it.isBest }
+                    val span = when {
+                        !sixths -> 1
+                        group.images.size == 2 || halves -> 3
+                        else -> 2
+                    }
+                    items(group.images, key = { it.image.path }, span = { GridItemSpan(span) }) { item ->
+                        val onTap = {
+                            if (settled) {
+                                haptics.performHapticFeedback(Haptic.TICK.type)
+                                onToggle(item.image)
+                            }
+                        }
+                        val onOpen = {
+                            if (settled) {
+                                playback?.stop()
+                                fullSizePath = item.image.path
+                            }
+                        }
+                        if (files) {
+                            CategoryRow(item, item.image.path in marked, playback, onTap, onOpen)
+                        } else {
+                            val copy = copies.indexOf(item) + 1 to copies.size
+                            Tile(item, item.image.path in marked, grouped, copy, motion, onTap, onOpen)
+                        }
+                    }
+                }
+            }
+            AppSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
+        if (playback != null) {
+            AudioMiniPlayer(playback, Modifier.padding(horizontal = Spacing.margin, vertical = Spacing.card).clip(MaterialTheme.shapes.medium), color = LocalPalette.current.card)
+        }
+    }
+
+    val detailWidth = LocalDetailTargetWidth.current
+    // The open Fold's buttons are in its bar, not under the page.
+    val footerHeight = if (isOpenFold()) 48.dp else max(72.dp, actionsHeight)
+    if (end != null && category != null) {
+        CategoryEndPage(
+            end,
+            category,
+            mediaType,
+            toReview = images.isNotEmpty(),
+            settled,
+            loading,
+            pageTurn,
+            focusedTurn,
+            footerHeight,
+            snackbar,
+            onBack,
+            onUndoCategory,
+            onNext,
+            onLeave,
+            onReviewAgain,
+            modifier,
+        )
+    } else {
+        BoxWithConstraints(modifier.fillMaxSize()) {
+            // A phone on its side is too low for a header over the grid: what is around the grid goes beside it.
+            if (maxWidth >= 600.dp && maxHeight < 480.dp) {
+                val gridWidth = maxWidth - SIDE_WIDTH
+                val displayColumns = effectiveGridColumns(gridWidth, SIDE_MIN_TILE).coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
+                Row {
+                    Column(Modifier.width(SIDE_WIDTH).fillMaxHeight()) {
+                        header(displayColumns)
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.margin)) {
+                            if (images.isNotEmpty() && pageNumber == 1) hintText(Modifier)
+                        }
+                        actions()
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight()) { content(gridWidth, SIDE_MIN_TILE, false) }
+                }
+            } else {
+                val gridWidth = if (detailWidth != Dp.Unspecified) detailWidth else maxWidth
+                val displayColumns = effectiveGridColumns(gridWidth, MIN_TILE).coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
+                Column {
+                    header(displayColumns)
+                    content(gridWidth, MIN_TILE, true)
+                    actions()
+                }
             }
         }
+    }
+    if (info && images.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { info = false },
+            text = { Text(hint) },
+            confirmButton = { TextButton({ info = false }) { Text(stringResource(R.string.close)) } },
+        )
     }
     // A favourite was marked on purpose, by a tap, but trashing one is never a surprise.
     if (askFavorites && favorites > 0) {
@@ -535,23 +733,23 @@ fun CategoryScreen(
     }
     // A skip, an apply or an exclusion can take the image off the page while it is open.
     LaunchedEffect(images, fullSize) {
-        if (fullSize != null && images.none { it.image == fullSize }) fullSize = null
+        if (fullSize == null) fullSizePath = null
     }
     fullSize?.let { start ->
         val exclude: (MediaRef) -> Unit = {
-            fullSize = null
+            fullSizePath = null
             haptics.performHapticFeedback(Haptic.KEEP.type)
             onExcludeFolder(it)
         }
         if (files) {
-            FileCategoryFullSize(images, start, marked, onToggle, exclude, audio = playback != null) { fullSize = null }
+            FileCategoryFullSize(images, start, marked, onToggle, exclude, audio = playback != null) { fullSizePath = null }
         } else {
-            FullSize(images, start, marked, onToggle, loops, exclude, onFavorite) { fullSize = null }
+            ReviewViewer(page, start, marked, onToggle, loops, exclude, onFavorite, { fullSizePath = it })
         }
     }
 }
 
-/** The files of a file category at full size, as "Largest files" opens them, with the reasons each was flagged. [audio] plays them in [AudioFullSize]. */
+/** The files of a file category at full size, as Storage opens them, with the reasons each was flagged. [audio] plays them in [AudioFullSize]. */
 @Composable
 private fun FileCategoryFullSize(
     items: List<ReviewItem>,
@@ -586,78 +784,7 @@ private fun FileCategoryFullSize(
 }
 
 /**
- * The images of the list at full size, to tell real blur from a small thumbnail. Swipe to page,
- * pinch to zoom, and drag to pan once zoomed. A checkbox says whether the grid marks the image
- * for the trash and toggles that mark, which writes nothing on its own, a heart makes the image a gallery
- * favourite or takes that off, and the view offers to never suggest the image's folder again.
- */
-@Composable
-private fun FullSize(
-    items: List<ReviewItem>,
-    start: MediaRef,
-    marked: Set<String>,
-    onToggle: (MediaRef) -> Unit,
-    /** The grid's loops, which release their players before a video plays here. */
-    loops: LoopPlayers,
-    onExcludeFolder: (MediaRef) -> Unit,
-    onFavorite: (MediaRef, Boolean) -> Unit,
-    onClose: () -> Unit,
-) {
-    val haptics = LocalHapticFeedback.current
-    // A page holds one media type. The player is made when the first video plays, so an image page never makes one.
-    val video = start.mediaType == MediaType.VIDEO
-    val playback = rememberVideoPlayback(loops = loops)
-    val paths = items.map { it.image.path }
-    LaunchedEffect(paths) { if (playback.loaded != null && playback.loaded !in paths) playback.stop() }
-    val page: @Composable (Int) -> Unit = { page ->
-        items.getOrNull(page)?.let { VideoPage(File(it.image.path), "Review.fullSize", playback, it.unreadable, onClose) }
-    }
-    FullSizeViewer(
-        paths,
-        start.path,
-        onClose,
-        image = if (video) {
-            page
-        } else {
-            { ZoomableImage(paths[it], onClose) }
-        },
-        onPage = { if (playback.loaded != paths.getOrNull(it)) playback.stop() },
-    ) { page ->
-        val current = items.getOrNull(page) ?: return@FullSizeViewer // the page emptied under the dialog; CategoryScreen closes it next
-        FullSizeToggle(current.image.path in marked, stringResource(R.string.selected_for_trash), markColor, Color.White) {
-            haptics.performHapticFeedback(Haptic.TICK.type)
-            onToggle(current.image)
-        }
-        val marked = current.image.path in marked
-        val inGallery = rememberInGallery(current.image.path)
-        val heart: @Composable () -> Unit = {
-            FavoriteToggle(current.isFavorite, enabled = !marked, offReason = if (video) R.string.favorite_off_marked_video else R.string.favorite_off_marked, inGallery = inGallery) {
-                haptics.performHapticFeedback(Haptic.TICK.type)
-                onFavorite(current.image, it)
-            }
-        }
-        FullSizeBar(current.image.path, current.isFavorite, heart = heart, playback = playback.takeIf { video }) {
-            if (video) {
-                val file = File(current.image.path)
-                val key = "${current.image.path}|${current.image.size}|${current.image.mtimeNs}"
-                // The index's length when it has one, as in "Largest videos"; else the retriever's, unless the file cannot be read.
-                val length = current.durationMs ?: if (current.unreadable) null else rememberLengthMillis(file, key)
-                VideoControls(playback, file, "Review.fullSize", length, current.unreadable)
-                Text(videoDetails(current.image.size, length?.let(::formatLength)), color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            }
-            for (reason in current.reasons.mapNotNull(::reasonOf)) {
-                Text(reason.text(), color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            }
-            TextButton(
-                onClick = { onExcludeFolder(current.image) },
-                colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-            ) { Text(stringResource(R.string.exclude_folder)) }
-        }
-    }
-}
-
-/**
- * The full size view both the review and the Compress page open: a black dialog that pages through
+ * The full size view both the review and Storage open: a black dialog that pages through
  * [paths] from [start], with [image] in each page, the review's zoomable image unless the screen
  * has its own. [overlay] draws over it what is specific to the screen, for the page the pager is on. [onPage] hears each page
  * the pager comes to rest on, so a video that plays can stop; a drag that comes back to the same page tells it nothing. A page learns from [LocalPageSettled] that the pager came to rest on it.
@@ -675,12 +802,33 @@ internal fun FullSizeViewer(
     onPage: (Int) -> Unit = {},
     shareable: Boolean = true,
     original: (page: Int) -> String = { paths[it] },
+    customHeader: (Int) -> Boolean = { false },
     overlay: @Composable BoxScope.(page: Int) -> Unit,
 ) {
     val pager = rememberPagerState(paths.indexOf(start).coerceAtLeast(0)) { paths.size }
-    ClearFullSizeImagesOnExit()
     val pageChanged by rememberUpdatedState(onPage)
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { pageChanged(it) } }
+    ViewerDialog(onClose, pager.currentPage, shareable) { bar ->
+        HorizontalPager(pager, Modifier.fillMaxSize().testTag("fullSize"), key = { paths[it] }) { page ->
+            CompositionLocalProvider(LocalPageSettled provides (page == pager.currentPage && !pager.isScrollInProgress)) { image(page) }
+        }
+        overlay(pager.currentPage)
+        // A swipe down closes the view too, but nothing shows that.
+        if (!customHeader(pager.currentPage)) {
+            Row(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClose, Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
+                    Icon(Icons.Default.Close, stringResource(R.string.close), tint = Color.White)
+                }
+                if (shareable) paths.getOrNull(pager.currentPage)?.let { ShareButton(it, thenTrash = bar.trashAfterShare) }
+            }
+        }
+        if (bar.details) paths.getOrNull(pager.currentPage)?.let { FileDetailsSheet(it, original(pager.currentPage)) { bar.details = false } }
+    }
+}
+
+@Composable
+internal fun ViewerDialog(onClose: () -> Unit, page: Int, shareable: Boolean, content: @Composable BoxScope.(FullSizeBarState) -> Unit) {
+    ClearFullSizeImagesOnExit()
     val bar = remember { FullSizeBarState() }
     val touchExploration = rememberTouchExploration()
     val shareThenTrash = LocalShareThenTrash.current
@@ -691,25 +839,17 @@ internal fun FullSizeViewer(
     val close by rememberUpdatedState(onClose)
     LaunchedEffect(shareThenTrash) { shareThenTrash?.closeViewer?.collect { close() } }
     // Each page starts with its bar: the one a swipe hid or a video's playing hid is not the next page's.
-    LaunchedEffect(pager.currentPage, touchExploration) {
+    LaunchedEffect(page, touchExploration) {
         bar.hidden = false
         bar.pinned = false
     }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalFullSizeBar provides bar) {
             Box(Modifier.fillMaxSize().background(Color.Black)) {
-                HorizontalPager(pager, Modifier.fillMaxSize().testTag("fullSize"), key = { paths[it] }) { page ->
-                    CompositionLocalProvider(LocalPageSettled provides (page == pager.currentPage && !pager.isScrollInProgress)) { image(page) }
+                // The view is black in either theme, so its controls take the dark one's colors.
+                AnteaterTheme(dark = true) {
+                    content(bar)
                 }
-                overlay(pager.currentPage)
-                // A swipe down closes the view too, but nothing shows that.
-                Row(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClose, Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
-                        Icon(Icons.Default.Close, stringResource(R.string.close), tint = Color.White)
-                    }
-                    if (shareable) paths.getOrNull(pager.currentPage)?.let { ShareButton(it, thenTrash = bar.trashAfterShare) }
-                }
-                if (bar.details) paths.getOrNull(pager.currentPage)?.let { FileDetailsSheet(it, original(pager.currentPage)) { bar.details = false } }
             }
         }
     }
@@ -766,7 +906,7 @@ internal fun BoxScope.FullSizeBar(path: String, favorite: Boolean, heart: @Compo
 
 /** A tap anywhere on the row flips the switch, and starts the bar's wait to fade out again. */
 @Composable
-private fun TrashAfterShareSwitch(bar: FullSizeBarState) {
+internal fun TrashAfterShareSwitch(bar: FullSizeBarState) {
     Row(
         Modifier.fillMaxWidth().toggleable(bar.trashAfterShare, role = Role.Switch) {
             bar.trashAfterShare = it
@@ -857,47 +997,67 @@ private val FavoriteOutline: ImageVector by lazy {
  * up and down, to [swipeBar], whose swipe down closes the view. A tap hides or shows the bar.
  */
 @Composable
-internal fun ZoomableImage(path: String, onClose: () -> Unit) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+internal fun ZoomableImage(
+    path: String,
+    onClose: () -> Unit,
+    position: MutableState<PhotoPosition> = remember(path) { mutableStateOf(PhotoPosition()) },
+    geometry: PhotoGeometry = PhotoGeometry(),
+    showUnreadable: Boolean = false, // Storage/Trash and callers without it keep the fallback off.
+) {
     val bar = LocalFullSizeBar.current
     val tapLabel = if (bar.screenReader) stringResource(R.string.close) else null
-    TracedAsyncImage(
-        File(path),
-        "FullSize.image",
-        contentDescription = File(path).name,
-        fullSize = true,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.fillMaxSize()
-            .swipeBar(bar, onClose, closesAtOnce = true)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    var dragging = false
-                    do {
-                        val event = awaitPointerEvent()
-                        dragging = dragging || event.isPastTap(down, viewConfiguration.touchSlop)
-                        val zoom = event.calculateZoom()
-                        if (zoom != 1f || (dragging && scale > 1f)) {
-                            scale = (scale * zoom).coerceIn(1f, 8f)
-                            offset = if (scale == 1f) Offset.Zero else offset + event.calculatePan()
-                            event.changes.forEach { if (it.pressed) it.consume() }
-                        }
-                    } while (event.changes.any { it.pressed })
-                    // A pinch that ends a hair above the fit scale is at it, so a vertical drag is a swipe and not a pan.
-                    if (scale < FIT_SNAP) {
-                        scale = 1f
-                        offset = Offset.Zero
+    var failed by remember(path) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        TracedAsyncImage(
+            File(path),
+            onError = { failed = true },
+            section = "FullSize.image",
+            contentDescription = File(path).name,
+            fullSize = true,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+                .swipeBar(bar, onClose, closesAtOnce = true, path = path)
+                .pointerInput(position, geometry) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
+                        val viewport = size.width.toFloat() / size.height
+                        val width = minOf(size.width.toFloat(), size.height * geometry.aspect)
+                        val ratio = geometry.widthRatio(viewport)
+                        var dragging = false
+                        var transformed = false
+                        var zoomed = false
+                        do {
+                            val event = awaitPointerEvent()
+                            dragging = dragging || event.isPastTap(down, viewConfiguration.touchSlop)
+                            val zoom = event.calculateZoom()
+                            val view = geometry.box.map(position.value, ratio).visible(geometry.aspect, viewport)
+                            val focus = event.calculateCentroid(useCurrent = false)
+                            if (focus != Offset.Unspecified && (zoom != 1f || (dragging && view.scale > 1f))) {
+                                val next = (view.scale * zoom).coerceIn(1f, 8f)
+                                val delta = (focus - Offset(size.width / 2f, size.height / 2f)) * (1 / view.scale - 1 / next) - event.calculatePan() / next
+                                val moved = PhotoPosition(view.centerU + delta.x / width, view.centerV + delta.y * geometry.aspect / width, next)
+                                position.value = geometry.box.inverse().map(moved.visible(geometry.aspect, viewport), 1 / ratio)
+                                transformed = true
+                                zoomed = zoomed || zoom != 1f
+                                event.changes.forEach { if (it.pressed) it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        if (transformed) position.value = geometry.settle(position.value, viewport, zoomed)
                     }
                 }
-            }
-            // No ripple: it would flash over the whole photo.
-            .clickable(interactionSource = null, indication = null, onClickLabel = tapLabel) { if (bar.tapPhoto()) onClose() }
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationX = offset.x
-                translationY = offset.y
-            },
-    )
+                .clickable(interactionSource = null, indication = null, onClickLabel = tapLabel) { if (bar.tapPhoto()) onClose() }
+                .graphicsLayer {
+                    if (size.width <= 0f || size.height <= 0f) return@graphicsLayer
+                    val viewport = size.width / size.height
+                    val width = minOf(size.width, size.height * geometry.aspect)
+                    val view = geometry.box.map(position.value, geometry.widthRatio(viewport)).visible(geometry.aspect, viewport)
+                    scaleX = view.scale
+                    scaleY = view.scale
+                    translationX = (.5f - view.centerU) * width * view.scale
+                    translationY = (.5f - view.centerV) * width / geometry.aspect * view.scale
+                },
+        )
+        if (failed && showUnreadable) UnreadableMedia(path, video = false)
+    }
 }

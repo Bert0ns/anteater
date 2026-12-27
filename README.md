@@ -44,17 +44,17 @@ The Photos tab of Clean lists the space you can free in nine categories:
 - **Forwarded.** Memes and greeting images in messaging folders that lack camera metadata.
 - **WhatsApp stickers.** Files in messaging apps' sticker folders.
 
-A category opens into a grid with the suggested deletions already marked. A tap flips a mark, a long press opens the image at full size with the reasons it was flagged, and a menu sorts by day, week, month or size. The button under the grid moves the marked images to the trash and shows an Undo snackbar.
+A category opens into a grid with the suggested deletions already marked. A tap flips a mark, a long press or the expand icon opens the image at full size with the reasons it was flagged, and a menu sorts by day, week, month or size. The button under the grid moves the marked images to the trash and shows an Undo snackbar. Finishing a category opens a summary page that undoes the whole category in one tap and offers the next heaviest category.
 
-At full size you can share a file or add it to the gallery favourites. One swipe down closes a photo, and a tap hides or shows the bar. Swiping up while the bar is shown, or tapping its info button, opens the file's details: name, folder, size, type, resolution, a video's length and the dates.
+At full size you can share a file or add it to the gallery favourites. One swipe down closes a photo, and a tap hides or shows the bar. Swiping up while the bar is shown, or tapping its info button, opens the file's details: name, folder, size, type, resolution, a video's length and the dates. On an unfolded Fold, a foldable side panel sits beside the live review page, with one bottom bar holding all destinations and the page's actions.
 
 ### Duplicate and burst groups
 
-Exact copies, similar copies and bursts open as groups. The app picks the best copy to keep, such as the highest resolution or the sharpest shot, and shows it beside the others. You compare them side by side and change which copy stays.
+Exact copies, similar copies and bursts open as groups. The app picks the best copy to keep, such as the highest resolution or the sharpest shot, and shows it beside the others. At full size, a "Show the best" switch flips to the best copy on a phone, and an unfolded Fold shows both copies side by side with synchronized zoom.
 
 ### Videos
 
-The Videos tab of Clean has its own scan button ("Scan videos"), its own counts and its own total. Its first row, "Largest videos", lists every video you have not reviewed, biggest first. Below it are the categories that have a video detector:
+The Videos tab of Clean has its own counts, total and categories for videos (largest videos live in Storage):
 
 - **Exact copies.** Same size and content hash.
 - **Similar copies.** Videos of nearly the same length (within 100 ms) whose five PE-Core frame embeddings match and that start on the same frame, by its perceptual hash. Every copy in a group matches the one that is kept. It finds the re-encoded copy WhatsApp keeps in `Sent` and keeps the camera original. It has a threshold of its own.
@@ -69,7 +69,7 @@ Holding a tile opens the video in the app (Media3 ExoPlayer), where it starts mu
 
 ### Audio
 
-The Audio tab of Clean lists voice notes, music and other recordings. "Scan now" and the daily scan find them and read each file's length, so audio has no scan button of its own. "Largest audio" lists every audio file you have not reviewed, largest first or by day, week or month, with chips for voice notes, chat audio and the rest, and nothing marked. Below it:
+The Audio tab of Clean lists audio categories found by the normal scan (largest audio lives in Storage):
 
 - **Exact copies.** Same size and content hash. A copy outside the messaging app folders is kept first.
 - **Short audio.** Recordings under 4.5 seconds, marked for the trash. Files in `Ringtones`, `Notifications` and `Alarms` folders are never flagged.
@@ -78,13 +78,13 @@ Each row has a play button, and a mini-player above the buttons shows a seek bar
 
 ### Files
 
-The Files tab of Clean lists every other file, largest first, with chips for documents, archives, APKs and other files. Below that list, "Exact copies" holds identical files, "Empty and temporary files" holds the files of 0 bytes and the unfinished or temporary ones (`.part`, `.crdownload`, `.tmp` and the like), and "Installed APKs" holds the `.apk` files whose app is already installed at the same or a newer version. Holding a file opens it at full size with its name, folder, size and date, and an "Open with" button for every kind but APKs.
+The Files tab of Clean lists leftover file categories (largest files live in Storage): "Exact copies" holds identical files, "Empty and temporary files" holds the files of 0 bytes and the unfinished or temporary ones (`.part`, `.crdownload`, `.tmp` and the like), and "Installed APKs" holds the `.apk` files whose app is already installed at the same or a newer version. Holding a file opens it at full size with its name, folder, size and date, and an "Open with" button for every kind but APKs.
 
 Files and audio in WhatsApp's `Databases`, `Backups` and sticker backup folders, and in folders whose name starts with a dot, stay hidden. Each has a switch in Settings that starts on, and turning it off shows them.
 
-### Compression
+### Storage and compression
 
-The Compress tab makes large camera JPEGs and videos smaller instead of deleting them. Its Photos and Videos tabs each list the largest files first and preselect none.
+**Storage** lists every photo, video, audio file and other file largest first, with nothing preselected, plus the **Folders** storage map and **Organize Downloads** on Files. From Storage you can trash big files directly or compress large photos and videos. Active and scheduled batches appear in a **Compressions** queue row.
 
 #### Photos
 
@@ -97,19 +97,19 @@ The Compress tab makes large camera JPEGs and videos smaller instead of deleting
 - **Which videos.** A video scan has to read them first. Only `.mp4` files with one video track and at most one audio track qualify, and only when their bitrate is at least 1.5 times the target for the chosen caps. MOV files and videos saved by Samsung's editor stay out.
 - **HDR.** HLG stays HDR, on a phone with an HDR encoder (Android 13 or newer). HDR10 and HDR10+ videos are left as they are.
 - **What is lost.** The date, the place and the rotation are kept. Samsung's recording data is lost, and a slow motion video loses Samsung's slow motion editing.
-- **Checked first.** A copy replaces its original only if it is smaller and passes checks on its codec, length, frame count and first and last frames. There is no before and after for videos.
+- **Checked first.** A copy replaces its original only if it is smaller and passes checks on its codec, length, frame count and first and last frames. Before confirming, a slider plays a 3-second clip of the original next to the compressed copy with synchronized zoom.
 
 #### Batches
 
 - **Reversible.** Originals go to the trash, and one button undoes the whole batch.
-- **Background.** A batch holds photos or videos and runs with a notification that opens the Compress page. A photo batch pauses while the phone is severely hot, and a video batch does not.
+- **Background.** A batch holds photos or videos and runs with a notification that opens the Compressions queue. A photo batch pauses while the phone is severely hot, and a video batch does not.
 - **Pause and resume.** Pause waits for the photo in progress. A video in progress stops and starts again from the beginning on Resume. A paused batch can also be ended.
 - **Later.** A new or paused batch can be scheduled after a time, with the option to wait for the charger.
 - **Kept across restarts.** The batch is saved after each file, so one that Android kills, or that a reboot interrupts, goes on later.
 
 ### Trash and undo
 
-- **Tabs.** The trash screen has a tab each for photos, videos, audio, files and stickers.
+- **By day.** The trash screen groups removed files by the day they were trashed, with tabs inside each day for All, Photos, Videos, Stickers, Audio and Files.
 - **Where.** A `.anteater-trash` folder at the root of each storage volume, with a `.nomedia` file. Moving is a rename on the same volume, never a copy, and the folder survives an uninstall.
 - **Retention.** 30 days by default, or 7, 14, 60 or 90 days in Settings. The scan purges expired files, and so does opening the app while the daily scan is off. Files are deleted for good only when the retention ends, when you delete them from the trash, or when you tap "Free X now". The last two ask first.
 - **Restore.** A file goes back to its original path, and is not restored over another file.
@@ -123,9 +123,9 @@ The Compress tab makes large camera JPEGs and videos smaller instead of deleting
 
 ### Background scans
 
-"Scan now" scans photos and "Scan videos" scans videos. Either runs as a foreground service with a notification that opens the app, and a stop button.
+The scan icon and last-scan time at the top of Clean open the scan sheet, where you can start, stop or schedule a photo or video scan and manage the daily scan. The first scan starts automatically after you grant All files access. Either scan runs as a foreground service with a notification that opens the app, and a stop button.
 
-- **Daily scan.** Once a day, at 02:00 at first and while the phone charges. Both Clean tabs show it, with buttons to change the time or turn it off. It runs only in the 4 hours after the chosen time, and otherwise skips the day.
+- **Daily scan.** Once a day, at 02:00 at first and while the phone charges. The scan sheet shows its switch and opens the Daily scan page to change the time or what it analyses. It runs only in the 4 hours after the chosen time, and otherwise skips the day.
 - **Scheduled scan.** "Schedule" plans one photo or video scan after a time you pick, optionally waiting for the charger.
 - **Photos.** The normal scan finds and records videos but never opens them, so you do not pay for the video steps.
 - **Videos.** The daily scan analyses new videos only after you ran "Scan videos" once.
@@ -139,7 +139,7 @@ The Compress tab makes large camera JPEGs and videos smaller instead of deleting
 - **Excluded folders.** Folders and their subfolders left out of the review and the map.
 - **Hidden app folders.** One switch per preset folder rule that matches something on the phone. It starts on, which hides the rule's files and audio, and turning it off shows them.
 - **Storage map.** A treemap of the space per folder, with lines for videos, audio and other files. Tap a block for its size and file count, open it, or exclude the folder.
-- **Organize Downloads.** Opens from Settings and from the Files tab of Clean, before the first scan too. Moves the photos, videos, audio and documents sitting directly in `Download/` to `Pictures/`, `Movies/`, `Music/` and `Documents/` on the same volume. Nothing is preselected and nothing is overwritten: a file whose name is taken stays in `Download/`. Subfolders, archives, APKs, other files, empty and temporary files, and files modified in the last 5 minutes stay put.
+- **Organize Downloads.** Opens from Settings and from the Files tab of Storage, before the first scan too. Moves the photos, videos, audio and documents sitting directly in `Download/` to `Pictures/`, `Movies/`, `Music/` and `Documents/` on the same volume. Nothing is preselected and nothing is overwritten: a file whose name is taken stays in `Download/`. Subfolders, archives, APKs, other files, empty and temporary files, and files modified in the last 5 minutes stay put.
 - **Scan report.** The last scan, the steps that have not covered every file, what the app takes on the phone, and Space freed, the history of what deletions and compression gave back.
 
 ## Screenshots
@@ -152,18 +152,18 @@ The Compress tab makes large camera JPEGs and videos smaller instead of deleting
   </tr>
   <tr>
     <td><img src="docs/screenshots/full-size.png" width="250" alt="Full size photo view with the reason it was flagged"></td>
-    <td><img src="docs/screenshots/videos.png" width="250" alt="Videos tab with Largest videos and the video categories"></td>
+    <td><img src="docs/screenshots/videos.png" width="250" alt="Videos tab of Clean with the video categories"></td>
     <td><img src="docs/screenshots/short-clips.png" width="250" alt="Short clips page with a frame, the length and the size on each tile"></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/video-full-size.png" width="250" alt="Full size video view with play controls and a strip of five frames"></td>
-    <td><img src="docs/screenshots/compress.png" width="250" alt="Compress screen with photo selection and savings estimate"></td>
-    <td><img src="docs/screenshots/compress-summary.png" width="250" alt="Compression summary before the originals move to the trash"></td>
+    <td><img src="docs/screenshots/compress.png" width="250" alt="Storage screen with photo selection for compression or trash"></td>
+    <td><img src="docs/screenshots/compress-summary.png" width="250" alt="Compression comparison before the originals move to the trash"></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/trash.png" width="250" alt="Trash screen showing the days left before deletion"></td>
-    <td><img src="docs/screenshots/settings.png" width="250" alt="Settings screen with the diagnostic report, trash retention and excluded folders"></td>
-    <td><img src="docs/screenshots/storage-map.png" width="250" alt="Storage map treemap of device folders"></td>
+    <td><img src="docs/screenshots/trash.png" width="250" alt="Trash screen grouped by day with the days left before deletion"></td>
+    <td><img src="docs/screenshots/settings.png" width="250" alt="Settings screen grouped into Suggestions, Scan and trash, Storage and App"></td>
+    <td><img src="docs/screenshots/storage-map.png" width="250" alt="Folders storage map treemap"></td>
   </tr>
 </table>
 

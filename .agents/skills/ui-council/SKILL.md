@@ -16,10 +16,10 @@ The council cannot use the phone, which holds personal photos. It looks at the *
 ### 1. Render the gallery
 
 ```bash
-android/scripts/gradle-run.sh -PuiGallery=/tmp/anteater-ui-gallery-<run> testDebugUnitTest --tests '*UiGallery'
+android/scripts/gradle-run.sh -PuiGallery=/tmp/anteater-ui-gallery-<run> testDebugUnitTest --tests '*UiGallery*'
 ```
 
-`<run>` is the version, such as `2.0.0`. It takes about ten minutes. Look at a sample: a few phone images in Italian, the dark theme, font 1.5 and the unfolded Fold. A state with no scene is invisible to the council, so add the missing scene first in its own PR. The notes at the top of `index.md` (`NOTES` in `GalleryScenes.kt`) must match the app.
+`<run>` is the version, such as `2.0.0`. It takes about eight minutes. Look at a sample: a few phone images in Italian, the dark theme, font 1.5 and the unfolded Fold. A state with no scene is invisible to the council, so add the missing scene first in its own PR. The notes at the top of `index.md` (`NOTES` in `GalleryScenes.kt`) must match the app.
 
 ### 2. Write the flows
 

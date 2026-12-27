@@ -17,6 +17,7 @@ import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
+import io.github.bert0ns.anteater.NotificationTap
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.assertOpensApp
 import io.github.bert0ns.anteater.index.memoryIndex
@@ -37,7 +38,6 @@ import io.github.bert0ns.anteater.trash.SpaceFreed
 import io.github.bert0ns.anteater.trash.bytesByKind
 import io.github.bert0ns.anteater.trash.copyFileFor
 import io.github.bert0ns.anteater.trash.totalBytes
-import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.HeatLevel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -317,6 +317,32 @@ class CompressBatchTest {
 
         assertEquals(BatchState.Finished(result, favoritesLost = 1), current())
         runBlocking { CompressBatch.undo(Review(index, trash), result) }
+        assertNull(current())
+    }
+
+    @Test
+    fun `a second undo of a batch restores nothing and reports nothing as stayed`() {
+        start(photo("a.jpg"))
+        val result = finished()
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), result) })
+
+        // The other page's button, tapped while the first undo waited for a scan.
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(Review(index, trash), result) })
+    }
+
+    @Test
+    fun `a file compressed again after an undo can be undone again, though its batch reads like the first`() {
+        val image = photo("a.jpg")
+        val bytes = File(image.path).readBytes()
+        start(image)
+        val first = finished()
+        runBlocking { CompressBatch.undo(Review(index, trash), first) }
+        runBlocking { index.record(image) }
+        start(image)
+
+        runBlocking { CompressBatch.undo(Review(index, trash), finished()) }
+
+        assertArrayEquals(bytes, File(image.path).readBytes())
         assertNull(current())
     }
 
@@ -1119,7 +1145,13 @@ class CompressBatchTest {
         assertEquals(listOf(image), result.originals)
         assertEquals(null, saved())
         // WorkManager still runs the job again, which finds no batch and does nothing.
-        WorkManagerTestInitHelper.getTestDriver(app)!!.setInitialDelayMet(job)
+        waitFor {
+            val state = WorkManager.getInstance(app).getWorkInfoById(job).get()!!.state
+            state == WorkInfo.State.ENQUEUED || state.isFinished
+        }
+        if (WorkManager.getInstance(app).getWorkInfoById(job).get()!!.state == WorkInfo.State.ENQUEUED) {
+            WorkManagerTestInitHelper.getTestDriver(app)!!.setInitialDelayMet(job)
+        }
         waitFor { WorkManager.getInstance(app).getWorkInfoById(job).get()!!.state.isFinished }
         assertEquals(listOf(image.path), started)
         assertEquals(BatchState.Finished(result), current())
@@ -1268,7 +1300,7 @@ class CompressBatchTest {
         gate.complete(Unit)
         finished()
 
-        assertOpensApp(Destination.Compress, notification.contentIntent)
+        assertOpensApp(NotificationTap.Compressions, notification.contentIntent)
     }
 
     @Test

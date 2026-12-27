@@ -34,6 +34,7 @@ import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.review.Decision
+import io.github.bert0ns.anteater.review.PAGE_SIZE
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.trash.AppTrash
 import kotlinx.coroutines.runBlocking
@@ -145,6 +146,25 @@ class ShareThenTrashTest {
     }
 
     @Test
+    fun `a file trashed after a share comes back with the Undo of the category`() {
+        val shared = photo("a.jpg")
+        val other = photo("b.jpg", 0.8f)
+        val model = model()
+        openBlurry(model, 2)
+        leaveAndReturn(model, arm(model, shared))
+        settle(model) { it.lastDecision != null }
+        model.applyPage(model.state.value.marked, emptySet())
+        settle(model) { it.end != null }
+        assertEquals(2, model.state.value.end!!.trashed.size)
+
+        model.undoCategory(model.state.value.pageTurn)
+        settle(model) { it.end == null }
+
+        assertTrue(File(shared.path).exists())
+        assertTrue(File(other.path).exists())
+    }
+
+    @Test
     fun `a shared file goes to the trash once an app was picked and the user is back, and Undo puts it back`() {
         val shared = photo("a.jpg")
         val other = photo("b.jpg", 0.8f)
@@ -173,6 +193,43 @@ class ShareThenTrashTest {
         assertTrue(File(shared.path).exists())
         assertEquals(IndexState.UNREVIEWED, runBlocking { app.index.reviewState(shared.path) })
         assertEquals(setOf(shared.path), model.state.value.marked) // back as a candidate, and the other stays kept
+    }
+
+    @Test
+    fun `Undo of a shared file counts it in the Clean panel again`() {
+        val shared = photo("a.jpg")
+        photo("b.jpg", 0.8f)
+        val model = model()
+        openBlurry(model, 2)
+        leaveAndReturn(model, arm(model, shared))
+        settle(model) { it.cleanCategoriesFor(CleanTab.PHOTOS).singleOrNull()?.count == 1 }
+
+        model.undo(model.state.value.lastDecision!!)
+
+        settle(model) { it.cleanCategoriesFor(CleanTab.PHOTOS).singleOrNull()?.count == 2 }
+    }
+
+    @Test
+    fun `Undo of a shared file from another page takes no review page back`() {
+        repeat(PAGE_SIZE + 2) { photo("p%02d.jpg".format(it), 0.9f - it / 1000f) }
+        val model = model()
+        openBlurry(model, PAGE_SIZE)
+        model.keep(paths(model.state.value).toSet())
+        model.applyPage(emptySet(), paths(model.state.value).toSet())
+        settle(model) { it.pagesDone == 1 && paths(it).size == 2 }
+        val handled = model.state.value.handled
+        leaveAndReturn(model, arm(model, MediaRef(paths(model.state.value).first(), 1, 0)))
+        settle(model) { it.lastDecision?.afterShare == true }
+
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.screen == Screen.Settings }
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { it.lastDecision == null }
+        model.selectDestination(Destination.Clean)
+        settle(model) { it.screen == Screen.Category(Category.BLURRY) }
+
+        assertEquals(1, model.state.value.pagesDone)
+        assertEquals(handled, model.state.value.handled)
     }
 
     @Test
@@ -287,34 +344,33 @@ class ShareThenTrashTest {
         runBlocking { app.index.setReviewState(shared.path, IndexState.KEPT) }
         val kept = runBlocking { app.index.keptSignals(shared.path) }
         val model = model()
-        model.selectDestination(Destination.Compress)
-        settle(model) { it.screen == Screen.Compress }
+        model.selectDestination(Destination.Storage)
+        settle(model) { it.screen == Screen.Storage }
 
         leaveAndReturn(model, arm(model, shared))
         settle(model) { it.lastDecision != null }
-        assertEquals(1, model.state.value.shareChanges)
         model.undo(model.state.value.lastDecision!!)
         settle(model) { it.lastDecision == null }
 
-        assertEquals(2, model.state.value.shareChanges)
         assertEquals(IndexState.KEPT, runBlocking { app.index.reviewState(shared.path) })
         assertEquals(kept, runBlocking { app.index.keptSignals(shared.path) })
     }
 
     @Test
-    fun `a video shared from Largest videos leaves the list, and Undo brings it back`() {
+    fun `a video shared from Storage leaves the list, and Undo brings it back`() {
         val video = clip("a.mp4")
         val model = model()
-        model.openVideos()
-        settle(model) { it.videos.size == 1 }
+        fun listed() = model.storagePage.state.value.listed.size
+        model.openStorage(StorageTab.VIDEOS)
+        settle(model) { listed() == 1 }
 
         leaveAndReturn(model, arm(model, video))
         settle(model) { it.lastDecision != null }
         assertFalse(File(video.path).exists())
-        assertEquals(0, model.state.value.videos.size)
+        assertEquals(0, listed())
 
         model.undo(model.state.value.lastDecision!!)
-        settle(model) { it.videos.size == 1 }
+        settle(model) { listed() == 1 }
         assertTrue(File(video.path).exists())
     }
 
@@ -377,6 +433,7 @@ class ShareThenTrashTest {
         await { compose.onAllNodesWithContentDescription("Marked for the trash", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithContentDescription("Marked for the trash", substring = true)[0].performTouchInput { longClick() }
 
+        compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText(switch).assertIsOff().performClick()
         compose.onNodeWithText(switch).assertIsOn()
         compose.onNodeWithContentDescription("Share").performClick()

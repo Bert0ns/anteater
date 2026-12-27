@@ -50,13 +50,22 @@ class LanguageTest {
     @Test
     @Config(qualifiers = "it")
     fun `the home screen speaks Italian, with the plural forms`() {
+        val state = ReviewState(
+            cleanLoaded = true,
+            categories = listOf(CategorySummary(Category.BLURRY, 1, bytes = 1_000_000), CategorySummary(Category.DOCUMENT, 3, bytes = 3_000_000)),
+            freeableBytes = 4_000_000,
+        )
         compose.setContent {
-            CategoryList(listOf(CategorySummary(Category.BLURRY, 1, bytes = 1_000_000), CategorySummary(Category.DOCUMENT, 3, bytes = 3_000_000)), 0, {})
+            AnteaterTheme {
+                CleanScreen(state, null, null, false, emptyList(), null, false, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {})
+            }
         }
 
         compose.onNodeWithText("Sfocate").assertExists()
-        compose.onNodeWithText("1 immagine · 1,0 MB").assertExists()
-        compose.onNodeWithText("3 immagini · 3,0 MB").assertExists()
+        compose.onNodeWithText("1 foto").assertExists()
+        compose.onNodeWithText("3 foto").assertExists()
+        compose.onNodeWithText("1,0 MB").assertExists()
+        compose.onNodeWithText("3,0 MB").assertExists()
         compose.onAllNodesWithText("Blurry").assertCountEquals(0)
     }
 
@@ -64,12 +73,14 @@ class LanguageTest {
     @Config(qualifiers = "it")
     fun `a favourite video is Preferito, and its dialog agrees with video in the masculine`() {
         val clip = VideoItem(MediaRef("/sdcard/Movies/clip.mp4", 1_500_000_000, 0, MediaType.VIDEO), 61_000, unreadable = false, isFavorite = true)
-        compose.setContent { CompositionLocalProvider(LocalPlayerFactory provides Players().factory) { VideosScreen(listOf(clip), setOf(clip.video.path), {}, { _, _ -> }) } }
+        val page = StorageHarness(listOf(clip.stored()), StorageTab.VIDEOS)
+        page.model.toggle(clip.video.path)
+        compose.setContent { CompositionLocalProvider(LocalPlayerFactory provides Players().factory) { page.Page() } }
 
-        compose.onNodeWithContentDescription("clip.mp4. Video, 01:01, 1,5 GB. Selezionato. Preferito").assertExists()
-        compose.onNode(hasText("Cestina 1 video", substring = true)).performClick()
-        compose.onNodeWithText("1 di questi è tra i preferiti della galleria. Spostarlo comunque nel cestino?").assertExists()
-        compose.onNodeWithText("In tutto 1,5", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Video, 1 minuto, 1 secondo, 1,5 GB. Selezionato. Preferito").assertExists()
+        compose.onNodeWithText("Cestina 1").performClick()
+        compose.onNodeWithText("Spostare 1 file nel cestino?").assertExists()
+        compose.onNodeWithText("1 è tra i preferiti.").assertExists()
     }
 
     @Test
@@ -77,7 +88,20 @@ class LanguageTest {
     fun `forwarded agrees with what it lists, Inoltrate of photos and Inoltrati of videos`() {
         val forwarded = listOf(CategorySummary(Category.FORWARDED, 2, bytes = 2_000_000))
         var photos by mutableStateOf(true)
-        compose.setContent { if (photos) CategoryList(forwarded, 0, {}) else VideosTab(emptyList(), indexed = true, onOpen = {}, categories = forwarded) }
+        compose.setContent {
+            AnteaterTheme {
+                val state = ReviewState(
+                    cleanLoaded = true,
+                    cleanTab = if (photos) CleanTab.PHOTOS else CleanTab.VIDEOS,
+                    videoScanRan = true,
+                    categories = forwarded,
+                    freeableBytes = 2_000_000,
+                    videoCategories = forwarded,
+                    videoFreeableBytes = 2_000_000,
+                )
+                CleanScreen(state, null, null, false, emptyList(), null, false, {}, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {})
+            }
+        }
 
         compose.onNodeWithText("Inoltrate").assertExists()
         photos = false
@@ -100,9 +124,9 @@ class LanguageTest {
     fun `the scan status rows read naturally in Italian, with the category names`() {
         val coverage = listOf(Coverage("embedding", 1, analysed = 90, needed = 100), Coverage("blur", 1, analysed = 0, needed = 1), Coverage("faces", 2, analysed = 1, needed = 2))
         val report = ScanReport(1_700_000_000_000, unreadable = 1, failures = mapOf("embedding" to 2), files = listOf(FailedFile("embedding", "a.jpg")))
-        compose.setContent { SettingsScreen(coverage = coverage, lastScan = report) }
+        compose.setContent { ScanStatusPage(ReviewState(coverage = coverage, lastScan = report)) }
 
-        for (text in listOf("Scansioni e archiviazione", "1 file illeggibile", "2 errori nell'ultima scansione", "Dati dell'analisi", "90 di 100 immagini analizzate", "Sfocate", "0 di 1 immagine analizzata", "Volti", "1 di 2 immagini analizzate", "2 file non analizzati nell'ultima scansione")) {
+        for (text in listOf("1 file illeggibile", "2 errori nell'ultima scansione", "Dati dell'analisi", "90 di 100 immagini analizzate", "Sfocate", "0 di 1 immagine analizzata", "Volti", "1 di 2 immagini analizzate", "2 file non analizzati nell'ultima scansione")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(text))
             compose.onNodeWithText(text).assertExists()
         }
@@ -112,7 +136,7 @@ class LanguageTest {
     @Config(qualifiers = "it")
     fun `the file names of a scan read in Italian too`() {
         val report = ScanReport(1_700_000_000_000, unreadable = 1, failures = mapOf("metadata" to 1), files = listOf(FailedFile("metadata", "b.jpg")), unreadableFiles = listOf("foto.heic"))
-        compose.setContent { SettingsScreen(coverage = emptyList(), lastScan = report) }
+        compose.setContent { ScanStatusPage(ReviewState(coverage = emptyList(), lastScan = report)) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("1 file illeggibile"))
         compose.onNodeWithText("1 file illeggibile").performClick()
@@ -130,9 +154,9 @@ class LanguageTest {
             HiddenFolderSummary("whatsapp_backups", 1, 70_000L),
             HiddenFolderSummary("dot_folders", 58, 1_400_000L),
         )
-        compose.setContent { SettingsScreen(hiddenFolders = rules) }
+        compose.setContent { HiddenFoldersPage(ReviewState(hiddenFolders = rules), { _, _ -> }) }
 
-        for (text in listOf("Cartelle nascoste delle app", "Database di WhatsApp (backup delle chat)", "Backup di WhatsApp", "Cartelle che iniziano con un punto", "15 file", "1 file", "58 file")) {
+        for (text in listOf("Database di WhatsApp (backup delle chat)", "Backup di WhatsApp", "Cartelle che iniziano con un punto", "15 file", "1 file", "58 file")) {
             compose.onNode(hasScrollAction()).performScrollToNode(hasText(text, substring = true))
             compose.onNodeWithText(text, substring = true).assertExists()
         }
@@ -156,7 +180,7 @@ class LanguageTest {
 
     @Test
     fun `settings opens the system page of the app's language`() {
-        compose.setContent { SettingsScreen() }
+        compose.setContent { SettingsList(ReviewState(), null, SettingsActions()) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Language"))
         compose.onNodeWithText("Language").performClick()
@@ -169,7 +193,7 @@ class LanguageTest {
     @Test
     @Config(sdk = [30])
     fun `settings hides the language entry below Android 13`() {
-        compose.setContent { SettingsScreen() }
+        compose.setContent { SettingsList(ReviewState(), null, SettingsActions()) }
 
         compose.onAllNodesWithText("Language").assertCountEquals(0)
         assertNull(nextStarted)
@@ -178,7 +202,7 @@ class LanguageTest {
     @Test
     @Config(qualifiers = "it")
     fun `the scan status failure message reads in Italian`() {
-        compose.setContent { SettingsScreen(coverage = emptyList(), lastScanFailed = true) }
+        compose.setContent { ScanStatusPage(ReviewState(coverage = emptyList(), lastScanFailed = true)) }
 
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("L'ultimo tentativo di scansione non è riuscito."))
         compose.onNodeWithText("L'ultimo tentativo di scansione non è riuscito.").assertExists()
@@ -193,7 +217,7 @@ class LanguageTest {
         )
         var showLicenses by mutableStateOf(false)
         compose.setContent {
-            if (showLicenses) LicensesScreen(notices = sample) else SettingsScreen()
+            if (showLicenses) LicensesScreen(notices = sample) else AboutPage(onLicenses = {})
         }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Licenze open source"))
         compose.onNodeWithText("Licenze open source").assertExists()

@@ -1,4 +1,4 @@
-// What a video's tile shows, on the trash screen, on "Largest videos" and in the review (docs/design.md §8, §9): a frame, the length and the size, and a clip playing or a slideshow of its frames.
+// What a video's tile shows, on the trash screen, on Storage and in the review (docs/design.md §8, §9): a frame, the length and the size, and a clip playing or a slideshow of its frames.
 package io.github.bert0ns.anteater.ui
 
 import android.content.Context
@@ -324,7 +324,10 @@ internal fun LoopingClip(file: File, endMs: Long?, positions: MutableMap<String,
  * one, by the window size class and not by fold detection, so a tablet, landscape and split screen behave the same.
  */
 @Composable
-internal fun videoColumns(): GridCells = GridCells.Fixed(if (currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) 4 else 2)
+internal fun videoColumnCount(): Int = if (currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) 4 else 2
+
+@Composable
+internal fun videoColumns(): GridCells = GridCells.Fixed(videoColumnCount())
 
 /**
  * Which video tiles on screen move (docs/design.md §8, #457, #482), by key: the ones in [loops] play their clip and the ones

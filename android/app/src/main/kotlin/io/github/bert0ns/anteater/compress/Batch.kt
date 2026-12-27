@@ -26,6 +26,7 @@ import androidx.work.workDataOf
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.MainActivity
+import io.github.bert0ns.anteater.NotificationTap
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.index.ImageIndex
 import io.github.bert0ns.anteater.model.MediaRef
@@ -37,7 +38,6 @@ import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.sources.FavoriteRequests
 import io.github.bert0ns.anteater.trash.AppTrash
-import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.HeatLevel
 import io.github.bert0ns.anteater.ui.heatOf
 import kotlinx.coroutines.CancellationException
@@ -60,6 +60,8 @@ import org.json.JSONObject
 import java.io.File
 import java.time.Duration
 import java.time.LocalTime
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.UUID
 import java.util.concurrent.Executor
 
@@ -183,6 +185,9 @@ object CompressBatch {
 
     /** The results on show, until the user closes or undoes them. */
     private val finished = mutableListOf<Batch>()
+
+    /** The results asked to be undone, by identity: a later batch of the same files can read the same. */
+    private val undone: MutableSet<BatchResult> = Collections.newSetFromMap(IdentityHashMap())
 
     /** The batch the job goes through, null while it goes through none. */
     private var taken: Long? = null
@@ -532,13 +537,23 @@ object CompressBatch {
         return undo(Review(app.index, app.trash), result)
     }
 
-    internal suspend fun undo(review: Review, result: BatchResult): List<MediaRef> = IndexWorker.running.withLock {
-        val restored = review.restore(result.originals).toSet()
-        synchronized(this) {
-            finished.removeAll { (it.state as BatchState.Finished).result == result }
-            render()
+    internal suspend fun undo(review: Review, result: BatchResult): List<MediaRef> {
+        // Once: a second page's button, tapped while the first waits, would find nothing to restore and report every original as stayed.
+        if (!synchronized(this) { undone.add(result) }) return emptyList()
+        var ended = false
+        try {
+            return IndexWorker.running.withLock {
+                val restored = review.restore(result.originals).toSet()
+                synchronized(this) {
+                    finished.removeAll { (it.state as BatchState.Finished).result == result }
+                    render()
+                }
+                ended = true
+                result.originals.filterNot { it in restored }
+            }
+        } finally {
+            if (!ended) synchronized(this) { undone.remove(result) }
         }
-        result.originals.filterNot { it in restored }
     }
 
     /** How [request] shows. */
@@ -636,6 +651,7 @@ object CompressBatch {
         requests = null
         preferences = null
         finished.clear()
+        undone.clear()
         taken = null
         waiting.clear()
         holder = null
@@ -936,7 +952,7 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
         manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.compress_channel), NotificationManager.IMPORTANCE_LOW))
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentIntent(MainActivity.opening(context, Destination.Compress))
+            .setContentIntent(MainActivity.opening(context, NotificationTap.Compressions))
             .setOngoing(true)
             .setSilent(true)
             .addAction(0, context.getString(R.string.compress_pause), WorkManager.getInstance(context).createCancelPendingIntent(id))

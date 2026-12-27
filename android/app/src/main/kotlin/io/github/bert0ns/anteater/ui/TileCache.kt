@@ -80,13 +80,13 @@ internal class TileCache(private val disk: DiskCache, private val prefs: SharedP
         }
     }
 
-    /** The size of the last Compress tile, in pixels, which the preparing job decodes at. Null before a Compress tile loads. */
-    var compressTileSize: Size?
-        get() = rememberedSize ?: prefs.getString(COMPRESS_SIZE, null)?.let(::parseSize)?.also { rememberedSize = it }
+    /** The size of the last Storage photo tile, in pixels, which the preparing job decodes at. Null before one loads. */
+    var storageTileSize: Size?
+        get() = rememberedSize ?: prefs.getString(STORAGE_SIZE, null)?.let(::parseSize)?.also { rememberedSize = it }
         set(value) {
-            if (value == null || value == compressTileSize) return
+            if (value == null || value == storageTileSize) return
             rememberedSize = value
-            prefs.edit { putString(COMPRESS_SIZE, "${(value.width as Dimension.Pixels).px}x${(value.height as Dimension.Pixels).px}") }
+            prefs.edit { putString(STORAGE_SIZE, "${(value.width as Dimension.Pixels).px}x${(value.height as Dimension.Pixels).px}") }
         }
 
     @Volatile
@@ -105,7 +105,7 @@ internal class TileCache(private val disk: DiskCache, private val prefs: SharedP
             val original = fetched as? SourceFetchResult ?: return fetched
             val path = uri.filePath ?: return original
             val key = cache.key(File(path), options.size, options.scale, options.precision, if (frames) frameKey(options) else "") ?: return original
-            if (options.getExtra(COMPRESS_TILE)) cache.compressTileSize = options.size
+            if (options.getExtra(STORAGE_TILE)) cache.storageTileSize = options.size
             val hit = cache.source(key)
             if (hit == null) {
                 trace(if (frames) "Frame.miss" else "Tile.miss") {}
@@ -124,7 +124,7 @@ internal class TileCache(private val disk: DiskCache, private val prefs: SharedP
     }
 
     companion object {
-        /** About 900 thumbnails of 35 KB, for the 100 photos of the first two Compress pages and what the other grids show. */
+        /** About 900 thumbnails of 35 KB, for the 100 photos of the first two pages of Storage's photos and what the other grids show. */
         const val MAX_BYTES = 32L * 1024 * 1024
 
         /** A file this small decodes in a few ms, so its thumbnail would only push larger ones out. */
@@ -134,10 +134,10 @@ internal class TileCache(private val disk: DiskCache, private val prefs: SharedP
         const val FRAMES_MAX_BYTES = 64L * 1024 * 1024
 
         const val QUALITY = 85
-        private const val COMPRESS_SIZE = "compress_tile_size"
+        private const val STORAGE_SIZE = "storage_tile_size"
 
-        /** On the Compress tiles' requests: their size is the one the preparing job decodes at. */
-        val COMPRESS_TILE = coil3.Extras.Key(default = false)
+        /** On Storage's photo tiles' requests: their size is the one the preparing job decodes at. */
+        val STORAGE_TILE = coil3.Extras.Key(default = false)
 
         @Volatile
         private var instance: TileCache? = null

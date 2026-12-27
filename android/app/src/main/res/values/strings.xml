@@ -1,7 +1,16 @@
 <resources>
     <string name="app_name" translatable="false">Anteater</string>
     <string name="access_title">Anteater needs All files access</string>
-    <string name="access_body">Many images live in folders the gallery never shows, such as the photos you sent on WhatsApp. To find them, Anteater reads every folder on this phone. Nothing leaves the phone, and nothing is deleted without your confirmation.</string>
+    <string name="access_body">Many images live in folders the gallery never shows, such as the photos you sent on WhatsApp. To find them, Anteater reads every folder on this phone.</string>
+    <string name="access_private_title">Nothing leaves the phone</string>
+    <string name="access_private_body">Photos and files are analysed here.</string>
+    <string name="access_decide_title">You decide what to trash</string>
+    <plurals name="access_decide_body">
+        <item quantity="one">What you trash can be restored for %d day.</item>
+        <item quantity="other">What you trash can be restored for %d days.</item>
+    </plurals>
+    <string name="access_scan_title">Start the scan when you\'re ready</string>
+    <string name="access_scan_body">Tap Scan now after allowing access. For 10,000 images, allow about 15 to 20 minutes. You can leave the app while it scans.</string>
     <string name="access_grant">Allow access</string>
     <string name="scan_channel">Looking for images</string>
     <string name="scan_phase_scan">Looking for images</string>
@@ -35,19 +44,11 @@
     <string name="scan_schedule_cancel_images">Cancel the scheduled photo scan</string>
     <string name="scan_schedule_cancel_videos">Cancel the scheduled video scan</string>
     <string name="daily_scan">Daily scan</string>
-    <string name="daily_scan_window">Every day between %1$s and %2$s</string>
-    <string name="daily_scan_window_charging">Every day between %1$s and %2$s, while charging</string>
     <string name="daily_scan_hint">Every day, the scan starts between this time and 4 hours later, once the battery is not low.</string>
-    <string name="daily_scan_change">Change</string>
-    <string name="daily_scan_change_description">Change the daily scan</string>
     <string name="daily_scan_save">Save</string>
-    <string name="daily_scan_turn_off">Turn off</string>
-    <string name="daily_scan_turn_off_description">Turn off the daily scan</string>
-    <string name="settings_daily_scan_hint">Scans new images and empties the expired trash every day, at the time shown on Clean.</string>
-    <string name="scan_empty">No images found yet. Tap Scan now to look for them. The first time takes about 15 to 20 minutes for 10,000 images, and you can leave the app. Then Anteater scans again every day at the time shown below, unless you turn that off.</string>
+    <string name="scan_empty">No images found yet. Tap Scan now to look for them. The first time takes about 15 to 20 minutes for 10,000 images, and you can leave the app. If daily scanning is on, Anteater then scans at the scheduled time.</string>
     <string name="scan_last">Last scan: %1$s</string>
     <string name="scan_step_scan">Files found: %1$d so far</string>
-    <string name="scan_step">%1$s: %2$d of %3$d</string>
     <string name="scan_left_minutes">About %1$d min left in this step</string>
     <string name="scan_left_hours">About %1$d h %2$d min left in this step</string>
     <string name="scan_left_under_a_minute">Less than a minute left in this step</string>
@@ -67,30 +68,124 @@
     <string name="category_empty_temporary">Empty and temporary files</string>
     <string name="category_short_audio">Short audio</string>
     <string name="category_installed_apk">Installed APKs</string>
-    <string name="category_coming_soon">Coming soon</string>
     <plurals name="candidates">
         <item quantity="one">%d image to review</item>
         <item quantity="other">%d images to review</item>
     </plurals>
-    <string name="freeable_total">Up to %1$s can be freed</string>
     <plurals name="category_images">
         <item quantity="one">%d image</item>
         <item quantity="other">%d images</item>
     </plurals>
-    <plurals name="page_more">
-        <item quantity="one">%1$d of %2$d image</item>
-        <item quantity="other">%1$d of %2$d images</item>
-    </plurals>
-    <plurals name="page_last">
-        <item quantity="one">The last image</item>
-        <item quantity="other">The last %2$d images</item>
-    </plurals>
     <string name="back">Back</string>
     <string name="trash">Trash</string>
-    <string name="review_hint">Marked images go to the trash.</string>
-    <string name="review_hint_gestures">Tap one to keep it, hold it to see it full size.</string>
-    <string name="review_hint_unmarked">Nothing is marked for you. Tap an image to mark it for the trash, hold it to see it full size.</string>
     <string name="review_done">No more images to review. Skipped ones come back when you open this category again.</string>
+    <string name="review_page">Page %1$d of %2$d</string>
+    <string name="review_in_groups" translatable="false">%1$s in %2$s</string>
+    <plurals name="review_copies">
+        <item quantity="one">%d copy</item>
+        <item quantity="other">%d copies</item>
+    </plurals>
+    <plurals name="review_photos">
+        <item quantity="one">%d photo</item>
+        <item quantity="other">%d photos</item>
+    </plurals>
+    <plurals name="review_videos">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d videos</item>
+    </plurals>
+    <plurals name="review_audio">
+        <item quantity="one">%d audio file</item>
+        <item quantity="other">%d audio files</item>
+    </plurals>
+    <plurals name="review_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="review_groups">
+        <item quantity="one">%d group</item>
+        <item quantity="other">%d groups</item>
+    </plurals>
+    <string name="review_info">What the marks mean</string>
+    <plurals name="group_identical">
+        <item quantity="one">%d identical photo</item>
+        <item quantity="other">%d identical photos</item>
+    </plurals>
+    <plurals name="group_identical_videos">
+        <item quantity="one">%d identical video</item>
+        <item quantity="other">%d identical videos</item>
+    </plurals>
+    <plurals name="group_identical_audio">
+        <item quantity="one">%d identical audio file</item>
+        <item quantity="other">%d identical audio files</item>
+    </plurals>
+    <plurals name="group_identical_files">
+        <item quantity="one">%1$d identical file, %2$s</item>
+        <item quantity="other">%1$d identical files, %2$s each</item>
+    </plurals>
+    <plurals name="group_similar">
+        <item quantity="one">%d similar photo</item>
+        <item quantity="other">%d similar photos</item>
+    </plurals>
+    <plurals name="group_similar_videos">
+        <item quantity="one">%d similar video</item>
+        <item quantity="other">%d similar videos</item>
+    </plurals>
+    <plurals name="group_burst">
+        <item quantity="one">%d shot of a burst</item>
+        <item quantity="other">%d shots of a burst</item>
+    </plurals>
+    <plurals name="group_takes">
+        <item quantity="one">%d take</item>
+        <item quantity="other">%d takes</item>
+    </plurals>
+    <plurals name="group_marked">
+        <item quantity="one">%d marked for the trash</item>
+        <item quantity="other">%d marked for the trash</item>
+    </plurals>
+    <plurals name="group_marked_other">
+        <item quantity="one">%d marked for the trash</item>
+        <item quantity="other">%d marked for the trash</item>
+    </plurals>
+    <string name="keep_all">Keep all</string>
+    <string name="keep_all_other">Keep all</string>
+    <string name="keep_all_group" translatable="false">%1$s, %2$s</string>
+    <string name="tile_best_copy">Best copy</string>
+    <string name="tile_copy">Copy %1$d of %2$d</string>
+    <plurals name="spoken_megapixels">
+        <item quantity="one">%s megapixel</item>
+        <item quantity="other">%s megapixels</item>
+    </plurals>
+    <plurals name="spoken_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <plurals name="spoken_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="row_folder">%1$s folder</string>
+    <string name="audio_not_playable">can\'t play</string>
+    <string name="selected_for_trash_other">Marked for the trash</string>
+    <string name="kept_other">Kept</string>
+    <string name="hint_exact_duplicate">They are identical copies.</string>
+    <string name="hint_near_duplicate">They look almost the same.</string>
+    <string name="hint_burst">Shot one right after the other.</string>
+    <string name="hint_blurry">The subject is out of focus.</string>
+    <string name="hint_bad_exposure">Too dark, too bright or with almost no contrast.</string>
+    <string name="hint_bad_exposure_videos">Too dark, too bright or with almost no contrast.</string>
+    <string name="hint_screenshot">Captures of the screen.</string>
+    <string name="hint_document">Photos of documents, slides and notes.</string>
+    <string name="hint_forwarded">They look received from a messaging app.</string>
+    <string name="hint_forwarded_videos">They look received from a messaging app.</string>
+    <string name="hint_sticker">From the WhatsApp sticker folders.</string>
+    <string name="hint_takes">Several takes of one moment.</string>
+    <string name="hint_short_clips">Very short videos.</string>
+    <string name="hint_empty_temporary">Empty, temporary or unfinished files.</string>
+    <string name="hint_short_audio">They last a few seconds.</string>
+    <string name="hint_installed_apk">Installers of apps already on the phone.</string>
+    <string name="hint_marks">Those with the bin go to the trash, those with the check stay.</string>
+    <string name="hint_marks_other">Those with the bin go to the trash, those with the check stay.</string>
+    <string name="hint_nothing_marked">Nothing is marked: tap what should go to the trash.</string>
     <string name="best_copy">Best</string>
     <string name="apply">Trash %1$d, keep %2$d</string>
     <string name="skip">Skip</string>
@@ -148,6 +243,7 @@
     </plurals>
     <string name="change_failed_snackbar">That did not work. Try again.</string>
     <string name="favorite_appeared_snackbar">An image became a favourite meanwhile. Check the page.</string>
+    <string name="copies_gone_snackbar">Copies you were keeping are no longer on the phone, so nothing was moved to the trash. Check the page.</string>
     <!-- The snackbar action after trashing more than 1 GB at once, with the real figure: "Free 2.3 GB now". -->
     <string name="free_now">Free %1$s now</string>
     <!-- %1$d files, %2$s their size. Only what was just trashed goes, not the rest of the trash. -->
@@ -156,41 +252,61 @@
         <item quantity="other">This frees %2$s. Only the %1$d files you just trashed are deleted, and they cannot be restored.</item>
     </plurals>
     <string name="undo">Undo</string>
-    <string name="trash_empty">The trash is empty.</string>
-    <!-- The tabs of the trash, and what each tab says when it holds nothing while another tab does (docs/design.md §9). -->
+    <string name="trash_empty_title">The trash is empty</string>
+    <plurals name="trash_empty_body">
+        <item quantity="one">Files you trash stay here for %d day, then they are deleted automatically.</item>
+        <item quantity="other">Files you trash stay here for %d days, then they are deleted automatically.</item>
+    </plurals>
+    <string name="trash_freed_so_far">freed so far</string>
+    <string name="trash_still_takes_up">Still takes up</string>
+    <string name="trash_empty_action">Empty</string>
+    <plurals name="trash_first_deleted">
+        <item quantity="one">The first file is deleted on %2$s.</item>
+        <item quantity="other">The first %1$d files are deleted on %2$s.</item>
+    </plurals>
+    <string name="trash_day_today">Today</string>
+    <string name="trash_day_yesterday">Yesterday</string>
+    <string name="trash_day_summary">%1$s, %2$s. %3$s</string>
+    <string name="trash_day_panel_summary">%1$s · %2$s\n%3$s</string>
+    <string name="trash_day_spoken">%1$s, %2$s, %3$s, %4$s</string>
+    <string name="trash_day_short_days">%1$d d</string>
+    <string name="trash_trashed_on_today">Trashed today, %1$s</string>
+    <string name="trash_trashed_on_yesterday">Trashed yesterday, %1$s</string>
+    <string name="trash_trashed_on_date">Trashed %1$s, %2$s</string>
+    <string name="trash_tab_all">All</string>
+    <string name="trash_audio_and_files">Audio and files</string>
+    <string name="trash_selection_summary">%1$s · %2$s</string>
+    <plurals name="trash_selection_announced">
+        <item quantity="one">%1$d file selected, %2$s</item>
+        <item quantity="other">%1$d files selected, %2$s</item>
+    </plurals>
+    <string name="trash_clear_selection">Clear selection</string>
+    <string name="trash_more_options">More options</string>
+    <string name="trash_empty_spoken">Empty the trash, %1$s</string>
+    <plurals name="trash_restored_snackbar">
+        <item quantity="one">%d file restored</item>
+        <item quantity="other">%d files restored</item>
+    </plurals>
+    <plurals name="trash_delete_failed_snackbar">
+        <item quantity="one">%d file could not be deleted</item>
+        <item quantity="other">%d files could not be deleted</item>
+    </plurals>
+    <plurals name="trash_undo_restore_failed_snackbar">
+        <item quantity="one">%d file could not be moved back to the trash</item>
+        <item quantity="other">%d files could not be moved back to the trash</item>
+    </plurals>
     <string name="tab_stickers">Stickers</string>
-    <string name="trash_empty_photos">No photos in the trash.</string>
-    <string name="trash_empty_videos">No videos in the trash.</string>
-    <string name="trash_empty_audio">No audio in the trash.</string>
-    <string name="trash_empty_files">No files in the trash.</string>
-    <string name="trash_empty_stickers">No stickers in the trash.</string>
-    <string name="trash_hint">Tap to select, hold to see full size.</string>
-    <string name="days_left">%1$dd left</string>
-    <!-- Spoken form of days_left: a screen reader would spell out "26d". -->
     <plurals name="trash_tile_days_left">
         <item quantity="one">%d day left</item>
         <item quantity="other">%d days left</item>
     </plurals>
     <string name="restore">Restore %1$d</string>
-    <string name="trash_holds">The trash still takes up %1$s.</string>
     <string name="empty_trash">Empty trash</string>
     <string name="select_all">Select all</string>
     <string name="deselect_all">Deselect all</string>
-    <plurals name="trash_section_images">
-        <item quantity="one">%d image</item>
-        <item quantity="other">%d images</item>
-    </plurals>
-    <plurals name="trash_section_videos">
-        <item quantity="one">%d video</item>
-        <item quantity="other">%d videos</item>
-    </plurals>
     <plurals name="trash_section_files">
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>
-    </plurals>
-    <plurals name="trash_section_stickers">
-        <item quantity="one">%d WhatsApp sticker</item>
-        <item quantity="other">%d WhatsApp stickers</item>
     </plurals>
     <plurals name="empty_trash_title">
         <item quantity="one">Delete %d image for good?</item>
@@ -234,7 +350,6 @@
     <string name="tab_videos">Videos</string>
     <string name="tab_files">Files</string>
     <string name="tab_audio">Audio</string>
-    <string name="videos_largest">Largest videos</string>
     <plurals name="videos_count">
         <item quantity="one">%d video</item>
         <item quantity="other">%d videos</item>
@@ -245,16 +360,10 @@
         <item quantity="one">%d video not analysed yet</item>
         <item quantity="other">%d videos not analysed yet</item>
     </plurals>
-    <string name="videos_none_left">No more videos to review.</string>
     <!-- The Files tab of Clean and "Largest files" (docs/design.md §6.7, §8). -->
-    <string name="files_largest">Largest files</string>
     <string name="files_after_scan">Files appear after the next scan.</string>
-    <string name="files_none_left">No more files to review.</string>
-    <string name="files_hint">Tap a file to select it, hold to see full size. Nothing is selected for you.</string>
     <!-- The Audio tab of Clean and "Largest audio" (docs/design.md §6.8, §8). -->
-    <string name="audio_largest">Largest audio</string>
     <string name="audio_after_scan">Audio appears after the next scan.</string>
-    <string name="audio_none_left">No more audio to review.</string>
     <string name="audio_source_voice_notes">Voice notes</string>
     <string name="audio_source_chat">Chat audio</string>
     <string name="audio_order_size">Largest first</string>
@@ -266,45 +375,14 @@
     <string name="open_with_failed">Can\'t open this file</string>
     <string name="file_pdf_page">Page %1$d of %2$d</string>
     <string name="file_text_cut">Only the start of the file is shown</string>
-    <plurals name="files_trash">
-        <item quantity="one">Trash %1$d file, %2$s</item>
-        <item quantity="other">Trash %1$d files, %2$s</item>
-    </plurals>
     <string name="file_kind_all">All</string>
     <string name="file_kind_document">Documents</string>
     <string name="file_kind_archive">Archives</string>
     <string name="file_kind_apk">APKs</string>
     <string name="file_kind_other">Other</string>
     <!-- A category of the Videos tab, and its review page (docs/design.md §8). -->
-    <string name="videos_category_needs_scan">Needs Scan videos</string>
-    <plurals name="page_more_videos">
-        <item quantity="one">%1$d of %2$d video</item>
-        <item quantity="other">%1$d of %2$d videos</item>
-    </plurals>
-    <plurals name="page_last_videos">
-        <item quantity="one">The last video</item>
-        <item quantity="other">The last %2$d videos</item>
-    </plurals>
-    <string name="review_hint_videos">Marked videos go to the trash.</string>
-    <string name="review_hint_unmarked_videos">Nothing is marked for you. Tap a video to mark it for the trash, hold it to see it full size.</string>
     <string name="review_done_videos">No more videos to review. Skipped ones come back when you open this category again.</string>
-    <plurals name="page_more_files">
-        <item quantity="one">%1$d of %2$d file</item>
-        <item quantity="other">%1$d of %2$d files</item>
-    </plurals>
-    <plurals name="page_last_files">
-        <item quantity="one">The last file</item>
-        <item quantity="other">The last %2$d files</item>
-    </plurals>
-    <string name="review_hint_files">Marked files go to the trash. Tap one to keep it, hold it to see it full size.</string>
-    <string name="review_hint_unmarked_files">Nothing is marked for you. Tap a file to mark it for the trash, hold it to see it full size.</string>
     <string name="review_done_files">No more files to review. Skipped ones come back when you open this category again.</string>
-    <string name="videos_hint">Tap a video to select it, hold it to see it full size. Nothing is selected for you.</string>
-    <plurals name="videos_trash">
-        <item quantity="one">Trash %1$d video, %2$s</item>
-        <item quantity="other">Trash %1$d videos, %2$s</item>
-    </plurals>
-    <string name="videos_keep">Keep</string>
     <string name="video_tile_selected">Selected</string>
     <string name="video_tile_not_selected">Not selected</string>
     <plurals name="videos_summary_title">
@@ -342,7 +420,6 @@
     <string name="delete_selected">Delete %1$d</string>
     <string name="selected_for_trash">Marked for the trash</string>
     <string name="kept">Kept</string>
-    <string name="kept_best_copy">Best copy, kept</string>
     <string name="tile_description" translatable="false">%1$s. %2$s</string>
     <string name="action_keep">Keep</string>
     <string name="action_trash">Mark for the trash</string>
@@ -404,14 +481,14 @@
     <string name="settings_source_url" translatable="false">https://github.com/Bert0ns/anteater</string>
     <string name="settings_licenses">Open-source licenses</string>
     <string name="diagnostics">Diagnostic report</string>
-    <string name="settings_diagnostics_hint">For reporting a problem. You read it before you share it.</string>
+    <string name="settings_diagnostics_hint">You read it before you share it</string>
     <string name="diagnostics_intro">This is the whole report. It has no file names, folders or images, and Anteater does not send it. Read it, then share it with the app you choose.</string>
     <string name="licenses_models">Models</string>
     <string name="licenses_libraries">Libraries</string>
+    <string name="licenses_fonts">Fonts</string>
     <string name="licenses_toggle">Show or hide the license text</string>
     <string name="licenses_shown">License text shown</string>
     <string name="licenses_hidden">License text hidden</string>
-    <string name="settings_trash_retention">Keep trashed files for</string>
     <plurals name="settings_trash_days">
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
@@ -427,10 +504,6 @@
     <string name="settings_trash_retention_applies">Applies to the files already in the trash too.</string>
     <string name="settings_uninstall_warning">Uninstalling keeps the trash folder, so empty it first.</string>
     <string name="settings_haptics">Haptic feedback</string>
-    <string name="settings_images_at_night">Analyse images in the daily scan</string>
-    <string name="settings_images_at_night_hint">The daily scan analyses new images and empties the expired trash. If it does not analyse the videos either, it only empties the trash.</string>
-    <string name="settings_videos_at_night">Analyse videos in the daily scan</string>
-    <string name="settings_videos_at_night_hint">Once you have run Scan videos, the daily scan also analyses new videos, after the photos.</string>
     <string name="settings_haptics_hint">A short vibration when you select, skip, keep or trash images and videos. It also follows the phone\'s touch feedback setting.</string>
     <string name="settings_language">Language</string>
     <string name="settings_thresholds">Detection thresholds</string>
@@ -484,7 +557,7 @@
         <item quantity="other">%d audio files fewer than at the default</item>
     </plurals>
     <string name="settings_excluded_folders">Excluded folders</string>
-    <string name="settings_no_excluded_folders">No folders are excluded. Exclude one from the storage map, or from an image or video at full size.</string>
+    <string name="settings_no_excluded_folders">No folders are excluded. Exclude one from Folders in Storage, or from an image or video at full size.</string>
     <string name="settings_hidden_folders">Hidden app folders</string>
     <string name="settings_hidden_folders_hint">Files in these folders stay out of the file lists unless you turn a switch off. Photos and videos are still scanned.</string>
     <string name="hidden_rule_whatsapp_databases">WhatsApp Databases (chat backups)</string>
@@ -601,9 +674,8 @@
     <string name="storage_map_root">All explored folders</string>
     <string name="storage_map_exclude">Exclude this folder</string>
     <string name="storage_map_open">Show contents</string>
-    <string name="settings_storage_map_hint">Where the images and videos take space, folder by folder. Exclude a folder from there.</string>
     <string name="organize_downloads">Organize Downloads</string>
-    <string name="settings_organize_downloads_hint">Move the photos, videos, audio and documents in Download to Pictures, Movies, Music and Documents.</string>
+    <string name="settings_organize_downloads_hint">Move files into the right folders</string>
     <string name="organize_empty">Nothing in Download to move</string>
     <string name="organize_wait">Wait for the scan or compression to finish before moving.</string>
     <plurals name="organize_move">
@@ -618,7 +690,6 @@
         <item quantity="one">%d stayed in Download: its folder already has a file with that name.</item>
         <item quantity="other">%d stayed in Download: their folder already has a file with that name.</item>
     </plurals>
-    <string name="settings_details">Scans and storage</string>
     <string name="storage_map_empty">No images or videos found yet</string>
     <string name="storage_map_no_subfolders">No subfolders</string>
     <plurals name="storage_map_summary">
@@ -672,43 +743,17 @@
     <string name="compress_sheet_hdr">HDR photos, on this version of Android</string>
     <string name="compress_sheet_extra">Photos with extra data, such as depth maps or multi-image containers</string>
     <string name="compress_sheet_other">RAW, AVIF, 12-bit JPEGs, 16-bit or HDR PNGs, 10-bit or wide colour HEIC, and HEIC on phones that cannot save it</string>
-    <string name="compress_level_heading">Level</string>
     <string name="compress_level_high">High quality</string>
     <string name="compress_level_balanced">Balanced</string>
     <string name="compress_level_smallest">Smallest</string>
     <string name="compress_level_detail_full">Quality %1$d, full resolution</string>
     <string name="compress_level_detail_limit">Quality %1$d, up to %2$d MP</string>
-    <string name="compress_level_saving">Saves about %1$s</string>
-    <string name="compress_level_state">%1$s, %2$s</string>
-    <plurals name="compress_photos_heading">
-        <item quantity="one">%d photo, largest first</item>
-        <item quantity="other">%d photos, largest first</item>
-    </plurals>
-    <string name="compress_none">No photos to compress. They show up here after a scan.</string>
-    <plurals name="compress_already_heading">
-        <item quantity="one">Already compressed (%d)</item>
-        <item quantity="other">Already compressed (%d)</item>
-    </plurals>
-    <string name="compress_already_hint">You already compressed these images once. If you want, you can compress them again.</string>
-    <string name="compress_select_page">Select all</string>
-    <string name="compress_deselect_page">Deselect all</string>
-    <string name="compress_page_position">%1$,d to %2$,d of %3$,d</string>
     <string name="compress_page_previous">Previous page</string>
     <string name="compress_page_next">Next page</string>
-    <string name="compress_expand">Show the photos already compressed</string>
-    <string name="compress_collapse">Hide the photos already compressed</string>
-    <plurals name="compress_continue">
-        <item quantity="one">Continue with %d photo</item>
-        <item quantity="other">Continue with %d photos</item>
-    </plurals>
-    <string name="compress_tile_description">%1$s, %2$s pixels, %3$s</string>
-    <string name="compress_tile_before">Compressed before at %1$s</string>
     <string name="tile_selected">Selected</string>
     <string name="compress_tile_not_selected">Not selected</string>
     <string name="compress_heat_pause">Paused while the phone cools down.</string>
     <string name="compress_waiting_scan">Waiting for the scan to finish. The compression starts by itself afterwards.</string>
-    <string name="compress_batch_photos">Photo compression</string>
-    <string name="compress_batch_videos">Video compression</string>
     <string name="compress_queued">Starts after the compressions before it</string>
     <string name="compress_previews_wait">The previews wait for the compression in progress to end.</string>
     <string name="compress_screen_pause_hint">Pausing waits for the photo in progress. A video in progress stops, and starts again from the beginning when you resume. What is already compressed stays compressed.</string>
@@ -807,23 +852,16 @@
         <item quantity="one">%d video lost its favourite flag, because the request to mark it again was declined</item>
         <item quantity="other">%d videos lost their favourite flag, because the request to mark them again was declined</item>
     </plurals>
-    <plurals name="compress_summary_title">
-        <item quantity="one">Compress %d photo?</item>
-        <item quantity="other">Compress %d photos?</item>
-    </plurals>
     <plurals name="compress_summary_confirm">
         <item quantity="one">Compress %d photo</item>
         <item quantity="other">Compress %d photos</item>
     </plurals>
-    <string name="compress_preview_before">Original \u2022 %1$s \u2022 %2$d \u00D7 %3$d</string>
-    <string name="compress_preview_after">Compressed \u2022 %1$s \u2022 %2$d \u00D7 %3$d</string>
     <string name="compress_preview_loading">Compressing this photo for the preview\u2026</string>
     <string name="compress_preview_failed">This photo cannot be compressed at this level, so there is no preview. It would be left as it is.</string>
     <string name="compress_preview_hint">Drag the handle to move the line. Pinch to zoom, drag to move the photo, double tap to see the whole photo.</string>
     <string name="compress_preview_before_description">Original</string>
     <string name="compress_compare_image">Original on the left, compressed at the chosen level on the right</string>
     <string name="compress_compare_slider">Comparison line. The original is on its left, the compressed copy on its right.</string>
-    <string name="compress_compare_tab">Photo %1$d</string>
     <string name="compress_compare_tab_ready">Photo %1$d of %2$d: %3$s before, %4$s after</string>
     <string name="compress_compare_tab_loading">Photo %1$d of %2$d: %3$s before, compressing for the preview</string>
     <string name="compress_compare_tab_failed">Photo %1$d of %2$d: %3$s before, cannot be compressed at this level</string>
@@ -864,30 +902,10 @@
         <item quantity="other">%d originals stayed in the trash, because other files took their place. Restore them from the trash.</item>
     </plurals>
     <string name="compress_scan_blocked">A compression is running. Scan now comes back when it ends.</string>
-    <string name="compress_scan_videos_blocked">A compression is running. Scan videos comes back when it ends.</string>
     <string name="compress_undoing">Putting the originals back. This waits for a scan or a compression that is running, which can take minutes.</string>
-    <string name="compress_videos_not_scanned">No videos read yet. Run Scan videos on Clean and they show up here.</string>
-    <string name="compress_videos_none">No videos to compress with these settings. A video shows up when its bitrate is well above what the settings give it, so lower settings list more.</string>
-    <plurals name="compress_videos_heading">
-        <item quantity="one">%d video worth compressing</item>
-        <item quantity="other">%d videos worth compressing</item>
-    </plurals>
-    <plurals name="compress_videos_continue">
-        <item quantity="one">Continue with %d video</item>
-        <item quantity="other">Continue with %d videos</item>
-    </plurals>
-    <string name="compress_videos_select_all">Select all</string>
-    <string name="compress_videos_deselect_all">Deselect all</string>
-    <string name="compress_videos_caps_heading">Settings</string>
-    <string name="compress_resolution_heading">Resolution, at most</string>
     <string name="compress_resolution_original">Original</string>
     <string name="compress_resolution_p">%1$dp</string>
-    <string name="compress_frame_rate_heading">Frame rate, at most</string>
     <string name="compress_frame_rate_fps">%1$d fps</string>
-    <plurals name="compress_video_summary_title">
-        <item quantity="one">Compress %d video?</item>
-        <item quantity="other">Compress %d videos?</item>
-    </plurals>
     <plurals name="compress_video_summary_confirm">
         <item quantity="one">Compress %d video</item>
         <item quantity="other">Compress %d videos</item>
@@ -920,11 +938,8 @@
         <item quantity="other">%d slow motion videos lose Samsung\'s slow motion editing. Their slow part stays slow and the rest plays at normal speed, but you can no longer change them.</item>
     </plurals>
     <!-- The before and after of the videos' summary (docs/design.md §8): a short clip of each video compared, under the caps. -->
-    <string name="compress_video_compare_tab">Video %1$d</string>
     <string name="compress_video_compare_tab_description">Video %1$d of %2$d: %3$s before, about %4$s after</string>
     <!-- %2$d is the short side of the resolution, as in "1080p". -->
-    <string name="compress_video_preview_before">Original \u2022 %1$s \u2022 %2$dp \u2022 %3$d fps</string>
-    <string name="compress_video_preview_after">Compressed \u2022 about %1$s \u2022 %2$dp \u2022 %3$d fps</string>
     <string name="compress_video_preview_loading">Compressing a 3 s clip for the preview</string>
     <!-- %1$s says why, such as "1 video failed the check of its copy, so it was left as it was". -->
     <string name="compress_video_preview_refused">There is no preview: %1$s.</string>
@@ -933,4 +948,368 @@
     <string name="compress_video_compare">Original on the left, compressed on the right. Drag the handle to move the line.</string>
     <string name="compress_video_compare_alone">Compressed clip.</string>
     <string name="compress_video_preview_hint">Tap to play or pause. Pinch to zoom, drag to move the video, double tap to see the whole video.</string>
+    <string name="filter_description">Filter: %1$s, %2$s</string>
+    <string name="filter_description_plain">Filter: %1$s</string>
+    <string name="filter_description_plain_on">Filter: %1$s, on</string>
+    <string name="filter_description_on">Filter: %1$s, %2$s, on</string>
+    <string name="filter_open">open the menu</string>
+    <string name="fold_panel_collapse">Fold the list</string>
+    <string name="fold_panel_expand">Unfold the list</string>
+    <string name="fold_panel_collapsed">List folded</string>
+    <string name="fold_panel_expanded">List unfolded</string>
+    <string name="fold_pane_list">List</string>
+    <string name="fold_pane_detail">Details</string>
+    <string name="fold_pane_bar">Navigation</string>
+
+    <!-- The page at the end of a category (docs/design.md, section 8). -->
+    <string name="end_title">You\'re done with %1$s</string>
+    <string name="end_title_photos">You\'re done with the photos</string>
+    <string name="end_title_videos">You\'re done with the videos</string>
+    <string name="end_title_audio">You\'re done with the audio</string>
+    <string name="end_title_files">You\'re done with the files</string>
+    <string name="end_nothing">Nothing went to the trash.</string>
+    <string name="end_skipped_photos">Skipped ones come back when you open this category again.</string>
+    <string name="end_skipped_other">Skipped ones come back when you open this category again.</string>
+    <string name="end_undo_type">Undo %1$s, %2$s</string>
+    <string name="end_next">Next</string>
+    <string name="end_go">Go to %1$s</string>
+    <string name="end_back">Back to Clean</string>
+    <string name="end_review_again">Review the category</string>
+    <string name="end_other_photos">Go to the photos, %1$s</string>
+    <string name="end_other_videos">Go to the videos, %1$s</string>
+    <string name="end_other_audio">Go to the audio, %1$s</string>
+    <string name="end_other_files">Go to the files, %1$s</string>
+    <string name="end_until">Everything stays in the trash until %1$s</string>
+    <string name="end_until_vowel">Everything stays in the trash until %1$s</string>
+    <plurals name="end_trashed_photos">
+        <item quantity="one">in the trash, with %d photo.</item>
+        <item quantity="other">in the trash, with %d photos.</item>
+    </plurals>
+    <plurals name="end_trashed_videos">
+        <item quantity="one">in the trash, with %d video.</item>
+        <item quantity="other">in the trash, with %d videos.</item>
+    </plurals>
+    <plurals name="end_trashed_audio">
+        <item quantity="one">in the trash, with %d audio file.</item>
+        <item quantity="other">in the trash, with %d audio files.</item>
+    </plurals>
+    <plurals name="end_trashed_files">
+        <item quantity="one">in the trash, with %d file.</item>
+        <item quantity="other">in the trash, with %d files.</item>
+    </plurals>
+    <plurals name="end_kept_photos">
+        <item quantity="one">You kept %d.</item>
+        <item quantity="other">You kept %d.</item>
+    </plurals>
+    <plurals name="end_kept_other">
+        <item quantity="one">You kept %d.</item>
+        <item quantity="other">You kept %d.</item>
+    </plurals>
+    <plurals name="end_undo_photos">
+        <item quantity="one">Undo and put back %d photo</item>
+        <item quantity="other">Undo and put back the %d photos</item>
+    </plurals>
+    <plurals name="end_undo_videos">
+        <item quantity="one">Undo and put back %d video</item>
+        <item quantity="other">Undo and put back the %d videos</item>
+    </plurals>
+    <plurals name="end_undo_audio">
+        <item quantity="one">Undo and put back %d audio file</item>
+        <item quantity="other">Undo and put back the %d audio files</item>
+    </plurals>
+    <plurals name="end_undo_files">
+        <item quantity="one">Undo and put back %d file</item>
+        <item quantity="other">Undo and put back the %d files</item>
+    </plurals>
+
+    <string name="storage">Storage</string>
+    <string name="storage_folders">Folders</string>
+    <string name="storage_in_use">%1$s used of %2$s. Apps and system %3$s.</string>
+    <string name="storage_filter_all_photos">All</string>
+    <string name="storage_filter_to_review">To review</string>
+    <string name="storage_filter_compressible">Compressible</string>
+    <string name="storage_filter_empty">Nothing matches this filter.</string>
+    <string name="storage_photos_after_scan">Photos appear after the next scan.</string>
+    <string name="storage_largest">Largest first</string>
+    <string name="storage_largest_photos">Largest first</string>
+    <string name="storage_more">More options</string>
+    <string name="storage_select_page">Select the whole page</string>
+    <string name="storage_mark_kept">Mark as kept</string>
+    <string name="storage_mark_kept_photos">Mark as kept</string>
+    <string name="storage_clear_selection">Cancel selection</string>
+    <string name="storage_page">Page %1$,d of %2$,d</string>
+    <string name="storage_compress">Compress %1$,d</string>
+    <string name="storage_compress_of">Compress %1$,d of %2$,d</string>
+    <string name="storage_saves">saves about %1$s</string>
+    <plurals name="storage_second_time">
+        <item quantity="one">%1$,d for the second time</item>
+        <item quantity="other">%1$,d for the second time</item>
+    </plurals>
+    <string name="storage_keep">Keep %1$,d</string>
+    <string name="storage_trash">Trash %1$,d</string>
+    <plurals name="storage_count_photos">
+        <item quantity="one">%1$,d photo</item>
+        <item quantity="other">%1$,d photos</item>
+    </plurals>
+    <plurals name="storage_count_audio">
+        <item quantity="one">%1$,d audio file</item>
+        <item quantity="other">%1$,d audio files</item>
+    </plurals>
+    <plurals name="storage_selected_photos">
+        <item quantity="one">%1$,d photo selected, %2$s</item>
+        <item quantity="other">%1$,d photos selected, %2$s</item>
+    </plurals>
+    <plurals name="storage_selected_videos">
+        <item quantity="one">%1$,d video selected, %2$s</item>
+        <item quantity="other">%1$,d videos selected, %2$s</item>
+    </plurals>
+    <plurals name="storage_selected_audio">
+        <item quantity="one">%1$,d audio file selected, %2$s</item>
+        <item quantity="other">%1$,d audio files selected, %2$s</item>
+    </plurals>
+    <plurals name="storage_selected_files">
+        <item quantity="one">%1$,d file selected, %2$s</item>
+        <item quantity="other">%1$,d files selected, %2$s</item>
+    </plurals>
+    <plurals name="storage_favorites_title">
+        <item quantity="one">Move %1$,d file to the trash?</item>
+        <item quantity="other">Move %1$,d files to the trash?</item>
+    </plurals>
+    <plurals name="storage_favorites_body">
+        <item quantity="one">%1$s. They stay in the trash for %2$d day, so you can restore them.</item>
+        <item quantity="other">%1$s. They stay in the trash for %2$d days, so you can restore them.</item>
+    </plurals>
+    <plurals name="storage_favorites_body_one">
+        <item quantity="one">%1$s. It stays in the trash for %2$d day, so you can restore it.</item>
+        <item quantity="other">%1$s. It stays in the trash for %2$d days, so you can restore it.</item>
+    </plurals>
+    <plurals name="storage_favorites_among">
+        <item quantity="one">%1$,d of them is a favourite.</item>
+        <item quantity="other">%1$,d of them are favourites.</item>
+    </plurals>
+    <string name="storage_kind_photo">Photo</string>
+    <string name="storage_kind_video">Video</string>
+    <string name="storage_compressed">Compressed</string>
+    <string name="storage_compressed_other">Compressed</string>
+    <string name="storage_kept_photo">Kept</string>
+    <string name="storage_row_document">Document</string>
+    <string name="storage_row_archive">Archive</string>
+    <string name="storage_apk_installed">APK, already installed</string>
+    <string name="storage_queue_paused">Paused, %1$,d of %2$,d</string>
+    <string name="storage_queue_finished">Compression finished</string>
+    <string name="storage_queue_pause">Pause the compression</string>
+    <string name="storage_queue_resume">Resume the compression</string>
+    <string name="favorite_off_selected_photo">Unavailable while the photo is selected. Deselect it first.</string>
+
+    <!-- Compress on Storage: the compare page and the queue. -->
+    <string name="compare_hint_photos">Drag the line to compare. Pinch to zoom.</string>
+    <string name="compare_hint_videos">Three seconds of each video, before and after. Pinch to zoom.</string>
+    <string name="compare_hint_fold_photos">The zoom is the same on both photos.</string>
+    <string name="compare_hint_fold_videos">Three seconds of each video, before and after.</string>
+    <string name="compare_compressed_photo">Compressed</string>
+    <string name="compare_compressed_video">Compressed</string>
+    <string name="compare_photo_facts">%1$s \u00B7 %2$d MP</string>
+    <string name="compare_video_facts">%1$s \u00B7 %2$dp \u00B7 %3$d fps</string>
+    <string name="compare_video_facts_about">about %1$s \u00B7 %2$dp \u00B7 %3$d fps</string>
+    <string name="compare_sizes">%1$s \u2192 %2$s</string>
+    <string name="compare_sizes_description">%1$s now, about %2$s compressed</string>
+    <string name="compare_saving_limit">Saves about %1$s. Up to %2$d MP.</string>
+    <string name="compare_saving_full">Saves about %1$s. Full resolution.</string>
+    <string name="compare_saving_videos">Saves about %1$s. It is an estimate, from each video\'s bitrate.</string>
+    <string name="compare_resolution_max">Resolution, at most</string>
+    <string name="compare_frame_rate_max">Frame rate, at most</string>
+    <string name="compare_frame_rate_max_short">Frames, at most</string>
+    <plurals name="compare_photos_stay">
+        <item quantity="one">%d photo stays as it is</item>
+        <item quantity="other">%d photos stay as they are</item>
+    </plurals>
+    <plurals name="compare_photos_stay_compressed">
+        <item quantity="one">%d was already compressed at this level or a smaller one</item>
+        <item quantity="other">%d were already compressed at this level or a smaller one</item>
+    </plurals>
+    <plurals name="compare_photos_stay_no_saving">
+        <item quantity="one">%d would not get smaller</item>
+        <item quantity="other">%d would not get smaller</item>
+    </plurals>
+    <plurals name="compare_stay_in_queue">
+        <item quantity="one">%d already in the compression queue</item>
+        <item quantity="other">%d already in the compression queue</item>
+    </plurals>
+    <plurals name="compare_stay_unread">
+        <item quantity="one">%d that no scan has checked yet</item>
+        <item quantity="other">%d that no scan has checked yet</item>
+    </plurals>
+    <plurals name="compare_stay_unsupported">
+        <item quantity="one">%d of a kind that cannot be compressed safely</item>
+        <item quantity="other">%d of a kind that cannot be compressed safely</item>
+    </plurals>
+    <plurals name="compare_photos_smallest">
+        <item quantity="one">%2$s would compress %1$d of them.</item>
+        <item quantity="other">%2$s would compress %1$d of them.</item>
+    </plurals>
+    <string name="compare_list_failed">The files could not be read.</string>
+    <string name="compare_retry">Try again</string>
+    <string name="queue_title">Compressions</string>
+    <string name="queue_empty">No compressions.</string>
+    <string name="queue_allow_background">Allow in background</string>
+
+    <!-- Clean page and scan sheet (#723) -->
+    <string name="clean_found_photos">Photos found so far</string>
+    <string name="clean_found_videos">Videos found so far</string>
+    <string name="clean_found_audio">Audio found so far</string>
+    <string name="clean_found_files">Files found so far</string>
+    <string name="clean_copies_later_title">The copies arrive at the end</string>
+    <string name="clean_copies_later_body">The list grows while the scan runs. You can start now, or come back when it has finished.</string>
+    <string name="clean_copies_later_panel">The copies arrive at the end. The list grows while the scan runs.</string>
+    <string name="clean_scan_unfinished">The last scan did not finish. Scan again to find what can be cleaned.</string>
+    <string name="clean_done_all_nightly">You have checked photos, videos, audio and files. What arrives is analysed every night, while charging.</string>
+    <string name="clean_done_all_later">You have checked photos, videos, audio and files. What arrives is analysed at the next scan.</string>
+    <string name="clean_done_photos_nightly">You have checked all those found. New photos are analysed every night, while charging.</string>
+    <string name="clean_done_photos_later">You have checked all those found. New photos are analysed at the next scan.</string>
+    <string name="clean_done_videos_nightly">You have checked all those found. New videos are analysed every night, while charging.</string>
+    <string name="clean_done_videos_later">You have checked all those found. New videos are analysed at the next scan.</string>
+    <string name="clean_done_audio_nightly">You have checked all those found. New audio is analysed every night, while charging.</string>
+    <string name="clean_done_audio_later">You have checked all those found. New audio is analysed at the next scan.</string>
+    <string name="clean_done_files_nightly">You have checked all those found. New files are analysed every night, while charging.</string>
+    <string name="clean_done_files_later">You have checked all those found. New files are analysed at the next scan.</string>
+    <string name="clean_switch_photos">Switch to photos, %s</string>
+    <string name="clean_switch_videos">Switch to videos, %s</string>
+    <string name="clean_switch_audio">Switch to audio, %s</string>
+    <string name="clean_switch_files">Switch to files, %s</string>
+    <string name="clean_see_storage">See what takes the most space</string>
+    <string name="clean_left_to_check">Left to check</string>
+    <plurals name="clean_left_in_categories">
+        <item quantity="one">%1$s in %2$d category</item>
+        <item quantity="other">%1$s in %2$d categories</item>
+    </plurals>
+    <string name="clean_tab_done">all done</string>
+    <string name="clean_tab_to_scan">to scan</string>
+    <string name="size_unknown">\? GB</string>
+    <string name="size_unknown_spoken">Size not available yet</string>
+    <string name="clean_welcome_title">Welcome to Anteater</string>
+    <string name="clean_welcome_scan">A scan looks for files you could clear, such as copies, blurry photos and temporary files. Categories open as results come in.</string>
+    <string name="clean_welcome_review">Review suggestions in Clean. Use Storage to see what takes up space and Trash to restore files you\'ve moved there.</string>
+    <string name="clean_tab_not_scanned">Not scanned yet</string>
+    <string name="clean_tab_spoken">%1$s, %2$s to free</string>
+    <string name="clean_tab_spoken_state">%1$s, %2$s</string>
+    <string name="clean_freeable_photos">From photos you can free up to</string>
+    <string name="clean_freeable_videos">From videos you can free up to</string>
+    <string name="clean_freeable_audio">From audio you can free up to</string>
+    <string name="clean_freeable_files">From files you can free up to</string>
+    <string name="clean_freeable_more_photos">From photos you can still free</string>
+    <string name="clean_freeable_more_videos">From videos you can still free</string>
+    <string name="clean_freeable_more_audio">From audio you can still free</string>
+    <string name="clean_freeable_more_files">From files you can still free</string>
+    <string name="clean_start">Start</string>
+    <string name="clean_continue">Continue</string>
+    <string name="clean_trash_summary">%1$s in the trash.</string>
+    <string name="clean_trash_deletes">Today\'s files delete on %1$s.</string>
+    <string name="clean_trash_deletes_vowel">Today\'s files delete on %1$s.</string>
+    <string name="clean_row_spoken">%1$s, %2$s, %3$s.</string>
+    <string name="clean_panel_subtitle" translatable="false">%1$s · %2$s</string>
+    <string name="clean_panel_progress_spoken">%1$s. Page %2$d of %3$d, %4$s left.</string>
+    <string name="clean_panel_done">%1$d in the trash</string>
+    <string name="clean_panel_done_spoken">%1$s. Done, %2$s in the trash.</string>
+    <string name="clean_fold_type_spoken">%1$s. Opens a menu</string>
+    <string name="clean_fold_menu_scan">Scan</string>
+    <string name="clean_videos_unscanned_title">Videos haven\'t been scanned yet</string>
+    <string name="clean_videos_unscanned_body">They have a separate scan, slower than the photo scan. You can start it now or schedule it for tonight. After that it updates every night.</string>
+    <string name="clean_videos_unscanned_header">How much you can free from videos</string>
+    <string name="clean_videos_unscanned_after">Shown after the scan</string>
+    <string name="clean_nothing_header">Nothing to clean</string>
+    <string name="clean_all_done_photos">No photos left to clean</string>
+    <string name="clean_all_done_videos">No videos left to clean</string>
+    <string name="clean_all_done_audio">No audio left to clean</string>
+    <string name="clean_all_done_files">No files left to clean</string>
+    <string name="scan_sheet_title">Scan</string>
+    <string name="scan_sheet_running_title">Scan in progress</string>
+    <string name="scan_photos_audio_files">Photos, audio and files</string>
+    <string name="scan_videos_slower">It is slower.</string>
+    <string name="scan_last_label">Last scan</string>
+    <string name="scan_last_videos_label">Last video scan</string>
+    <string name="scan_video_short_label">Video scan</string>
+    <string name="scan_never">never done</string>
+    <string name="scan_today">today, %1$s</string>
+    <string name="scan_yesterday">yesterday, %1$s</string>
+    <string name="scan_bar_phase">%1$s (%2$d of %3$d)</string>
+    <string name="scan_sheet_stage">%1$s, stage %2$d of %3$d</string>
+    <string name="scan_count_of">%1$s of %2$s</string>
+    <string name="scan_sheet_count_left">%1$s, %2$s for this step.</string>
+    <string name="scan_fold_stage">Stage %1$d of %2$d</string>
+    <string name="scan_about_minutes">about %1$d min</string>
+    <string name="scan_about_hours">about %1$d h %2$d min</string>
+    <string name="scan_under_minute">&lt; 1 min</string>
+    <string name="scan_short_minutes">%1$d min</string>
+    <string name="scan_running_hint">You can leave the app or review what it already found. Videos scan separately, once this finishes.</string>
+    <string name="scan_running_hint_videos">You can leave the app or review what it already found.</string>
+    <string name="scan_daily_off">Off</string>
+    <string name="scan_daily_window_short">Between %1$s and %2$s</string>
+    <string name="scan_daily_window_short_charging">Between %1$s and %2$s, while charging</string>
+    <string name="scan_btn_photos_spoken">Scan photos, audio and files</string>
+    <string name="scan_btn_videos_spoken">Scan videos</string>
+    <string name="scan_btn_stop_spoken">Stop the scan, stage %1$d of %2$d</string>
+    <string name="scan_btn_stop_time_spoken">Stop the scan, stage %1$d of %2$d, %3$s</string>
+    <string name="scan_date_spoken">Last scan: %1$s. Opens the scan sheet</string>
+    <string name="scan_open_sheet_action">Open the scan sheet</string>
+
+    <!-- Settings in four groups, and their pages -->
+    <string name="settings_group_suggestions">Suggestions</string>
+    <string name="settings_group_scan">Scan and trash</string>
+    <string name="settings_group_storage">Storage</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_scan_status">Scan status</string>
+    <string name="settings_retention">Time in the trash</string>
+    <string name="settings_app_data">Anteater\'s data</string>
+    <string name="settings_app_data_hint">Analysis data and indexed files</string>
+    <string name="settings_app_data_short">Analysis and indexed files</string>
+    <string name="settings_sensitivity_conservative">Conservative sensitivity</string>
+    <string name="settings_sensitivity_balanced">Balanced sensitivity</string>
+    <string name="settings_sensitivity_aggressive">Aggressive sensitivity</string>
+    <string name="settings_sensitivity_custom">Custom sensitivity</string>
+    <string name="settings_excluded_none">No excluded folders</string>
+    <string name="settings_hidden_none">All folders shown</string>
+    <string name="settings_scan_status_no_failures_short">No errors</string>
+    <string name="settings_organize_short">Into the right folders</string>
+    <string name="settings_haptics_when">When you select, skip or trash</string>
+    <string name="settings_on">On</string>
+    <string name="settings_about_hint">Version %s, privacy, licenses</string>
+    <string name="settings_daily_both">Photos and videos, between %1$s and %2$s</string>
+    <string name="settings_daily_photos">Photos, between %1$s and %2$s</string>
+    <string name="settings_daily_videos">Videos, between %1$s and %2$s</string>
+    <string name="settings_daily_trash_only">Trash only, between %1$s and %2$s</string>
+    <string name="daily_scan_change_time">Change the time</string>
+    <string name="daily_scan_what">What it analyses</string>
+    <string name="daily_scan_images">Images</string>
+    <string name="daily_scan_images_hint">New photos, every night.</string>
+    <string name="daily_scan_videos">Videos</string>
+    <string name="daily_scan_videos_hint">New videos, after the photos. Applies after you first use Scan videos.</string>
+    <string name="daily_scan_footer">It also empties the expired trash. With images and videos off, the night only does that.</string>
+    <string name="settings_language_hint">Anteater follows the phone\'s language unless you pick another for it in the Android settings.</string>
+    <string name="settings_language_open">Open the Android settings</string>
+    <plurals name="settings_retention_row">
+        <item quantity="one">Keep trashed files for %d day</item>
+        <item quantity="other">Keep trashed files for %d days</item>
+    </plurals>
+    <plurals name="settings_excluded_more">
+        <item quantity="one">%1$s and another</item>
+        <item quantity="other">%1$s and %2$d more</item>
+    </plurals>
+    <plurals name="settings_hidden_count">
+        <item quantity="one">%d hidden</item>
+        <item quantity="other">%d hidden</item>
+    </plurals>
+    <string name="viewer_trash">Trash</string>
+    <string name="viewer_confirm">The mark applies when you confirm the page.</string>
+    <string name="viewer_position">%1$d of %2$d</string>
+    <string name="viewer_show_best">Show the best</string>
+    <string name="viewer_showing_best">You are seeing the best</string>
+    <string name="viewer_group">Group of %1$d</string>
+    <string name="viewer_zoom">Both photos share the same zoom</string>
+    <string name="viewer_next_group">Next group</string>
+    <string name="viewer_video_error">Anteater cannot open this video. It may be damaged or in a format your phone does not support.</string>
+    <string name="viewer_photo_error">Anteater cannot open this photo. It may be damaged or in a format your phone does not support.</string>
+    <plurals name="grid_columns_action">
+        <item quantity="one">%1$d column per row, switch to %2$d</item>
+        <item quantity="other">%1$d columns per row, switch to %2$d</item>
+    </plurals>
 </resources>

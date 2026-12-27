@@ -43,6 +43,23 @@ class FullSizeImagesTest {
     @Before
     fun emptyCache() = tiles.clear()
 
+    @Test
+    fun `a scaled off-center crop aligns after decoding the JPEG thumbnails`() {
+        val random = kotlin.random.Random(718)
+        val texture = Bitmap.createBitmap(IntArray(40 * 32) { Color.rgb(random.nextInt(256), random.nextInt(256), random.nextInt(256)) }, 40, 32, Bitmap.Config.ARGB_8888)
+        val full = Bitmap.createScaledBitmap(texture, 1000, 800, true)
+        val crop = Bitmap.createScaledBitmap(Bitmap.createBitmap(full, 155, 40, 720, 740), 360, 370, true)
+        fun save(name: String, bitmap: Bitmap) = File(folder.root, name).apply {
+            outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        }
+        val geometry = photoGeometry(save("copy.jpg", crop), save("best.jpg", full))
+        val box = geometry.second.box
+        assertEquals(.155f, box.left, .02f)
+        assertEquals(.05f, box.top, .02f)
+        assertEquals(.72f, box.width, .02f)
+        assertEquals(.925f, box.height, .02f)
+    }
+
     private fun photo(name: String, width: Int = 400, height: Int = 300): File {
         val bitmap = Bitmap.createBitmap(IntArray(width * height) { Color.rgb(it % 256, it / 256 % 256, 7) }, width, height, Bitmap.Config.ARGB_8888)
         return File(folder.root, name).apply { outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
@@ -69,7 +86,7 @@ class FullSizeImagesTest {
     fun `a grid tile is stored in the memory cache under its key, and a full size image is not`() {
         val file = photo("a.jpg")
         val loader = ImageLoader.Builder(context).build()
-        runBlocking { loader.execute(fileRequest(context, file, "Compress.tile", tile = true)) }
+        runBlocking { loader.execute(fileRequest(context, file, "Storage.tile", tile = true)) }
         assertNotNull(loader.memoryCache!![tileMemoryKey(file)])
         loader.memoryCache!!.clear()
         runBlocking { loader.execute(fileRequest(context, file, "FullSize.image", tile = false)) }

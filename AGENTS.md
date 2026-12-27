@@ -71,6 +71,14 @@ Every commit subject and PR title must pass `commit-format`: `type(scope): subje
 - Rulesets protect `main`. Nobody can force push or delete it. Changes need a PR with the `android`, `lab`, `parity`, `site` and `commit-format` checks, which repository admins can bypass.
 - Never push to `main` directly unless the maintainer asks for it in that moment: open a PR. Agents push with the maintainer's account, so GitHub does not stop them.
 - With the maintainer's OK, a reviewed PR may be merged before CI finishes, never over a failed check.
+- Faster PR/review workflow (used for 6.0): run `UiGallery` in parallel when reviewing UI changes, stack PRs when a step builds on an unmerged one, run one cross-provider review per step (with a short re-check only when fixes are many or touch file deletion or restore), and merge once the review is clean and the full local check passes (with maintainer OK).
+
+## Redesign (6.0)
+
+- Until 6.0, redesign work (epic #712, issues #713 to #726) targets the `redesign` branch: branch from it and open pull requests into it. Fixes and 5.x releases still go to `main`. `redesign` has the same rules as `main`.
+- The drawings and their text are in `docs/redesign/` on the `redesign-mockups` branch, which is never merged (`git show origin/redesign-mockups:docs/redesign/README.md`).
+- `Closes #N` works only for pull requests into `main`, so close each redesign issue by hand after its merge.
+- Merge `main` into `redesign` after every fix or release on `main`, before a large step, and at least weekly if `main` changed. Do it with a pull request and a merge commit, never a rebase. A database migration on `main` goes in the same day, or both branches would take the same version number.
 
 ## Layout
 

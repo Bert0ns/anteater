@@ -120,8 +120,21 @@ android {
             // given as -PuiGallery=<folder> (android/README.md).
             val gallery = providers.gradleProperty("uiGallery")
             if (gallery.isPresent) {
-                it.systemProperty("anteater.gallery.dir", gallery.get().ifBlank { "/tmp/anteater-ui-gallery" })
+                val folder = File(gallery.get().ifBlank { "/tmp/anteater-ui-gallery" })
+                require(folder.isAbsolute && folder.parentFile != null) {
+                    "-PuiGallery needs an absolute folder other than the root, not '$folder'"
+                }
+                it.systemProperty("anteater.gallery.dir", folder.path)
                 it.outputs.upToDateWhen { false }
+                // A run starts from an empty gallery, so an image of a scene that was removed does not stay. Only the
+                // images an earlier run wrote go, each named by its entry, and its index: nothing else in the folder is touched.
+                it.doFirst {
+                    folder.resolve(".meta").listFiles { file -> file.isFile && file.name.endsWith(".png.txt") }?.forEach { entry ->
+                        folder.resolve(entry.nameWithoutExtension).delete()
+                        entry.delete()
+                        folder.resolve("index.md").delete()
+                    }
+                }
             } else {
                 it.exclude("**/UiGallery*")
             }
@@ -315,6 +328,10 @@ abstract class GenerateLicenses : DefaultTask() {
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
+    abstract val bricolageLicense: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
     abstract val onnxRuntimeJar: RegularFileProperty
 
     @get:OutputDirectory
@@ -369,6 +386,7 @@ abstract class GenerateLicenses : DefaultTask() {
             "checker-qual-mit" to ("MIT License" to "Copyright 2004-present by the Checker Framework developers.\n\n$mitBody"),
             "yunet-mit" to ("MIT License" to yunetText),
             "pe-core-apache-2.0" to ("Apache License 2.0" to peCoreText),
+            "bricolage-ofl" to ("SIL Open Font License 1.1" to bricolageLicense.get().asFile.readText().trim()),
         )
 
         val entries = mutableListOf<Map<String, String>>()
@@ -392,6 +410,14 @@ abstract class GenerateLicenses : DefaultTask() {
             "detail" to "OpenCV Zoo / Shiqi Yu",
             "kind" to "model",
             "license" to "yunet-mit",
+        )
+
+        entries += mapOf(
+            "id" to "bricolage-grotesque",
+            "name" to "Bricolage Grotesque",
+            "detail" to "The Bricolage Grotesque Project Authors",
+            "kind" to "font",
+            "license" to "bricolage-ofl",
         )
 
         val parsed = components.get().map { coord ->
@@ -502,6 +528,7 @@ val generateLicenses = tasks.register<GenerateLicenses>("generateLicenses") {
     apache2License.set(layout.projectDirectory.file("licenses/Apache-2.0.txt"))
     mitLicense.set(layout.projectDirectory.file("licenses/MIT.txt"))
     xxHashLicense.set(layout.projectDirectory.file("licenses/xxHash-BSD-2-Clause.txt"))
+    bricolageLicense.set(layout.projectDirectory.file("licenses/OFL-Bricolage.txt"))
     onnxRuntimeJar.set(layout.file(onnxRuntimeNotices.elements.map { it.single().asFile }))
     outputDirectory.set(layout.buildDirectory.dir("generated/licenses/assets"))
     resourcesDirectory.set(layout.buildDirectory.dir("generated/licenses/resources"))

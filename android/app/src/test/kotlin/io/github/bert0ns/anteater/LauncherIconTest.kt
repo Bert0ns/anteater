@@ -3,6 +3,7 @@ package io.github.bert0ns.anteater
 import android.content.Context
 import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,5 +34,13 @@ class LauncherIconTest {
     @Test
     fun `the notification icon inflates`() {
         assertNotNull(ApplicationProvider.getApplicationContext<Context>().getDrawable(R.drawable.ic_notification))
+    }
+
+    @Test
+    fun `the in-app mark inflates as trimmed artwork`() {
+        val mark = ApplicationProvider.getApplicationContext<Context>().getDrawable(R.drawable.ic_app_mark)
+        assertNotNull(mark)
+        assertEquals(233, mark!!.intrinsicWidth)
+        assertEquals(223, mark.intrinsicHeight)
     }
 }

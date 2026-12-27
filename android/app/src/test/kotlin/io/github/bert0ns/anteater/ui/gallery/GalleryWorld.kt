@@ -8,13 +8,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.github.bert0ns.anteater.AnteaterApp
-import io.github.bert0ns.anteater.compress.CompressibleImage
-import io.github.bert0ns.anteater.compress.CompressibleVideo
-import io.github.bert0ns.anteater.compress.HdrTransfer
-import io.github.bert0ns.anteater.compress.JpegInfo
-import io.github.bert0ns.anteater.compress.JpegStatus
-import io.github.bert0ns.anteater.compress.Losses
-import io.github.bert0ns.anteater.compress.SlowMotion
+import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.MediaRef
@@ -26,6 +20,7 @@ import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.pecore.MODEL_ID
 import io.github.bert0ns.anteater.pecore.MODEL_VERSION
 import io.github.bert0ns.anteater.pipeline.DETECTORS
+import io.github.bert0ns.anteater.pipeline.FILE_DETECTORS
 import io.github.bert0ns.anteater.pipeline.GROUP_DETECTORS
 import io.github.bert0ns.anteater.pipeline.IndexWorker
 import io.github.bert0ns.anteater.pipeline.Indexing
@@ -34,8 +29,9 @@ import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.ui.ReviewViewModel
 import io.github.bert0ns.anteater.ui.stripTimes
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.robolectric.shadows.ShadowMediaMetadataRetriever
 import java.io.File
 import java.io.RandomAccessFile
@@ -59,10 +55,12 @@ class MovableClock(var now: Instant = Instant.now()) : Clock() {
 class RunningScanWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         setProgress(workDataOf(Indexing.STEP to progress.step, Indexing.DONE to progress.done, Indexing.TOTAL to progress.total, Indexing.LEFT_MS to (progress.leftMs ?: -1L)))
-        awaitCancellation()
+        // Held from here: with no reference left, a collection fails the work while its scene is still being drawn.
+        suspendCancellableCoroutine<Nothing> { held += it }
     }
 
     companion object {
+        private val held = mutableListOf<CancellableContinuation<Nothing>>()
         var progress = io.github.bert0ns.anteater.pipeline.ScanProgress("detectors", 0, 0)
     }
 }
@@ -82,11 +80,14 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
     val favorites = mutableSetOf<String>()
 
     private val detectorOf: Map<Category, Pair<String, Int>> =
-        (DETECTORS.mapNotNull { d -> d.category?.let { it to (d.id to d.version) } } + GROUP_DETECTORS.mapNotNull { d -> d.category?.let { it to (d.id to d.version) } }).toMap()
+        ((DETECTORS + FILE_DETECTORS).mapNotNull { d -> d.category?.let { it to (d.id to d.version) } } + GROUP_DETECTORS.mapNotNull { d -> d.category?.let { it to (d.id to d.version) } }).toMap()
 
     /** Signals waiting for [commit], by detector and path. */
     private val pending = mutableMapOf<String, MutableMap<String, MutableList<Signal>>>()
     private val rows = mutableListOf<MediaRef>()
+
+    /** The resolution of each drawn photo, which the review of copies shows. A test may make one smaller. */
+    val resolutions = mutableMapOf<String, Pair<Int, Int>>()
 
     fun review(trash: Trash = this.trash) = Review(
         app.index,
@@ -96,7 +97,7 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
         firstDayOfWeek = { WeekFields.of(app.resources.configuration.locales[0]).firstDayOfWeek },
     )
 
-    fun model(trash: Trash = this.trash) = ReviewViewModel(app, review(trash))
+    fun model(trash: Trash = this.trash) = ReviewViewModel(app, review(trash), clock = clock)
 
     fun path(folder: String, name: String) = File(root, "$folder/$name").path
 
@@ -120,6 +121,7 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
         val file = File(unique(folder, name))
         GalleryPictures.write(file, bitmap, bytes)
         file.setLastModified(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        resolutions[file.path] = 4000 to 3000
         return add(file.toMediaRef(), signals.toList())
     }
 
@@ -133,12 +135,21 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
     }
 
     /** An audio file of [bytes], dated [at]. Its content is zeros: the gallery's players decode nothing. */
-    fun audio(folder: String, name: String, bytes: Long, at: LocalDateTime): MediaRef {
+    fun audio(folder: String, name: String, bytes: Long, at: LocalDateTime, vararg signals: Signal): MediaRef {
         val file = File(unique(folder, name))
         file.parentFile?.mkdirs()
         RandomAccessFile(file, "rw").use { it.setLength(bytes) }
         file.setLastModified(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
-        return add(file.toMediaRef(MediaType.AUDIO), emptyList())
+        return add(file.toMediaRef(MediaType.AUDIO), signals.toList())
+    }
+
+    /** A plain file of [bytes], dated [at], for trash and file scenes. */
+    fun file(folder: String, name: String, bytes: Long, at: LocalDateTime): MediaRef {
+        val file = File(unique(folder, name))
+        file.parentFile?.mkdirs()
+        RandomAccessFile(file, "rw").use { it.setLength(bytes) }
+        file.setLastModified(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        return add(file.toMediaRef(MediaType.FILE), emptyList())
     }
 
     /**
@@ -157,6 +168,15 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
     fun show(path: String, durationMs: Long, frame: Bitmap) {
         ShadowMediaMetadataRetriever.addMetadata(path, MediaMetadataRetriever.METADATA_KEY_DURATION, durationMs.toString())
         for (ms in listOf(0L) + stripTimes(durationMs)) ShadowMediaMetadataRetriever.addFrame(path, ms * 1000, frame)
+    }
+
+    /** A file of [bytes] that is neither photo, video nor audio. */
+    fun file(folder: String, name: String, bytes: Long, at: LocalDateTime, vararg signals: Signal): MediaRef {
+        val file = File(unique(folder, name))
+        file.parentFile?.mkdirs()
+        RandomAccessFile(file, "rw").use { it.setLength(bytes) }
+        file.setLastModified(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        return add(file.toMediaRef(MediaType.FILE), signals.toList())
     }
 
     /** A row with no file behind it. */
@@ -182,9 +202,11 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
      */
     fun commit(scanned: Boolean = true) = runBlocking {
         app.index.recordAll(rows.distinctBy { it.path })
+        for (row in rows) resolutions[row.path]?.let { (width, height) -> app.index.setMetadata(row.path, ImageMetadata(width, height, "image/jpeg")) }
         val every = if (scanned) (DETECTORS.map { it.id } + GROUP_DETECTORS.map { it.id }) else pending.keys
-        for (detector in every) {
-            val version = (DETECTORS.map { it.id to it.version } + GROUP_DETECTORS.map { it.id to it.version }).toMap().getValue(detector)
+        // A file detector runs only where a test gives it a signal: it is not part of what the photos' scan status counts.
+        for (detector in every + pending.keys.filter { it !in every }) {
+            val version = ((DETECTORS + FILE_DETECTORS).map { it.id to it.version } + GROUP_DETECTORS.map { it.id to it.version }).toMap().getValue(detector)
             val signals = pending[detector].orEmpty()
             val all = if (scanned) rows.associate { it.path to signals[it.path].orEmpty() } else signals
             app.index.setSignalsOfMany(detector, version, all)
@@ -205,34 +227,7 @@ class GalleryWorld(val app: AnteaterApp, val root: File, val clock: MovableClock
         clock.now = today
     }
 
-    /** A photo for the Compress page: a drawn picture, a nominal size and resolution as a phone camera gives. */
-    fun compressible(name: String, seed: Int, megabytes: Double, width: Int, height: Int, info: JpegInfo = JpegInfo(JpegStatus.ELIGIBLE, quality = 92)): CompressibleImage {
-        val file = File(unique(CAMERA, name))
-        GalleryPictures.write(file, GalleryPictures.scene(seed, 640, 480), (megabytes * 1_000_000).toLong())
-        return CompressibleImage(file.path, (megabytes * 1_000_000).toLong(), width, height, info)
-    }
-
-    /** A video for the Compress page: an empty file of the size a camera gives, with a drawn frame and its length for the retriever. */
-    fun compressibleVideo(
-        name: String,
-        seed: Int,
-        megabytes: Double,
-        durationMs: Long,
-        width: Int = 3840,
-        height: Int = 2160,
-        frameRate: Double = 60.0,
-        transfer: HdrTransfer = HdrTransfer.HLG,
-        slowMotion: SlowMotion? = null,
-    ): CompressibleVideo {
-        val file = File(unique(CAMERA, name))
-        file.parentFile?.mkdirs()
-        RandomAccessFile(file, "rw").use { it.setLength((megabytes * 1_000_000).toLong()) }
-        show(file.path, durationMs, GalleryPictures.scene(seed, 640, 360))
-        return CompressibleVideo(file.path, (megabytes * 1_000_000).toLong(), width, height, durationMs, frameRate, transfer, true, slowMotion)
-    }
-
     companion object {
         const val EMBEDDED = 1_500
-        val reEdited = Losses(reEdit = true, xmp = true)
     }
 }

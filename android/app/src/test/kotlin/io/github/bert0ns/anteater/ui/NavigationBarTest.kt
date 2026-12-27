@@ -45,15 +45,21 @@ class NavigationBarTest {
     }
 
     @Test
-    fun `the bar lists clean, compress and settings and compress opens its page`() {
+    fun `the bar lists clean, storage and trash, and the gear opens Settings`() {
         val model = ReviewViewModel(app)
         compose.setContent { App(model) }
+        awaitScreen(model, Screen.Home)
 
-        for (label in listOf("Clean", "Compress", "Settings")) compose.onNodeWithText(label).assertIsDisplayed()
-        compose.onNodeWithText("Map").assertDoesNotExist()
+        for (label in listOf("Clean", "Storage", "Trash")) compose.onNodeWithText(label).assertIsDisplayed()
+        compose.onNodeWithText("Compress").assertDoesNotExist()
+        compose.onNodeWithText("Settings").assertDoesNotExist()
 
-        compose.onNodeWithText("Compress").performClick()
-        awaitText("No photos to compress. They show up here after a scan.")
+        compose.onNodeWithContentDescription("Settings").performClick()
+        awaitScreen(model, Screen.Settings)
+        // A page of Settings covers the bar and has its way back.
+        compose.onNodeWithText("Clean").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").performClick()
+        awaitScreen(model, Screen.Home)
     }
 
     @Test
@@ -65,45 +71,41 @@ class NavigationBarTest {
         model.open(Category.BLURRY)
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Clean").fetchSemanticsNodes().isEmpty() }
 
-        compose.onAllNodesWithText("Compress").assertCountEquals(0)
+        compose.onAllNodesWithText("Storage").assertCountEquals(0)
     }
 
     @Test
-    fun `the Files tab opens Organize Downloads, and Back returns to the Files tab`() {
+    fun `the bar moves between destinations, and Back from one goes to Clean`() {
         val model = ReviewViewModel(app)
         compose.setContent { App(model) }
         awaitScreen(model, Screen.Home)
-        compose.onNodeWithText("Files").performClick()
+
+        compose.onNodeWithText("Trash").performClick()
+        awaitScreen(model, Screen.Trash)
+        compose.onNodeWithText("Storage").performClick()
+        awaitScreen(model, Screen.Storage)
+        compose.onNodeWithContentDescription("Settings").performClick()
+        awaitScreen(model, Screen.Settings)
+        compose.onNodeWithContentDescription("Back").performClick()
+        awaitScreen(model, Screen.Storage)
+
+        compose.runOnUiThread { model.back() }
+        awaitScreen(model, Screen.Home)
+    }
+
+    @Test
+    fun `Organize Downloads opens from Storage's files, and Back returns there`() {
+        val model = ReviewViewModel(app)
+        compose.setContent { App(model) }
+        awaitScreen(model, Screen.Home)
+        compose.runOnUiThread { model.openStorage(StorageTab.FILES) }
         awaitText("Organize Downloads")
 
         compose.onNodeWithText("Organize Downloads").performClick()
-        awaitScreen(model, Screen.OrganizeDownloads(Destination.Clean))
-        compose.onAllNodesWithText("Compress").assertCountEquals(0)
+        awaitScreen(model, Screen.OrganizeDownloads)
+        compose.onAllNodesWithText("Trash").assertCountEquals(0)
 
         compose.onNodeWithContentDescription("Back").performClick()
-        awaitScreen(model, Screen.Home)
-        awaitText("Files appear after the next scan.")
-    }
-
-    @Test
-    fun `the top bar opens the trash from Clean and from Compress, and Back returns to where it came from`() {
-        val model = ReviewViewModel(app)
-        compose.setContent { App(model) }
-        awaitScreen(model, Screen.Home)
-
-        compose.onNodeWithContentDescription("Trash").performClick()
-        awaitScreen(model, Screen.Trash(Destination.Clean))
-        compose.onAllNodesWithText("Compress").assertCountEquals(0)
-        compose.onNodeWithContentDescription("Back").performClick()
-        awaitText("Compress")
-        awaitScreen(model, Screen.Home)
-
-        compose.onNodeWithText("Compress").performClick()
-        awaitText("No photos to compress. They show up here after a scan.")
-        compose.onNodeWithContentDescription("Trash").performClick()
-        awaitScreen(model, Screen.Trash(Destination.Compress))
-        compose.onNodeWithContentDescription("Back").performClick()
-        awaitScreen(model, Screen.Compress)
-        awaitText("No photos to compress. They show up here after a scan.")
+        awaitScreen(model, Screen.Storage)
     }
 }

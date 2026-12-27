@@ -1,0 +1,4 @@
+- Redesigned layout with four tabs (Clean, Storage, Trash, Settings), two-pane open Fold layouts, and Material You accents.
+- Storage adds a pastel breakdown bar and inline compression with a dedicated Compressions queue.
+- Full-size view adds a Keep/Trash switch, quick grid column selector (4/3/2/1), and red-border trash marks without dimming.
+- Manual first scan, priority category order, and faster tab switching.

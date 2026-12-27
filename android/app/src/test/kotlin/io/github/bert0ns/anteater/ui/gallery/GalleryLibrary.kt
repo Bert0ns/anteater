@@ -37,17 +37,19 @@ val COUNTS = mapOf(
 
 /**
  * Fills the index with a library: the counts of [COUNTS] as rows, and, for the categories in [pictures], drawn files that
- * the review shows first. [others] adds the photos that are no candidates, and some videos, for the map and Settings.
+ * the review shows first. [thumbnails] draws the top two files of every photo category so Clean rows show real previews.
+ * [others] adds the photos that are no candidates, and some videos, for the map and Settings.
  */
-fun GalleryWorld.library(pictures: Set<Category> = emptySet(), others: Boolean = false) {
+fun GalleryWorld.library(pictures: Set<Category> = emptySet(), others: Boolean = false, thumbnails: Boolean = false) {
     fun drawn(category: Category) = category in pictures
 
     // Blurry photos: soft copies of scenes. With pictures, the first 100 are files, every fourth one in an Instagram folder.
     val blurry = COUNTS.getValue(Category.BLURRY)
     for (index in 0 until blurry) {
         val at = taken(index)
-        val signal = signal(Category.BLURRY, if (drawn(Category.BLURRY) && index < 100) 0.99f - index * 0.004f else 0.5f - (index % 20) * 0.002f)
-        if (drawn(Category.BLURRY) && index < 100) {
+        val draw = (drawn(Category.BLURRY) && index < 100) || (thumbnails && index < 2)
+        val signal = signal(Category.BLURRY, if (draw) 0.99f - index * 0.004f else 0.5f - (index % 20) * 0.002f)
+        if (draw) {
             val folder = if (index % 4 == 0) "Pictures/Instagram" else CAMERA
             picture(folder, cameraName(at), GalleryPictures.blurred(GalleryPictures.scene(1_000 + index)), 3_200_000L + index * 41_000L, at, signal)
         } else {
@@ -61,16 +63,19 @@ fun GalleryWorld.library(pictures: Set<Category> = emptySet(), others: Boolean =
     var group = 0
     while (candidates < near) {
         val big = drawn(Category.NEAR_DUPLICATE) && group < 16
+        val thumb = !big && thumbnails && group < 2
         val copies = if (big) 2 else 1
         val at = taken(group)
         val best: MediaRef
         val inferior: List<Pair<MediaRef, Float>>
-        if (big) {
+        if (big || thumb) {
             val scene = 2_000 + group
             best = picture(CAMERA, cameraName(at), GalleryPictures.scene(scene), 4_600_000L, at)
             inferior = (1..copies).map { copy ->
                 picture(CAMERA, cameraName(at.plusSeconds(copy * 2L)), GalleryPictures.scene(scene, shift = copy * 6f), 4_300_000L - copy * 90_000L, at.plusSeconds(copy * 2L)) to 0.97f - group * 0.01f - copy * 0.003f
             }
+            // The second copy of each group is one a chat scaled down.
+            resolutions[inferior.last().first.path] = 1600 to 1200
         } else {
             best = row(CAMERA, cameraName(at.plusMinutes(group + 400L)), 4_500_000L, at)
             inferior = listOf(row(CAMERA, cameraName(at.plusMinutes(group + 400L).plusSeconds(3)), 4_400_000L, at) to 0.7f - (group % 20) * 0.01f)
@@ -80,17 +85,32 @@ fun GalleryWorld.library(pictures: Set<Category> = emptySet(), others: Boolean =
         group++
     }
 
-    // Exact copies and bursts: rows only.
+    // Exact copies and bursts: rows only, except top two when [thumbnails] is requested for Clean rows.
     for (index in 0 until COUNTS.getValue(Category.EXACT_DUPLICATE)) {
         val at = taken(index + 10)
-        val best = row(CAMERA, cameraName(at.plusHours(3)), 3_900_000L, at)
-        group("exact-$index", Category.EXACT_DUPLICATE, best, listOf(row(DOWNLOAD, "IMG_${STAMP.format(at.plusHours(3))}(1).jpg", 3_900_000L, at) to 1f))
+        if (thumbnails && index < 2) {
+            val pic = GalleryPictures.scene(2_500 + index)
+            val best = picture(CAMERA, cameraName(at.plusHours(3)), pic, 3_900_000L, at)
+            val dup = picture(DOWNLOAD, "IMG_${STAMP.format(at.plusHours(3))}(1).jpg", pic, 3_900_000L, at)
+            group("exact-$index", Category.EXACT_DUPLICATE, best, listOf(dup to 1f))
+        } else {
+            val best = row(CAMERA, cameraName(at.plusHours(3)), 3_900_000L, at)
+            group("exact-$index", Category.EXACT_DUPLICATE, best, listOf(row(DOWNLOAD, "IMG_${STAMP.format(at.plusHours(3))}(1).jpg", 3_900_000L, at) to if (thumbnails) 0.9f else 1f))
+        }
     }
     val shots = 5
     for (index in 0 until COUNTS.getValue(Category.BURST) / (shots - 1)) {
         val at = taken(index + 3)
-        val best = row("$CAMERA/Burst", "BURST_${STAMP.format(at)}_COVER.jpg", 3_100_000L, at)
-        group("burst-$index", Category.BURST, best, (1 until shots).map { shot -> row("$CAMERA/Burst", "BURST_${STAMP.format(at)}_$shot.jpg", 3_000_000L, at) to 0.8f }, "shots" to shots.toString())
+        if (thumbnails && index == 0) {
+            val best = picture("$CAMERA/Burst", "BURST_${STAMP.format(at)}_COVER.jpg", GalleryPictures.scene(2_600), 3_100_000L, at)
+            val copies = (1 until shots).map { shot ->
+                picture("$CAMERA/Burst", "BURST_${STAMP.format(at)}_$shot.jpg", GalleryPictures.scene(2_600, shift = shot * 4f), 3_000_000L, at) to 0.95f - shot * 0.01f
+            }
+            group("burst-$index", Category.BURST, best, copies, "shots" to shots.toString())
+        } else {
+            val best = row("$CAMERA/Burst", "BURST_${STAMP.format(at)}_COVER.jpg", 3_100_000L, at)
+            group("burst-$index", Category.BURST, best, (1 until shots).map { shot -> row("$CAMERA/Burst", "BURST_${STAMP.format(at)}_$shot.jpg", 3_000_000L, at) to 0.8f }, "shots" to shots.toString())
+        }
     }
 
     // The rest of the categories: screenshots (some drawn), exposure, documents, forwarded pictures and stickers.
@@ -98,7 +118,7 @@ fun GalleryWorld.library(pictures: Set<Category> = emptySet(), others: Boolean =
         val at = taken(index, 9)
         val name = "Screenshot_${SCREENSHOT_STAMP.format(at)}.png"
         val signal = signal(Category.SCREENSHOT, 0.97f - index * 0.002f, "path_match" to "Screenshot", "size" to "1080x2340", "screen_size" to "yes")
-        if (drawn(Category.SCREENSHOT) && index < 48) {
+        if ((drawn(Category.SCREENSHOT) && index < 48) || (thumbnails && index < 2)) {
             picture(SCREENSHOTS, name, GalleryPictures.screenshot(3_000 + index), 1_900_000L + index * 23_000L, at, signal)
         } else {
             row(SCREENSHOTS, name, 1_700_000L + index * 3_000L, at, signal)
@@ -108,9 +128,9 @@ fun GalleryWorld.library(pictures: Set<Category> = emptySet(), others: Boolean =
         val at = taken(index, 8)
         val dark = index % 3 != 0
         val signal = signal(Category.BAD_EXPOSURE, 0.95f - index * 0.01f, "case" to if (dark) "dark" else "bright")
-        if (drawn(Category.BAD_EXPOSURE)) {
+        if (drawn(Category.BAD_EXPOSURE) || (thumbnails && index < 2)) {
             val ref = picture(CAMERA, cameraName(at.plusHours(2)), GalleryPictures.exposure(4_000 + index, dark), 2_400_000L, at, signal)
-            if (index == 4 || index == 13) favorites += ref.path
+            if (drawn(Category.BAD_EXPOSURE) && (index == 4 || index == 13)) favorites += ref.path
         } else {
             row(CAMERA, cameraName(at.plusHours(2)), 2_400_000L, at, signal)
         }
@@ -119,7 +139,7 @@ fun GalleryWorld.library(pictures: Set<Category> = emptySet(), others: Boolean =
         val at = taken(index, 20)
         val name = "scan_${STAMP.format(at)}.jpg"
         val signal = signal(Category.DOCUMENT, 0.9f - index * 0.005f, "text_coverage" to "0.${20 + index % 40}", "probability" to "0.4")
-        if (drawn(Category.DOCUMENT) && index < 48) {
+        if ((drawn(Category.DOCUMENT) && index < 48) || (thumbnails && index < 2)) {
             picture(DOWNLOAD, name, GalleryPictures.document(6_000 + index), 3_000_000L, at, signal)
         } else {
             row(DOWNLOAD, name, 3_000_000L, at, signal)
@@ -128,8 +148,9 @@ fun GalleryWorld.library(pictures: Set<Category> = emptySet(), others: Boolean =
     for (index in 0 until COUNTS.getValue(Category.FORWARDED)) {
         val at = taken(index, 30)
         val name = "IMG-${MESSAGE_DAY.format(at)}-WA${(1000 + index).toString().padStart(4, '0')}.jpg"
-        val signal = signal(Category.FORWARDED, 0.8f - (index % 30) * 0.004f, "messaging_folder" to "yes", "probability" to "0.6")
-        if (drawn(Category.FORWARDED) && index < 48) {
+        val draw = (drawn(Category.FORWARDED) && index < 48) || (thumbnails && index < 2)
+        val signal = signal(Category.FORWARDED, if (draw && thumbnails && !drawn(Category.FORWARDED)) 0.95f - index * 0.004f else 0.8f - (index % 30) * 0.004f, "messaging_folder" to "yes", "probability" to "0.6")
+        if (draw) {
             picture(WHATSAPP, name, GalleryPictures.forwarded(6_100 + index), 850_000L, at, signal)
         } else {
             row(WHATSAPP, name, 850_000L, at, signal)
@@ -138,8 +159,9 @@ fun GalleryWorld.library(pictures: Set<Category> = emptySet(), others: Boolean =
     for (index in 0 until COUNTS.getValue(Category.STICKER)) {
         val at = taken(index, 60)
         val name = "${(500_000 + index * 37)}-$index.webp"
-        val signal = signal(Category.STICKER, 1f)
-        if (drawn(Category.STICKER) && index < 48) {
+        val draw = (drawn(Category.STICKER) && index < 48) || (thumbnails && index < 2)
+        val signal = signal(Category.STICKER, if (draw || !thumbnails) 1f else 0.9f)
+        if (draw) {
             picture(STICKERS, name, GalleryPictures.sticker(6_200 + index), 120_000L, at, signal)
         } else {
             row(STICKERS, name, 120_000L, at, signal)

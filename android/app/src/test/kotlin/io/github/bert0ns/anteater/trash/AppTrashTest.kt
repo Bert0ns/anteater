@@ -1179,4 +1179,198 @@ class AppTrashTest {
         assertTrue(inTrash.exists())
         assertEquals(image, File(image.path).toMediaRef())
     }
+
+    @Test
+    fun `undoing a restore keeps the old trash date so retention does not restart`() = test {
+        val originalTrashedAt = clock.now
+        val image = photo("DCIM/Camera/a.jpg")
+        val trashedItem = moveToTrash(listOf(image)).single()
+
+        // 20 days later, restore the file, then undo the restore.
+        clock.now = originalTrashedAt + Duration.ofDays(20)
+        assertEquals(listOf(image), restore(listOf(image)))
+        assertTrue(trashed().isEmpty())
+
+        val reTrashed = moveToTrashKeepingDates(listOf(trashedItem)).single()
+        assertEquals(originalTrashedAt, reTrashed.trashedAt)
+        assertEquals(originalTrashedAt, reTrashed.seenAt)
+        assertEquals(originalTrashedAt + retention, reTrashed.purgeAt)
+
+        // Read back from disk: dates and expiry are persisted.
+        val stored = trashed().single()
+        assertEquals(originalTrashedAt, stored.trashedAt)
+        assertEquals(originalTrashedAt, stored.seenAt)
+        assertEquals(originalTrashedAt + retention, stored.purgeAt)
+
+        // 10 days later (30 days after the original trash date, only 10 after Undo), expiry purges it.
+        clock.now = originalTrashedAt + Duration.ofDays(30)
+        assertEquals(listOf(image), purgeExpired().purged)
+        assertTrue(trashed().isEmpty())
+    }
+
+    @Test
+    fun `undoing a restore refuses a different file that replaced the restored file at the same path`() = test {
+        val originalTrashedAt = clock.now
+        val image = photo("DCIM/Camera/a.jpg", "original bytes")
+        val trashedItem = moveToTrash(listOf(image)).single()
+
+        clock.now = originalTrashedAt + Duration.ofDays(5)
+        assertEquals(listOf(image), restore(listOf(image)))
+
+        // Another file with the same name replaces it before Undo.
+        val file = File(image.path)
+        file.writeText("brand new file content")
+        assertTrue(moveToTrashKeepingDates(listOf(trashedItem)).isEmpty())
+        assertEquals("brand new file content", file.readText())
+        assertTrue(trashed().isEmpty())
+    }
+
+    @Test
+    fun `undoing a restored compression original puts back only a copy the restore displaced and restores space freed`() = runBlocking {
+        val freedLog = mutableListOf<Freed>()
+        val trackedTrash = AppTrash({ listOf(volume) }, clock, { retention }, freed = { freedLog += it })
+
+        // Case A: compress, trash the compressed copy yourself, restore the original, then Undo.
+        val originalA = photo("DCIM/Camera/a.jpg", "0".repeat(4000))
+        val copyFileA = copyFileFor(File(originalA.path)).apply { writeText("1".repeat(1000)) }
+        val swappedA = trackedTrash.replaceWithCopy(originalA, copyFileA) as Swap.Swapped
+        assertEquals(3000L, freedLog.sumOf { it.bytes })
+
+        // User trashes the compressed copy first.
+        trackedTrash.moveToTrash(listOf(swappedA.copy))
+        val originalItemA = trackedTrash.trashed().single { it.original == originalA }
+
+        // Restore the original, then Undo: the copy must STAY in the trash and NOT reappear in the gallery.
+        val restoredA = trackedTrash.restoreItems(listOf(originalItemA))
+        assertEquals(1, restoredA.size)
+        assertEquals(null, restoredA.single().displacedCopy)
+        assertEquals(0L, freedLog.sumOf { it.bytes })
+
+        val undoneA = trackedTrash.undoRestoreItems(restoredA)
+        assertEquals(1, undoneA.size)
+        assertFalse("copy already in trash before restore must not reappear", File(swappedA.copy.path).exists())
+        assertEquals(3000L, freedLog.sumOf { it.bytes })
+
+        // Purging the re-trashed original later must not count the 3000 bytes a second time.
+        trackedTrash.purgeItems(listOf(undoneA.single().file))
+        assertEquals(3000L, freedLog.sumOf { it.bytes })
+    }
+
+    @Test
+    fun `exact twin restore and delete pick the chosen item folder and never the newer twin`() = test {
+        val firstDay = clock.now
+        val file = File(volume, "DCIM/Camera/twin.jpg").apply {
+            parentFile!!.mkdirs()
+            writeText("same bytes")
+            setLastModified(1_700_000_000_000)
+        }
+        val ref = file.toMediaRef()
+        val olderTwin = moveToTrash(listOf(ref)).single()
+
+        // 5 days later, an identical file at the same path is trashed again.
+        clock.now = firstDay + Duration.ofDays(5)
+        file.writeText("same bytes")
+        file.setLastModified(1_700_000_000_000)
+        val newerTwin = moveToTrash(listOf(ref)).single()
+        assertEquals(2, trashed().size)
+
+        // Restore the 5-day-old twin: today's twin stays in the trash.
+        val restored = restoreItems(listOf(olderTwin))
+        assertEquals(listOf(olderTwin.file), restored.map { it.item.file })
+        assertEquals(listOf(newerTwin.file), trashed().map { it.file })
+
+        // Put the older twin back, then delete ONLY the older twin via purgeItems.
+        val reTrashed = undoRestoreItems(restored).single()
+        assertEquals(firstDay, reTrashed.trashedAt)
+        purgeItems(listOf(reTrashed.file))
+        assertEquals(listOf(newerTwin.file), trashed().map { it.file })
+    }
+
+    @Test
+    fun `undoing a restore of audio and of a favourite photo preserves dates and favourite flag`() = test {
+        val originalDate = clock.now
+        val song = File(photo("Recordings/note.m4a", "audio bytes").path).toMediaRef(MediaType.AUDIO)
+        val fav = photo("DCIM/Camera/fav.jpg", "fav bytes")
+        favorites = { setOf(fav.path) }
+
+        val items = moveToTrash(listOf(song, fav))
+        clock.now = originalDate + Duration.ofDays(12)
+
+        val restored = restoreItems(items)
+        assertEquals(2, restored.size)
+        val undone = undoRestoreItems(restored)
+        assertEquals(2, undone.size)
+
+        val storedSong = trashed().single { it.original.path == song.path }
+        val storedFav = trashed().single { it.original.path == fav.path }
+        assertEquals(MediaType.AUDIO, storedSong.original.mediaType)
+        assertEquals(originalDate, storedSong.trashedAt)
+        assertEquals(originalDate, storedFav.trashedAt)
+        assertTrue(storedFav.favorite)
+    }
+
+    @Test
+    fun `restoring a day holding both a compression original and its trashed copy then Undo keeps both in trash with original dates`() = test {
+        // JPEG (same path): compress, trash the copy, then restore both (copy first, as newest-first day list gives) and Undo.
+        val jpgOrigDate = clock.now
+        val jpgOrig = photo("DCIM/Camera/same.jpg", "0".repeat(4000))
+        val jpgCopyFile = copyFileFor(File(jpgOrig.path)).apply { writeText("1".repeat(1000)) }
+        val jpgSwap = replaceWithCopy(jpgOrig, jpgCopyFile) as Swap.Swapped
+        clock.now = jpgOrigDate + Duration.ofHours(2)
+        val jpgCopyDate = clock.now
+        moveToTrash(listOf(jpgSwap.copy))
+
+        val jpgDayItems = trashed().filter { it.original.path == jpgOrig.path } // newest first: copy before original
+        assertEquals(2, jpgDayItems.size)
+        val jpgRestored = restoreItems(jpgDayItems)
+        assertEquals(1, jpgRestored.size)
+        assertEquals(jpgOrig, jpgRestored.single().item.original)
+        assertEquals(1, undoRestoreItems(jpgRestored).size)
+        assertFalse(File(jpgOrig.path).exists())
+        val jpgAfter = trashed().filter { it.original.path == jpgOrig.path }
+        assertEquals(setOf(jpgOrigDate, jpgCopyDate), jpgAfter.map { it.trashedAt }.toSet())
+
+        // PNG -> WebP (cross path): compress, trash the .webp copy, restore both (copy first) and Undo.
+        val pngOrigDate = clock.now
+        val pngOrig = photo("DCIM/Camera/shot.png", "0".repeat(5000))
+        val webpTarget = File(volume, "DCIM/Camera/shot.webp")
+        val webpCopyFile = copyFileFor(File(pngOrig.path), MediaType.IMAGE, "webp").apply { writeText("1".repeat(2000)) }
+        val pngSwap = replaceWithCopy(pngOrig, webpCopyFile, webpTarget) as Swap.Swapped
+        clock.now = pngOrigDate + Duration.ofHours(2)
+        val webpCopyDate = clock.now
+        moveToTrash(listOf(pngSwap.copy))
+
+        val pngDayItems = trashed().filter { it.original.path in setOf(pngOrig.path, webpTarget.path) }
+        assertEquals(2, pngDayItems.size)
+        val pngRestored = restoreItems(pngDayItems)
+        assertEquals(2, pngRestored.size)
+        assertEquals(2, undoRestoreItems(pngRestored).size)
+        assertFalse(File(pngOrig.path).exists())
+        assertFalse(webpTarget.exists())
+        assertEquals(pngOrigDate, trashed().single { it.original.path == pngOrig.path }.trashedAt)
+        assertEquals(webpCopyDate, trashed().single { it.original.path == webpTarget.path }.trashedAt)
+    }
+
+    @Test
+    fun `trash copy, restore original, Undo, then purge both counts full 5000 bytes in space freed`() = runBlocking {
+        val freedLog = mutableListOf<Freed>()
+        val trackedTrash = AppTrash({ listOf(volume) }, clock, { retention }, freed = { freedLog += it })
+
+        val original = photo("DCIM/Camera/full.jpg", "0".repeat(5000))
+        val copyFile = copyFileFor(File(original.path)).apply { writeText("1".repeat(2000)) }
+        val swapped = trackedTrash.replaceWithCopy(original, copyFile) as Swap.Swapped
+        assertEquals(3000L, freedLog.sumOf { it.bytes })
+
+        trackedTrash.moveToTrash(listOf(swapped.copy))
+        val originalItem = trackedTrash.trashed().single { it.original == original }
+        val restored = trackedTrash.restoreItems(listOf(originalItem))
+        assertEquals(0L, freedLog.sumOf { it.bytes })
+
+        trackedTrash.undoRestoreItems(restored)
+        assertEquals(3000L, freedLog.sumOf { it.bytes })
+
+        // Purge both items: original has space-counted (+0), copy had its mark removed (+2000) => 5000 total.
+        trackedTrash.purgeItems(trackedTrash.trashed().map { it.file })
+        assertEquals(5000L, freedLog.sumOf { it.bytes })
+    }
 }

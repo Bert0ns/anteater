@@ -1,5 +1,8 @@
 package io.github.bert0ns.anteater.review
 
+import io.github.bert0ns.anteater.compress.JpegInfo
+import io.github.bert0ns.anteater.compress.JpegStatus
+import io.github.bert0ns.anteater.compress.Marker
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
@@ -22,6 +25,7 @@ import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.Swap
 import io.github.bert0ns.anteater.trash.Trash
+import io.github.bert0ns.anteater.trash.TrashedImage
 import io.github.bert0ns.anteater.trash.copyFileFor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -38,10 +42,12 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
-import java.time.DayOfWeek
+import java.nio.file.Files
+import java.nio.file.attribute.FileTime
 import java.time.Duration
 import java.time.Instant
 import java.util.Properties
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 @RunWith(RobolectricTestRunner::class)
@@ -161,6 +167,7 @@ class ReviewTest {
         image("DCIM/d.jpg", duplicate("g", Role.BEST))
         image("Download/d.jpg", duplicate("g", Role.INFERIOR))
 
+        val categories = overview().categories
         assertEquals(
             listOf(
                 CategorySummary(Category.EXACT_DUPLICATE, 1, hasDetector = true, bytes = 14),
@@ -173,8 +180,9 @@ class ReviewTest {
                 CategorySummary(Category.FORWARDED, 0, hasDetector = true),
                 CategorySummary(Category.STICKER, 0, hasDetector = true),
             ),
-            overview().categories,
+            categories.map { it.copy(samples = emptyList()) },
         )
+        assertEquals(2, categories.single { it.category == Category.BLURRY }.samples.size)
     }
 
     @Test
@@ -256,6 +264,20 @@ class ReviewTest {
         assertEquals(PAGE_SIZE, page.size)
         assertTrue(page.all { group -> group.images.single().suggestTrash })
         assertEquals(page.map { it.images.single().score }.sortedDescending(), page.map { it.images.single().score })
+    }
+
+    @Test
+    fun `a page says how many pages follow it, and counts the skipped candidates in the total only`() = test {
+        repeat(PAGE_SIZE * 2 + 1) { image("img$it.jpg", blurry(0.9f)) }
+
+        val first = page(Category.BLURRY)
+        val second = page(Category.BLURRY, skipped = first.groups.map { it.id }.toSet())
+
+        assertEquals(2, first.pagesAfter)
+        assertEquals(PAGE_SIZE * 2 + 1, first.total)
+        assertEquals(1, second.pagesAfter)
+        assertEquals(PAGE_SIZE + 1, second.remaining)
+        assertEquals(PAGE_SIZE * 2 + 1, second.total)
     }
 
     @Test
@@ -639,7 +661,7 @@ class ReviewTest {
 
         assertEquals(listOf(visibleBest, visibleCopy), shown(first))
         assertEquals(1, first.remaining)
-        assertEquals(Page(emptyList(), 0), page(Category.EXACT_DUPLICATE, skipped = setOf("v")))
+        assertEquals(Page(emptyList(), 0, total = 1), page(Category.EXACT_DUPLICATE, skipped = setOf("v")))
         assertEquals(1, overview().categories.first { it.category == Category.EXACT_DUPLICATE }.count)
     }
 
@@ -687,7 +709,8 @@ class ReviewTest {
 
         val decision = apply(listOf(bad), listOf(good))
 
-        assertEquals(Decision(listOf(bad), listOf(good), emptyList(), mapOf(good.path to PreviousReview(ReviewState.UNREVIEWED, emptySet(), emptySet()))), decision.copy(items = emptyList()))
+        val unreviewed = PreviousReview(ReviewState.UNREVIEWED, emptySet(), emptySet())
+        assertEquals(Decision(listOf(bad), listOf(good), emptyList(), mapOf(bad.path to unreviewed, good.path to unreviewed)), decision.copy(items = emptyList()))
         assertEquals(listOf(bad), decision.items.map { it.original })
         assertFalse(File(bad.path).exists())
         assertEquals(ReviewState.TRASHED, index.reviewState(bad.path))
@@ -719,6 +742,19 @@ class ReviewTest {
         assertEquals(ReviewState.UNREVIEWED, index.reviewState(bad.path))
         assertEquals(ReviewState.UNREVIEWED, index.reviewState(good.path))
         assertEquals(2, page(Category.BLURRY).groups.size)
+    }
+
+    @Test
+    fun `undo does not say an image already restored from the trash stayed there`() = test {
+        val bad = image("bad.jpg", blurry(0.9f))
+        val worse = image("worse.jpg", blurry(0.95f))
+        val decision = apply(listOf(bad, worse), emptyList())
+        restore(listOf(bad))
+
+        assertEquals(emptyList<MediaRef>(), undo(decision))
+
+        assertTrue(File(bad.path).exists() && File(worse.path).exists())
+        assertEquals(ReviewState.KEPT, index.reviewState(bad.path)) // as the trash page left it
     }
 
     @Test
@@ -872,6 +908,78 @@ class ReviewTest {
         assertTrue(File(copy.path).exists())
     }
 
+    /** Deleted in the gallery, then forgotten by a scan, while the page was open. */
+    private fun vanish(image: MediaRef) = runBlocking {
+        File(image.path).delete()
+        index.forget(listOf(image.path))
+    }
+
+    @Test
+    fun `a marked image that is gone from disk and index fails alone, and undo restores the others`() = test {
+        val gone = image("a.jpg", blurry(0.9f))
+        val other = image("b.jpg", blurry(0.8f))
+        vanish(gone)
+
+        val decision = apply(listOf(gone, other), emptyList())
+
+        assertEquals(listOf(other), decision.trashed)
+        assertEquals(listOf(gone), decision.failed)
+        assertEquals(emptyList<MediaRef>(), undo(decision))
+        assertTrue(File(other.path).exists())
+        assertEquals(ReviewState.UNREVIEWED, index.reviewState(other.path))
+        assertEquals(listOf(other), index.images())
+    }
+
+    @Test
+    fun `an image to keep that is gone from disk and index is left out`() = test {
+        val bad = image("bad.jpg", blurry(0.9f))
+        val gone = image("a.jpg", blurry(0.8f))
+        val good = image("b.jpg", blurry(0.7f))
+        vanish(gone)
+
+        val decision = apply(listOf(bad), listOf(gone, good))
+
+        assertEquals(listOf(bad), decision.trashed)
+        assertEquals(listOf(good), decision.kept)
+        assertEquals(emptyList<MediaRef>(), decision.failed)
+        assertEquals(ReviewState.KEPT, index.reviewState(good.path))
+        assertEquals(emptyList<MediaRef>(), undo(decision))
+        assertTrue(File(bad.path).exists())
+        assertEquals(ReviewState.UNREVIEWED, index.reviewState(good.path))
+    }
+
+    @Test
+    fun `a file on disk without a row moves nothing`() = test {
+        val unknown = image("a.jpg", blurry(0.9f))
+        val other = image("b.jpg", blurry(0.8f))
+        index.forget(listOf(unknown.path))
+
+        for ((toTrash, toKeep) in listOf(listOf(unknown, other) to emptyList(), listOf(other) to listOf(unknown))) {
+            assertTrue(runCatching { apply(toTrash, toKeep) }.exceptionOrNull() is NoSuchElementException)
+        }
+
+        assertTrue(File(unknown.path).exists() && File(other.path).exists())
+        assertEquals(emptyList<Any>(), trashed())
+        assertEquals(ReviewState.UNREVIEWED, index.reviewState(other.path))
+    }
+
+    @Test
+    fun `undo of a trashed image that was kept keeps it again, with the signals it was kept with`() = test {
+        val image = image("a.jpg", blurry(0.9f))
+        apply(emptyList(), listOf(image)) // kept in an earlier session
+        val kept = index.keptSignals(image.path)
+        val detectors = index.keptDetectors(image.path)
+        assertTrue(kept.isNotEmpty() && detectors.isNotEmpty())
+
+        val decision = apply(listOf(image), emptyList()) // from Storage, which lists kept files too
+        assertEquals(emptyList<MediaRef>(), undo(decision))
+
+        assertEquals(ReviewState.KEPT, index.reviewState(image.path))
+        assertEquals(kept, index.keptSignals(image.path))
+        assertEquals(detectors, index.keptDetectors(image.path))
+        assertEquals(emptyList<ReviewGroup>(), page(Category.BLURRY).groups)
+    }
+
     @Test
     fun `a kept image stays out for the first result of a detector that had not run when it was kept`() = test {
         val image = image("a.jpg", blurry(0.9f))
@@ -911,6 +1019,20 @@ class ReviewTest {
         assertEquals(listOf(image), shown(page(Category.BAD_EXPOSURE)))
         assertEquals(ReviewState.KEPT, index.reviewState(image.path))
         assertEquals(emptyList<ReviewGroup>(), page(Category.BLURRY).groups)
+    }
+
+    @Test
+    fun `undo of a keep leaves a file trashed since as the trash has it`() = test {
+        val kept = image("DCIM/keep.jpg", blurry(0.9f))
+        val marked = image("DCIM/trash.jpg", blurry(0.8f))
+        val decision = apply(listOf(marked), listOf(kept))
+        apply(listOf(kept), emptyList()) // from Storage, or from another category
+
+        undo(decision)
+
+        assertEquals(ReviewState.TRASHED, index.reviewState(kept.path))
+        assertEquals(ReviewState.UNREVIEWED, index.reviewState(marked.path))
+        assertEquals(listOf(marked), shown(page(Category.BLURRY)))
     }
 
     @Test
@@ -1036,6 +1158,8 @@ class ReviewTest {
 
         override suspend fun restore(images: List<MediaRef>) = real.restore(images).also { pause() }
 
+        override suspend fun restoreItems(items: List<TrashedImage>) = real.restoreItems(items).also { pause() }
+
         private suspend fun pause() {
             started.complete(Unit)
             gate.await()
@@ -1098,6 +1222,36 @@ class ReviewTest {
         cancelledAfterMoving { undo(decision) }
 
         assertEquals(ReviewState.UNREVIEWED, runBlocking { index.reviewState(image.path) })
+    }
+
+    /** Trashes "a.jpg", then a file equal to it in path, size and date, one decision each. */
+    private suspend fun Review.trashEqualFiles(): List<Decision> {
+        val ref = image("a.jpg", blurry(0.9f))
+        val first = apply(listOf(ref), emptyList())
+        val twin = File(volume, "a.jpg").apply { writeText("a.jpg") }
+        Files.setLastModifiedTime(twin.toPath(), FileTime.from(ref.mtimeNs, TimeUnit.NANOSECONDS))
+        assertEquals(ref, twin.toMediaRef())
+        index.record(ref)
+        return listOf(first, apply(listOf(ref), emptyList()))
+    }
+
+    @Test
+    fun `undo restores the item its own decision made, not an equal file trashed before`() = test {
+        val (first, second) = trashEqualFiles()
+
+        undo(second)
+
+        assertTrue(first.items.single().file.isFile)
+        assertFalse(second.items.single().file.exists())
+    }
+
+    @Test
+    fun `undo of two equal files counts the one that cannot come back`() = test {
+        val (first, second) = trashEqualFiles()
+
+        val stayed = undo(second.copy(trashed = first.trashed + second.trashed, items = first.items + second.items))
+
+        assertEquals(first.trashed, stayed)
     }
 
     @Test
@@ -1615,38 +1769,61 @@ class ReviewTest {
         file.toMediaRef(MediaType.AUDIO).also { index.record(it) }
     }
 
+    /** What Storage lists of [type], read with every codec at hand. */
+    private suspend fun Review.listed(type: MediaType, held: Set<String> = emptySet()) = storage(36, true, { true }, held).filter { it.file.mediaType == type }
+
     @Test
-    fun `largest audio lists every unreviewed audio file by size, then path, outside excluded and hidden folders`() = test {
+    fun `Storage lists every audio file not in the trash by size, then path, outside excluded and hidden folders`() = test {
         val small = audio("Music/small.mp3", 10)
         val big = audio("Music/big.wav", 300)
         val tieB = audio("Music/b.mp3", 50)
         val tieA = audio("Music/a.mp3", 50)
-        index.setReviewState(audio("Music/kept.mp3", 400).path, ReviewState.KEPT)
+        val kept = audio("Music/kept.mp3", 400)
+        index.setReviewState(kept.path, ReviewState.KEPT)
         index.setReviewState(audio("Music/trashed.mp3", 500).path, ReviewState.TRASHED)
         audio("Family/excluded.mp3", 600)
         audio("WhatsApp/Backups/hidden.opus", 700)
-        file("Download/doc.pdf", 800)
-        video("Movies/clip.mp4", 900)
         excludeFolder(File(volume, "Family").path)
 
-        assertEquals(listOf(big, tieA, tieB, small), largestAudio().map { it.file })
-        assertEquals(listOf(null, null, null, null), largestAudio().map { it.date })
-        assertEquals(listOf(big, tieA), largestAudio(limit = 2).map { it.file })
+        val listed = listed(MediaType.AUDIO)
+
+        assertEquals(listOf(kept, big, tieA, tieB, small), listed.map { it.file })
+        assertEquals(listOf(true, false, false, false, false), listed.map { it.kept })
     }
 
     @Test
-    fun `largest audio carries the duration the scan read, and none before it does`() = test {
+    fun `Storage carries the duration the scan read, and none before it does`() = test {
         val read = audio("Music/read.mp3", 300)
-        val unread = audio("Music/unread.mp3", 200)
+        audio("Music/unread.mp3", 200)
         index.batch(listOf(read.path)) { index.setDuration(read.path, 42_000) }
 
-        assertEquals(listOf(42_000L, null), largestAudio().map { it.durationMs })
-        assertEquals(listOf(read, unread), largestAudio(order = ReviewOrder.DAY).map { it.file })
-        assertEquals(listOf(42_000L, null), largestAudio(order = ReviewOrder.DAY).map { it.durationMs })
+        assertEquals(listOf(42_000L, null), listed(MediaType.AUDIO).map { it.durationMs })
     }
 
     @Test
-    fun `the source chips tell voice notes and chat audio from the rest by folder and name`() = test {
+    fun `Storage says what compressing a photo saves, at the next level for one compressed already, and nothing once none is left`() = test {
+        suspend fun jpeg(name: String, marker: String?): MediaRef {
+            val ref = file("DCIM/$name", 8_000).copy(mediaType = MediaType.IMAGE)
+            index.forget(listOf(ref.path))
+            index.record(ref)
+            index.setJpegBeforeScan(ref.path, JpegInfo(JpegStatus.ELIGIBLE, quality = 95, marker = marker?.let { Marker(1, it, null) }), 4000, 3000)
+            return ref
+        }
+        val fresh = jpeg("fresh.jpg", null)
+        val once = jpeg("once.jpg", "balanced")
+        val smallest = jpeg("smallest.jpg", "smallest")
+
+        val savings = listed(MediaType.IMAGE).associate { it.file.path to (it.compressed to it.saving) }
+
+        assertTrue(savings.getValue(fresh.path).let { (compressed, saving) -> !compressed && saving > 0 })
+        assertTrue(savings.getValue(once.path).let { (compressed, saving) -> compressed && saving > 0 })
+        assertEquals(true to 0L, savings.getValue(smallest.path))
+        // A photo a batch holds is not offered again.
+        assertEquals(listOf(0L, 0L, 0L), listed(MediaType.IMAGE, held = setOf(fresh.path, once.path, smallest.path)).map { it.saving })
+    }
+
+    @Test
+    fun `the sources tell voice notes and chat audio from the rest by folder and name`() = test {
         val whatsapp = "Android/media/com.whatsapp/WhatsApp/Media"
         val note = audio("$whatsapp/WhatsApp Voice Notes/202601/PTT-20260102-WA0001.opus", 60)
         val business = audio("Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Voice Notes/x.opus", 50)
@@ -1655,9 +1832,11 @@ class ReviewTest {
         val telegram = audio("Telegram/Telegram Audio/song.mp3", 20)
         val music = audio("Music/PTT-song.mp3", 10)
 
-        assertEquals(listOf(note, business, copied), largestAudio(AudioSource.VOICE_NOTES).map { it.file })
-        assertEquals(listOf(forwarded, telegram), largestAudio(AudioSource.CHAT).map { it.file })
-        assertEquals(listOf(music), largestAudio(AudioSource.OTHER).map { it.file })
+        val bySource = listed(MediaType.AUDIO).groupBy({ it.source }, { it.file })
+
+        assertEquals(listOf(note, business, copied), bySource[AudioSource.VOICE_NOTES])
+        assertEquals(listOf(forwarded, telegram), bySource[AudioSource.CHAT])
+        assertEquals(listOf(music), bySource[AudioSource.OTHER])
         assertEquals(
             mapOf(AudioSource.VOICE_NOTES to FileCount(3, 150), AudioSource.CHAT to FileCount(2, 50), AudioSource.OTHER to FileCount(1, 10)),
             audioSummary(),
@@ -1665,65 +1844,14 @@ class ReviewTest {
     }
 
     @Test
-    fun `the date orders take the day of a voice note's name before its mtime, newest first and then largest`() = test {
+    fun `the day of an audio file is the one in its voice note name, in any case, before its mtime`() = test {
         // A restore of a WhatsApp backup gives every voice note the mtime of the restore.
-        val old = voiceNote("Voice/PTT-20260105-WA0001.opus", 90, "2026-03-20")
-        val small = voiceNote("Music/small.mp3", 10, "2026-03-04")
-        val big = voiceNote("Music/big.mp3", 80, "2026-03-02")
-        val notADate = voiceNote("Voice/PTT-20260231-WA0002.opus", 5, "2026-02-01")
-        fun List<AudioItem>.days() = map { it.file to it.date.toString() }
+        voiceNote("Voice/PTT-20260105-WA0001.opus", 90, "2026-03-20")
+        voiceNote("Music/big.mp3", 80, "2026-03-02")
+        voiceNote("Voice/PTT-20260231-WA0002.opus", 50, "2026-02-01") // not a date
+        voiceNote("Download/ptt-20260107-wa0001.opus", 10, "2026-03-20")
 
-        assertEquals(
-            listOf(small to "2026-03-04", big to "2026-03-02", notADate to "2026-02-01", old to "2026-01-05"),
-            largestAudio(order = ReviewOrder.DAY).days(),
-        )
-        // The test's week starts as the default locale's does: the 2nd and the 4th of March 2026 are a Monday and a Wednesday.
-        assertEquals(
-            listOf(big to "2026-03-01", small to "2026-03-01"),
-            Review(index, AppTrash({ listOf(volume) }), firstDayOfWeek = { DayOfWeek.SUNDAY }).largestAudio(order = ReviewOrder.WEEK, limit = 2).days(),
-        )
-        assertEquals(
-            listOf(big to "2026-03-01", small to "2026-03-01", notADate to "2026-02-01", old to "2026-01-01"),
-            largestAudio(order = ReviewOrder.MONTH).days(),
-        )
-    }
-
-    @Test
-    fun `largest audio fills a page past more hidden audio than one read holds, and pages on without repeats`() = test {
-        repeat(250) { audio("Music/.cache/$it.mp3", 1000) }
-        repeat(220) { audio("Music/$it.mp3", 10) }
-
-        val paths = largestAudio(order = ReviewOrder.DAY, limit = 220).map { it.file.path }
-
-        assertEquals(220, paths.toSet().size)
-    }
-
-    @Test
-    fun `largest audio goes on from the last file of a page, in the size order and in a date order`() = test {
-        val big = voiceNote("Music/big.mp3", 90, "2026-01-02")
-        val tieA = voiceNote("Music/a.mp3", 50, "2026-03-04")
-        val tieB = voiceNote("Music/b.mp3", 50, "2026-03-02")
-        val small = voiceNote("Music/small.mp3", 10, "2026-02-01")
-        audio("Music/.cache/hidden.mp3", 70)
-        suspend fun pages(order: ReviewOrder): List<MediaRef> {
-            val seen = mutableListOf<AudioItem>()
-            do {
-                val page = largestAudio(order = order, limit = 1, after = seen.lastOrNull())
-                seen += page
-            } while (page.isNotEmpty())
-            return seen.map { it.file }
-        }
-
-        assertEquals(listOf(big, tieA, tieB, small), pages(ReviewOrder.SIZE))
-        assertEquals(listOf(tieA, tieB, small, big), pages(ReviewOrder.MONTH))
-    }
-
-    @Test
-    fun `a voice note name counts in any case`() = test {
-        val lower = voiceNote("Download/ptt-20260105-wa0001.opus", 10, "2026-03-20")
-
-        assertEquals(listOf(lower), largestAudio(AudioSource.VOICE_NOTES).map { it.file })
-        assertEquals("2026-01-05", largestAudio(order = ReviewOrder.DAY).single().date.toString())
+        assertEquals(listOf("2026-01-05", "2026-03-02", "2026-02-01", "2026-01-07"), listed(MediaType.AUDIO).map { it.day.toString() })
     }
 
     @Test
@@ -1740,7 +1868,7 @@ class ReviewTest {
     }
 
     @Test
-    fun `largest files lists every unreviewed file by size, then path, outside excluded and hidden folders`() = test {
+    fun `Storage lists every file not in the trash by size, then path, with its kind, outside excluded and hidden folders`() = test {
         val small = file("Download/small.pdf", 10)
         val big = file("Download/big.zip", 300)
         val tieB = file("Download/b.apk", 50)
@@ -1749,29 +1877,18 @@ class ReviewTest {
         val trashed = file("Download/trashed.pdf", 500)
         file("Family/excluded.pdf", 600)
         file("WhatsApp/Databases/msgstore.db.crypt14", 700)
-        video("Movies/clip.mp4", 800)
-        audio("Music/song.mp3", 900)
-        image("DCIM/a.jpg", blurry(0.9f))
         index.setReviewState(kept.path, ReviewState.KEPT)
         index.setReviewState(trashed.path, ReviewState.TRASHED)
         excludeFolder(File(volume, "Family").path)
 
-        assertEquals(listOf(big, tieA, tieB, small), largestFiles().map { it.file })
-        assertEquals(listOf(FileKind.ARCHIVE, FileKind.OTHER, FileKind.APK, FileKind.DOCUMENT), largestFiles().map { it.kind })
-        assertEquals(listOf(small), largestFiles(FileKind.DOCUMENT).map { it.file })
-        assertEquals(listOf(big, tieA), largestFiles(limit = 2).map { it.file })
+        val listed = listed(MediaType.FILE)
+
+        assertEquals(listOf(kept, big, tieA, tieB, small), listed.map { it.file })
+        assertEquals(listOf(FileKind.DOCUMENT, FileKind.ARCHIVE, FileKind.OTHER, FileKind.APK, FileKind.DOCUMENT), listed.map { it.kind })
     }
 
     @Test
-    fun `largest files fills a page past more hidden files than one read holds`() = test {
-        repeat(250) { file("Pictures/.thumbnails/$it.bin", 1000) }
-        val doc = file("Download/doc.pdf", 10)
-
-        assertEquals(listOf(doc), largestFiles().map { it.file })
-    }
-
-    @Test
-    fun `trashing a file moves it to the trash and off largest files, and undo puts it back`() = test {
+    fun `trashing a file moves it to the trash and off Storage, and undo puts it back`() = test {
         val big = file("Download/big.zip", 300)
         val small = file("Download/small.pdf", 10)
 
@@ -1779,17 +1896,17 @@ class ReviewTest {
 
         assertEquals(listOf(big), decision.trashed)
         assertFalse(File(big.path).exists())
-        assertEquals(listOf(small), largestFiles().map { it.file })
+        assertEquals(listOf(small), listed(MediaType.FILE).map { it.file })
         assertEquals(MediaType.FILE, trashed().single().original.mediaType)
 
         undo(decision)
 
         assertTrue(File(big.path).exists())
-        assertEquals(listOf(big, small), largestFiles().map { it.file })
+        assertEquals(listOf(big, small), listed(MediaType.FILE).map { it.file })
     }
 
     @Test
-    fun `the file summary counts the files largest files lists, by kind`() = test {
+    fun `the file summary counts the unreviewed files of each kind`() = test {
         file("Download/a.pdf", 10)
         file("Documents/b.pdf", 20)
         file("Download/c.zip", 300)
@@ -2125,5 +2242,100 @@ class ReviewTest {
         for (mediaType in listOf(MediaType.IMAGE, MediaType.VIDEO)) {
             assertEquals(emptyList<CategorySummary>(), overviews.getValue(mediaType).categories.filter { it.category == Category.INSTALLED_APK })
         }
+    }
+
+    @Test
+    fun `undoing a restore keeps the old trash date, handles partial restores, collisions and process death`() = runBlocking {
+        var now = Instant.parse("2026-10-01T12:00:00Z")
+        val clock = object : java.time.Clock() {
+            override fun instant() = now
+            override fun getZone() = java.time.ZoneOffset.UTC
+            override fun withZone(zone: java.time.ZoneId) = this
+        }
+        val appTrash = AppTrash({ listOf(volume) }, clock)
+        val rev = Review(index, appTrash)
+
+        val a = image("DCIM/a.jpg", blurry(0.9f))
+        val b = image("DCIM/b.jpg", blurry(0.9f))
+        val originalDate = now
+        val apply = rev.apply(listOf(a, b), emptyList())
+        assertEquals(2, apply.items.size)
+
+        // Advance 15 days and put a colliding file at b's path so the restore is partial.
+        now = originalDate + Duration.ofDays(15)
+        File(b.path).writeText("new file with same name")
+
+        val restored = rev.restoreItems(appTrash.trashed())
+        assertEquals(listOf(a), restored.restored.map { it.item.original })
+        assertEquals(listOf(b), restored.failed.map { it.original })
+        assertEquals(ReviewState.KEPT, index.reviewState(a.path))
+        assertEquals(ReviewState.TRASHED, index.reviewState(b.path))
+        assertEquals("new file with same name", File(b.path).readText())
+
+        // Undo the partial restore: a goes back to trash with originalDate; b and its replacement are untouched.
+        val undoFailed = rev.undoRestore(restored)
+        assertTrue(undoFailed.isEmpty())
+        assertEquals(ReviewState.TRASHED, index.reviewState(a.path))
+        assertEquals("new file with same name", File(b.path).readText())
+        val storedA = appTrash.trashed().single { it.original == a }
+        assertEquals(originalDate, storedA.trashedAt)
+        assertEquals(originalDate + Duration.ofDays(30), storedA.purgeAt)
+
+        // Restore a again, then simulate process death (new Review over the same index and trash, no in-memory Undo).
+        val secondRestore = rev.restoreItems(listOf(storedA))
+        assertEquals(listOf(a), secondRestore.restored.map { it.item.original })
+        val afterRestart = Review(index, appTrash)
+        assertTrue(File(a.path).isFile)
+        assertEquals(ReviewState.KEPT, index.reviewState(a.path))
+        assertEquals(listOf(b), afterRestart.trashed().map { it.original })
+    }
+
+    @Test
+    fun `undoing a restored compressed original restores same-path and PNG-to-WebP index rows`() = runBlocking {
+        val appTrash = AppTrash({ listOf(volume) })
+        val rev = Review(index, appTrash)
+
+        // Same-path JPEG compression.
+        val jpgFile = File(volume, "DCIM/photo.jpg").apply {
+            parentFile!!.mkdirs()
+            writeText("0".repeat(4000))
+        }
+        val jpgOrig = jpgFile.toMediaRef()
+        index.record(jpgOrig)
+        index.setReviewState(jpgOrig.path, ReviewState.KEPT)
+        val jpgCopyFile = copyFileFor(jpgFile, MediaType.IMAGE, "jpg").apply { writeText("1".repeat(1000)) }
+        val jpgSwap = appTrash.replaceWithCopy(jpgOrig, jpgCopyFile) as Swap.Swapped
+        index.record(jpgSwap.copy)
+
+        val jpgItem = appTrash.trashed().single { it.original.path == jpgOrig.path }
+        val jpgRestore = rev.restoreItems(listOf(jpgItem))
+        assertEquals(4000L, index.media(jpgOrig.path)!!.size)
+
+        assertTrue(rev.undoRestore(jpgRestore).isEmpty())
+        assertEquals(1000L, File(jpgOrig.path).length())
+        assertEquals(1000L, index.media(jpgOrig.path)!!.size)
+        assertEquals(ReviewState.KEPT, index.reviewState(jpgOrig.path))
+
+        // Cross-path PNG -> WebP compression.
+        val pngFile = File(volume, "DCIM/shot.png").apply {
+            parentFile!!.mkdirs()
+            writeText("0".repeat(5000))
+        }
+        val pngOrig = pngFile.toMediaRef()
+        index.record(pngOrig)
+        val webpTarget = File(volume, "DCIM/shot.webp")
+        val webpCopyFile = copyFileFor(pngFile, MediaType.IMAGE, "webp").apply { writeText("1".repeat(1200)) }
+        val pngSwap = appTrash.replaceWithCopy(pngOrig, webpCopyFile, webpTarget) as Swap.Swapped
+        index.record(pngSwap.copy)
+        index.setReviewState(pngSwap.copy.path, ReviewState.KEPT)
+
+        val pngItem = appTrash.trashed().single { it.original.path == pngOrig.path }
+        val pngRestore = rev.restoreItems(listOf(pngItem))
+        assertEquals(ReviewState.TRASHED, index.reviewState(webpTarget.path))
+
+        assertTrue(rev.undoRestore(pngRestore).isEmpty())
+        assertTrue(webpTarget.isFile)
+        assertEquals(1200L, index.media(webpTarget.path)!!.size)
+        assertEquals(ReviewState.KEPT, index.reviewState(webpTarget.path))
     }
 }

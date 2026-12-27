@@ -21,7 +21,9 @@ import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.SpaceFreed
 import io.github.bert0ns.anteater.trash.TrashRetention
 import io.github.bert0ns.anteater.ui.CleanTabSetting
+import io.github.bert0ns.anteater.ui.GridColumnsSetting
 import io.github.bert0ns.anteater.ui.HapticsSetting
+import io.github.bert0ns.anteater.ui.PanelSetting
 
 /** Remembers whether the app has already asked for the scan progress notification permission. */
 class NotificationPreferences(private val preferences: SharedPreferences) {
@@ -43,6 +45,8 @@ class AnteaterApp :
     val thresholds: Thresholds by lazy { Thresholds(getSharedPreferences("settings", MODE_PRIVATE)) }
     val haptics: HapticsSetting by lazy { HapticsSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
     val cleanTab: CleanTabSetting by lazy { CleanTabSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
+    val panel: PanelSetting by lazy { PanelSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
+    val gridColumns: GridColumnsSetting by lazy { GridColumnsSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
     val reviewOrder: ReviewOrderSetting by lazy { ReviewOrderSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
     val lastScan: LastScan by lazy { LastScan(getSharedPreferences("settings", MODE_PRIVATE)) }
     val imageScans: ImageScanSetting by lazy { ImageScanSetting(getSharedPreferences("settings", MODE_PRIVATE)) }

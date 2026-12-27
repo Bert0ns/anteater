@@ -3,6 +3,12 @@
 package io.github.bert0ns.anteater.review
 
 import androidx.tracing.trace
+import io.github.bert0ns.anteater.compress.CompressibleImage
+import io.github.bert0ns.anteater.compress.CompressibleVideo
+import io.github.bert0ns.anteater.compress.CompressionLevel
+import io.github.bert0ns.anteater.compress.FrameRateCap
+import io.github.bert0ns.anteater.compress.HdrTransfer
+import io.github.bert0ns.anteater.compress.ResolutionCap
 import io.github.bert0ns.anteater.compress.showBeforeScan
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
@@ -13,7 +19,7 @@ import io.github.bert0ns.anteater.folders.isHidden
 import io.github.bert0ns.anteater.index.AudioTotal
 import io.github.bert0ns.anteater.index.FileTotal
 import io.github.bert0ns.anteater.index.ImageIndex
-import io.github.bert0ns.anteater.index.IndexedAudio
+import io.github.bert0ns.anteater.index.StorageItem
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.IndexedMedia
@@ -39,6 +45,7 @@ import io.github.bert0ns.anteater.ranker.Ranker
 import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 import io.github.bert0ns.anteater.tracing.traceSuspend
+import io.github.bert0ns.anteater.trash.RestoredItem
 import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.trash.TrashedImage
 import io.github.bert0ns.anteater.trash.unheldPaths
@@ -52,7 +59,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 import java.util.Locale
 
@@ -62,13 +68,10 @@ private val FAVORITE_SIGNAL = Signal("favorite", 1, Protection.FAVORITE, 1f)
 /** Images shown at once: a few screens of thumbnails, reviewed and applied together. */
 const val PAGE_SIZE = 48
 
-/** Files shown at once in "Largest files" (docs/design.md §8): rows, not tiles, so more of them fit. */
+/** Audio files or files shown at once on Storage (docs/design.md §8): rows, not tiles, so more of them fit. */
 const val FILE_PAGE_SIZE = 50
 
-/** Rows "Largest files" reads at once, past the ones in excluded and hidden folders. */
-private const val FILE_READ = 200
-
-/** Videos shown at once in a review of single videos and in "Largest videos" (docs/design.md §8, #457): a screen or two of tiles. */
+/** Videos shown at once in a review of single videos and on Storage (docs/design.md §8, #457): a screen or two of tiles. */
 const val VIDEO_PAGE_SIZE = 16
 
 /** The video reviews laid out as "Short clips" is: one video a group, [VIDEO_PAGE_SIZE] a page, in 2 or 4 columns. */
@@ -102,6 +105,8 @@ data class ReviewGroup(
     val hasTrashedBestCopy: Boolean = false,
     /** Files and audio only: the best copy sits in a hidden app folder, so it is not listed and nothing is preselected to trash. */
     val hasHiddenBestCopy: Boolean = false,
+    /** The best copy sits in an excluded folder: not listed, and still the one the others are preselected against. */
+    val excludedBest: String? = null,
     /** The day, week or month the group is shown under when the review is grouped by date. */
     val date: LocalDate? = null,
 )
@@ -133,43 +138,50 @@ data class ReviewItem(
     val unreadable: Boolean = false,
     /** A video's length from the index, so its full size view needs no retriever for it. */
     val durationMs: Long? = null,
-    /** A video's width times its height from the index, which says whether its tile loops the file or a preview (docs/design.md §8). */
+    /**
+     * Width times height from the index, for a copy's megapixels. For a video it also says whether its tile loops the
+     * file or a preview (docs/design.md §8).
+     */
     val pixels: Long? = null,
 )
 
 /**
- * A video in "Largest videos" (docs/design.md §6.5). [durationMs] and [pixels], its width times its height, are null until
+ * A video as the Videos tab counts it and its full size view shows it (docs/design.md §6.5). [durationMs] and [pixels], its width times its height, are null until
  * the video steps have read the file, and an [unreadable] one stays in the list: the screen shows a placeholder and says so.
  */
 data class VideoItem(val video: MediaRef, val durationMs: Long?, val unreadable: Boolean, val isFavorite: Boolean, val pixels: Long? = null)
 
-/** A file in "Largest files" (docs/design.md §6.7). */
-data class FileItem(val file: MediaRef, val kind: FileKind)
-
-/**
- * An audio file in "Largest audio" (docs/design.md §6.8): [date] is the day, week or month it is listed under, null when listed
- * by size, and [durationMs] is null until the normal scan has read it (§4).
- */
-data class AudioItem(val file: MediaRef, val date: LocalDate? = null, val durationMs: Long? = null)
-
-/** How many files "Largest files" holds of a kind, or "Largest audio" of a source, and their size. */
+/** How many unreviewed files there are of a kind, or audio files of a source, and their size. */
 data class FileCount(val count: Int, val bytes: Long)
 
-data class CategorySummary(val category: Category, val count: Int, val hasDetector: Boolean = true, val bytes: Long = 0)
+data class CategorySummary(val category: Category, val count: Int, val hasDetector: Boolean = true, val bytes: Long = 0, val samples: List<MediaRef> = emptyList())
 
 /** The home screen: every category, and the size of all the candidates together, each image counted once. */
 data class Overview(val categories: List<CategorySummary>, val freeableBytes: Long)
 
-/** The groups shown now, and how many candidates the category has left in all, these included and the skipped ones not. */
-data class Page(val groups: List<ReviewGroup>, val remaining: Int)
+/**
+ * The groups shown now, and how many candidates the category has left, these included: [remaining] leaves the skipped
+ * ones out and [total] counts them. [pagesAfter] is how many pages follow this one.
+ */
+data class Page(val groups: List<ReviewGroup>, val remaining: Int, val total: Int = remaining, val pagesAfter: Int = 0)
 
 /** What an image in [Decision.kept] had before: its review state, and the signals and detectors it was kept with. */
 data class PreviousReview(val state: ReviewState, val kept: Set<SignalIdentity>, val detectors: Set<String>)
 
 /**
- * What applying a page did, so it can be undone. [previous] holds what each image in [kept] had before, and [items] the
+ * What restoring from the trash did, so Undo can put the restored files back into the trash with their old dates
+ * without restarting retention (docs/design.md §9).
+ */
+data class RestoreDecision(
+    val restored: List<RestoredItem>,
+    val failed: List<TrashedImage>,
+    val previous: Map<String, PreviousReview> = emptyMap(),
+)
+
+/**
+ * What applying a page did, so it can be undone. [previous] holds what each image to trash or keep had before, and [items] the
  * trash items the page made, which name exactly what "Free now" may delete (docs/design.md §9). [afterShare]: no page, but
- * one file trashed after a share ([Review.trashShared]), whose [previous] entry is the trashed file's.
+ * one file trashed after a share ([Review.trashShared]).
  */
 data class Decision(
     val trashed: List<MediaRef>,
@@ -214,6 +226,8 @@ private data class GroupMembers(
     val withStickerBestCopy: Set<String>,
     /** The best copy is a file or an audio file in a hidden app folder, left out too. */
     val withHiddenBestCopy: Set<String>,
+    /** The path of each best copy left out for its excluded folder. */
+    val excludedBest: Map<String, String>,
 ) {
     /**
      * A group with no best copy to show and one listed copy or none: the best copy is in the trash or gone from
@@ -284,7 +298,8 @@ class Review(
         }
         val categories = listed.map { category ->
             val candidates = byCategory[category].orEmpty()
-            CategorySummary(category, candidates.size, mediaType == MediaType.VIDEO || category in detectorCategories, candidates.sumOf { it.image.ref.size })
+            val samples = if (mediaType in PHOTOS_AND_VIDEOS) candidates.take(2).map { it.image.ref } else emptyList()
+            CategorySummary(category, candidates.size, mediaType == MediaType.VIDEO || category in detectorCategories, candidates.sumOf { it.image.ref.size }, samples)
         }
         val union = byCategory.values.flatten().associate { it.image.ref.path to it.image.ref.size }
         return Overview(categories, union.values.sum())
@@ -301,51 +316,40 @@ class Review(
     }
 
     /**
-     * The first [limit] files of "Largest files" (docs/design.md §6.7): every unreviewed file of [kind] (any when null) outside the
-     * excluded and the hidden folders, flagged or not, largest first and then by path. Read in chunks, so a page is one read or a few.
+     * What Storage lists (docs/design.md §8): every file outside the excluded folders and not in the trash, kept ones included,
+     * largest first, with what compressing each photo or video would save. Files and audio leave out the hidden folders
+     * too (§4). A photo or video a batch still has to do ([held]) can't be compressed a second time.
      */
-    suspend fun largestFiles(kind: FileKind? = null, limit: Int = FILE_PAGE_SIZE): List<FileItem> = withContext(Dispatchers.Default) {
-        visible(limit, { it: Pair<MediaRef, FileKind> -> it.first.path }) { after, count -> index.largestFiles(kind, after?.first, count) }.map { (ref, kind) -> FileItem(ref, kind) }
-    }
-
-    /**
-     * The first [limit] files of "Largest audio" (docs/design.md §6.8): every unreviewed audio file of [source] (any when null)
-     * outside the excluded and the hidden folders, largest first and then by path, or by the day, week or month of [order]. With
-     * [after], the last file of a page, the files that come after it in that order: the next page costs what the first does.
-     */
-    suspend fun largestAudio(source: AudioSource? = null, order: ReviewOrder = ReviewOrder.SIZE, limit: Int = FILE_PAGE_SIZE, after: AudioItem? = null): List<AudioItem> = withContext(Dispatchers.Default) {
-        val period = when (order) {
-            ReviewOrder.DAY -> ChronoUnit.DAYS
-            ReviewOrder.WEEK -> ChronoUnit.WEEKS
-            ReviewOrder.MONTH -> ChronoUnit.MONTHS
-            ReviewOrder.OFF, ReviewOrder.SIZE -> null
-        }
-        val firstDay = firstDayOfWeek()
-        visible(limit, { it: IndexedAudio -> it.ref.path }, after?.let { IndexedAudio(it.file, it.date) }) { last, count -> index.largestAudio(source, period, firstDay, last, count) }.map { AudioItem(it.ref, it.date, it.durationMs) }
-    }
-
-    /**
-     * The first [limit] rows of a list the index pages, outside the excluded and the hidden folders: [read] gives the rows after
-     * the last one of the read before, and [start] names the row the first read comes after. The hidden folders are matched here (docs/design.md §4), so SQL alone cannot page.
-     */
-    private suspend fun <T> visible(limit: Int, path: (T) -> String, start: T? = null, read: suspend (after: T?, count: Int) -> List<T>): List<T> {
+    suspend fun storage(sdk: Int, heicEncoder: Boolean, hdrEncoder: () -> Boolean, held: Set<String>): List<StorageItem> = withContext(Dispatchers.Default) {
         val excluded = index.excludedFolders()
         val roots = roots()
         val shown = shownHidden()
-        // A far page is one read when nothing is left out.
-        val count = maxOf(FILE_READ, limit)
-        val page = mutableListOf<T>()
-        var after = start
-        while (page.size < limit) {
-            val rows = read(after, count)
-            page += rows.filterNot { isExcluded(path(it), excluded) || isHidden(path(it), roots, shown) }.take(limit - page.size)
-            if (rows.size < count) break
-            after = rows.last()
-        }
-        return page
+        val favorites = favorites()
+        val photos = index.compressible(sdk, heicEncoder).associate { it.path to savingOf(it) }
+        val hdr = hdrEncoder()
+        val videos = index.compressibleVideos().orEmpty().associate { it.path to savingOf(it, hdr) }
+        index.storageItems()
+            .filterNot { item -> isExcluded(item.file.path, excluded) || item.file.mediaType !in PHOTOS_AND_VIDEOS && isHidden(item.file.path, roots, shown) }
+            .map { item ->
+                val path = item.file.path
+                item.copy(favorite = path in favorites, saving = if (path in held) 0 else photos[path] ?: videos[path] ?: 0)
+            }
     }
 
-    /** What "Largest audio" holds by source, from one aggregate query. A source with no file is left out. */
+    /** At "Balanced", or at "Smallest" once compressed at "Balanced": a photo at "Smallest" has no smaller level left (§8). */
+    private fun savingOf(photo: CompressibleImage): Long = when (photo.info.marker?.level) {
+        CompressionLevel.SMALLEST.id -> 0
+        CompressionLevel.BALANCED.id -> photo.saving(CompressionLevel.SMALLEST)
+        else -> photo.saving(CompressionLevel.BALANCED)
+    }
+
+    /** Under the caps a compression starts with, and only for a video its batch would take (§9). */
+    private fun savingOf(video: CompressibleVideo, hdrEncoder: Boolean): Long {
+        val taken = video.transfer == HdrTransfer.SDR || video.transfer == HdrTransfer.HLG && hdrEncoder
+        return if (taken && video.listed(ResolutionCap.P1080, FrameRateCap.FPS_60)) video.saving(ResolutionCap.P1080, FrameRateCap.FPS_60) else 0
+    }
+
+    /** The unreviewed audio by source, from one aggregate query. A source with no file is left out. */
     suspend fun audioSummary(): Map<AudioSource, FileCount> = withContext(Dispatchers.Default) {
         outsideExcludedAndHidden(index.audioTotals(unreviewedOnly = true)) { it.folder }
             .groupBy { it.source }
@@ -363,7 +367,7 @@ class Review(
         return totals.filterNot { isExcluded("${folder(it)}/", excluded) || isHidden("${folder(it)}/", roots, shown) }
     }
 
-    /** What "Largest files" holds by kind, from one aggregate query (#597 decision 8). A kind with no file is left out. */
+    /** The unreviewed files by kind, from one aggregate query (#597 decision 8). A kind with no file is left out. */
     suspend fun fileSummary(): Map<FileKind, FileCount> = withContext(Dispatchers.Default) {
         outsideExcludedAndHidden(index.unreviewedFileTotals()) { it.folder }
             .groupBy { it.kind }
@@ -371,17 +375,25 @@ class Review(
     }
 
     /** The categories that have a file detector, with their candidate count and size, as the Files tab lists them. */
-    suspend fun fileCategories(): List<CategorySummary> = categoriesOf(MediaType.FILE, FILE_CATEGORIES)
+    suspend fun fileCategories(): List<CategorySummary> = fileOverview().categories
+
+    /** The file categories and their union freeable size, each file counted once. */
+    suspend fun fileOverview(): Overview = overviewOf(MediaType.FILE, FILE_CATEGORIES)
 
     /** The same for the Audio tab. */
-    suspend fun audioCategories(): List<CategorySummary> = categoriesOf(MediaType.AUDIO, AUDIO_CATEGORIES)
+    suspend fun audioCategories(): List<CategorySummary> = audioOverview().categories
 
-    private suspend fun categoriesOf(mediaType: MediaType, categories: Set<Category>): List<CategorySummary> = withContext(Dispatchers.Default) {
+    /** The audio categories and their union freeable size, each file counted once. */
+    suspend fun audioOverview(): Overview = overviewOf(MediaType.AUDIO, AUDIO_CATEGORIES)
+
+    private suspend fun overviewOf(mediaType: MediaType, categories: Set<Category>): Overview = withContext(Dispatchers.Default) {
         val byCategory = rankingOf(mediaType).byCategory
-        categories.map { category ->
+        val summaries = categories.map { category ->
             val candidates = byCategory[category].orEmpty()
             CategorySummary(category, candidates.size, bytes = candidates.sumOf { it.image.ref.size })
         }
+        val union = categories.flatMap { byCategory[it].orEmpty() }.associate { it.image.ref.path to it.image.ref.size }
+        Overview(summaries, union.values.sum())
     }
 
     /** Whether a scan has recorded a file: until then the Files tab says files appear after the next scan. */
@@ -443,9 +455,9 @@ class Review(
      */
     private suspend fun rankingOf(
         mediaType: MediaType,
-        thresholds: Map<Category, Float> = this.thresholds(),
-        videoThresholds: Map<Category, Float> = this.videoThresholds(),
-        audioThresholds: Map<Category, Float> = this.audioThresholds(),
+        thresholds: Map<Category, Float> = if (mediaType in PHOTOS_AND_VIDEOS) this.thresholds() else THRESHOLDS,
+        videoThresholds: Map<Category, Float> = if (mediaType in PHOTOS_AND_VIDEOS) this.videoThresholds() else VIDEO_THRESHOLDS,
+        audioThresholds: Map<Category, Float> = if (mediaType == MediaType.AUDIO) this.audioThresholds() else AUDIO_THRESHOLDS,
     ): Ranking = if (mediaType !in PHOTOS_AND_VIDEOS) {
         val categories = if (mediaType == MediaType.AUDIO) AUDIO_CATEGORIES else FILE_CATEGORIES
         build(index.filesVersion, index.flaggedFiles(mediaType, categories), index.excludedFolders(), thresholds, videoThresholds, emptySet(), roots(), shownHidden(), audioThresholds = audioThresholds)
@@ -515,41 +527,53 @@ class Review(
                 )
                 .let { all -> if (order == ReviewOrder.SIZE) all.sortedByDescending { group -> group.images.filter { it.isCandidate }.sumOf { it.image.size } } else all }
                 .partition { it.id in skipped }
-            val page = mutableListOf<ReviewGroup>()
+            // Every page is laid out, to know how many follow the first.
+            val pages = mutableListOf<MutableList<ReviewGroup>>()
             var size = 0
             val groupLimit = videoGroupsPerPage(category, mediaType)
             val rows = if (mediaType !in PHOTOS_AND_VIDEOS) FILE_PAGE_SIZE else PAGE_SIZE
             for (group in groups) {
-                val full = if (groupLimit != null) page.size >= groupLimit else size + group.images.size > rows
-                if (page.isNotEmpty() && full) break
-                page += group
-                size += group.images.size
+                val last = pages.lastOrNull()
+                if (last == null || if (groupLimit != null) last.size >= groupLimit else size + group.images.size > rows) {
+                    pages += mutableListOf(group)
+                    size = group.images.size
+                } else {
+                    last += group
+                    size += group.images.size
+                }
             }
             val skippedCandidates = hidden.sumOf { group -> group.images.count { it.isCandidate } }
-            Page(page, candidates.size - skippedCandidates)
+            Page(pages.firstOrNull().orEmpty(), candidates.size - skippedCandidates, candidates.size, (pages.size - 1).coerceAtLeast(0))
         }
     }
 
     /**
      * Moves [toTrash] to the trash and keeps [toKeep]. A file that changed or went missing since
-     * its scan stays where it is and in the review: it is listed in [Decision.failed]. The files and the
-     * rows change together even if the caller's scope ends meanwhile, and so do [undo] and [restore].
+     * its scan stays where it is and in the review: it is listed in [Decision.failed]. One to keep that is
+     * gone from disk and from the index is left out. The files and the rows change together even if the
+     * caller's scope ends meanwhile, and so do [undo] and [restore].
      */
     suspend fun apply(toTrash: List<MediaRef>, toKeep: List<MediaRef>): Decision = withContext(NonCancellable) {
-        // Read first: a row that is missing fails before any file moves.
-        val previous = toKeep.associate { it.path to PreviousReview(index.reviewState(it.path), index.keptSignals(it.path), index.keptDetectors(it.path)) }
-        val items = trash.moveToTrash(toTrash)
+        // Read first: a file on disk without a row fails here, before any file moves. One that is gone from disk
+        // too, deleted in the gallery and then forgotten by a scan, has no entry and is not touched.
+        val previous = (toTrash + toKeep).mapNotNull {
+            try {
+                it.path to PreviousReview(index.reviewState(it.path), index.keptSignals(it.path), index.keptDetectors(it.path))
+            } catch (e: NoSuchElementException) {
+                if (File(it.path).exists()) throw e
+                null
+            }
+        }.toMap()
+        val items = trash.moveToTrash(toTrash.filter { it.path in previous })
         val moved = items.map { it.original }
+        val kept = toKeep.filter { it.path in previous }
         moved.forEach { index.setReviewState(it.path, ReviewState.TRASHED) }
-        toKeep.forEach { index.setReviewState(it.path, ReviewState.KEPT) }
-        Decision(moved, toKeep, toTrash - moved.toSet(), previous, items)
+        kept.forEach { index.setReviewState(it.path, ReviewState.KEPT) }
+        Decision(moved, kept, toTrash - moved.toSet(), previous, items)
     }
 
-    /** Trashes one file the user shared, wherever it was listed. Unlike a page's, its [undo] puts back the review it had. */
-    suspend fun trashShared(image: MediaRef): Decision = withContext(NonCancellable) {
-        val before = PreviousReview(index.reviewState(image.path), index.keptSignals(image.path), index.keptDetectors(image.path))
-        apply(listOf(image), emptyList()).copy(previous = mapOf(image.path to before), afterShare = true)
-    }
+    /** Trashes one file the user shared, wherever it was listed. */
+    suspend fun trashShared(image: MediaRef): Decision = apply(listOf(image), emptyList()).copy(afterShare = true)
 
     /**
      * Trashes the marked images of the page, keeps the unselected members that are not candidates
@@ -566,24 +590,34 @@ class Review(
     }
 
     /**
-     * Puts every image of a decision back as it was before: trashed ones in their folder and unreviewed (one trashed after
-     * a share in the state it had), kept ones in the state and with the kept signals they had, so a keep made for a new signal is undone
-     * for that signal too. A kept image the index no longer has is left out: the scan forgot it or changed
+     * Puts every image of a decision back as it was before: trashed ones in their folder, and trashed and kept ones in the
+     * state and with the kept signals they had, so a keep made for a new signal is undone for that signal too. A kept image the index no longer has is left out: the scan forgot it or changed
      * it, and writing the old size back would reset it. Returns the images that stayed in the trash because
      * their path is taken.
      */
     suspend fun undo(decision: Decision): List<MediaRef> = withContext(NonCancellable) {
-        val restored = trash.restore(decision.trashed)
+        // Restored from the Trash page meanwhile: back in its folder, so it did not stay in the trash.
+        val back = withContext(Dispatchers.IO) { decision.items.filter { !it.file.isFile && File(it.original.path).isFile }.map { it.original } }
+        // By item, not by path: an equal file trashed at another time stays where it is.
+        val restored = trash.restoreItems(decision.items).map { it.item.original }
         restored.forEach {
             index.record(it)
             val before = decision.previous[it.path]
             if (before == null) index.setReviewState(it.path, ReviewState.UNREVIEWED) else index.restoreReviewState(it.path, before.state, before.kept, before.detectors)
         }
         decision.kept.forEach {
+            // Trashed since, from Storage or another category, it stays as the trash has it.
+            val now = try {
+                index.reviewState(it.path)
+            } catch (_: NoSuchElementException) {
+                null
+            }
+            if (now != ReviewState.KEPT) return@forEach
             val before = decision.previous[it.path] ?: PreviousReview(ReviewState.UNREVIEWED, emptySet(), emptySet())
             index.restoreReviewState(it.path, before.state, before.kept, before.detectors)
         }
-        decision.trashed - restored.toSet()
+        // One for one: of two equal files, one can come back and the other stay.
+        decision.trashed.toMutableList().also { stayed -> (restored + back).forEach(stayed::remove) }
     }
 
     /**
@@ -631,17 +665,105 @@ class Review(
         restored
     }
 
+    /**
+     * Restores exact trash [items] and records what came back so [undoRestore] can put them back with their old
+     * trash dates (docs/design.md §9). Items whose original path is occupied stay in the trash and appear in
+     * [RestoreDecision.failed].
+     */
+    suspend fun restoreItems(items: List<TrashedImage>): RestoreDecision = withContext(NonCancellable) {
+        val paths = items.flatMap { listOfNotNull(it.original.path, it.compressedCopy?.path) }.distinct()
+        val previous = paths.mapNotNull { path ->
+            runCatching {
+                path to PreviousReview(index.reviewState(path), index.keptSignals(path), index.keptDetectors(path))
+            }.getOrNull()
+        }.toMap()
+        val restored = trash.restoreItems(items)
+        restored.forEach { entry ->
+            val original = entry.item.original
+            val copy = entry.item.compressedCopy?.takeIf { it.path != original.path }
+            if (copy != null && entry.displacedCopy != null) {
+                runCatching { index.setReviewState(copy.path, ReviewState.TRASHED) }
+            }
+            val fresh = index.record(original)
+            if (fresh && original.mediaType in PHOTOS_AND_VIDEOS) runCatching { showBeforeScan(index, original.path) }
+            val state = previous[original.path]?.state ?: copy?.let { previous[it.path]?.state }
+            if (fresh && state != null && state != ReviewState.TRASHED) {
+                if (previous[original.path] == null) index.setReviewState(original.path, state)
+                return@forEach
+            }
+            index.setReviewState(original.path, if (fresh) ReviewState.UNREVIEWED else ReviewState.KEPT)
+        }
+        val restoredFiles = restored.mapTo(HashSet()) { it.item.file.path }
+        val failed = items.filter { it.file.path !in restoredFiles }
+        RestoreDecision(restored, failed, previous)
+    }
+
+    /**
+     * Undoes a restore by moving [RestoreDecision.restored] back to the trash while keeping their original trash dates,
+     * putting back only copies displaced by that restore, and restoring index rows to their previous state.
+     */
+    suspend fun undoRestore(decision: RestoreDecision): List<TrashedImage> = withContext(NonCancellable) {
+        if (decision.restored.isEmpty()) return@withContext emptyList()
+        val moved = trash.undoRestoreItems(decision.restored)
+        val movedCounts = moved.groupingBy { it.original }.eachCount().toMutableMap()
+        val failed = mutableListOf<TrashedImage>()
+        for (entry in decision.restored) {
+            val original = entry.item.original
+            val left = movedCounts[original] ?: 0
+            if (left > 0) {
+                movedCounts[original] = left - 1
+                val displaced = entry.displacedCopy?.original
+                if (displaced != null && displaced.path == original.path) {
+                    // Same-path compression copy is back on disk: record its size/mtime and restore its previous state.
+                    index.record(displaced)
+                    if (displaced.mediaType in PHOTOS_AND_VIDEOS) runCatching { showBeforeScan(index, displaced.path) }
+                    val before = decision.previous[displaced.path]
+                    if (before != null) {
+                        index.restoreReviewState(displaced.path, before.state, before.kept, before.detectors)
+                    } else {
+                        index.setReviewState(displaced.path, ReviewState.UNREVIEWED)
+                    }
+                } else {
+                    val before = decision.previous[original.path]
+                    if (before != null) {
+                        index.restoreReviewState(original.path, before.state, before.kept, before.detectors)
+                    } else {
+                        index.setReviewState(original.path, ReviewState.TRASHED)
+                    }
+                    if (displaced != null) {
+                        // Cross-path compression copy (e.g. PNG -> WebP) is back on disk: restore its row and state.
+                        index.record(displaced)
+                        if (displaced.mediaType in PHOTOS_AND_VIDEOS) runCatching { showBeforeScan(index, displaced.path) }
+                        val copyBefore = decision.previous[displaced.path]
+                        if (copyBefore != null) {
+                            index.restoreReviewState(displaced.path, copyBefore.state, copyBefore.kept, copyBefore.detectors)
+                        } else {
+                            index.setReviewState(displaced.path, ReviewState.UNREVIEWED)
+                        }
+                    }
+                }
+            } else {
+                failed += entry.item
+            }
+        }
+        failed
+    }
+
     /** Which of [items] are still in the trash: a restore or a delete may have taken some since. */
     suspend fun stillTrashed(items: List<TrashedImage>): List<TrashedImage> = withContext(Dispatchers.IO) { items.filter { it.file.isFile } }
 
-    /** Deletes exactly [items] from the trash for good, never another item with an equal original, and forgets their rows as [purge] does. */
-    suspend fun purgeItems(items: List<TrashedImage>) {
-        index.forgetTrashed(trash.unheldPaths(trash.purgeItems(items.map { it.file })))
+    /** Deletes exactly [items] from the trash for good, never another item with an equal original, and forgets their rows as [purge] does. Returns the originals deleted. */
+    suspend fun purgeItems(items: List<TrashedImage>): List<MediaRef> {
+        val deleted = trash.purgeItems(items.map { it.file })
+        index.forgetTrashed(trash.unheldPaths(deleted))
+        return deleted
     }
 
-    /** Deletes images from the trash for good, and from the index with them. An image the trash could not delete keeps its row, and so does a new file now at its path. */
-    suspend fun purge(images: List<MediaRef>) {
-        index.forgetTrashed(trash.unheldPaths(trash.purge(images)))
+    /** Deletes images from the trash for good, and from the index with them. An image the trash could not delete keeps its row, and so does a new file now at its path. Returns the ones deleted. */
+    suspend fun purge(images: List<MediaRef>): List<MediaRef> {
+        val deleted = trash.purge(images)
+        index.forgetTrashed(trash.unheldPaths(deleted))
+        return deleted
     }
 
     /**
@@ -716,6 +838,7 @@ class Review(
         val hasNonTrashedBest = mutableSetOf<String>()
         val withStickerBestCopy = mutableSetOf<String>()
         val withHiddenBestCopy = mutableSetOf<String>()
+        val excludedBest = mutableMapOf<String, String>()
         for (image in images) {
             val inHiddenFolder = image.ref.mediaType !in PHOTOS_AND_VIDEOS && isHidden(image.ref.path, roots, shownHidden)
             val isExcluded = isExcluded(image.ref.path, excluded)
@@ -733,7 +856,10 @@ class Review(
                 }
                 if (isExcluded) {
                     withExcludedCopy += group
-                    if (role == Role.BEST) hasNonTrashedBest += group
+                    if (role == Role.BEST) {
+                        hasNonTrashedBest += group
+                        excludedBest[group] = image.ref.path
+                    }
                     continue
                 }
                 // Every scanned image has a sticker score, 0 outside sticker folders: only a passing one makes a sticker.
@@ -747,7 +873,7 @@ class Review(
                 members.getOrPut(group) { mutableListOf() } += image to role
             }
         }
-        return GroupMembers(members, withExcludedCopy, withTrashedBestCopy, hasNonTrashedBest, withStickerBestCopy, withHiddenBestCopy)
+        return GroupMembers(members, withExcludedCopy, withTrashedBestCopy, hasNonTrashedBest, withStickerBestCopy, withHiddenBestCopy, excludedBest)
     }
 
     private fun groups(
@@ -791,6 +917,7 @@ class Review(
                 hasExcludedCopy = group in groupMembers.withExcludedCopy,
                 hasTrashedBestCopy = !hasBest && group in groupMembers.withTrashedBestCopy,
                 hasHiddenBestCopy = !hasBest && group in groupMembers.withHiddenBestCopy,
+                excludedBest = groupMembers.excludedBest[group],
             )
         }
     }
