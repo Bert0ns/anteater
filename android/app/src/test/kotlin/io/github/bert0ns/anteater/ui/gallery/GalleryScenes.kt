@@ -736,7 +736,7 @@ val scenes: List<Scene> = listOf(
         val model = app()
         openCategory(model, R.string.category_screenshot)
     },
-    Scene("review-exposure", "Review of Too dark or too bright photos, photos already dark that are dimmed or kept", "Tell the dimmed photos from the kept ones by the bin and the check, and flip a mark.", Variant.full) {
+    Scene("review-exposure", "Review of Too dark or too bright photos, photos already dark that are marked or kept", "Tell marked photos from kept ones by the red border and bin or the green check, and flip a mark.", Variant.full) {
         world.library(pictures = setOf(Category.BAD_EXPOSURE))
         world.commit()
         val model = app()

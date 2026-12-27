@@ -277,8 +277,7 @@ private fun Tile(
                 )
             },
     ) {
-        // A single photo that goes is dimmed. Copies are compared side by side, so they keep their light and get a ring.
-        Box(Modifier.fillMaxSize().dimmed(marked && !grouped)) {
+        Box(Modifier.fillMaxSize()) {
             if (video) {
                 VideoFrame(File(item.image.path), "Review.tile", Modifier.fillMaxSize(), unreadable = item.unreadable)
                 motion.Over(item.image, item.durationMs, Modifier.fillMaxSize())
@@ -289,7 +288,7 @@ private fun Tile(
         // A thin edge, so a white screenshot does not run into the page.
         val edge = Modifier.matchParentSize()
         when {
-            grouped && marked -> Box(edge.ring(markColor))
+            marked -> Box(edge.ring(markColor))
             grouped && item.isBest -> Box(edge.ring(LocalPalette.current.keep))
             else -> Box(edge.border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f), TileShape))
         }

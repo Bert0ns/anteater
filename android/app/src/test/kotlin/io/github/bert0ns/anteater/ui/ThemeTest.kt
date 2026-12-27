@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Text contrast is at least 4.5 and marks at least 3, in both themes (docs/redesign, "Sizes and colours"). */
@@ -91,10 +90,5 @@ class ThemeTest {
                 ).map { (name, pair) -> Triple("$theme $name", pair.first, pair.second) },
             )
         }
-    }
-
-    @Test
-    fun `dimming stays in the range to try on the phone`() {
-        assertTrue(DIM_ALPHA in 0.25f..0.40f)
     }
 }
