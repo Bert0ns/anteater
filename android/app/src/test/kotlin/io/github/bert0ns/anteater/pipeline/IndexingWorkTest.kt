@@ -121,6 +121,7 @@ class IndexingWorkTest {
     @Before
     fun setUp() {
         TimeZone.setDefault(TimeZone.getTimeZone(zone))
+        (app as AnteaterApp).lastScan.firstScanStarted = true
         val configuration = Configuration.Builder()
             .setClock(clock)
             .setExecutor(SynchronousExecutor())
@@ -158,6 +159,25 @@ class IndexingWorkTest {
             // A run that has started already must not be armed for the next period.
             nightly().let { if (it.state == WorkInfo.State.ENQUEUED && it.nextScheduleTimeMillis <= millis(time)) setPeriodDelayMet(id) }
         }
+    }
+
+    @Test
+    fun `the daily job waits for a user-requested scan on a fresh install`() {
+        (app as AnteaterApp).lastScan.firstScanStarted = false
+        Indexing.schedulePeriodic(app, now)
+        startNightlyAt(at(22, 2))
+        runBlocking { withTimeout(10_000) { while (nightly().nextScheduleTimeMillis != millis(at(23, 2))) yield() } }
+        assertEquals(0, scans.get())
+
+        Indexing.scanNow(app)
+        runBlocking { withTimeout(10_000) { Indexing.progress(app).filterNotNull().first { !it.waiting } } }
+        gate.complete(Unit)
+        runBlocking { withTimeout(10_000) { while (scheduled().any { Indexing.NIGHTLY_TAG !in it.tags && !it.state.isFinished }) yield() } }
+        assertEquals(1, scans.get())
+
+        startNightlyAt(at(23, 2))
+        runBlocking { withTimeout(10_000) { while (nightly().nextScheduleTimeMillis != millis(at(24, 2))) yield() } }
+        assertEquals(2, scans.get())
     }
 
     @Test

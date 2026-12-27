@@ -52,7 +52,7 @@ class LastScan(private val preferences: SharedPreferences) {
      */
     fun unfinished(kind: ScanKind): Boolean = preferences.getBoolean(unfinishedKey(kind), false)
 
-    /** Set once the first scan has started by itself, so that it never does again (docs/design.md §4). */
+    /** Set when a user-requested scan starts, so daily scans can run (docs/design.md §4). */
     var firstScanStarted: Boolean
         get() = preferences.getBoolean(KEY_FIRST_SCAN, false)
         set(value) = preferences.edit { putBoolean(KEY_FIRST_SCAN, value) }

@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
     /** Checked again on every resume: the user grants it in the system settings, outside the app. */
     private var hasAllFilesAccess by mutableStateOf(false)
 
-    /** Whether granting access will start the first scan, shared with [Indexing.startFirstScan]. */
+    /** Whether the permission page should explain the first scan. */
     private var firstScanAhead by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -218,11 +218,8 @@ class MainActivity : ComponentActivity() {
             model.refreshAfterAccessGranted()
         }
         hasAllFilesAccess = granted
-        // The first scan after install. It asks only once, so a rotation or a new process starts none.
-        lifecycleScope.launch {
-            if (granted) {
-                Indexing.startFirstScan(this@MainActivity)
-            } else {
+        if (!granted) {
+            lifecycleScope.launch {
                 firstScanAhead = Indexing.firstScanAhead(this@MainActivity)
             }
         }

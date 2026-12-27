@@ -471,8 +471,9 @@ private fun StorageHeader(state: StorageState, actions: StorageActions, openFold
         SizeTabs(
             StorageTab.entries.map { tab ->
                 val name = stringResource(tabName(tab))
-                val size = if (state.loaded) shortSize(state.bytes(tab)) else "…"
-                SizeTab(name, size, spoken = "$name, $size")
+                val size = if (state.loaded) shortSize(state.bytes(tab)) else stringResource(R.string.size_unknown)
+                val spoken = if (state.loaded) size else stringResource(R.string.size_unknown_spoken)
+                SizeTab(name, size, spoken = stringResource(R.string.clean_tab_spoken_state, name, spoken))
             },
             state.tab.ordinal,
             { actions.onTab(StorageTab.entries[it]) },

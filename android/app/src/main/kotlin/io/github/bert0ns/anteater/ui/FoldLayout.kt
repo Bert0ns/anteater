@@ -80,6 +80,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
@@ -578,7 +579,7 @@ fun FoldPanelRow(
     leading: @Composable () -> Unit,
     title: String,
     spokenDescription: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     subtitleMaxLines: Int = 1,
@@ -611,14 +612,10 @@ fun FoldPanelRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) palette.raised else Color.Transparent)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-                role = Role.Tab,
-            )
+            .then(if (onClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick, role = Role.Tab) else Modifier)
             .semantics(mergeDescendants = true) {
                 contentDescription = spokenDescription
-                this.selected = selected
+                if (onClick != null) this.selected = selected else disabled()
                 if (index >= 0) collectionItemInfo = CollectionItemInfo(rowIndex = index, rowSpan = 1, columnIndex = 0, columnSpan = 1)
             }
         val silent = Modifier.clearAndSetSemantics {}
@@ -634,7 +631,7 @@ fun FoldPanelRow(
                     }
                 }
                 Column(silent.alpha(if (folded) 0f else openAlpha)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, style = MaterialTheme.typography.titleMedium, color = if (onClick != null) palette.text else palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (subtitle != null) {
                         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.muted, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis)
                     }

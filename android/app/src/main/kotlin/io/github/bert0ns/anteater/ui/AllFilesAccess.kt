@@ -45,7 +45,7 @@ fun allFilesAccessSettings(context: Context) = Intent(Settings.ACTION_MANAGE_APP
 
 /**
  * What the app shows without All files access, on a new install and after the access was taken back. [firstScanAhead]
- * says whether granting it starts a scan, which it does only the first time.
+ * says whether this library is waiting for its first scan.
  */
 @Composable
 fun AllFilesAccess(onGrant: () -> Unit, retentionDays: Int, firstScanAhead: Boolean, modifier: Modifier = Modifier) {
