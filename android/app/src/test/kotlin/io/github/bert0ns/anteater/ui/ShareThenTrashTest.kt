@@ -433,6 +433,7 @@ class ShareThenTrashTest {
         await { compose.onAllNodesWithContentDescription("Marked for the trash", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithContentDescription("Marked for the trash", substring = true)[0].performTouchInput { longClick() }
 
+        compose.onNodeWithContentDescription("More options").performClick()
         compose.onNodeWithText(switch).assertIsOff().performClick()
         compose.onNodeWithText(switch).assertIsOn()
         compose.onNodeWithContentDescription("Share").performClick()

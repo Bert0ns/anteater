@@ -481,6 +481,7 @@ class VideosScreenTest {
 
         compose.onNodeWithText("This video can't be played.").assertExists()
         compose.onNodeWithTag("fullSize").assertExists()
+        compose.onNodeWithText("Open with").assertExists()
         compose.onAllNodesWithContentDescription("Play video").onFirst().assertExists() // it can be tried again
     }
 
@@ -491,6 +492,9 @@ class VideosScreenTest {
         openFullSize("broken.mp4")
 
         compose.onNodeWithTag("fullSize").assertExists()
+        compose.onNodeWithText("Open with").assertExists()
+        compose.onNodeWithText("Select").performClick()
+        compose.onNodeWithText("Deselect").assertExists()
         compose.onAllNodesWithText("Can't be read").assertCountEquals(2) // the tile's and the page's
         compose.onAllNodesWithContentDescription("Play video").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("Go to", substring = true).assertCountEquals(0)

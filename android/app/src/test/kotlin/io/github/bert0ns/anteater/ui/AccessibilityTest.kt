@@ -134,7 +134,7 @@ class AccessibilityTest {
         compose.setContent { CategoryScreen(page, 3, marked, false, {}, { _, _ -> }, {}) }
         compose.onAllNodesWithContentDescription("img1.jpg", substring = true)[0].performTouchInput { longClick() }
 
-        compose.onNodeWithText("Marked for the trash").assertExists()
+        compose.onNodeWithText("Keep").assertExists()
         assertTouchTargets("full size")
     }
 

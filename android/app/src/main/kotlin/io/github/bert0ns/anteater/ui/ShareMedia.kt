@@ -71,33 +71,37 @@ internal suspend fun shareMedia(context: Context, path: String, onChosen: Intent
  */
 @Composable
 internal fun ShareButton(path: String, modifier: Modifier = Modifier, thenTrash: Boolean = false) {
+    val label = stringResource(R.string.share)
+    IconButton(shareAction(path, thenTrash), modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
+        Icon(ShareIcon, label, tint = Color.White)
+    }
+}
+
+@Composable
+internal fun shareAction(path: String, thenTrash: Boolean): () -> Unit {
     val context = LocalContext.current
     val shareThenTrash = LocalShareThenTrash.current
     val scope = rememberCoroutineScope()
     var sharing by remember { mutableStateOf(false) }
-    val label = stringResource(R.string.share)
     val failed = stringResource(R.string.share_failed)
-    IconButton(
-        {
-            if (!sharing) {
-                sharing = true
-                scope.launch {
-                    try {
-                        // Any new share forgets the one that waited, such as one whose sheet the user dismissed.
+    return {
+        if (!sharing) {
+            sharing = true
+            scope.launch {
+                try {
+                    // Any new share forgets the one that waited, such as one whose sheet the user dismissed.
+                    shareThenTrash?.disarm()
+                    val onChosen = if (thenTrash) shareThenTrash?.arm(path) else null
+                    if (!shareMedia(context, path, onChosen)) {
                         shareThenTrash?.disarm()
-                        val onChosen = if (thenTrash) shareThenTrash?.arm(path) else null
-                        if (!shareMedia(context, path, onChosen)) {
-                            shareThenTrash?.disarm()
-                            Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
-                        }
-                    } finally {
-                        sharing = false
+                        Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
                     }
+                } finally {
+                    sharing = false
                 }
             }
-        },
-        modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape),
-    ) { Icon(ShareIcon, label, tint = Color.White) }
+        }
+    }
 }
 
 // Material's Filled.Share, which material-icons-extended holds and the app does not depend on.

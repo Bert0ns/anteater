@@ -28,11 +28,12 @@ internal fun TracedAsyncImage(
     contentScale: ContentScale = ContentScale.Crop,
     tile: Boolean = false,
     fullSize: Boolean = false,
+    onError: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val request = remember(file, section, tile, context) { fileRequest(context, file, section, tile) }
     if (fullSize) {
-        AsyncImage(request, contentDescription, FullSizeLoader.get(context), modifier, placeholder = rememberTilePlaceholder(file), alignment = Alignment.Center, contentScale = contentScale)
+        AsyncImage(request, contentDescription, FullSizeLoader.get(context), modifier, placeholder = rememberTilePlaceholder(file), onError = { onError() }, alignment = Alignment.Center, contentScale = contentScale)
     } else {
         AsyncImage(request, contentDescription, modifier, alignment = Alignment.Center, contentScale = contentScale)
     }

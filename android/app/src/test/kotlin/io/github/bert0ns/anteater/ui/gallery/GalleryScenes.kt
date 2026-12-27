@@ -450,6 +450,15 @@ private fun Gallery.keep(file: MediaRef) {
     described(File(file.path).nameWithoutExtension + ",")[0].performClick()
 }
 
+private fun Gallery.openCopy() {
+    world.library(pictures = setOf(Category.NEAR_DUPLICATE))
+    world.commit()
+    val model = app()
+    openCategory(model, R.string.category_near_duplicate)
+    described(str(R.string.selected_for_trash))[0].performTouchInput { longClick() }
+    awaitTag("fullSize")
+}
+
 /** Keeps the tiles at [positions] of the marked ones, from the first, one after the other. */
 private fun Gallery.keep(vararg positions: Int) {
     for (position in positions) described(str(R.string.selected_for_trash))[position].performClick()
@@ -751,7 +760,20 @@ val scenes: List<Scene> = listOf(
         click(str(R.string.review_order_day))
         awaitModel(model, "the day order") { it.state.value.reviewOrder == ReviewOrder.DAY && it.state.value.page.isNotEmpty() }
     },
-    Scene("review-full-size", "Review, a photo at full size with why it is a candidate", "Swipe to the next photo, pinch to zoom, tick or untick the checkbox that marks it for the trash, find the heart, which is off while the photo is marked, read its folder, never suggest the folder again, or close the view.", Variant.base) {
+    Scene("review-full-size-copy", "Review, compare a copy with the best", "Show the best at the same zoom. On the open Fold, mark either photo or share it from its menu.", Variant.wide + Variant.italianFoldLandscape) {
+        openCopy()
+    },
+    Scene("review-full-size-best", "Review, looking at the best copy", "Switch back to the copy to change its mark.", Variant.base) {
+        openCopy()
+        click(str(R.string.viewer_show_best))
+        awaitText(str(R.string.viewer_showing_best))
+    },
+    Scene("review-full-size-menu", "Review, full size menu", "Check the file details, exclude its folder or turn on trash after sharing.", Variant.base) {
+        openCopy()
+        clickDescription(str(R.string.storage_more))
+        awaitText(str(R.string.file_details))
+    },
+    Scene("review-full-size", "Review, a photo at full size with why it is a candidate", "Swipe or tap a thumbnail, pinch to zoom, mark the photo with Keep or Trash, or open its menu.", Variant.review + Variant.italianFoldClosed) {
         world.library(pictures = setOf(Category.BLURRY))
         world.commit()
         val model = app()
@@ -1143,7 +1165,7 @@ val scenes: List<Scene> = listOf(
         players.made.single { it.builtOn == Looper.getMainLooper().thread }.fail() // the tiles have players of their own
         awaitText(str(R.string.video_play_failed))
     },
-    Scene("storage-videos-unreadable-full-size", "Storage, a video that cannot be read at full size", "Read that the video cannot be read. It stays in the list so it can still be kept or trashed.", Variant.base) {
+    Scene("storage-videos-unreadable-full-size", "Storage, a video that cannot be read at full size", "Try another app or select the video for the trash.", Variant.base) {
         storageVideos()
         val model = app()
         openStorage(model, StorageTab.VIDEOS)

@@ -1443,4 +1443,14 @@
         <item quantity="other">%d nascoste</item>
         <item quantity="many">%d nascoste</item>
     </plurals>
+    <string name="viewer_trash">Cestina</string>
+    <string name="viewer_confirm">Il segno si applica quando confermi la pagina.</string>
+    <string name="viewer_position">%1$d di %2$d</string>
+    <string name="viewer_show_best">Vedi la migliore</string>
+    <string name="viewer_showing_best">Stai vedendo la migliore</string>
+    <string name="viewer_group">Gruppo di %1$d</string>
+    <string name="viewer_zoom">Lo zoom è lo stesso sulle due foto</string>
+    <string name="viewer_next_group">Gruppo successivo</string>
+    <string name="viewer_video_error">Anteater non riesce ad aprire questo video. Può essere danneggiato, o in un formato che il telefono non supporta.</string>
+    <string name="viewer_photo_error">Anteater non riesce ad aprire questa foto. Può essere danneggiata, o in un formato che il telefono non supporta.</string>
 </resources>

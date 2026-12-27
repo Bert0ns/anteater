@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
@@ -76,7 +77,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -323,7 +323,7 @@ private fun Tile(
 }
 
 /** A resolution in megapixels, "12", or "0.3" under one. */
-private fun megapixelsText(pixels: Long, locale: Locale): String {
+internal fun megapixelsText(pixels: Long, locale: Locale): String {
     val megapixels = pixels / 1_000_000.0
     return if (megapixels >= 1) megapixels.roundToInt().toString() else String.format(locale, "%.1f", megapixels)
 }
@@ -720,7 +720,7 @@ fun CategoryScreen(
         if (files) {
             FileCategoryFullSize(images, start, marked, onToggle, exclude, audio = playback != null) { fullSizePath = null }
         } else {
-            FullSize(images, start, marked, onToggle, loops, exclude, onFavorite) { fullSizePath = null }
+            ReviewViewer(page, start, marked, onToggle, loops, exclude, onFavorite, { fullSizePath = it })
         }
     }
 }
@@ -760,77 +760,6 @@ private fun FileCategoryFullSize(
 }
 
 /**
- * The images of the list at full size, to tell real blur from a small thumbnail. Swipe to page,
- * pinch to zoom, and drag to pan once zoomed. A checkbox says whether the grid marks the image
- * for the trash and toggles that mark, which writes nothing on its own, a heart makes the image a gallery
- * favourite or takes that off, and the view offers to never suggest the image's folder again.
- */
-@Composable
-private fun FullSize(
-    items: List<ReviewItem>,
-    start: MediaRef,
-    marked: Set<String>,
-    onToggle: (MediaRef) -> Unit,
-    /** The grid's loops, which release their players before a video plays here. */
-    loops: LoopPlayers,
-    onExcludeFolder: (MediaRef) -> Unit,
-    onFavorite: (MediaRef, Boolean) -> Unit,
-    onClose: () -> Unit,
-) {
-    val haptics = LocalHapticFeedback.current
-    // A page holds one media type. The player is made when the first video plays, so an image page never makes one.
-    val video = start.mediaType == MediaType.VIDEO
-    val playback = rememberVideoPlayback(loops = loops)
-    val paths = items.map { it.image.path }
-    LaunchedEffect(paths) { if (playback.loaded != null && playback.loaded !in paths) playback.stop() }
-    val page: @Composable (Int) -> Unit = { page ->
-        items.getOrNull(page)?.let { VideoPage(File(it.image.path), "Review.fullSize", playback, it.unreadable, onClose) }
-    }
-    FullSizeViewer(
-        paths,
-        start.path,
-        onClose,
-        image = if (video) {
-            page
-        } else {
-            { ZoomableImage(paths[it], onClose) }
-        },
-        onPage = { if (playback.loaded != paths.getOrNull(it)) playback.stop() },
-    ) { page ->
-        val current = items.getOrNull(page) ?: return@FullSizeViewer // the page emptied under the dialog; CategoryScreen closes it next
-        FullSizeToggle(current.image.path in marked, stringResource(R.string.selected_for_trash), markColor, Color.White) {
-            haptics.performHapticFeedback(Haptic.TICK.type)
-            onToggle(current.image)
-        }
-        val marked = current.image.path in marked
-        val inGallery = rememberInGallery(current.image.path)
-        val heart: @Composable () -> Unit = {
-            FavoriteToggle(current.isFavorite, enabled = !marked, offReason = if (video) R.string.favorite_off_marked_video else R.string.favorite_off_marked, inGallery = inGallery) {
-                haptics.performHapticFeedback(Haptic.TICK.type)
-                onFavorite(current.image, it)
-            }
-        }
-        FullSizeBar(current.image.path, current.isFavorite, heart = heart, playback = playback.takeIf { video }) {
-            if (video) {
-                val file = File(current.image.path)
-                val key = "${current.image.path}|${current.image.size}|${current.image.mtimeNs}"
-                // The index's length when it has one, as on Storage; else the retriever's, unless the file cannot be read.
-                val length = current.durationMs ?: if (current.unreadable) null else rememberLengthMillis(file, key)
-                VideoControls(playback, file, "Review.fullSize", length, current.unreadable)
-                Text(videoDetails(current.image.size, length?.let(::formatLength)), color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            }
-            for (reason in current.reasons.mapNotNull(::reasonOf)) {
-                Text(reason.text(), color = Color.White, style = MaterialTheme.typography.bodyMedium)
-            }
-            TextButton(
-                onClick = { onExcludeFolder(current.image) },
-                colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
-            ) { Text(stringResource(R.string.exclude_folder)) }
-        }
-    }
-}
-
-/**
  * The full size view both the review and Storage open: a black dialog that pages through
  * [paths] from [start], with [image] in each page, the review's zoomable image unless the screen
  * has its own. [overlay] draws over it what is specific to the screen, for the page the pager is on. [onPage] hears each page
@@ -849,12 +778,33 @@ internal fun FullSizeViewer(
     onPage: (Int) -> Unit = {},
     shareable: Boolean = true,
     original: (page: Int) -> String = { paths[it] },
+    customHeader: (Int) -> Boolean = { false },
     overlay: @Composable BoxScope.(page: Int) -> Unit,
 ) {
     val pager = rememberPagerState(paths.indexOf(start).coerceAtLeast(0)) { paths.size }
-    ClearFullSizeImagesOnExit()
     val pageChanged by rememberUpdatedState(onPage)
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { pageChanged(it) } }
+    ViewerDialog(onClose, pager.currentPage, shareable) { bar ->
+        HorizontalPager(pager, Modifier.fillMaxSize().testTag("fullSize"), key = { paths[it] }) { page ->
+            CompositionLocalProvider(LocalPageSettled provides (page == pager.currentPage && !pager.isScrollInProgress)) { image(page) }
+        }
+        overlay(pager.currentPage)
+        // A swipe down closes the view too, but nothing shows that.
+        if (!customHeader(pager.currentPage)) {
+            Row(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClose, Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
+                    Icon(Icons.Default.Close, stringResource(R.string.close), tint = Color.White)
+                }
+                if (shareable) paths.getOrNull(pager.currentPage)?.let { ShareButton(it, thenTrash = bar.trashAfterShare) }
+            }
+        }
+        if (bar.details) paths.getOrNull(pager.currentPage)?.let { FileDetailsSheet(it, original(pager.currentPage)) { bar.details = false } }
+    }
+}
+
+@Composable
+internal fun ViewerDialog(onClose: () -> Unit, page: Int, shareable: Boolean, content: @Composable BoxScope.(FullSizeBarState) -> Unit) {
+    ClearFullSizeImagesOnExit()
     val bar = remember { FullSizeBarState() }
     val touchExploration = rememberTouchExploration()
     val shareThenTrash = LocalShareThenTrash.current
@@ -865,7 +815,7 @@ internal fun FullSizeViewer(
     val close by rememberUpdatedState(onClose)
     LaunchedEffect(shareThenTrash) { shareThenTrash?.closeViewer?.collect { close() } }
     // Each page starts with its bar: the one a swipe hid or a video's playing hid is not the next page's.
-    LaunchedEffect(pager.currentPage, touchExploration) {
+    LaunchedEffect(page, touchExploration) {
         bar.hidden = false
         bar.pinned = false
     }
@@ -874,19 +824,8 @@ internal fun FullSizeViewer(
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 // The view is black in either theme, so its controls take the dark one's colors.
                 AnteaterTheme(dark = true) {
-                    HorizontalPager(pager, Modifier.fillMaxSize().testTag("fullSize"), key = { paths[it] }) { page ->
-                        CompositionLocalProvider(LocalPageSettled provides (page == pager.currentPage && !pager.isScrollInProgress)) { image(page) }
-                    }
-                    overlay(pager.currentPage)
-                    // A swipe down closes the view too, but nothing shows that.
-                    Row(Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(onClose, Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)) {
-                            Icon(Icons.Default.Close, stringResource(R.string.close), tint = Color.White)
-                        }
-                        if (shareable) paths.getOrNull(pager.currentPage)?.let { ShareButton(it, thenTrash = bar.trashAfterShare) }
-                    }
+                    content(bar)
                 }
-                if (bar.details) paths.getOrNull(pager.currentPage)?.let { FileDetailsSheet(it, original(pager.currentPage)) { bar.details = false } }
             }
         }
     }
@@ -943,7 +882,7 @@ internal fun BoxScope.FullSizeBar(path: String, favorite: Boolean, heart: @Compo
 
 /** A tap anywhere on the row flips the switch, and starts the bar's wait to fade out again. */
 @Composable
-private fun TrashAfterShareSwitch(bar: FullSizeBarState) {
+internal fun TrashAfterShareSwitch(bar: FullSizeBarState) {
     Row(
         Modifier.fillMaxWidth().toggleable(bar.trashAfterShare, role = Role.Switch) {
             bar.trashAfterShare = it
@@ -1034,47 +973,58 @@ private val FavoriteOutline: ImageVector by lazy {
  * up and down, to [swipeBar], whose swipe down closes the view. A tap hides or shows the bar.
  */
 @Composable
-internal fun ZoomableImage(path: String, onClose: () -> Unit) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+internal fun ZoomableImage(path: String, onClose: () -> Unit, position: MutableState<PhotoPosition> = remember(path) { mutableStateOf(PhotoPosition()) }, photo: PhotoGeometry? = null) {
+    val geometry = photo ?: PhotoGeometry()
     val bar = LocalFullSizeBar.current
     val tapLabel = if (bar.screenReader) stringResource(R.string.close) else null
-    TracedAsyncImage(
-        File(path),
-        "FullSize.image",
-        contentDescription = File(path).name,
-        fullSize = true,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.fillMaxSize()
-            .swipeBar(bar, onClose, closesAtOnce = true)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    var dragging = false
-                    do {
-                        val event = awaitPointerEvent()
-                        dragging = dragging || event.isPastTap(down, viewConfiguration.touchSlop)
-                        val zoom = event.calculateZoom()
-                        if (zoom != 1f || (dragging && scale > 1f)) {
-                            scale = (scale * zoom).coerceIn(1f, 8f)
-                            offset = if (scale == 1f) Offset.Zero else offset + event.calculatePan()
-                            event.changes.forEach { if (it.pressed) it.consume() }
-                        }
-                    } while (event.changes.any { it.pressed })
-                    // A pinch that ends a hair above the fit scale is at it, so a vertical drag is a swipe and not a pan.
-                    if (scale < FIT_SNAP) {
-                        scale = 1f
-                        offset = Offset.Zero
+    var failed by remember(path) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        TracedAsyncImage(
+            File(path),
+            onError = { failed = true },
+            section = "FullSize.image",
+            contentDescription = File(path).name,
+            fullSize = true,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+                .swipeBar(bar, onClose, closesAtOnce = true, path = path)
+                .pointerInput(position, geometry) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val viewport = size.width.toFloat() / size.height
+                        val width = minOf(size.width.toFloat(), size.height * geometry.aspect)
+                        val ratio = geometry.widthRatio(viewport)
+                        var dragging = false
+                        var transformed = false
+                        do {
+                            val event = awaitPointerEvent()
+                            dragging = dragging || event.isPastTap(down, viewConfiguration.touchSlop)
+                            val zoom = event.calculateZoom()
+                            val view = geometry.box.map(position.value, ratio).visible(geometry.aspect, viewport)
+                            val focus = event.calculateCentroid(useCurrent = false)
+                            if (focus != Offset.Unspecified && (zoom != 1f || (dragging && view.scale > 1f))) {
+                                val next = (view.scale * zoom).coerceIn(1f, 8f)
+                                val delta = (focus - Offset(size.width / 2f, size.height / 2f)) * (1 / view.scale - 1 / next) - event.calculatePan() / next
+                                val moved = PhotoPosition(view.centerU + delta.x / width, view.centerV + delta.y * geometry.aspect / width, next)
+                                position.value = geometry.box.inverse().map(moved.visible(geometry.aspect, viewport), 1 / ratio)
+                                transformed = true
+                                event.changes.forEach { if (it.pressed) it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                        if (transformed && position.value.scale < FIT_SNAP) position.value = PhotoPosition()
                     }
                 }
-            }
-            // No ripple: it would flash over the whole photo.
-            .clickable(interactionSource = null, indication = null, onClickLabel = tapLabel) { if (bar.tapPhoto()) onClose() }
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationX = offset.x
-                translationY = offset.y
-            },
-    )
+                .clickable(interactionSource = null, indication = null, onClickLabel = tapLabel) { if (bar.tapPhoto()) onClose() }
+                .graphicsLayer {
+                    val viewport = size.width / size.height
+                    val width = minOf(size.width, size.height * geometry.aspect)
+                    val view = geometry.box.map(position.value, geometry.widthRatio(viewport)).visible(geometry.aspect, viewport)
+                    scaleX = view.scale
+                    scaleY = view.scale
+                    translationX = (.5f - view.centerU) * width * view.scale
+                    translationY = (.5f - view.centerV) * width / geometry.aspect * view.scale
+                },
+        )
+        if (failed && photo != null) UnreadableMedia(path, video = false)
+    }
 }
