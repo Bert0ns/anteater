@@ -133,7 +133,10 @@ import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.review.SINGLE_VIDEO_CATEGORIES
 import io.github.bert0ns.anteater.trash.TrashRetention
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -282,7 +285,7 @@ private fun Tile(
                 VideoFrame(File(item.image.path), "Review.tile", Modifier.fillMaxSize(), unreadable = item.unreadable)
                 motion.Over(item.image, item.durationMs, Modifier.fillMaxSize())
             } else {
-                TracedAsyncImage(File(item.image.path), "Review.tile", null, Modifier.fillMaxSize(), tile = true)
+                TracedAsyncImage(File(item.image.path), "Review.tile", null, Modifier.fillMaxSize(), tile = true, meta = item.image)
             }
         }
         // A thin edge, so a white screenshot does not run into the page.
@@ -386,6 +389,7 @@ fun CategoryScreen(
     showBack: Boolean = !isOpenFold(),
     initialScrollIndex: Int = 0,
     onScrollChanged: (Int) -> Unit = {},
+    onScrollPosition: (Int) -> Unit = {},
     onTouch: () -> Unit = {},
     /** The path of the image at full size. Held by the caller so it outlives the page, which a notification's can cover. */
     fullSizeState: MutableState<String?> = remember { mutableStateOf(null) },
@@ -401,15 +405,15 @@ fun CategoryScreen(
     var info by remember { mutableStateOf(false) }
     // The video tiles' loops, whose players the full size view waits for.
     val loops = remember { LoopPlayers() }
-    val images = page.flatMap { it.images }
+    val images = remember(page) { page.flatMap { it.images } }
     var fullSizePath by fullSizeState
     val fullSize = images.firstOrNull { it.image.path == fullSizePath }?.image
     if (playback != null) {
-        val paths = images.map { it.image.path }
+        val paths = remember(images) { images.map { it.image.path } }
         LaunchedEffect(paths) { playback.setQueue(paths) }
     }
-    val toTrash = images.filter { it.image.path in marked }
-    val favorites = toTrash.count { it.isFavorite }
+    val toTrash = remember(images, marked) { images.filter { it.image.path in marked } }
+    val favorites = remember(toTrash) { toTrash.count { it.isFavorite } }
     // A second tap meant for the page that just went must not act on the one that took its place.
     var settledTurn by remember { mutableIntStateOf(pageTurn) }
     val settled = pageTurn == settledTurn
@@ -432,7 +436,7 @@ fun CategoryScreen(
         onApply(trashPaths, images.map { it.image.path }.toSet() - trashPaths)
     }
     // Candidates only: a group shows its best copy too, for comparison.
-    val candidates = images.filter { it.isCandidate }
+    val candidates = remember(images) { images.filter { it.isCandidate } }
     val subtitle = if (images.isEmpty()) {
         null
     } else {
@@ -456,7 +460,8 @@ fun CategoryScreen(
         }
     }
     // Takes, or a group whose best copy is in the trash or a sticker, have nothing marked: a tap marks.
-    val hint = reviewHint(category, mediaType, nothingMarked = images.none { it.suggestTrash && !it.isFavorite })
+    val nothingMarked = remember(images) { images.none { it.suggestTrash && !it.isFavorite } }
+    val hint = reviewHint(category, mediaType, nothingMarked = nothingMarked)
     // A new grouping or page turn reorders/replaces the page: start at its top, while returning to a saved category keeps its scroll index.
     // The turn is in the key too: a destination that saved the grid before an Undo from another page must not restore it.
     val grid = key(category, mediaType, pageTurn) { rememberLazyGridState(initialFirstVisibleItemIndex = initialScrollIndex) }
@@ -469,15 +474,30 @@ fun CategoryScreen(
             lastTurn = pageTurn
         }
     }
+    val latestOnScrollChanged by rememberUpdatedState(onScrollChanged)
+    val latestOnScrollPosition by rememberUpdatedState(onScrollPosition)
+    val latestOnTouch by rememberUpdatedState(onTouch)
+    // Track live scroll row off-state so leaving mid-fling preserves it, and commit to ReviewState once scrolling settles.
     LaunchedEffect(grid) {
-        snapshotFlow { grid.firstVisibleItemIndex }.drop(1).collect { index ->
-            onScrollChanged(index)
-            if (index > 0) onTouch()
-        }
+        snapshotFlow { grid.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { index -> latestOnScrollPosition(index) }
+    }
+    LaunchedEffect(grid) {
+        snapshotFlow { if (grid.isScrollInProgress) null else grid.firstVisibleItemIndex }
+            .filterNotNull()
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { index -> latestOnScrollChanged(index) }
+    }
+    LaunchedEffect(grid) {
+        snapshotFlow { grid.firstVisibleItemIndex }.first { it > 0 }
+        latestOnTouch()
     }
     // So does the next page, or its first groups, already marked, would sit above the screen (#704): the one after an apply,
     // which can still hold a group of the last, and any page with other groups. One that only lost some keeps its place.
-    val groups = page.map { it.id }.toSet()
+    val groups = remember(page) { page.map { it.id }.toSet() }
     var shownGroups by remember(category, mediaType) { mutableStateOf(groups) }
     LaunchedEffect(groups) {
         if (groups.none { it in shownGroups }) grid.scrollToItem(0)
@@ -675,6 +695,14 @@ fun CategoryScreen(
             onReviewAgain,
             modifier,
         )
+    } else if (detailWidth != Dp.Unspecified) {
+        // Inside FoldSplit the target width is known up front, avoiding BoxWithConstraints subcomposition on every frame of the panel animation.
+        val displayColumns = effectiveGridColumns(detailWidth, MIN_TILE).coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
+        Column(modifier.fillMaxSize()) {
+            header(displayColumns)
+            content(detailWidth, MIN_TILE, true)
+            actions()
+        }
     } else {
         BoxWithConstraints(modifier.fillMaxSize()) {
             // A phone on its side is too low for a header over the grid: what is around the grid goes beside it.
@@ -692,7 +720,7 @@ fun CategoryScreen(
                     Column(Modifier.weight(1f).fillMaxHeight()) { content(gridWidth, SIDE_MIN_TILE, false) }
                 }
             } else {
-                val gridWidth = if (detailWidth != Dp.Unspecified) detailWidth else maxWidth
+                val gridWidth = maxWidth
                 val displayColumns = effectiveGridColumns(gridWidth, MIN_TILE).coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
                 Column {
                     header(displayColumns)

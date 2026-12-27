@@ -29,9 +29,16 @@ suspend fun ImageIndex.coverage(
     val readable = readableNotTrashed().toSet()
     val embeddable = readable.filterNotTo(HashSet(), ::isStickerFolder)
     val everything = notTrashed().mapTo(HashSet()) { it.path }
+    val imageGroupDetectors = groupDetectors.filter { MediaType.IMAGE in it.mediaTypes }
+    val analyzed = analyzedPaths(
+        buildMap(detectors.size + imageGroupDetectors.size) {
+            for (detector in detectors) put(detector.id, detector.version)
+            for (detector in imageGroupDetectors) put(detector.id, detector.version)
+        },
+    )
 
-    suspend fun row(id: String, version: Int, needed: Set<String>, analysed: Set<String>) = Coverage(id, version, needed.count { it in analysed }, needed.size)
+    fun row(id: String, version: Int, needed: Set<String>, done: Set<String>) = Coverage(id, version, needed.count { it in done }, needed.size)
     return listOf(row(EMBEDDING_STEP, modelVersion, embeddable, embeddedPaths(model, modelVersion))) +
-        detectors.map { row(it.id, it.version, if (runsOnStickers(it)) readable else embeddable, analyzedPaths(it.id, it.version)) } +
-        groupDetectors.filter { MediaType.IMAGE in it.mediaTypes }.map { row(it.id, it.version, everything, analyzedPaths(it.id, it.version)) }
+        detectors.map { row(it.id, it.version, if (runsOnStickers(it)) readable else embeddable, analyzed[it.id].orEmpty()) } +
+        imageGroupDetectors.map { row(it.id, it.version, everything, analyzed[it.id].orEmpty()) }
 }

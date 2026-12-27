@@ -413,7 +413,7 @@ private fun PageStrip(items: List<ReviewItem>, current: ReviewItem, marked: Set<
                 if (video) {
                     VideoFrame(file, "Review.strip", Modifier.fillMaxSize(), unreadable = item.unreadable, small = true)
                 } else {
-                    TracedAsyncImage(file, "Review.strip", null, Modifier.fillMaxSize(), tile = true)
+                    TracedAsyncImage(file, "Review.strip", null, Modifier.fillMaxSize(), tile = true, meta = item.image)
                 }
                 val corner = Modifier.align(Alignment.TopEnd).size(18.dp)
                 if (file.path in marked) TrashMark(corner) else KeptMark(corner)

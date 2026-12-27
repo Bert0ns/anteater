@@ -47,13 +47,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -63,6 +63,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.Layout
@@ -152,6 +153,9 @@ val LocalDetailTargetWidth = compositionLocalOf { Dp.Unspecified }
 
 /** Open width of the enclosing [FoldSplit] panel, used to keep row heights identical when folded. */
 internal val LocalPanelOpenWidth = compositionLocalOf { PANEL_OPEN_WIDTH }
+
+/** Animated opacity of the panel's open-state text, read inside draw-phase [graphicsLayer] to avoid recomposing on every animation frame. */
+internal val LocalPanelOpenAlpha = compositionLocalOf<() -> Float> { { 1f } }
 
 /** Adaptive column count with no gutter at the crease, using [LocalDetailTargetWidth] inside [FoldSplit]. */
 @Composable
@@ -396,11 +400,11 @@ fun FoldSplit(
                     }
                 } else {
                     val transition = updateTransition(targetState = effectiveFolded, label = "foldPanel")
-                    val panelWidth by transition.animateDp(
+                    val panelWidthState = transition.animateDp(
                         transitionSpec = { tween(PANEL_MOVE_MS, easing = EmphasizedEasing) },
                         label = "panelWidth",
                     ) { if (it) PANEL_FOLDED_WIDTH else openWidth }
-                    val openAlpha by transition.animateFloat(
+                    val openAlphaState = transition.animateFloat(
                         transitionSpec = {
                             if (targetState) {
                                 tween(PANEL_TEXT_FADE_MS, delayMillis = 0)
@@ -410,32 +414,41 @@ fun FoldSplit(
                         },
                         label = "openAlpha",
                     ) { if (it) 0f else 1f }
-                    val settledFolded = effectiveFolded && panelWidth == PANEL_FOLDED_WIDTH
+                    val settledFolded by remember(effectiveFolded) {
+                        derivedStateOf { effectiveFolded && panelWidthState.value == PANEL_FOLDED_WIDTH }
+                    }
                     val innerWidth = if (settledFolded) PANEL_FOLDED_WIDTH else openWidth
-                    Surface(
-                        Modifier
-                            .width(panelWidth)
-                            .fillMaxHeight()
-                            .clipToBounds()
-                            .testTag("foldPanel")
-                            .semantics { paneTitle = listPaneTitle },
-                        color = LocalPalette.current.card,
-                    ) {
-                        // Align TopStart so requiredWidth never centers the inner column while the panel shrinks.
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-                            Box(Modifier.requiredWidth(innerWidth).fillMaxHeight()) {
-                                PanelBody(
-                                    folded = settledFolded,
-                                    openAlpha = openAlpha,
-                                    openWidth = openWidth,
-                                    canFold = canFold,
-                                    onToggleFold = onToggleFold,
-                                    navigationIcon = navigationIcon,
-                                    panelHeader = panelHeader,
-                                    panelSubheader = panelSubheader,
-                                    panelRows = panelRows,
-                                    panelFoot = panelFoot,
-                                )
+                    val alphaProvider = remember(openAlphaState) { { openAlphaState.value } }
+                    CompositionLocalProvider(LocalPanelOpenAlpha provides alphaProvider) {
+                        Surface(
+                            Modifier
+                                .layout { measurable, constraints ->
+                                    val w = panelWidthState.value.roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
+                                    val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                                    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+                                }
+                                .fillMaxHeight()
+                                .clipToBounds()
+                                .testTag("foldPanel")
+                                .semantics { paneTitle = listPaneTitle },
+                            color = LocalPalette.current.card,
+                        ) {
+                            // Align TopStart so requiredWidth never centers the inner column while the panel shrinks.
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                                Box(Modifier.requiredWidth(innerWidth).fillMaxHeight()) {
+                                    PanelBody(
+                                        folded = settledFolded,
+                                        openAlpha = 1f,
+                                        openWidth = openWidth,
+                                        canFold = canFold,
+                                        onToggleFold = onToggleFold,
+                                        navigationIcon = navigationIcon,
+                                        panelHeader = panelHeader,
+                                        panelSubheader = panelSubheader,
+                                        panelRows = panelRows,
+                                        panelFoot = panelFoot,
+                                    )
+                                }
                             }
                         }
                     }
@@ -504,9 +517,10 @@ private fun PanelBody(
                         navigationIcon()
                     }
                 }
+                val panelAlpha = LocalPanelOpenAlpha.current
                 Box(
                     Modifier
-                        .alpha(if (folded) 0f else openAlpha)
+                        .graphicsLayer { alpha = if (folded) 0f else openAlpha * panelAlpha() }
                         .then(if (folded) Modifier.clearAndSetSemantics {} else Modifier),
                 ) {
                     panelHeader(openAlpha)
@@ -534,10 +548,15 @@ private fun PanelBody(
             }
         }
         if (panelSubheader != null) {
+            val panelAlpha = LocalPanelOpenAlpha.current
             // Measure both open and folded subheaders so the list below starts at the exact same y in both states.
             Layout(
                 content = {
-                    Box(if (folded) Modifier.clearAndSetSemantics {} else Modifier) {
+                    Box(
+                        Modifier
+                            .graphicsLayer { alpha = if (folded) 0f else openAlpha * panelAlpha() }
+                            .then(if (folded) Modifier.clearAndSetSemantics {} else Modifier),
+                    ) {
                         panelSubheader(false, openAlpha)
                     }
                     Box(if (!folded) Modifier.clearAndSetSemantics {} else Modifier) {
@@ -623,6 +642,7 @@ fun FoldPanelRow(
                 if (index >= 0) collectionItemInfo = CollectionItemInfo(rowIndex = index, rowSpan = 1, columnIndex = 0, columnSpan = 1)
             }
         val silent = Modifier.clearAndSetSemantics {}
+        val panelAlpha = LocalPanelOpenAlpha.current
         // Measure the text column at openWidth in both states so row pitch and thumbnail positions never jump on fold.
         Layout(
             content = {
@@ -634,13 +654,13 @@ fun FoldPanelRow(
                         Box(Modifier.align(Alignment.TopEnd)) { badge() }
                     }
                 }
-                Column(silent.alpha(if (folded) 0f else openAlpha)) {
+                Column(silent.graphicsLayer { alpha = if (folded) 0f else openAlpha * panelAlpha() }) {
                     Text(title, style = MaterialTheme.typography.titleMedium, color = if (onClick != null) palette.text else palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (subtitle != null) {
                         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.muted, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Box(Modifier.alpha(if (folded) 0f else openAlpha)) {
+                Box(Modifier.graphicsLayer { alpha = if (folded) 0f else openAlpha * panelAlpha() }) {
                     if (badge != null) badge()
                 }
             },
@@ -683,9 +703,10 @@ fun FoldPanelFoot(
     content: (@Composable () -> Unit)? = null,
     progress: (@Composable () -> Unit)? = null,
 ) {
+    val panelAlpha = LocalPanelOpenAlpha.current
     Column(modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         if (!folded && progress != null) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).alpha(openAlpha)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).graphicsLayer { alpha = openAlpha * panelAlpha() }) {
                 progress()
             }
         }
@@ -695,7 +716,7 @@ fun FoldPanelFoot(
         ) {
             Box(Modifier.size(48.dp).testTag("foldFootButton"), Alignment.Center) { button() }
             if (!folded && content != null) {
-                Box(Modifier.weight(1f).padding(start = 12.dp).alpha(openAlpha)) { content() }
+                Box(Modifier.weight(1f).padding(start = 12.dp).graphicsLayer { alpha = openAlpha * panelAlpha() }) { content() }
             }
         }
     }

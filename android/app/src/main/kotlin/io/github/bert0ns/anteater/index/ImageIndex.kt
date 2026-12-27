@@ -26,9 +26,9 @@ import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.files.audioOrFile
 import io.github.bert0ns.anteater.folders.AUDIO_SOURCE_SQL
 import io.github.bert0ns.anteater.folders.AudioSource
-import io.github.bert0ns.anteater.folders.audioSource
+import io.github.bert0ns.anteater.folders.FolderTotal
+import io.github.bert0ns.anteater.folders.audioSourceAndDate
 import io.github.bert0ns.anteater.folders.isExcluded
-import io.github.bert0ns.anteater.folders.voiceNoteDate
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -111,6 +111,14 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      * version of the rows they touch. The others write only photo or video rows, or no row, and move [version].
      */
     val filesVersion: Long get() = fileWrites.get()
+
+    private val storageWrites = AtomicLong()
+
+    /**
+     * Bumped by writes that leave [version] and [filesVersion] alone (audio durations, JPEG headers and video boxes) so
+     * Storage's cached snapshot still invalidates when they change.
+     */
+    internal val storageVersion: Long get() = storageWrites.get()
 
     /** Which rows a write touched: a photo or video row moves [version], a file or audio row [filesVersion]. */
     private class Touched(var media: Boolean = false, var files: Boolean = false) {
@@ -315,7 +323,10 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      * Stores an audio file's duration, which the walk drops when the file changes. No ranking reads it, so it moves neither
      * [version] nor [filesVersion]: the scan stores 24,000 of them on a phone full of voice notes (docs/design.md §4).
      */
-    suspend fun setDuration(path: String, durationMs: Long) = require(dao.setDuration(path, durationMs), path)
+    suspend fun setDuration(path: String, durationMs: Long) {
+        require(dao.setDuration(path, durationMs), path)
+        storageWrites.incrementAndGet()
+    }
 
     /** The duration of every audio file that has one, by path. */
     suspend fun audioDurations(): Map<String, Long> = dao.audioDurations().associate { it.path to it.durationMs }
@@ -506,8 +517,13 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      */
     suspend fun analyzedPaths(versions: Map<String, Int>): Map<String, Set<String>> {
         if (versions.isEmpty()) return emptyMap()
-        val analyzed = dao.analyses(versions.keys.toList()).filter { versions[it.detectorId] == it.detectorVersion }.groupBy({ it.detectorId }, { it.path })
-        return versions.keys.associateWith { analyzed[it].orEmpty().toSet() }
+        val analyzed = HashMap<String, HashSet<String>>(versions.size)
+        for (row in dao.analyses(versions.keys.toList())) {
+            if (versions[row.detectorId] == row.detectorVersion) {
+                analyzed.getOrPut(row.detectorId) { HashSet() }.add(row.path)
+            }
+        }
+        return versions.keys.associateWith { analyzed[it] ?: emptySet() }
     }
 
     suspend fun embeddedPaths(model: String, modelVersion: Int): Set<String> = dao.embeddedPaths(model, modelVersion).toSet()
@@ -664,6 +680,12 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      */
     suspend fun fileTotals(): List<FileTotal> = dao.fileTotals().map(::fileTotal)
 
+    /** Aggregate count and bytes of non-trashed files and audio per folder. */
+    suspend fun filesAndAudioFolderTotals(): List<FolderTotal> = dao.filesAndAudioFolderTotals().map { FolderTotal(it.folder, it.count, it.bytes) }
+
+    /** Aggregate count and bytes of non-trashed photos and videos by [MediaType]. */
+    suspend fun mediaTotals(): Map<MediaType, Pair<Int, Long>> = dao.mediaTotals().associate { MediaType.of(it.mediaType) to (it.count to it.bytes) }
+
     /**
      * Every video the user has not reviewed, largest first: not in the trash and not kept. The excluded folders are the
      * caller's to apply. [IndexedVideo.durationMs] is null until the video steps have read the file (docs/design.md §6.5).
@@ -676,6 +698,7 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
         return dao.storageItems(storageQuery()).map {
             val type = MediaType.of(it.mediaType)
             val audio = type == MediaType.AUDIO
+            val sourceAndDate = if (audio) audioSourceAndDate(it.path) else null
             StorageItem(
                 MediaRef(it.path, it.size, it.mtimeNs, type),
                 kept = it.reviewState == ReviewState.KEPT.value,
@@ -685,9 +708,9 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
                 kind = if (type == MediaType.FILE) it.fileKind?.let(FileKind::of) ?: FileKind.OTHER else null,
                 compressed = it.compressed,
                 installedApk = it.installedApk,
-                source = if (audio) audioSource(it.path) else null,
+                source = sourceAndDate?.first,
                 // The one in a voice note's name, or else the modification time's.
-                day = if (audio) voiceNoteDate(it.path) ?: Instant.ofEpochMilli(it.mtimeNs / 1_000_000).atZone(zone).toLocalDate() else null,
+                day = if (audio) sourceAndDate?.second ?: Instant.ofEpochMilli(it.mtimeNs / 1_000_000).atZone(zone).toLocalDate() else null,
             )
         }
     }
@@ -794,15 +817,18 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
      */
     suspend fun setJpegBeforeScan(path: String, info: JpegInfo, width: Int, height: Int) = putJpeg(path, info, width, height)
 
-    private suspend fun putJpeg(path: String, info: JpegInfo, width: Int?, height: Int?) = db.withTransaction {
-        requireRecorded(path)
-        dao.putJpeg(
-            JpegRow(
-                path, JPEG_RULES_VERSION, info.status.id, info.gainMap, info.quality, info.marker != null,
-                info.marker?.version, info.marker?.level, info.marker?.compressedAt,
-                info.losses.reEdit, info.losses.depthMap, info.losses.xmp, info.losses.c2pa, width, height, info.format.id,
-            ),
-        )
+    private suspend fun putJpeg(path: String, info: JpegInfo, width: Int?, height: Int?) {
+        db.withTransaction {
+            requireRecorded(path)
+            dao.putJpeg(
+                JpegRow(
+                    path, JPEG_RULES_VERSION, info.status.id, info.gainMap, info.quality, info.marker != null,
+                    info.marker?.version, info.marker?.level, info.marker?.compressedAt,
+                    info.losses.reEdit, info.losses.depthMap, info.losses.xmp, info.losses.c2pa, width, height, info.format.id,
+                ),
+            )
+        }
+        storageWrites.incrementAndGet()
     }
 
     /**
@@ -826,15 +852,18 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     suspend fun videosToRead(): List<MediaRef> = dao.videosToRead(VIDEO_RULES_VERSION).map(::ref)
 
     /** Stores what the scan read from a video's boxes. Leaves [version] alone, as [setJpeg] does: it changes no ranking. */
-    suspend fun setVideo(path: String, info: VideoInfo) = db.withTransaction {
-        requireRecorded(path)
-        val slow = info.slowMotion
-        dao.putVideo(
-            VideoRow(
-                path, VIDEO_RULES_VERSION, info.status.id, info.transfer.id, info.tracks.video, info.tracks.audio, info.tracks.other,
-                slow?.startMs, slow?.endMs, slow?.mode,
-            ),
-        )
+    suspend fun setVideo(path: String, info: VideoInfo) {
+        db.withTransaction {
+            requireRecorded(path)
+            val slow = info.slowMotion
+            dao.putVideo(
+                VideoRow(
+                    path, VIDEO_RULES_VERSION, info.status.id, info.transfer.id, info.tracks.video, info.tracks.audio, info.tracks.other,
+                    slow?.startMs, slow?.endMs, slow?.mode,
+                ),
+            )
+        }
+        storageWrites.incrementAndGet()
     }
 
     /** What the scan read from [path]'s boxes, or null before it has, or after the file changed. */
@@ -959,8 +988,8 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
 /** The query of [ImageIndex.storageItems]. */
 private fun storageQuery() = SimpleSQLiteQuery(
     "SELECT path, size, mtime_ns, media_type, review_state, unreadable, duration_ms, width * height AS pixels, file_kind, " +
-        "EXISTS(SELECT 1 FROM jpegs j WHERE j.path = images.path AND j.compressed) AS compressed, " +
-        "EXISTS(SELECT 1 FROM signals s WHERE s.path = images.path AND s.category = '${Category.INSTALLED_APK.value}') AS installed_apk " +
+        "(media_type = 'image' AND EXISTS(SELECT 1 FROM jpegs j WHERE j.path = images.path AND j.compressed)) AS compressed, " +
+        "(media_type = 'file' AND EXISTS(SELECT 1 FROM signals s WHERE s.path = images.path AND s.category = '${Category.INSTALLED_APK.value}')) AS installed_apk " +
         "FROM images WHERE review_state != 'trashed' ORDER BY size DESC, path",
 )
 

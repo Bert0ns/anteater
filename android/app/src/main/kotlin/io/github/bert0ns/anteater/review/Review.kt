@@ -13,7 +13,7 @@ import io.github.bert0ns.anteater.compress.showBeforeScan
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
-import io.github.bert0ns.anteater.folders.hiddenFolderSummaries
+import io.github.bert0ns.anteater.folders.hiddenFolderSummariesFromTotals
 import io.github.bert0ns.anteater.folders.isExcluded
 import io.github.bert0ns.anteater.folders.isHidden
 import io.github.bert0ns.anteater.index.AudioTotal
@@ -199,6 +199,7 @@ private class Ranking(
     val excluded: List<String>,
     val thresholds: Map<Category, Float>,
     val videoThresholds: Map<Category, Float>,
+    val audioThresholds: Map<Category, Float>,
     /** The candidates the review offers: without those of a group it hides (see [GroupMembers.isHidden]). */
     val byCategory: Map<Category, List<Candidate>>,
     /** The candidates with those of hidden groups: a hidden group can come back, so its copies stay undecided. */
@@ -208,6 +209,38 @@ private class Ranking(
     val favorites: Set<String>,
     val roots: List<String>,
     val shownHidden: Set<String>,
+) {
+    /** Every unreviewed video outside excluded folders, largest first, derived lazily from [images]. */
+    val largestVideos: List<VideoItem> by lazy {
+        images.asSequence()
+            .filter { it.ref.mediaType == MediaType.VIDEO && it.reviewState == ReviewState.UNREVIEWED && !isExcluded(it.ref.path, excluded) }
+            .sortedWith(compareByDescending<IndexedMedia> { it.ref.size }.thenBy { it.ref.path })
+            .map { VideoItem(it.ref, it.durationMs, it.unreadable, it.ref.path in favorites, it.pixels) }
+            .toList()
+    }
+}
+
+/** Cache key shared by file and audio aggregate summaries. */
+private data class SummaryCacheKey(
+    val filesVersion: Long,
+    val excluded: List<String>,
+    val roots: List<String>,
+    val shownHidden: Set<String>,
+)
+
+/** Cached aggregate summary for files or audio, valid while [key] matches. */
+private class CachedSummary<T>(val key: SummaryCacheKey, val value: T)
+
+/** Fingerprint of everything [Review.storage] reads, used to skip redundant reloads when switching back to Storage. */
+internal data class StorageSnapshotKey(
+    val version: Long,
+    val filesVersion: Long,
+    val storageVersion: Long,
+    val roots: List<String>,
+    val shownHidden: Set<String>,
+    val held: Set<String>,
+    val favorites: Set<String>,
+    val zone: ZoneId,
 )
 
 /** The files Settings reports: [count] and [bytes] of every file out of the trash, [hidden] of them in a hidden app folder. */
@@ -264,11 +297,29 @@ class Review(
     @Volatile
     private var last = SoftReference<Ranking>(null)
 
+    @Volatile
+    private var lastFiles = SoftReference<Ranking>(null)
+
+    @Volatile
+    private var lastAudio = SoftReference<Ranking>(null)
+
+    @Volatile
+    private var lastFileSummary = SoftReference<CachedSummary<Map<FileKind, FileCount>>>(null)
+
+    @Volatile
+    private var lastAudioSummary = SoftReference<CachedSummary<Map<AudioSource, FileCount>>>(null)
+
     /** For tests that write while the index is read. */
     internal var readImages: suspend () -> List<IndexedMedia> = index::indexedMedia
 
     /** For tests: what the system does to [last] when memory runs short. */
-    internal fun dropRanking() = last.clear()
+    internal fun dropRanking() {
+        last.clear()
+        lastFiles.clear()
+        lastAudio.clear()
+        lastFileSummary.clear()
+        lastAudioSummary.clear()
+    }
 
     /**
      * Every category in fixed order, with its candidate count and size, and whether it has a detector,
@@ -310,10 +361,25 @@ class Review(
      * §6.5). A list and not a ranking: it needs no signal, and drops no video (D4). A favourite keeps its place by size.
      */
     suspend fun largestVideos(): List<VideoItem> = withContext(Dispatchers.Default) {
-        val excluded = index.excludedFolders()
+        val version = index.version
         val favorites = favorites()
+        val cached = last.get()?.takeIf { it.version == version && it.favorites == favorites }
+        if (cached != null) return@withContext cached.largestVideos
+        val excluded = index.excludedFolders()
         index.unreviewedVideos().filterNot { isExcluded(it.ref.path, excluded) }.map { VideoItem(it.ref, it.durationMs, it.unreadable, it.ref.path in favorites, it.pixels) }
     }
+
+    /** Cheap key covering every input to [storage]; unchanged key means Storage need not re-read tens of thousands of rows. */
+    internal suspend fun storageSnapshotKey(held: Set<String>): StorageSnapshotKey = StorageSnapshotKey(
+        version = index.version,
+        filesVersion = index.filesVersion,
+        storageVersion = index.storageVersion,
+        roots = roots(),
+        shownHidden = shownHidden(),
+        held = held,
+        favorites = favorites(),
+        zone = zone(),
+    )
 
     /**
      * What Storage lists (docs/design.md §8): every file outside the excluded folders and not in the trash, kept ones included,
@@ -349,29 +415,41 @@ class Review(
         return if (taken && video.listed(ResolutionCap.P1080, FrameRateCap.FPS_60)) video.saving(ResolutionCap.P1080, FrameRateCap.FPS_60) else 0
     }
 
+    private suspend fun summaryCacheKey() = SummaryCacheKey(index.filesVersion, index.excludedFolders(), roots(), shownHidden())
+
     /** The unreviewed audio by source, from one aggregate query. A source with no file is left out. */
     suspend fun audioSummary(): Map<AudioSource, FileCount> = withContext(Dispatchers.Default) {
-        outsideExcludedAndHidden(index.audioTotals(unreviewedOnly = true)) { it.folder }
+        val key = summaryCacheKey()
+        lastAudioSummary.get()?.takeIf { it.key == key }?.let { return@withContext it.value }
+        val result = outsideExcludedAndHidden(index.audioTotals(unreviewedOnly = true), key.excluded, key.roots, key.shownHidden) { it.folder }
             .groupBy { it.source }
             .mapValues { (_, rows) -> FileCount(rows.sumOf { it.count }, rows.sumOf { it.bytes }) }
+        lastAudioSummary = SoftReference(CachedSummary(key, result))
+        result
     }
 
     /** Whether a scan has recorded audio: until then the Audio tab says it appears after the next scan. */
     suspend fun hasAudio(): Boolean = index.hasAudio()
 
-    private suspend fun <T> outsideExcludedAndHidden(totals: List<T>, folder: (T) -> String): List<T> {
-        val excluded = index.excludedFolders()
-        val roots = roots()
-        val shown = shownHidden()
-        // "$folder/" stands in for a file's path: both rules look at the folders above it.
-        return totals.filterNot { isExcluded("${folder(it)}/", excluded) || isHidden("${folder(it)}/", roots, shown) }
-    }
+    private suspend fun <T> outsideExcludedAndHidden(totals: List<T>, folder: (T) -> String): List<T> = outsideExcludedAndHidden(totals, index.excludedFolders(), roots(), shownHidden(), folder)
+
+    private fun <T> outsideExcludedAndHidden(
+        totals: List<T>,
+        excluded: List<String>,
+        roots: List<String>,
+        shown: Set<String>,
+        folder: (T) -> String,
+    ): List<T> = totals.filterNot { isExcluded("${folder(it)}/", excluded) || isHidden("${folder(it)}/", roots, shown) }
 
     /** The unreviewed files by kind, from one aggregate query (#597 decision 8). A kind with no file is left out. */
     suspend fun fileSummary(): Map<FileKind, FileCount> = withContext(Dispatchers.Default) {
-        outsideExcludedAndHidden(index.unreviewedFileTotals()) { it.folder }
+        val key = summaryCacheKey()
+        lastFileSummary.get()?.takeIf { it.key == key }?.let { return@withContext it.value }
+        val result = outsideExcludedAndHidden(index.unreviewedFileTotals(), key.excluded, key.roots, key.shownHidden) { it.folder }
             .groupBy { it.kind }
             .mapValues { (_, rows) -> FileCount(rows.sumOf { it.count }, rows.sumOf { it.bytes }) }
+        lastFileSummary = SoftReference(CachedSummary(key, result))
+        result
     }
 
     /** The categories that have a file detector, with their candidate count and size, as the Files tab lists them. */
@@ -450,19 +528,44 @@ class Review(
     }
 
     /**
-     * The photos' and videos' ranking, or the files' or the audio's own. Those are read on each call and not kept: only a file or
-     * audio file with a signal is loaded (docs/design.md §8).
+     * The photos' and videos' ranking, or the files' or the audio's own. File and audio rankings are cached by
+     * [ImageIndex.filesVersion], excluded folders, thresholds and hidden-folder settings so tab switches and
+     * returning to Clean avoid repeating SQLite scans and re-ranking.
      */
     private suspend fun rankingOf(
         mediaType: MediaType,
         thresholds: Map<Category, Float> = if (mediaType in PHOTOS_AND_VIDEOS) this.thresholds() else THRESHOLDS,
         videoThresholds: Map<Category, Float> = if (mediaType in PHOTOS_AND_VIDEOS) this.videoThresholds() else VIDEO_THRESHOLDS,
         audioThresholds: Map<Category, Float> = if (mediaType == MediaType.AUDIO) this.audioThresholds() else AUDIO_THRESHOLDS,
-    ): Ranking = if (mediaType !in PHOTOS_AND_VIDEOS) {
+    ): Ranking {
+        if (mediaType in PHOTOS_AND_VIDEOS) return ranking(thresholds, videoThresholds)
+        val version = index.filesVersion
+        val excluded = index.excludedFolders()
+        val roots = roots()
+        val shownHidden = shownHidden()
+        val slot = if (mediaType == MediaType.AUDIO) lastAudio else lastFiles
+        val cached = slot.get()?.takeIf { it.version == version }
+        if (
+            cached != null &&
+            cached.excluded == excluded &&
+            cached.thresholds == thresholds &&
+            cached.audioThresholds == audioThresholds &&
+            cached.roots == roots &&
+            cached.shownHidden == shownHidden
+        ) {
+            return cached
+        }
         val categories = if (mediaType == MediaType.AUDIO) AUDIO_CATEGORIES else FILE_CATEGORIES
-        build(index.filesVersion, index.flaggedFiles(mediaType, categories), index.excludedFolders(), thresholds, videoThresholds, emptySet(), roots(), shownHidden(), audioThresholds = audioThresholds)
-    } else {
-        ranking(thresholds, videoThresholds)
+        val images = cached?.images ?: index.flaggedFiles(mediaType, categories)
+        val groups = cached?.takeIf { it.excluded == excluded && it.roots == roots && it.shownHidden == shownHidden }?.groups
+        val built = build(version, images, excluded, thresholds, videoThresholds, emptySet(), roots, shownHidden, groups, audioThresholds = audioThresholds)
+        synchronized(this) {
+            val current = if (mediaType == MediaType.AUDIO) lastAudio.get() else lastFiles.get()
+            if (built.version >= (current?.version ?: Long.MIN_VALUE)) {
+                if (mediaType == MediaType.AUDIO) lastAudio = SoftReference(built) else lastFiles = SoftReference(built)
+            }
+        }
+        return built
     }
 
     private fun build(
@@ -475,21 +578,21 @@ class Review(
         roots: List<String>,
         shownHidden: Set<String>,
         cachedGroups: Map<Category, GroupMembers>? = null,
-        /** Only the audio's ranking reads it, which is not kept: the photos' and videos' holds no audio. */
         audioThresholds: Map<Category, Float> = AUDIO_THRESHOLDS,
     ): Ranking {
         // A copy, so a caller that changes its map afterwards does not change the key.
         val key = thresholds.toMap()
         val videoKey = videoThresholds.toMap()
+        val audioKey = audioThresholds.toMap()
         val groups = cachedGroups ?: GROUP_CATEGORIES.associateWith { groupMembers(it, images, excluded, roots, shownHidden) }
         // The favourite signal is not stored: the gallery can change it any time, and a scan is no reason to wait.
         val protected = if (favorites.isEmpty()) images else images.map { if (it.ref.path in favorites) it.copy(signals = it.signals + FAVORITE_SIGNAL) else it }
-        val ranked = Ranker.byCategory(rank(key, videoKey, audioThresholds, protected, excluded, roots, shownHidden))
+        val ranked = Ranker.byCategory(rank(key, videoKey, audioKey, protected, excluded, roots, shownHidden))
         val byCategory = ranked.mapValues { (category, candidates) ->
             val members = groups[category] ?: return@mapValues candidates
             candidates.filterNot { candidate -> candidate.hiddenIn(category, members) }
         }
-        return Ranking(version, images, excluded, key, videoKey, byCategory, ranked, groups, favorites, roots, shownHidden)
+        return Ranking(version, images, excluded, key, videoKey, audioKey, byCategory, ranked, groups, favorites, roots, shownHidden)
     }
 
     private fun List<Candidate>.of(mediaType: MediaType) = filter { it.image.ref.mediaType == mediaType }
@@ -809,7 +912,7 @@ class Review(
     }
 
     /** Non-trashed files and audio matching each preset hidden-folder rule, for Settings (docs/design.md §8). */
-    suspend fun hiddenFolderSummaries(): List<HiddenFolderSummary> = hiddenFolderSummaries(index.notTrashedFilesAndAudio(), roots())
+    suspend fun hiddenFolderSummaries(): List<HiddenFolderSummary> = hiddenFolderSummariesFromTotals(index.filesAndAudioFolderTotals(), roots())
 
     private suspend fun singles(category: Category, candidates: List<Candidate>, grouping: ReviewOrder, favorites: Set<String>): List<ReviewGroup> {
         val groups = candidates.map {

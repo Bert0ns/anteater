@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -29,6 +30,8 @@ import java.time.ZoneId
 import java.util.Locale
 import java.util.Properties
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /** Folder at the root of each storage volume. Hidden, and with a `.nomedia` so galleries skip it. */
 const val TRASH_FOLDER = ".anteater-trash"
@@ -188,6 +191,26 @@ class AppTrash(
 ) : Trash {
     /** Held while an item is deleted, restored, or marked counted, so concurrent purges and restores count each item once. */
     private val deleting = Any()
+
+    /** Parsed `origin.properties` per item folder path, avoiding repeated file opens and Properties parsing when listing the trash. */
+    private val originCache = ConcurrentHashMap<String, CachedOrigin>()
+
+    private class CachedOrigin(
+        val originMtimeNs: Long,
+        val originSize: Long,
+        val original: MediaRef,
+        val rawTrashedAt: Instant,
+        val rawSeenAt: Instant?,
+        val file: File,
+        val compressedCopy: MediaRef?,
+        val favorite: Boolean,
+    ) {
+        fun toTrashedImage(now: Instant, retention: Duration): TrashedImage {
+            val trashedAt = if (rawTrashedAt > now) now else rawTrashedAt
+            val seenAt = rawSeenAt?.takeIf { it <= now } ?: now
+            return TrashedImage(original, trashedAt, file, maxOf(trashedAt, seenAt) + retention, seenAt, compressedCopy, favorite)
+        }
+    }
 
     internal var recordWriter: (File, MediaRef, Instant, Instant, MediaRef?, Boolean) -> Unit = ::writeOrigin
 
@@ -534,6 +557,8 @@ class AppTrash(
      */
     private suspend fun items(): List<TrashedImage> = traceSuspend("Trash.items") {
         val folders = volumes().flatMap { volume -> File(volume, TRASH_FOLDER).listFiles().orEmpty().asList() }
+        val live = folders.mapTo(HashSet(folders.size)) { it.path }
+        originCache.keys.removeIf { it !in live }
         coroutineScope {
             folders.map { async(reads) { readItem(it) } }.awaitAll()
         }.filterNotNull().sortedByDescending { it.trashedAt }
@@ -567,6 +592,15 @@ class AppTrash(
     /** Null for anything the trash did not write, or that lost its file. */
     internal fun readItem(folder: File, syncSeenAt: Boolean = false): TrashedImage? = runCatching {
         val originFile = File(folder, ORIGIN)
+        val attrs = Files.readAttributes(originFile.toPath(), BasicFileAttributes::class.java)
+        val originMtimeNs = attrs.lastModifiedTime().to(TimeUnit.NANOSECONDS)
+        val originSize = attrs.size()
+        if (!syncSeenAt) {
+            val cached = originCache[folder.path]
+            if (cached != null && cached.originMtimeNs == originMtimeNs && cached.originSize == originSize && cached.file.isFile) {
+                return cached.toTrashedImage(clock.instant(), retention())
+            }
+        }
         // No isFile first: opening a missing file or a folder throws, and the throw means null.
         val origin = Properties().apply { originFile.inputStream().use(::load) }
         val path = origin.getProperty("path") ?: return null
@@ -575,20 +609,19 @@ class AppTrash(
         val file = File(folder, fileName).takeIf { it.isFile } ?: return null
         val now = clock.instant()
         val rawTrashedAt = origin.getProperty("trashed_at")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
-        val trashedAt = if (rawTrashedAt > now) now else rawTrashedAt
         val rawSeenAt = origin.parsedSeenAt()
-        val seenAt = if (syncSeenAt && (rawSeenAt == null || rawSeenAt > now)) {
+        val effectiveRawSeenAt = if (syncSeenAt && (rawSeenAt == null || rawSeenAt > now)) {
             origin["seen_at"] = now.toString()
             runCatching {
                 originFile.outputStream().use { origin.store(it, "Anteater trash: where this file came from") }
             }
+            originCache.remove(folder.path)
             now
         } else {
-            origin.seenAt(now)
+            rawSeenAt
         }
         val size = origin.getProperty("size")?.toLongOrNull() ?: return null
         val mtimeNs = origin.getProperty("mtime_ns")?.toLongOrNull() ?: return null
-        val purgeAt = maxOf(trashedAt, seenAt) + retention()
         // An item written before the trash recorded media types holds an image. An unknown type, from a later build, reads as one
         // too: skipping the item would hide its file from the screen and from the retention for good.
         val recorded = MediaType.entries.firstOrNull { it.value == origin.getProperty("media_type") } ?: MediaType.IMAGE
@@ -599,21 +632,27 @@ class AppTrash(
         val mediaType = if (remaps && audioOrFile(path, size) == MediaType.AUDIO) MediaType.AUDIO else recorded
         val compressedMtimeNs = origin.getProperty("compressed_mtime_ns")?.toLongOrNull()
         val compressedPath = origin.getProperty("compressed_path") ?: path
-        TrashedImage(
-            MediaRef(path, size, mtimeNs, mediaType),
-            trashedAt,
-            file,
-            purgeAt,
-            seenAt,
-            if (compressedSize != null && compressedMtimeNs != null) MediaRef(compressedPath, compressedSize, compressedMtimeNs, mediaType) else null,
-            origin.getProperty("favorite") == "true",
+        val compressedCopy = if (compressedSize != null && compressedMtimeNs != null) MediaRef(compressedPath, compressedSize, compressedMtimeNs, mediaType) else null
+        val favorite = origin.getProperty("favorite") == "true"
+        val entry = CachedOrigin(
+            originMtimeNs = originMtimeNs,
+            originSize = originSize,
+            original = MediaRef(path, size, mtimeNs, mediaType),
+            rawTrashedAt = rawTrashedAt,
+            rawSeenAt = effectiveRawSeenAt,
+            file = file,
+            compressedCopy = compressedCopy,
+            favorite = favorite,
         )
+        if (!syncSeenAt) originCache[folder.path] = entry
+        entry.toTrashedImage(now, retention())
     }.getOrNull()
 
     /** Deletes one item folder of the trash, never anything outside it. Returns false if it could not delete all of it. */
     internal fun deleteItem(folder: File): Boolean {
         val trash = folder.canonicalFile.parentFile
         check(trash?.name == TRASH_FOLDER) { "not a trash item: $folder" }
+        originCache.remove(folder.path)
         return folder.deleteRecursively()
     }
 

@@ -580,6 +580,7 @@ private fun AppContent(model: ReviewViewModel) {
                 showBack = !currentOpenFold,
                 initialScrollIndex = state.categoryScrollIndex,
                 onScrollChanged = { index -> model.saveCategoryScroll(index, categoryScreen) },
+                onScrollPosition = { index -> model.recordCategoryScroll(index, categoryScreen, state.pageTurn) },
                 onTouch = { model.touchCategory(categoryScreen) },
                 fullSizeState = fullSize,
             )

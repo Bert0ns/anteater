@@ -112,6 +112,7 @@ import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.trash.TrashRetention
 import io.github.bert0ns.anteater.trash.TrashedImage
+import kotlinx.coroutines.flow.first
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -790,7 +791,7 @@ private fun TrashThumbPreview(item: TrashedImage, showPlayBadge: Boolean) {
             }
         }
         MediaType.IMAGE -> {
-            TracedAsyncImage(File(item.file.path), "Trash.tile", null, Modifier.fillMaxSize(), tile = true)
+            TracedAsyncImage(item.file, "Trash.tile", null, Modifier.fillMaxSize(), tile = true, meta = item.original)
         }
     }
 }
@@ -946,9 +947,8 @@ private fun TrashDayDetail(
             LazyGridState()
         }
         LaunchedEffect(gridState) {
-            snapshotFlow { gridState.firstVisibleItemIndex }.collect { index ->
-                if (index > 0) onScrolled()
-            }
+            snapshotFlow { gridState.firstVisibleItemIndex }.first { it > 0 }
+            onScrolled()
         }
 
         val visualItems = remember(tabItems, activeTab) {
@@ -1084,7 +1084,7 @@ private fun LazyGridScope.trashMediaTiles(
                 VideoFrame(item.file, "Trash.videoTile", Modifier.fillMaxSize())
                 LengthLabel(duration.orEmpty(), Modifier.align(Alignment.TopStart).padding(MarkInset))
             } else {
-                TracedAsyncImage(File(item.file.path), "Trash.tile", null, Modifier.fillMaxSize(), tile = true)
+                TracedAsyncImage(item.file, "Trash.tile", null, Modifier.fillMaxSize(), tile = true, meta = item.original)
             }
             if (isSelected) {
                 SelectedCheck(Modifier.align(Alignment.TopEnd).padding(MarkInset))

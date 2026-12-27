@@ -166,7 +166,7 @@ fun StorageScreen(
     val effectiveMediaColumns = selectedColumns ?: adaptiveGridColumnCount(minTile = 176.dp, minColumns = if (tab == StorageTab.PHOTOS) 3 else 2)
     val displayColumns = effectiveMediaColumns.coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
     val selecting = state.selected.isNotEmpty()
-    val shown = state.shown
+    val shown = remember(state.files, tab, state.filter, state.source, state.kind, state.order, state.shownPage, state.hearts) { state.shown }
     val dated = tab == StorageTab.AUDIO && state.order != ReviewOrder.SIZE
     var fullSize by rememberSaveable(tab) { mutableStateOf<String?>(null) }
     var askFavorites by rememberSaveable { mutableStateOf(false) }
@@ -252,6 +252,16 @@ fun StorageScreen(
         val loops = remember { LoopPlayers() }
         val motion = rememberTileMotion(grid, movers, fullSize != null, canPlay, loops)
         val cells = if (media) GridCells.Fixed(effectiveMediaColumns) else GridCells.Fixed(if (openFold) 2 else 1)
+        val files = remember(shown, dated, state.order, state.firstDayOfWeek) {
+            var under: java.time.LocalDate? = null
+            ArrayList<Pair<java.time.LocalDate?, StorageItem>>(shown.size).apply {
+                for (item in shown) {
+                    val period = if (dated) state.period(item) else null
+                    add((period.takeIf { it != under }) to item)
+                    under = period
+                }
+            }
+        }
         LazyVerticalGrid(
             cells,
             Modifier.weight(1f),
@@ -273,13 +283,6 @@ fun StorageScreen(
             }
             if (state.loaded && state.listed.isEmpty()) {
                 item(key = "empty", span = { GridItemSpan(maxLineSpan) }) { Empty(state) }
-            }
-            var under: java.time.LocalDate? = null
-            val files = ArrayList<Pair<java.time.LocalDate?, StorageItem>>(shown.size)
-            for (item in shown) {
-                val period = if (dated) state.period(item) else null
-                files.add((period.takeIf { it != under }) to item)
-                under = period
             }
             for ((heading, item) in files) {
                 if (heading != null) {
@@ -811,7 +814,7 @@ private fun StorageTile(item: StorageItem, selected: Boolean, motion: TileMotion
                     motion.Over(item.file, item.durationMs, Modifier.fillMaxSize())
                 }
                 item.unreadable -> UnreadableVideo(Modifier.fillMaxSize())
-                else -> TracedAsyncImage(File(path), "Storage.tile", null, Modifier.fillMaxSize(), tile = true)
+                else -> TracedAsyncImage(File(path), "Storage.tile", null, Modifier.fillMaxSize(), tile = true, meta = item.file)
             }
         }
         // The description says all of this, so the labels stay out of the screen reader's way.
