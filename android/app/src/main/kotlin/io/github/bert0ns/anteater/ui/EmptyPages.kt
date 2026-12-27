@@ -91,18 +91,18 @@ private fun ReviewState.nextTab(from: CleanTab): CleanTab? = CleanTab.entries
     .filter { it != from && cleanCategoriesFor(it).isNotEmpty() && (it != CleanTab.VIDEOS || videoScanRan) }
     .maxByOrNull(::freeableBytesFor)
 
-/** The app's icon, as in the drawings: the foreground on the icon's own near black. */
+/** The app's mark on its circular background. */
 @Composable
 internal fun AppIcon(size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.28f))
+            .clip(CircleShape)
             .background(Color(0xFF14181B))
             .clearAndSetSemantics {},
         Alignment.Center,
     ) {
-        Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(size * 4 / 3))
+        Image(painterResource(R.drawable.ic_app_mark), contentDescription = null, modifier = Modifier.size(size * 0.72f))
     }
 }
 
@@ -222,7 +222,7 @@ private fun NothingToClean(
     }
 
     Box(Modifier.padding(bottom = 12.dp).size(96.dp).clearAndSetSemantics {}) {
-        Box(Modifier.size(96.dp).background(palette.card, CircleShape), Alignment.Center) { AppIcon(56.dp) }
+        AppIcon(96.dp)
         Box(
             Modifier.align(Alignment.BottomEnd).size(38.dp).border(3.dp, palette.bg, CircleShape).padding(3.dp).background(palette.keepc, CircleShape),
             Alignment.Center,
