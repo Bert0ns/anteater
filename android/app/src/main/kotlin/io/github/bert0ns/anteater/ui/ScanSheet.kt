@@ -109,7 +109,7 @@ internal fun ScanTongueLine(fraction: Float?, modifier: Modifier = Modifier, lar
         val barTop = (size.height - barHeight) / 2f
         val filled = ((fraction ?: 0.18f).coerceIn(0.06f, 1f)) * size.width
         drawRoundRect(
-            color = palette.text,
+            color = palette.pri,
             topLeft = Offset(0f, barTop),
             size = Size(filled, barHeight),
             cornerRadius = corner,
@@ -174,7 +174,7 @@ internal fun ScanRingButton(
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
                 drawArc(
-                    color = palette.text,
+                    color = palette.pri,
                     startAngle = -90f,
                     sweepAngle = 360f * (fraction ?: 0.25f).coerceIn(0.05f, 1f),
                     useCenter = false,
@@ -547,7 +547,7 @@ private fun RunningScanCard(progress: ScanProgress, heat: Heat?, onStop: () -> U
             LinearProgressIndicator(
                 progress = { progress.done.toFloat() / progress.total },
                 modifier = Modifier.fillMaxWidth(),
-                color = palette.text,
+                color = palette.pri,
                 trackColor = palette.track,
             )
             val countText = stringResource(R.string.scan_count_of, numberFormat.format(progress.done), numberFormat.format(progress.total))
@@ -558,7 +558,7 @@ private fun RunningScanCard(progress: ScanProgress, heat: Heat?, onStop: () -> U
         } else {
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth(),
-                color = palette.text,
+                color = palette.pri,
                 trackColor = palette.track,
             )
             if (!progress.waiting && progress.done > 0) {

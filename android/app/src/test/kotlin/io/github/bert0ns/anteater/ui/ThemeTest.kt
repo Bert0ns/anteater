@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Text contrast is at least 4.5 and marks at least 3, in both themes (docs/redesign, "Sizes and colours"). */
+/** Text contrast is at least 4.5 and marks at least 3, in both themes (docs/design.md §8). */
 class ThemeTest {
     private val palettes = mapOf("light" to LightPalette, "dark" to DarkPalette)
 
@@ -31,8 +31,15 @@ class ThemeTest {
                     Triple("$theme redtext on bg", p.redtext, p.bg),
                     Triple("$theme redtext on card", p.redtext, p.card),
                     Triple("$theme redtext on popup", p.redtext, p.popup),
+                    Triple("$theme bg on redtext", p.bg, p.redtext),
                     Triple("$theme keep on bg", p.keep, p.bg),
+                    Triple("$theme bg on keep", p.bg, p.keep),
+                    Triple("$theme pri on bg", p.pri, p.bg),
+                    Triple("$theme pri on card", p.pri, p.card),
+                    Triple("$theme pri on raised", p.pri, p.raised),
                     Triple("$theme onpri on pri", p.onpri, p.pri),
+                    Triple("$theme onpric on pric", p.onpric, p.pric),
+                    Triple("$theme text on pric", p.text, p.pric),
                     Triple("$theme onkeepc on keepc", p.onkeepc, p.keepc),
                     Triple("$theme onredc on redc", p.onredc, p.redc),
                     Triple("$theme onsnack on snack", p.onsnack, p.snack),
@@ -66,6 +73,54 @@ class ThemeTest {
     }
 
     @Test
+    fun `dark accent reads over black for the audio spectrum`() {
+        check(4.5f, listOf(Triple("dark pri on black", DarkPalette.pri, Color.Black)))
+    }
+
+    @Test
+    fun `storage bar pastels are distinct and have a contrast of at least 3 on bg and card`() {
+        for ((theme, p) in palettes) {
+            val segments = listOf(
+                "photos" to p.storagePhotos,
+                "videos" to p.storageVideos,
+                "audio" to p.storageAudio,
+                "files" to p.storageFiles,
+                "apps" to p.storageApps,
+            )
+            assertEquals("$theme storage colors must be distinct", segments.size, segments.map { it.second }.toSet().size)
+            val grounds = listOf("bg" to p.bg, "card" to p.card)
+            check(
+                3f,
+                grounds.flatMap { (ground, color) ->
+                    segments.map { (name, seg) -> Triple("$theme storage $name on $ground", seg, color) }
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `withAccent replaces only the accent roles`() {
+        val primary = Color(0xFF6750A4)
+        val onPrimary = Color(0xFFFFFFFF)
+        val container = Color(0xFFEADDFF)
+        val onContainer = Color(0xFF21005D)
+        val updated = LightPalette.withAccent(primary, onPrimary, container, onContainer)
+        assertEquals(primary, updated.pri)
+        assertEquals(onPrimary, updated.onpri)
+        assertEquals(container, updated.pric)
+        assertEquals(onContainer, updated.onpric)
+        assertEquals(LightPalette.bg, updated.bg)
+        assertEquals(LightPalette.card, updated.card)
+        assertEquals(LightPalette.red, updated.red)
+        assertEquals(LightPalette.keep, updated.keep)
+        assertEquals(LightPalette.storagePhotos, updated.storagePhotos)
+        assertEquals(LightPalette.storageVideos, updated.storageVideos)
+        assertEquals(LightPalette.storageAudio, updated.storageAudio)
+        assertEquals(LightPalette.storageFiles, updated.storageFiles)
+        assertEquals(LightPalette.storageApps, updated.storageApps)
+    }
+
+    @Test
     fun `the Material roles the app draws text with keep that contrast`() {
         for ((theme, p) in palettes) {
             val c = p.colorScheme()
@@ -80,6 +135,8 @@ class ThemeTest {
                     "onPrimary" to (c.onPrimary to c.primary),
                     "onPrimaryContainer" to (c.onPrimaryContainer to c.primaryContainer),
                     "onSecondaryContainer" to (c.onSecondaryContainer to c.secondaryContainer),
+                    "onSurface on secondaryContainer" to (c.onSurface to c.secondaryContainer),
+                    "onTertiary" to (c.onTertiary to c.tertiary),
                     "onTertiaryContainer" to (c.onTertiaryContainer to c.tertiaryContainer),
                     "onErrorContainer" to (c.onErrorContainer to c.errorContainer),
                     "onError" to (c.onError to c.error),

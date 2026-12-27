@@ -993,6 +993,19 @@ val scenes: List<Scene> = listOf(
         openStorage(app(), StorageTab.VIDEOS)
         awaitTag("VID_20261019_201512.mp4")
     },
+    Scene("storage-breakdown", "Storage, all four media types populated in the breakdown bar", "Inspect the distinct pastel colors for Photos, Videos, Audio, Files, and Apps and system side by side with the matching tab legend dots.", Variant.full) {
+        storagePhotos()
+        storageVideos()
+        storageAudio()
+        storageFiles()
+        // Add substantial sizes across all four types so every pastel segment of the 256 GB bar is easy to compare.
+        world.picture(CAMERA, "IMG_20261001_120000.jpg", GalleryPictures.scene(1_601), 30_000_000_000L, taken(20))
+        world.video(CAMERA, "VID_20261001_120000.mp4", 28_000_000_000L, taken(21))
+        world.audio("Music", "FLAC Archive.flac", 17_000_000_000L, taken(22))
+        world.file("Download", "archive-full.tar", 20_000_000_000L, taken(23))
+        world.commit()
+        openStorage(app(), StorageTab.PHOTOS)
+    },
     Scene("storage-videos-selected", "Storage, two videos selected", "Read how many videos and how many GB are selected, compress the ones that can get smaller with what that saves, move them to the trash, or cancel the selection.", storageVariants) {
         storageVideos()
         val model = app()

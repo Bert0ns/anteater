@@ -123,7 +123,7 @@ internal fun ReviewHeader(
             LinearProgressIndicator(
                 progress = { pageNumber.toFloat() / pageCount },
                 Modifier.fillMaxWidth().padding(horizontal = Spacing.margin, vertical = 4.dp).clearAndSetSemantics { testTag = "page-progress" },
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.primary,
                 trackColor = LocalPalette.current.track,
             )
         }

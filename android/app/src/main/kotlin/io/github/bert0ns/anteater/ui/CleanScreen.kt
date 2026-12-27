@@ -998,7 +998,7 @@ private fun CleanFoldContent(
             if (folded) {
                 val activeTab = tabs[tab.ordinal]
                 val spoken = stringResource(R.string.clean_fold_type_spoken, activeTab.spoken ?: activeTab.name)
-                val lineColor = MaterialTheme.colorScheme.onSurface
+                val lineColor = MaterialTheme.colorScheme.primary
                 Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                     Column(
                         Modifier
@@ -1018,13 +1018,14 @@ private fun CleanFoldContent(
                         Row(Modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 activeTab.name,
+                                color = lineColor,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 softWrap = false,
                                 autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = MaterialTheme.typography.titleSmall.fontSize),
                             )
-                            Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(14.dp), tint = palette.text)
+                            Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.size(14.dp), tint = lineColor)
                         }
                         Text(
                             activeTab.detail,

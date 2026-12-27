@@ -239,6 +239,7 @@ class ComparePageFlowTest {
     fun `the page names the loss, counts the photos that have it, and shows a real before and after`() {
         show(big, middle)
 
+        awaitText("Smallest")
         compose.onNodeWithText("Smallest").performScrollTo().performClick()
 
         awaitText("The compressed copy also loses:")

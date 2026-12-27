@@ -1,5 +1,6 @@
 package io.github.bert0ns.anteater.ui
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
@@ -11,15 +12,20 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -32,7 +38,10 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.bert0ns.anteater.R
 
-/** The colors of the design, from the app icon, under the names of docs/redesign ("Sizes and colours"). Red only means the trash. */
+/**
+ * The neutral base and semantic colors of the design, paired with Material You dynamic accents on Android 12+ and a
+ * steel-blue fallback accent on Android 11. Red only means the trash and keep green only means kept.
+ */
 @Immutable
 data class Palette(
     val bg: Color,
@@ -46,6 +55,8 @@ data class Palette(
     val muted: Color,
     val pri: Color,
     val onpri: Color,
+    val pric: Color,
+    val onpric: Color,
     val red: Color,
     val redtext: Color,
     val redc: Color,
@@ -57,6 +68,12 @@ data class Palette(
     val onsnack: Color,
     /** Sheets, dialogs and menus: the background in the light theme, lifted above it in the dark one. */
     val popup: Color,
+    /** Distinct pastel colors for the horizontal storage breakdown bar. */
+    val storagePhotos: Color,
+    val storageVideos: Color,
+    val storageAudio: Color,
+    val storageFiles: Color,
+    val storageApps: Color,
 )
 
 internal val LightPalette = Palette(
@@ -69,8 +86,10 @@ internal val LightPalette = Palette(
     outline = Color(0xFF74787B),
     text = Color(0xFF14181B),
     muted = Color(0xFF54585B),
-    pri = Color(0xFF14181B),
+    pri = Color(0xFF33558C),
     onpri = Color(0xFFFAFAF8),
+    pric = Color(0xFFD6E2F6),
+    onpric = Color(0xFF102A54),
     red = Color(0xFFD32F2F),
     redtext = Color(0xFFB3261E),
     redc = Color(0xFFFBE0DC),
@@ -81,6 +100,11 @@ internal val LightPalette = Palette(
     snack = Color(0xFF2A2F33),
     onsnack = Color(0xFFF4F1EA),
     popup = Color(0xFFFAFAF8),
+    storagePhotos = Color(0xFF5283BC),
+    storageVideos = Color(0xFF846EC0),
+    storageAudio = Color(0xFF41917D),
+    storageFiles = Color(0xFFB87A34),
+    storageApps = Color(0xFF757E8E),
 )
 
 internal val DarkPalette = Palette(
@@ -93,8 +117,10 @@ internal val DarkPalette = Palette(
     outline = Color(0xFF8A9196),
     text = Color(0xFFF4F1EA),
     muted = Color(0xFFB7B4AB),
-    pri = Color(0xFFF4F1EA),
-    onpri = Color(0xFF14181B),
+    pri = Color(0xFF9EBDF0),
+    onpri = Color(0xFF0E254B),
+    pric = Color(0xFF233A61),
+    onpric = Color(0xFFD6E2F6),
     red = Color(0xFFD93A36),
     redtext = Color(0xFFFF8A85),
     redc = Color(0xFF54211F),
@@ -105,21 +131,42 @@ internal val DarkPalette = Palette(
     snack = Color(0xFFE6E3DC),
     onsnack = Color(0xFF14181B),
     popup = Color(0xFF232A2F),
+    storagePhotos = Color(0xFF95BCEB),
+    storageVideos = Color(0xFFBAACEB),
+    storageAudio = Color(0xFF82CEBA),
+    storageFiles = Color(0xFFEBB87D),
+    storageApps = Color(0xFFA2ABB8),
 )
+
+/** Replaces only the accent roles, leaving the neutral base and semantic trash/keep colors intact. */
+internal fun Palette.withAccent(primary: Color, onPrimary: Color, primaryContainer: Color, onPrimaryContainer: Color): Palette = copy(
+    pri = primary,
+    onpri = onPrimary,
+    pric = primaryContainer,
+    onpric = onPrimaryContainer,
+)
+
+/** The pastel color representing [tab] in the Storage breakdown bar and tab legend dot. */
+internal fun Palette.storageColor(tab: StorageTab): Color = when (tab) {
+    StorageTab.PHOTOS -> storagePhotos
+    StorageTab.VIDEOS -> storageVideos
+    StorageTab.AUDIO -> storageAudio
+    StorageTab.FILES -> storageFiles
+}
 
 /** Every role Material reads, so nothing falls back to its baseline purple. */
 internal fun Palette.colorScheme(): ColorScheme = lightColorScheme(
     primary = pri,
     onPrimary = onpri,
-    primaryContainer = raised,
-    onPrimaryContainer = text,
+    primaryContainer = pric,
+    onPrimaryContainer = onpric,
     inversePrimary = onsnack,
     secondary = muted,
     onSecondary = bg,
-    secondaryContainer = raised,
-    onSecondaryContainer = text,
+    secondaryContainer = pric,
+    onSecondaryContainer = onpric,
     tertiary = keep,
-    onTertiary = onpri,
+    onTertiary = bg,
     tertiaryContainer = keepc,
     onTertiaryContainer = onkeepc,
     background = bg,
@@ -133,7 +180,7 @@ internal fun Palette.colorScheme(): ColorScheme = lightColorScheme(
     inverseSurface = snack,
     inverseOnSurface = onsnack,
     error = redtext,
-    onError = onpri,
+    onError = bg,
     errorContainer = redc,
     onErrorContainer = onredc,
     outline = outline,
@@ -193,14 +240,41 @@ private val AnteaterTypography = Typography().run {
 }
 
 /**
- * The colors, corners and fonts of the design, light or dark as the system is set. No dynamic colors from the
- * wallpaper, so the marks of the review look the same on every phone.
+ * The colors, corners and fonts of the design, light or dark as the system is set. The neutral base and the red/green
+ * review marks stay fixed on every phone; on Android 12+ the accent roles follow Material You dynamic color, with a
+ * steel-blue fallback accent on Android 11.
  */
 @Composable
-fun AnteaterTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val palette = if (dark) DarkPalette else LightPalette
+fun AnteaterTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+    content: @Composable () -> Unit,
+) {
+    val base = if (dark) DarkPalette else LightPalette
+    val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val palette = remember(dark, dynamicColor, context, config) {
+        if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val dynamic = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            base.withAccent(
+                primary = dynamic.primary,
+                onPrimary = dynamic.onPrimary,
+                primaryContainer = dynamic.primaryContainer,
+                onPrimaryContainer = dynamic.onPrimaryContainer,
+            )
+        } else {
+            base
+        }
+    }
+    val colors = remember(palette) {
+        when (palette) {
+            LightPalette -> LightColors
+            DarkPalette -> DarkColors
+            else -> palette.colorScheme()
+        }
+    }
     CompositionLocalProvider(LocalPalette provides palette) {
-        MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, shapes = AnteaterShapes, typography = AnteaterTypography, content = content)
+        MaterialTheme(colorScheme = colors, shapes = AnteaterShapes, typography = AnteaterTypography, content = content)
     }
 }
 
