@@ -73,8 +73,11 @@ private fun ReviewState.stopped(tab: CleanTab): Boolean = lastScanFailed || tab.
  * runs, not before that scan has reached its end, and not while videos wait for theirs. Skipped files stay in their
  * category, so a tab with only those left is not empty.
  */
-internal fun ReviewState.nothingToClean(tab: CleanTab, progress: ScanProgress?): Boolean {
-    if (!cleanLoaded || cleanCategoriesFor(tab).isNotEmpty() || filling(tab, progress)) return false
+internal fun ReviewState.nothingToClean(tab: CleanTab, progress: ScanProgress?): Boolean = cleanCategoriesFor(tab).isEmpty() && !filling(tab, progress) && scanResultsReady(tab)
+
+/** A zero size can be shown once the scan for the tab has completed. */
+internal fun ReviewState.scanResultsReady(tab: CleanTab): Boolean {
+    if (!cleanLoaded) return false
     val report = lastScan?.takeUnless { stopped(tab) } ?: return false
     if (tab == CleanTab.VIDEOS && noVideos) return true
     return when (tab) {
@@ -134,7 +137,7 @@ internal fun SpaceFreedPill(bytes: Long, onClick: () -> Unit) {
 }
 
 /**
- * What Clean shows in place of the rows of [tab] when it has none. Nothing while its scan runs or before Clean has
+ * What Clean shows beside the category list when [tab] has no candidates. Nothing while its scan runs or before Clean has
  * loaded. On the open Fold the panel lists the other types, so the page offers no switch to them.
  */
 @Composable
@@ -181,6 +184,26 @@ internal fun CleanEmptyPage(
             !stopped && tab == CleanTab.VIDEOS && state.videosWaiting > 0 -> Unit
             else -> ScanAgain(R.string.clean_scan_unfinished)
         }
+    }
+}
+
+@Composable
+internal fun CleanWelcomePane() {
+    val muted = LocalPalette.current.muted
+    Column(
+        Modifier.widthIn(max = 440.dp).padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AppIcon(64.dp)
+        Text(
+            stringResource(R.string.clean_welcome_title),
+            Modifier.semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+        )
+        Text(stringResource(R.string.clean_welcome_scan), style = MaterialTheme.typography.bodyLarge, color = muted, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.clean_welcome_review), style = MaterialTheme.typography.bodyMedium, color = muted, textAlign = TextAlign.Center)
     }
 }
 

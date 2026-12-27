@@ -121,37 +121,11 @@ object Indexing {
      */
     val DAILY_WINDOW: Duration = Duration.ofHours(4)
 
-    /**
-     * Whether granting All files access will start the first scan by itself. False if the first scan already ran,
-     * if a scan report or any indexed file already exists, or if the app was updated from an earlier version
-     * (`lastUpdateTime > firstInstallTime`, such as an update from 5.x with an empty index).
-     */
+    /** A fresh library waits for a user-requested scan, even if the daily job has already been scheduled. */
     suspend fun firstScanAhead(context: Context): Boolean {
         val app = context.applicationContext as AnteaterApp
-        val prior = withContext(Dispatchers.IO) {
-            app.lastScan.firstScanStarted || app.lastScan.report != null || isUpdate(app)
-        }
-        return !prior && !app.index.hasAny()
-    }
-
-    /** True when the app was updated from an earlier install rather than freshly installed. */
-    private fun isUpdate(context: Context): Boolean = runCatching {
-        val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        info.lastUpdateTime > info.firstInstallTime
-    }.getOrDefault(false)
-
-    /**
-     * The first scan after install starts by itself once the access is granted, and never again by itself (docs/design.md
-     * §4). An install that was scanned before, or updated from 5.x, has had its first.
-     */
-    suspend fun startFirstScan(context: Context) {
-        val app = context.applicationContext as AnteaterApp
-        if (withContext(Dispatchers.IO) { app.lastScan.firstScanStarted }) return
-        if (firstScanAhead(app)) {
-            // Persist the flag only after WorkManager's enqueue succeeds, so a failed enqueue does not suppress startup.
-            withContext(Dispatchers.IO) { scanNow(app).result.get() }
-        }
-        app.lastScan.firstScanStarted = true
+        if (app.lastScan.firstScanStarted) return false
+        return withContext(Dispatchers.IO) { app.lastScan.report == null && !app.index.hasAny() }
     }
 
     /** Starts a scan now, unless one is running. */
@@ -556,13 +530,17 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             return when {
                 !locked -> givenWay
                 else -> try {
-                    // A compression batch asked for or running goes first, and the scan after it reads its copies (docs/design.md §9).
-                    if (CompressBatch.busy(applicationContext)) {
-                        givenWay
-                    } else {
-                        // The user asked for videos, so the night takes them from now on, whether this scan ends or not.
-                        if (videoScan) (applicationContext as AnteaterApp).videoScans.ran = true
-                        scan()
+                    when {
+                        // The scan after a compression batch reads its copies (docs/design.md §9).
+                        CompressBatch.busy(applicationContext) -> givenWay
+                        nightly && Indexing.firstScanAhead(applicationContext) -> Result.success()
+                        else -> {
+                            val app = applicationContext as AnteaterApp
+                            if (!nightly && !app.lastScan.firstScanStarted) app.lastScan.firstScanStarted = true
+                            // The user asked for videos, so the night takes them from now on, even if this scan stops.
+                            if (videoScan) app.videoScans.ran = true
+                            scan()
+                        }
                     }
                 } finally {
                     running.unlock()
