@@ -762,7 +762,7 @@ The sizes were measured on the maintainer's Fold7 (SM-F966B, Android 17, default
 
 #### List and detail
 
-- Clean: the panel on the left holds the total, the types and the categories, and the detail is the real review page. There is no Start and no back arrow. The heaviest category is selected at the start.
+- Clean: the panel on the left holds the total, the types and the categories, and the detail is the real review page. There is no Start and no back arrow. The first category in the tab's priority order is selected at the start.
 - The panel is 300 dp open, 72 dp folded and 320 dp open with large text. The icon, the thumbnails and the rows (60 dp) are in the same place in both states, so the same spot folds and unfolds it. The state is remembered, one value for all pages. It starts under the status bar, and its foot stays in place while the list scrolls.
 - Folded, the types become one cell with the name and the size, which opens a menu. The selected thumbnail has the same bar and background as the open row. A long press shows the name.
 - The scan is at the foot of the panel in Clean: the button in the column of the thumbnails, then the date, which opens the sheet. While it runs the foot shows the line, the stage, the time left and "stop". Folded, only the button stays, in the same place. While a scan runs it is "stop" inside a ring that fills, with the minutes left, and the sheet is reached from the last row of the type menu or with a long press on the button.
@@ -824,7 +824,7 @@ The width goes from 300 to 72 dp in about 300 ms, with the emphasized easing. Th
 
 - The page, the marks, the selection, the open sheet or menu and the audio stay as they are, kept in the view model by file and not by position. The index of the first visible photo is saved, not an offset in pixels, and that photo stays at the top.
 - Closing after the user has touched a category, a mark or the scroll shows its review page, with a back arrow. Untouched, it shows the list with Start. The same goes for a day of the trash and for a setting.
-- Opening from the list selects the heaviest category, and opening from a review page selects that category.
+- Opening from the list selects the first category in the tab's priority order, and opening from a review page selects that category.
 - A copy at full size goes from "Show the best" to side by side and back, with the same zoom and centre.
 
 Panel and detail are used from 700 dp of width and 600 dp of height. 750 dp is a Medium width, so waiting for Expanded would miss the Fold, and phones in landscape stay out because they are too low. `FoldingFeature` is only needed for the half open posture, which is not drawn.
