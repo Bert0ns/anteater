@@ -369,6 +369,19 @@ class Review(
         index.unreviewedVideos().filterNot { isExcluded(it.ref.path, excluded) }.map { VideoItem(it.ref, it.durationMs, it.unreadable, it.ref.path in favorites, it.pixels) }
     }
 
+    /** Whether any unreviewed video exists outside excluded folders, without sorting or querying favourites. */
+    suspend fun hasUnreviewedVideos(): Boolean = withContext(Dispatchers.Default) {
+        val version = index.version
+        val cached = last.get()?.takeIf { it.version == version }
+        if (cached != null) {
+            return@withContext cached.images.any {
+                it.ref.mediaType == MediaType.VIDEO && it.reviewState == ReviewState.UNREVIEWED && !isExcluded(it.ref.path, cached.excluded)
+            }
+        }
+        val excluded = index.excludedFolders()
+        index.unreviewedVideos().any { !isExcluded(it.ref.path, excluded) }
+    }
+
     /** Cheap key covering every input to [storage]; unchanged key means Storage need not re-read tens of thousands of rows. */
     internal suspend fun storageSnapshotKey(held: Set<String>): StorageSnapshotKey = StorageSnapshotKey(
         version = index.version,

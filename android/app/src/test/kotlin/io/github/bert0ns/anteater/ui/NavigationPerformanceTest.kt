@@ -430,4 +430,45 @@ class NavigationPerformanceTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `selectCleanTab on open Fold previews cached category session immediately`() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        memoryIndex().use { index ->
+            val trash = AppTrash(volumes = { listOf(folder.root) })
+            val photo = MediaRef("/storage/emulated/0/DCIM/b1.jpg", 2_000, 1L, MediaType.IMAGE)
+            val audio = MediaRef("/storage/emulated/0/Audio/a1.opus", 1_000, 1L, MediaType.AUDIO)
+            index.recordAll(listOf(photo, audio))
+            index.setSignalsOfMany("blur", 1, mapOf(photo.path to listOf(Signal("blur", 1, Category.BLURRY, 0.9f))))
+            index.setSignalsOfMany("short_audio", 1, mapOf(audio.path to listOf(Signal("short_audio", 1, Category.SHORT_AUDIO, 0.9f))))
+
+            val gate = CompletableDeferred<Unit>()
+            var blockFavorites = false
+            val review = Review(
+                index,
+                trash,
+                favorites = {
+                    if (blockFavorites) gate.await()
+                    emptySet()
+                },
+            )
+            val model = ReviewViewModel(app, review)
+            model.refresh()
+            await { model.state.value.cleanLoaded && !model.state.value.loading }
+
+            // Populate both category sessions on open Fold.
+            model.selectCleanTab(CleanTab.PHOTOS, openFold = true)
+            await { model.state.value.screen == Screen.Category(Category.BLURRY, MediaType.IMAGE) && !model.state.value.loading }
+            model.selectCleanTab(CleanTab.AUDIO, openFold = true)
+            await { model.state.value.screen == Screen.Category(Category.SHORT_AUDIO, MediaType.AUDIO) && !model.state.value.loading }
+
+            // Block favorites() during refresh, then switch back to Photos: saved session must appear immediately.
+            blockFavorites = true
+            model.selectCleanTab(CleanTab.PHOTOS, openFold = true)
+            await { model.state.value.cleanTab == CleanTab.PHOTOS && model.state.value.screen == Screen.Category(Category.BLURRY, MediaType.IMAGE) }
+            assertEquals(1, model.state.value.page.size)
+            gate.complete(Unit)
+            await { !model.state.value.loading }
+        }
+    }
 }

@@ -12,8 +12,6 @@ import io.github.bert0ns.anteater.compress.PlatformHeicCodec
 import io.github.bert0ns.anteater.compress.TransformerCodec
 import io.github.bert0ns.anteater.diagnostics.diagnosticReport
 import io.github.bert0ns.anteater.diagnostics.processExits
-import io.github.bert0ns.anteater.files.FileKind
-import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
@@ -30,7 +28,6 @@ import io.github.bert0ns.anteater.ranker.THRESHOLDS
 import io.github.bert0ns.anteater.ranker.VIDEO_THRESHOLDS
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.Decision
-import io.github.bert0ns.anteater.review.FileCount
 import io.github.bert0ns.anteater.review.Overview
 import io.github.bert0ns.anteater.review.Page
 import io.github.bert0ns.anteater.review.RestoreDecision
@@ -38,7 +35,6 @@ import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.review.StorageSnapshotKey
-import io.github.bert0ns.anteater.review.VideoItem
 import io.github.bert0ns.anteater.sources.FavoriteRequests
 import io.github.bert0ns.anteater.sources.FavoriteResult
 import io.github.bert0ns.anteater.sources.favoritePaths
@@ -51,6 +47,9 @@ import io.github.bert0ns.anteater.trash.awayFromItsVolume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,6 +67,7 @@ import java.time.ZoneId
 import java.time.temporal.WeekFields
 
 private const val TAG = "review"
+private val statDispatcher = Dispatchers.IO.limitedParallelism(6)
 
 /**
  * The top-level places of the navigation, in the order the bar shows them. Settings is in the bar of the open Fold only:
@@ -199,22 +199,18 @@ data class ReviewState(
     val indexEmpty: Boolean = false,
     /** The tab of Clean the home shows, the one used last. */
     val cleanTab: CleanTab = CleanTab.PHOTOS,
-    /** Every video not reviewed, largest first, for the Videos tab. Read with the home. */
-    val videos: List<VideoItem> = emptyList(),
+    /** True when the index holds at least one unreviewed video outside excluded folders. */
+    val hasUnreviewedVideos: Boolean = false,
     /** The categories with a video detector and their figures, the rows of the Videos tab. */
     val videoCategories: List<CategorySummary> = emptyList(),
     /** "Scan videos" has started once, so a category of the Videos tab that is empty is empty and does not wait for it. */
     val videoScanRan: Boolean = false,
     /** The videos the video steps have not read yet, which the Videos tab says wait for "Scan videos". */
     val videosWaiting: Int = 0,
-    /** What the Files tab counts, by kind, an aggregate that never loads file rows (#597 decision 8). Read while that tab shows. */
-    val fileSummary: Map<FileKind, FileCount> = emptyMap(),
     /** The categories of the Files tab, read whichever tab shows, for the total beside its name. */
     val fileCategories: List<CategorySummary> = emptyList(),
     /** The index holds a file, reviewed or not: before that, the Files tab says files appear after the next scan. */
     val filesIndexed: Boolean = false,
-    /** What the Audio tab counts, by source, read as [fileSummary] is, for the Audio tab. */
-    val audioSummary: Map<AudioSource, FileCount> = emptyMap(),
     /** The categories of the Audio tab, read as [fileCategories] are. */
     val audioCategories: List<CategorySummary> = emptyList(),
     /** The index holds audio, reviewed or not: before that, the Audio tab says it appears after the next scan. */
@@ -551,7 +547,12 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     fun open(category: Category, mediaType: MediaType = MediaType.IMAGE, touched: Boolean = true) = load {
-        it.opened(category, mediaType, touched = touched).copy(returnTo = emptyList())
+        val target = Screen.Category(category, mediaType)
+        val saved = it.savingCurrentCategory()
+        saved.categorySessions[target]?.let { existing ->
+            mutableState.value = saved.previewingSession(target, existing, touched = touched)
+        }
+        saved.opened(category, mediaType, touched = touched).copy(returnTo = emptyList())
     }
 
     /** Opens the first non-empty category of [cleanTab] when entering the open Fold, untouched until the user interacts. */
@@ -725,13 +726,36 @@ class ReviewViewModel @JvmOverloads constructor(
         ).showing(pageFor(category, state, skipped = emptySet())).withCleanData(keepOrder = true).syncingCurrentSession()
     }
 
+    /** Shows a saved [CategorySession] immediately so tab and category switches do not wait for page refresh. */
+    private fun ReviewState.previewingSession(target: Screen.Category, existing: CategorySession, touched: Boolean): ReviewState = copy(
+        screen = target,
+        cleanTab = target.mediaType.tab,
+        page = existing.page,
+        remaining = existing.remaining,
+        categoryLeft = existing.categoryLeft,
+        pagesAfter = existing.pagesAfter,
+        pagesDone = existing.pagesDone,
+        handled = existing.handled,
+        lastHandled = existing.lastHandled,
+        marked = existing.marked,
+        onPhone = existing.onPhone,
+        skipped = existing.skipped,
+        reviewOrder = existing.reviewOrder,
+        visit = existing.visit,
+        holdEnd = existing.holdEnd,
+        pageTurn = existing.pageTurn,
+        categoryScrollIndex = existing.firstVisibleItemIndex,
+        categoryTouched = touched || existing.inProgress || existing.finished || existing.edited,
+        returnTo = emptyList(),
+    )
+
     /** The tab Clean opens on from now on, and shows now. On the open Fold, selects its first (or last) category. */
     fun selectCleanTab(tab: CleanTab, openFold: Boolean = false) {
         app.cleanTab.tab = tab
         // A queued tap may land on a category, which must save its session before leaving.
         val current = state.value
         val ready = current.screen == Screen.Home && current.cleanLoaded
-        if (!openFold && ready && !changes.isLocked && (tab == CleanTab.PHOTOS || tab == CleanTab.VIDEOS)) {
+        if (!openFold && ready && !changes.isLocked) {
             queue { it.copy(cleanTab = tab, returnTo = emptyList()) }
             return
         }
@@ -739,13 +763,8 @@ class ReviewViewModel @JvmOverloads constructor(
             val saved = state.savingCurrentCategory()
             val selected = saved.copy(cleanTab = tab, returnTo = emptyList())
             if (!openFold && saved.screen is Screen.Category) return@load selected.home()
-            val updated = if (saved.cleanLoaded && saved.screen == Screen.Home) {
-                if (!openFold) mutableState.value = selected
-                when (tab) {
-                    CleanTab.FILES -> selected.copy(fileSummary = review.fileSummary())
-                    CleanTab.AUDIO -> selected.copy(audioSummary = review.audioSummary())
-                    CleanTab.PHOTOS, CleanTab.VIDEOS -> selected
-                }
+            val updated = if (saved.cleanLoaded) {
+                selected
             } else {
                 selected.withFileSummary().withAudioSummary()
             }
@@ -764,6 +783,12 @@ class ReviewViewModel @JvmOverloads constructor(
                         else -> null
                     }
                     if (target != null) {
+                        val existing = updated.categorySessions[target]
+                        if (existing != null) {
+                            mutableState.value = updated.previewingSession(target, existing, touched = false)
+                        } else if (updated.cleanLoaded) {
+                            mutableState.value = updated
+                        }
                         updated.opened(target.category, target.mediaType, touched = false)
                     } else {
                         lastCleanScreen = Screen.Home
@@ -1185,32 +1210,25 @@ class ReviewViewModel @JvmOverloads constructor(
         it.withThresholds()
     }
 
-    /** The videos of the Videos tab read again, with how many wait for "Scan videos". */
-    private suspend fun ReviewState.withVideos(): ReviewState {
-        val videos = review.largestVideos()
-        return copy(videoScanRan = withContext(Dispatchers.IO) { app.videoScans.ran }, videos = videos, videosWaiting = app.index.videosWaiting())
-    }
+    /** The Videos tab's scan state, unreviewed presence and waiting count. */
+    private suspend fun ReviewState.withVideos(): ReviewState = copy(
+        videoScanRan = withContext(Dispatchers.IO) { app.videoScans.ran },
+        hasUnreviewedVideos = review.hasUnreviewedVideos(),
+        videosWaiting = app.index.videosWaiting(),
+    )
 
-    /** The Files tab's categories and freeable total, plus its summary while that tab shows. */
+    /** The Files tab's categories and freeable total. */
     private suspend fun ReviewState.withFileSummary(): ReviewState {
         val overview = review.fileOverview()
         val hasFiles = review.hasFiles()
-        return if (cleanTab != CleanTab.FILES) {
-            copy(fileCategories = overview.categories, fileFreeableBytes = overview.freeableBytes, filesIndexed = hasFiles)
-        } else {
-            copy(fileSummary = review.fileSummary(), fileCategories = overview.categories, fileFreeableBytes = overview.freeableBytes, filesIndexed = hasFiles)
-        }
+        return copy(fileCategories = overview.categories, fileFreeableBytes = overview.freeableBytes, filesIndexed = hasFiles)
     }
 
-    /** The Audio tab's categories and freeable total, plus its summary while that tab shows. */
+    /** The Audio tab's categories and freeable total. */
     private suspend fun ReviewState.withAudioSummary(): ReviewState {
         val overview = review.audioOverview()
         val hasAudio = review.hasAudio()
-        return if (cleanTab != CleanTab.AUDIO) {
-            copy(audioCategories = overview.categories, audioFreeableBytes = overview.freeableBytes, audioIndexed = hasAudio)
-        } else {
-            copy(audioSummary = review.audioSummary(), audioCategories = overview.categories, audioFreeableBytes = overview.freeableBytes, audioIndexed = hasAudio)
-        }
+        return copy(audioCategories = overview.categories, audioFreeableBytes = overview.freeableBytes, audioIndexed = hasAudio)
     }
 
     private fun ReviewState.withOverviews(overviews: Map<MediaType, Overview>): ReviewState {
@@ -1242,12 +1260,10 @@ class ReviewViewModel @JvmOverloads constructor(
         audioFreeableBytes = read.audioFreeableBytes,
         fileCategories = read.fileCategories,
         fileFreeableBytes = read.fileFreeableBytes,
-        videos = read.videos,
+        hasUnreviewedVideos = read.hasUnreviewedVideos,
         videoScanRan = read.videoScanRan,
         videosWaiting = read.videosWaiting,
-        audioSummary = read.audioSummary,
         audioIndexed = read.audioIndexed,
-        fileSummary = read.fileSummary,
         filesIndexed = read.filesIndexed,
         lastScan = read.lastScan,
         indexEmpty = read.indexEmpty,
@@ -1386,26 +1402,7 @@ class ReviewViewModel @JvmOverloads constructor(
                         val existing = before.categorySessions[previous]
                         if (existing != null && before.cleanLoaded) {
                             // Show the saved category immediately so switching back to Clean on the open Fold does not stall.
-                            mutableState.value = before.copy(
-                                screen = previous,
-                                cleanTab = previous.mediaType.tab,
-                                page = existing.page,
-                                remaining = existing.remaining,
-                                categoryLeft = existing.categoryLeft,
-                                pagesAfter = existing.pagesAfter,
-                                pagesDone = existing.pagesDone,
-                                handled = existing.handled,
-                                lastHandled = existing.lastHandled,
-                                marked = existing.marked,
-                                onPhone = existing.onPhone,
-                                skipped = existing.skipped,
-                                reviewOrder = existing.reviewOrder,
-                                visit = existing.visit,
-                                holdEnd = existing.holdEnd,
-                                pageTurn = existing.pageTurn,
-                                categoryScrollIndex = existing.firstVisibleItemIndex,
-                                returnTo = emptyList(),
-                            )
+                            mutableState.value = before.previewingSession(previous, existing, touched = before.categoryTouched)
                         }
                         val refreshed = before.opened(previous.category, previous.mediaType, touched = before.categoryTouched, returning = true).copy(returnTo = emptyList())
                         refreshPanelInBackground()
@@ -1590,7 +1587,7 @@ class ReviewViewModel @JvmOverloads constructor(
                 queue {
                     changeCount++ // a read of Clean's figures that is running has the old heart
                     storagePage.setFavorite(image.path, favorite)
-                    it.copy(page = it.page.withFavorite(image.path, favorite), videos = it.videos.map { item -> if (item.video.path == image.path) item.copy(isFavorite = favorite) else item })
+                    it.copy(page = it.page.withFavorite(image.path, favorite))
                 }
             }
         }
@@ -1974,10 +1971,16 @@ class ReviewViewModel @JvmOverloads constructor(
      * group that lost a copy since its marks, with every copy left marked, comes back with nothing marked.
      */
     private suspend fun ReviewState.showing(page: Page, keepMarksOf: ReviewState? = null): ReviewState {
-        val onPhone = stillOnPhone(page.groups)
-        val groups = page.groups.map { group ->
-            val best = group.images.firstOrNull { it.isBest }?.image?.path ?: group.excludedBest
-            if (best == null || best in onPhone) group else group.copy(images = group.images.map { it.copy(suggestTrash = false) })
+        // Single-item categories have no best copy or sibling copies to verify on disk.
+        val needsDiskCheck = page.groups.any { it.images.size > 1 || it.excludedBest != null || it.images.any { item -> item.isBest } }
+        val onPhone = if (needsDiskCheck) stillOnPhone(page.groups) else emptySet()
+        val groups = if (needsDiskCheck) {
+            page.groups.map { group ->
+                val best = group.images.firstOrNull { it.isBest }?.image?.path ?: group.excludedBest
+                if (best == null || best in onPhone) group else group.copy(images = group.images.map { it.copy(suggestTrash = false) })
+            }
+        } else {
+            page.groups
         }
         val marked = groups.flatMapTo(HashSet()) { marksOf(it, onPhone, keepMarksOf) }
         return copy(page = groups, remaining = page.remaining, categoryLeft = page.total, pagesAfter = page.pagesAfter, marked = marked, onPhone = onPhone)
@@ -2012,13 +2015,22 @@ class ReviewViewModel @JvmOverloads constructor(
     private fun ReviewGroup.copies(): List<String> = images.map { it.image.path } + listOfNotNull(excludedBest)
 
     /** Which copies of [groups] are files on the phone now: the gallery or the trash may have taken some since a scan. */
-    private suspend fun stillOnPhone(groups: List<ReviewGroup>): Set<String> = withContext(Dispatchers.IO) { groups.flatMap { it.copies() }.filterTo(HashSet()) { File(it).isFile } }
+    private suspend fun stillOnPhone(groups: List<ReviewGroup>): Set<String> {
+        val paths = groups.flatMapTo(LinkedHashSet()) { it.copies() }
+        if (paths.isEmpty()) return emptySet()
+        return coroutineScope {
+            paths.map { path -> async(statDispatcher) { path.takeIf { File(it).isFile } } }
+                .awaitAll()
+                .filterNotNullTo(HashSet())
+        }
+    }
 
     /**
      * True if trashing [toTrash] would take every copy of a group still on the phone, only because the copies the page
      * kept have gone since it showed them. A user who saw them gone and marks all the others does it on purpose.
      */
     private suspend fun ReviewState.wouldLoseEveryCopy(toTrash: Set<String>): Boolean {
+        if (page.none { it.images.size > 1 || it.excludedBest != null }) return false
         val now = stillOnPhone(page)
         return page.any { group ->
             val copies = group.copies()

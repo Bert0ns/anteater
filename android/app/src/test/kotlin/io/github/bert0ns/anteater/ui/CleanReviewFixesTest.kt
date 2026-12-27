@@ -915,14 +915,12 @@ class CleanReviewFixesTest {
 
     @Test
     fun `a heart given while Clean's figures are being read stays`() {
-        seedPhoto("b1.jpg", Category.BLURRY, 4000)
-        val video = File(folder.root, "clip.mp4").apply { writeBytes(ByteArray(10)) }.toMediaRef(MediaType.VIDEO)
-        runBlocking { app.index.record(video) }
+        val photo = seedPhoto("b1.jpg", Category.BLURRY, 4000)
         val favorites = mutableSetOf<String>()
         var gate: CompletableDeferred<Unit>? = null
         var waiting = false
         val appTrash = AppTrash({ listOf(folder.root) })
-        // The panel's read ends with the trash: held there, it has read the videos without the heart.
+        // The panel's read ends with the trash: held there, it has read the page without the heart.
         val trash = object : Trash by appTrash {
             override suspend fun trashed(): List<TrashedImage> {
                 gate?.let {
@@ -934,23 +932,26 @@ class CleanReviewFixesTest {
         }
         val model = ReviewViewModel(app, Review(app.index, trash, favorites = { favorites.toSet() })) { path, _ -> favorites.add(path) }
         model.refresh()
-        settle(model) { it.state.value.videos.size == 1 }
+        settle(model) { it.state.value.cleanLoaded }
         model.show(Category.BLURRY)
+        // Unmark so setFavorite is allowed on the open page.
+        model.toggle(photo)
+        settle(model) { photo.path !in it.state.value.marked }
 
         val held = CompletableDeferred<Unit>()
         gate = held
         model.refresh() // with a category open, read outside the lock
         await("the read waits") { waiting }
         gate = null
-        model.setFavorite(video, true)
-        await("the heart") { model.state.value.videos.single().isFavorite }
+        model.setFavorite(photo, true)
+        await("the heart") { model.state.value.page.single().images.single().isFavorite }
         held.complete(Unit)
         repeat(50) {
             Thread.sleep(10)
             settle(model) { true }
         }
 
-        assertTrue(model.state.value.videos.single().isFavorite)
+        assertTrue(model.state.value.page.single().images.single().isFavorite)
     }
 
     @Test

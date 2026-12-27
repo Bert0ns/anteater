@@ -203,7 +203,7 @@ class CleanScreenTest {
 
     @Test
     fun `the gear opens Settings, and Storage, Trash and the old ways in are not on the page`() {
-        show(ReviewState(cleanLoaded = true, cleanTab = CleanTab.VIDEOS, videos = videos))
+        show(ReviewState(cleanLoaded = true, cleanTab = CleanTab.VIDEOS, hasUnreviewedVideos = true))
 
         for (gone in listOf("Largest videos", "Organize Downloads", "Trash")) compose.onNodeWithText(gone).assertDoesNotExist()
         compose.onNodeWithContentDescription("Settings").assertIsDisplayed().performClick()

@@ -63,7 +63,7 @@ internal fun ReviewState.firstScanRunning(tab: CleanTab, progress: ScanProgress?
 
 /** The last scan counted the videos and found none (#411). A report from before it counted them says nothing. */
 internal val ReviewState.noVideos: Boolean
-    get() = lastScan?.videosFound == 0 && videos.isEmpty()
+    get() = lastScan?.videosFound == 0 && !hasUnreviewedVideos
 
 /** The last scan that fills [tab] was stopped or failed. */
 private fun ReviewState.stopped(tab: CleanTab): Boolean = lastScanFailed || tab.scanKind in unfinishedScans
