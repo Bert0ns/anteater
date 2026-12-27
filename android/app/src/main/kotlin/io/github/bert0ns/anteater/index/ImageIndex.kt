@@ -211,6 +211,9 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
     }
 
     /** Every indexed file: photos, videos and the other files. */
+    /** Whether the index holds at least one file, without materializing every row. */
+    suspend fun hasAny(): Boolean = dao.hasImages()
+
     suspend fun images(): List<MediaRef> = dao.images().map(::ref)
 
     /** The indexed files of these [types] only: a photo or video step never loads the file rows. */

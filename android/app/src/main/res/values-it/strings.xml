@@ -1330,6 +1330,7 @@
     </plurals>
     <string name="clean_tab_done">a posto</string>
     <string name="clean_tab_to_scan">da scansionare</string>
+    <string name="clean_tab_not_scanned">Non ancora scansionato</string>
     <string name="clean_tab_spoken">%1$s, %2$s da liberare</string>
     <string name="clean_tab_spoken_state">%1$s, %2$s</string>
     <string name="clean_freeable_photos">Dalle foto puoi liberare fino a</string>

@@ -7,6 +7,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
@@ -245,6 +246,7 @@ class MainActivityTest {
             controller.setup()
             compose.waitForIdle()
             assertEquals(0, scans())
+            waitFor { compose.onAllNodesWithText("Then the first scan starts").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Then the first scan starts").assertExists()
 
             granted = true

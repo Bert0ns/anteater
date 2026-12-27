@@ -60,6 +60,20 @@ class FirstScanTest {
     fun `an index left by a scan that never finished starts none either`() = runBlocking {
         app.index.record(MediaRef("/sdcard/a.mp3", 1, 1, MediaType.AUDIO))
 
+        org.junit.Assert.assertFalse(Indexing.firstScanAhead(app))
+        Indexing.startFirstScan(app)
+
+        assertEquals(0, requests().size)
+    }
+
+    @Test
+    fun `an install updated from 5_x with an empty index and no scan report starts none`() = runBlocking {
+        val info = app.packageManager.getPackageInfo(app.packageName, 0)
+        info.firstInstallTime = 1_000L
+        info.lastUpdateTime = 2_000L
+        shadowOf(app.packageManager).installPackage(info)
+
+        org.junit.Assert.assertFalse(Indexing.firstScanAhead(app))
         Indexing.startFirstScan(app)
 
         assertEquals(0, requests().size)

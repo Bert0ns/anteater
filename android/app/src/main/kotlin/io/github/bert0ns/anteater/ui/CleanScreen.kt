@@ -293,7 +293,7 @@ private fun buildCleanTabs(state: ReviewState, progress: ScanProgress?): List<Si
             else -> SizeTab(
                 name = name,
                 detail = waitingText,
-                spoken = stringResource(R.string.clean_tab_spoken_state, name, waitingText),
+                spoken = stringResource(R.string.clean_tab_spoken_state, name, stringResource(R.string.clean_tab_not_scanned)),
             )
         }
     }

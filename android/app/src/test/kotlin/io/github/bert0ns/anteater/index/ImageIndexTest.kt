@@ -1643,6 +1643,7 @@ class ImageIndexTest {
         "fileTotals" to { fileTotals() },
         "unreviewedVideos" to { unreviewedVideos() },
         "hasFiles" to { hasFiles() },
+        "hasAny" to { hasAny() },
         "unreviewedFileTotals" to { unreviewedFileTotals() },
         "storageItems" to { storageItems() },
         "audioTotals" to { audioTotals() },

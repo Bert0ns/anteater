@@ -1184,6 +1184,7 @@
     </plurals>
     <string name="clean_tab_done">all done</string>
     <string name="clean_tab_to_scan">to scan</string>
+    <string name="clean_tab_not_scanned">Not scanned yet</string>
     <string name="clean_tab_waiting" translatable="false">…</string>
     <string name="clean_tab_spoken">%1$s, %2$s to free</string>
     <string name="clean_tab_spoken_state">%1$s, %2$s</string>

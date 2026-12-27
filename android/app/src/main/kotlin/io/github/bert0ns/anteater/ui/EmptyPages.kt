@@ -75,8 +75,8 @@ private fun ReviewState.stopped(tab: CleanTab): Boolean = lastScanFailed || tab.
  */
 internal fun ReviewState.nothingToClean(tab: CleanTab, progress: ScanProgress?): Boolean {
     if (!cleanLoaded || cleanCategoriesFor(tab).isNotEmpty() || filling(tab, progress)) return false
-    if (tab == CleanTab.VIDEOS && noVideos) return true
     val report = lastScan?.takeUnless { stopped(tab) } ?: return false
+    if (tab == CleanTab.VIDEOS && noVideos) return true
     return when (tab) {
         CleanTab.PHOTOS -> report.imagesAt != null
         CleanTab.VIDEOS -> videoScanRan && report.videosAt != null && videosWaiting == 0
@@ -172,7 +172,7 @@ internal fun CleanEmptyPage(
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
         when {
-            tab == CleanTab.VIDEOS && state.noVideos -> Note(R.string.videos_none_found)
+            !stopped && tab == CleanTab.VIDEOS && state.noVideos -> Note(R.string.videos_none_found)
             state.nothingToClean(tab, progress) -> NothingToClean(state, tab, progress, daily, openFold, onSelectTab, onOpenStorage, onOpenSpaceFreed)
             !stopped && tab == CleanTab.PHOTOS && state.indexEmpty -> ScanAgain(R.string.scan_empty)
             !stopped && tab == CleanTab.AUDIO && !state.audioIndexed -> Note(R.string.audio_after_scan)

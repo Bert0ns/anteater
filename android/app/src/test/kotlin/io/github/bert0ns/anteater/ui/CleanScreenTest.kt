@@ -135,7 +135,7 @@ class CleanScreenTest {
         show(done().copy(videoCategories = listOf(CategorySummary(Category.TAKES, 2, hasDetector = true, bytes = 2_000))))
 
         compose.onNodeWithText("No photos left to clean").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Photos, …").assertExists()
+        compose.onNodeWithContentDescription("Photos, Not scanned yet").assertExists()
 
         // The video scan fills nothing of the Photos tab.
         progress = ScanProgress("", 0, 0, kind = ScanKind.VIDEOS, waiting = true)
@@ -301,8 +301,8 @@ class CleanScreenTest {
     fun `a scan that was stopped or failed leaves a tab unknown, not clean`() {
         show(done().copy(unfinishedScans = setOf(ScanKind.IMAGES)))
 
-        compose.onNodeWithContentDescription("Photos, …").assertExists()
-        compose.onNodeWithContentDescription("Audio, …").assertExists()
+        compose.onNodeWithContentDescription("Photos, Not scanned yet").assertExists()
+        compose.onNodeWithContentDescription("Audio, Not scanned yet").assertExists()
         compose.onNodeWithText("No photos left to clean").assertDoesNotExist()
         compose.onNodeWithText("The last scan did not finish", substring = true).assertIsDisplayed()
 
@@ -313,7 +313,7 @@ class CleanScreenTest {
         // A video scan that did not finish says nothing about the photos.
         state = state.copy(lastScanFailed = false, unfinishedScans = setOf(ScanKind.VIDEOS))
         compose.onNodeWithText("No photos left to clean").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Videos, …").assertExists()
+        compose.onNodeWithContentDescription("Videos, Not scanned yet").assertExists()
     }
 
     @Test
@@ -323,7 +323,7 @@ class CleanScreenTest {
         compose.onNodeWithText("No videos left to clean").assertDoesNotExist()
         compose.onNodeWithText("Nothing to clean").assertDoesNotExist()
         compose.onNodeWithText("4 videos not analysed yet").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Videos, …").assertExists()
+        compose.onNodeWithContentDescription("Videos, Not scanned yet").assertExists()
     }
 
     @Test
@@ -394,5 +394,27 @@ class CleanScreenTest {
         compose.onNodeWithContentDescription("Audio, 30 MB. 2 audio files in 1 category").assertIsDisplayed().performClick()
 
         assertEquals(CleanTab.AUDIO, state.cleanTab)
+    }
+
+    @Test
+    fun `a stopped or failed video scan overrides an earlier zero-video result`() {
+        val zeroVideos = scanned.copy(videosFound = 0, audioFound = 0, filesFound = 0)
+        show(ReviewState(cleanLoaded = true, cleanTab = CleanTab.VIDEOS, lastScan = zeroVideos, unfinishedScans = setOf(ScanKind.VIDEOS)))
+
+        compose.onNodeWithText("No videos found on the phone.").assertDoesNotExist()
+        compose.onNodeWithText("Nothing to clean").assertDoesNotExist()
+        compose.onNodeWithText("The last scan did not finish.", substring = true).assertIsDisplayed()
+
+        // Same for the all-types empty page on Photos: Videos is unfinished, so it is not all done.
+        state = state.copy(cleanTab = CleanTab.PHOTOS)
+        compose.onNodeWithText("Nothing to clean").assertDoesNotExist()
+        compose.onNodeWithText("No photos left to clean").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a tab whose step has not run speaks Not scanned yet instead of an ellipsis`() {
+        show(ReviewState(cleanLoaded = true))
+
+        compose.onNodeWithContentDescription("Audio, Not scanned yet").assertExists()
     }
 }
