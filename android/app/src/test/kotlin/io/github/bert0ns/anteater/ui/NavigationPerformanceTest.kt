@@ -39,6 +39,7 @@ import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.review.ReviewOrder
+import io.github.bert0ns.anteater.sources.FavoritePathsCache
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.Trash
 import io.github.bert0ns.anteater.trash.TrashedImage
@@ -46,7 +47,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -152,9 +155,9 @@ class NavigationPerformanceTest {
 
     @Test
     fun `StorageFiles lazily sorts audio by date order and preserves largest-first ties`() {
-        val a = StorageItem(MediaRef("/a.opus", 100, 0, MediaType.AUDIO), source = AudioSource.VOICE_NOTES, day = LocalDate.of(2026, 3, 10))
-        val b = StorageItem(MediaRef("/b.opus", 500, 0, MediaType.AUDIO), source = AudioSource.VOICE_NOTES, day = LocalDate.of(2026, 3, 12))
-        val c = StorageItem(MediaRef("/c.opus", 300, 0, MediaType.AUDIO), source = AudioSource.OTHER, day = LocalDate.of(2026, 3, 12))
+        val a = StorageItem(MediaRef("/a.opus", 100, 0, MediaType.AUDIO), source = AudioSource.VOICE_NOTES, storedDay = LocalDate.of(2026, 3, 10))
+        val b = StorageItem(MediaRef("/b.opus", 500, 0, MediaType.AUDIO), source = AudioSource.VOICE_NOTES, storedDay = LocalDate.of(2026, 3, 12))
+        val c = StorageItem(MediaRef("/c.opus", 300, 0, MediaType.AUDIO), source = AudioSource.OTHER, storedDay = LocalDate.of(2026, 3, 12))
         val files = StorageFiles(listOf(b, c, a), DayOfWeek.MONDAY)
 
         val bySize = files.listed(StorageState(tab = StorageTab.AUDIO, files = files, order = ReviewOrder.SIZE))
@@ -516,6 +519,92 @@ class NavigationPerformanceTest {
             model.selectTrashTab(TrashDayTab.PHOTOS)
             await { model.state.value.trashTab == TrashDayTab.PHOTOS }
             gate.complete(Unit)
+        }
+    }
+
+    @Test
+    fun `repeated openTrash during cold load does not cancel the active listing`(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        memoryIndex().use { index ->
+            val volume = folder.newFolder("cold-trash-vol")
+            val src = File(volume, "DCIM/t.jpg").apply {
+                parentFile!!.mkdirs()
+                writeBytes(ByteArray(128))
+            }
+            val appTrash = AppTrash(volumes = { listOf(volume) })
+            appTrash.moveToTrash(listOf(src.toMediaRef()))
+
+            val started = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            val slowTrash = object : Trash by appTrash {
+                override suspend fun trashed(): List<TrashedImage> {
+                    started.complete(Unit)
+                    gate.await()
+                    return appTrash.trashed()
+                }
+            }
+            val model = ReviewViewModel(app, Review(index, slowTrash))
+            model.openTrash()
+            await { started.isCompleted }
+            assertEquals(Screen.Trash, model.state.value.screen)
+
+            // Tapping Trash again while the first cold read is in flight must keep the active read alive.
+            model.openTrash()
+            gate.complete(Unit)
+            await { !model.state.value.loading && model.state.value.trashed.size == 1 }
+            assertEquals(1, model.state.value.trashed.size)
+        }
+    }
+
+    @Test
+    fun `FavoritePathsCache rejects stale in-flight writes after invalidate and honours TTL and live checks`(): Unit = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        var now = 0L
+        var calls = 0
+        val gate = CompletableDeferred<Unit>()
+        var firstBlocked = true
+        var result = setOf("/old.jpg")
+        val cache = FavoritePathsCache(
+            resolver = app.contentResolver,
+            ttlNanos = 1_000L,
+            clockNanos = { now },
+            query = {
+                calls++
+                val snapshot = result
+                if (firstBlocked) {
+                    firstBlocked = false
+                    gate.await()
+                }
+                snapshot
+            },
+        )
+        try {
+            val inflight = async { cache.get() }
+            while (calls == 0) delay(5)
+            // Invalidate while the first read is in flight; its stale result must not be cached.
+            result = setOf("/new.jpg")
+            cache.invalidate()
+            gate.complete(Unit)
+            assertEquals(setOf("/old.jpg"), inflight.await())
+
+            // Next get() must re-query because the earlier generation was invalidated.
+            assertEquals(setOf("/new.jpg"), cache.get())
+            assertEquals(2, calls)
+            // Within TTL it hits the cache.
+            now = 500L
+            assertEquals(setOf("/new.jpg"), cache.get())
+            assertEquals(2, calls)
+            // Past TTL it re-queries.
+            now = 1_500L
+            result = setOf("/fresh.jpg")
+            assertEquals(setOf("/fresh.jpg"), cache.get())
+            assertEquals(3, calls)
+            // live() always bypasses the cache.
+            result = setOf("/live.jpg")
+            assertEquals(setOf("/live.jpg"), cache.live())
+            assertEquals(4, calls)
+        } finally {
+            cache.close()
         }
     }
 }

@@ -163,7 +163,7 @@ data class StorageState(
     val compressible: List<StorageItem> get() = chosen.filter { it.saving > 0 }
 
     /** The day, week or month [item] is listed under when the audio is sorted by date. */
-    fun period(item: StorageItem): LocalDate? = periodOf(item.day, order, firstDayOfWeek)
+    fun period(item: StorageItem): LocalDate? = if (order == ReviewOrder.OFF || order == ReviewOrder.SIZE) null else periodOf(item.day, order, firstDayOfWeek)
 
     private fun hearted(item: StorageItem) = hearts[item.file.path]?.let { item.copy(favorite = it) } ?: item
 

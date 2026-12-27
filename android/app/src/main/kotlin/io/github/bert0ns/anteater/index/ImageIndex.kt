@@ -27,8 +27,9 @@ import io.github.bert0ns.anteater.files.audioOrFile
 import io.github.bert0ns.anteater.folders.AUDIO_SOURCE_SQL
 import io.github.bert0ns.anteater.folders.AudioSource
 import io.github.bert0ns.anteater.folders.FolderTotal
-import io.github.bert0ns.anteater.folders.audioSourceAndDate
+import io.github.bert0ns.anteater.folders.audioSource
 import io.github.bert0ns.anteater.folders.isExcluded
+import io.github.bert0ns.anteater.folders.voiceNoteDate
 import io.github.bert0ns.anteater.metadata.ImageMetadata
 import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
@@ -78,13 +79,26 @@ data class StorageItem(
     /** A photo with the marker: compressed once already. A video gets no marker (§9). */
     val compressed: Boolean = false,
     val installedApk: Boolean = false,
-    /** The source and the day of an audio file, by its name or else its modification time. */
+    /** The source of an audio file, by its folder or name. */
     val source: AudioSource? = null,
-    val day: LocalDate? = null,
+    private val storedDay: LocalDate? = null,
     val favorite: Boolean = false,
     /** What compressing it would save: 0 when it cannot get smaller. */
     val saving: Long = 0,
-)
+    private val dayZone: ZoneId? = null,
+) {
+    @Volatile
+    private var resolvedDay: LocalDate? = storedDay
+
+    /** The day of an audio file, by its name or else its modification time, computed on first read when deferred. */
+    val day: LocalDate?
+        get() {
+            resolvedDay?.let { return it }
+            val zone = dayZone ?: return null
+            if (file.mediaType != MediaType.AUDIO) return null
+            return (voiceNoteDate(file.path) ?: Instant.ofEpochMilli(file.mtimeNs / 1_000_000).atZone(zone).toLocalDate()).also { resolvedDay = it }
+        }
+}
 
 /** Methods taking a path throw [NoSuchElementException] for an image that was never recorded. */
 class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
@@ -698,7 +712,6 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
         return dao.storageItems(storageQuery()).map {
             val type = MediaType.of(it.mediaType)
             val audio = type == MediaType.AUDIO
-            val sourceAndDate = if (audio) audioSourceAndDate(it.path) else null
             StorageItem(
                 MediaRef(it.path, it.size, it.mtimeNs, type),
                 kept = it.reviewState == ReviewState.KEPT.value,
@@ -708,9 +721,8 @@ class ImageIndex(private val db: IndexDatabase) : AutoCloseable {
                 kind = if (type == MediaType.FILE) it.fileKind?.let(FileKind::of) ?: FileKind.OTHER else null,
                 compressed = it.compressed,
                 installedApk = it.installedApk,
-                source = sourceAndDate?.first,
-                // The one in a voice note's name, or else the modification time's.
-                day = if (audio) sourceAndDate?.second ?: Instant.ofEpochMilli(it.mtimeNs / 1_000_000).atZone(zone).toLocalDate() else null,
+                source = if (audio) audioSource(it.path) else null,
+                dayZone = if (audio) zone else null,
             )
         }
     }

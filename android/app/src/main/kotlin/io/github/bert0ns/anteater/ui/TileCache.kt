@@ -84,13 +84,30 @@ internal class TileCache(private val disk: DiskCache, private val prefs: SharedP
     var storageTileSize: Size?
         get() = rememberedSize ?: prefs.getString(STORAGE_SIZE, null)?.let(::parseSize)?.also { rememberedSize = it }
         set(value) {
-            if (value == null || value == storageTileSize) return
+            if (value == null) return
+            val largest = largestStorageTileSize
+            if (largest == null || isAtLeast(value, largest)) {
+                largestStorageTileSize = value
+            }
+            if (value == storageTileSize) return
             rememberedSize = value
             prefs.edit { putString(STORAGE_SIZE, "${(value.width as Dimension.Pixels).px}x${(value.height as Dimension.Pixels).px}") }
         }
 
+    /** The largest Storage photo tile size seen so smaller grids can reuse its prepared thumbnails across all tiles. */
+    internal var largestStorageTileSize: Size?
+        get() = rememberedLargestSize ?: prefs.getString(LARGEST_STORAGE_SIZE, null)?.let(::parseSize)?.also { rememberedLargestSize = it } ?: storageTileSize
+        set(value) {
+            if (value == null || value == rememberedLargestSize) return
+            rememberedLargestSize = value
+            prefs.edit { putString(LARGEST_STORAGE_SIZE, "${(value.width as Dimension.Pixels).px}x${(value.height as Dimension.Pixels).px}") }
+        }
+
     @Volatile
     private var rememberedSize: Size? = null
+
+    @Volatile
+    private var rememberedLargestSize: Size? = null
 
     /**
      * Fetches a tile's file through the cache: its thumbnail on a hit, else the original, as the loader's own fetcher gives it, marked
@@ -108,10 +125,16 @@ internal class TileCache(private val disk: DiskCache, private val prefs: SharedP
             val frame = if (frames) frameKey(options) else ""
             val key = cache.key(file, options.size, options.scale, options.precision, frame) ?: return original
             // Check whether a larger prepared Storage thumbnail can be downscaled instead of decoding a huge original.
-            val fallbackSize = if (!frames) cache.storageTileSize?.takeIf { it != options.size && isAtLeast(it, options.size) } else null
+            val fallbackSizes = if (!frames) {
+                listOfNotNull(cache.storageTileSize, cache.largestStorageTileSize)
+                    .distinct()
+                    .filter { it != options.size && isAtLeast(it, options.size) }
+            } else {
+                emptyList()
+            }
             if (options.getExtra(STORAGE_TILE)) cache.storageTileSize = options.size
             val hit = cache.source(key)
-                ?: fallbackSize?.let { larger ->
+                ?: fallbackSizes.firstNotNullOfOrNull { larger ->
                     tileKey(file.path, key.length, key.modified, larger, options.scale, options.precision)
                         ?.let { cache.source(Key(it, file, key.length, key.modified)) }
                 }
@@ -143,6 +166,7 @@ internal class TileCache(private val disk: DiskCache, private val prefs: SharedP
 
         const val QUALITY = 85
         private const val STORAGE_SIZE = "storage_tile_size"
+        private const val LARGEST_STORAGE_SIZE = "largest_storage_tile_size"
 
         /** On Storage's photo tiles' requests: their size is the one the preparing job decodes at. */
         val STORAGE_TILE = coil3.Extras.Key(default = false)

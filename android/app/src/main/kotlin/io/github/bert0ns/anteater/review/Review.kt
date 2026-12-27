@@ -287,6 +287,8 @@ class Review(
     private val firstDayOfWeek: () -> DayOfWeek = { WeekFields.of(Locale.getDefault()).firstDayOfWeek },
     /** The paths the gallery marks as favourites, asked on every ranking and again before an apply: it changes without a scan. */
     private val favorites: suspend () -> Set<String> = { emptySet() },
+    /** Always-live gallery favourites check for destructive trash confirmations (docs/design.md §6.2). */
+    private val liveFavorites: suspend () -> Set<String> = favorites,
     /** Volume roots and the hidden-folder rules the user turned off (docs/design.md §4). */
     private val roots: () -> List<String> = { emptyList() },
     private val shownHidden: () -> Set<String> = { emptySet() },
@@ -754,7 +756,7 @@ class Review(
      */
     suspend fun favoritesAmong(images: Collection<MediaRef>): Set<String> {
         if (images.none { it.mediaType in PHOTOS_AND_VIDEOS }) return emptySet()
-        val favorites = favorites()
+        val favorites = liveFavorites()
         return images.map { it.path }.filterTo(HashSet()) { it in favorites }
     }
 

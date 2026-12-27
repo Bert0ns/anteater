@@ -449,17 +449,27 @@ internal fun rememberTileMotion(grid: LazyGridState, movers: List<Mover>, open: 
     val clips = LocalClips.current
     val previewSettleMs = LocalPreviewSettleMs.current
     val motion = remember(context, clips, players) { TileMotion(clips(context.applicationContext), players) }
+    var settled by remember(motion, previewSettleMs) { mutableStateOf(previewSettleMs <= 0L) }
+    LaunchedEffect(motion, moves, previewSettleMs) {
+        if (!moves) {
+            settled = previewSettleMs <= 0L
+            return@LaunchedEffect
+        }
+        if (!settled) {
+            delay(previewSettleMs)
+            settled = true
+        }
+    }
     LaunchedEffect(motion, movers) { motion.find(movers) }
     // The tiles' keys are their paths.
     val onScreen = { grid.layoutInfo.visibleItemsInfo.map { it.key }.filter { it in motion.movers } }
-    LaunchedEffect(motion, grid, moves, canPlay) {
+    LaunchedEffect(motion, grid, moves, canPlay, settled) {
         // This emits when a tile comes or goes, the grid settles, a clip fails or a tile gets something to loop.
         snapshotFlow { Triple(onScreen(), grid.isScrollInProgress, motion.failed to motion.sources) }
-            .collect { (shown, scrolling, _) -> motion.update(if (moves) shown else emptyList(), !scrolling, canPlay) }
+            .collect { (shown, scrolling, _) -> motion.update(if (moves && settled) shown else emptyList(), !scrolling, canPlay) }
     }
-    LaunchedEffect(motion, grid, movers, moves && canPlay) {
-        if (!moves || !canPlay) return@LaunchedEffect
-        if (previewSettleMs > 0) delay(previewSettleMs)
+    LaunchedEffect(motion, grid, movers, moves && canPlay && settled) {
+        if (!moves || !canPlay || !settled) return@LaunchedEffect
         while (true) {
             val next = snapshotFlow { if (grid.isScrollInProgress) null else motion.next(onScreen()) }.filterNotNull().first()
             motion.make(next)

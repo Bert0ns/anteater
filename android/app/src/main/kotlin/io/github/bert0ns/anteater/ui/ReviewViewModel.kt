@@ -64,6 +64,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.WeekFields
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "review"
 private val statDispatcher = Dispatchers.IO.limitedParallelism(6)
@@ -390,6 +391,7 @@ class ReviewViewModel @JvmOverloads constructor(
             videoThresholds = { it.thresholds.videoValues },
             audioThresholds = { it.thresholds.audioValues },
             favorites = { it.favoritesCache.get() },
+            liveFavorites = { it.favoritesCache.live() },
             // The locale the screen formats its date labels with (LocalConfiguration), so a week and its label agree.
             firstDayOfWeek = { WeekFields.of(it.resources.configuration.locales[0]).firstDayOfWeek },
             roots = { storageRoots(it) },
@@ -434,6 +436,7 @@ class ReviewViewModel @JvmOverloads constructor(
     private val lastTabCategory = mutableMapOf<CleanTab, Screen.Category>()
     private val mutableState = MutableStateFlow(ReviewState())
     private val changes = Mutex()
+    private val activeLoads = AtomicInteger(0)
     val state: StateFlow<ReviewState> = mutableState.asStateFlow()
 
     /** Hardware HLG encoder support is fixed for the process lifetime; avoid probing MediaCodecList on every Storage reload. */
@@ -502,13 +505,7 @@ class ReviewViewModel @JvmOverloads constructor(
                         if (!trashLoaded && changeCount == beforeCount) {
                             trashLoaded = true
                             mutableState.update { state ->
-                                state.copy(
-                                    trashed = grouped.trashed,
-                                    trashDays = grouped.trashDays,
-                                    trashExpiry = grouped.trashExpiry,
-                                    trashNow = grouped.trashNow,
-                                    trashToday = grouped.trashToday,
-                                    trashZone = grouped.trashZone,
+                                state.withGroupedTrash(grouped).copy(
                                     spaceFreed = state.spaceFreed ?: spaceFreed,
                                 )
                             }
@@ -910,8 +907,11 @@ class ReviewViewModel @JvmOverloads constructor(
                     storagePage.refreshDevice()
                 } else {
                     if (!storagePage.state.value.loaded || force) {
-                        showedLoading = true
-                        mutableState.update { if (it.screen == Screen.Storage) it.copy(loading = true) else it }
+                        if (mutableState.value.screen == Screen.Storage) {
+                            showedLoading = true
+                            activeLoads.incrementAndGet()
+                            mutableState.update { if (it.screen == Screen.Storage) it.copy(loading = true) else it }
+                        }
                     }
                     storagePage.reload()
                 }
@@ -922,7 +922,8 @@ class ReviewViewModel @JvmOverloads constructor(
                 mutableState.update { it.copy(changeFailed = true) }
             } finally {
                 if (showedLoading) {
-                    mutableState.update { it.copy(loading = false) }
+                    val stillLoading = activeLoads.decrementAndGet() > 0
+                    mutableState.update { it.copy(loading = stillLoading) }
                 }
             }
         }
@@ -980,11 +981,12 @@ class ReviewViewModel @JvmOverloads constructor(
      */
     fun openTrash() {
         storageRead?.cancel()
+        if (mutableState.value.screen == Screen.Trash) return
         trashRead?.cancel()
         trashRead = viewModelScope.launch {
             var before: ReviewState? = null
             var beforeCount = 0
-            var showedLoading = false
+            var holdingLoad = false
             try {
                 val entered = changes.withLock {
                     val current = mutableState.value
@@ -992,11 +994,15 @@ class ReviewViewModel @JvmOverloads constructor(
                     changeCount++
                     beforeCount = changeCount
                     before = current
-                    showedLoading = !trashLoaded
+                    val showLoading = !trashLoaded
+                    if (showLoading) {
+                        activeLoads.incrementAndGet()
+                        holdingLoad = true
+                    }
                     mutableState.value = current.savingCurrentCategory().copy(
                         screen = Screen.Trash,
                         returnTo = emptyList(),
-                        loading = showedLoading,
+                        loading = showLoading || activeLoads.get() > 0,
                     )
                     true
                 }
@@ -1007,41 +1013,61 @@ class ReviewViewModel @JvmOverloads constructor(
                 val paths = trashed.mapTo(HashSet()) { it.file.path }
                 changes.withLock {
                     trashLoaded = true
+                    val stillLoading = if (holdingLoad) {
+                        holdingLoad = false
+                        activeLoads.decrementAndGet() > 0
+                    } else {
+                        activeLoads.get() > 0
+                    }
                     val current = mutableState.value
                     if (current.screen == Screen.Trash && changeCount == beforeCount) {
                         val keptDay = current.trashDay?.takeIf { day -> grouped.trashDays.any { it.date == day } }
-                        mutableState.value = current.copy(
-                            trashed = grouped.trashed,
-                            trashDays = grouped.trashDays,
-                            trashExpiry = grouped.trashExpiry,
-                            trashNow = grouped.trashNow,
-                            trashToday = grouped.trashToday,
-                            trashZone = grouped.trashZone,
+                        mutableState.value = current.withGroupedTrash(grouped).copy(
                             trashDay = keptDay,
                             selected = if (current.trashDay != null && keptDay == null) emptySet() else current.selected intersect paths,
                             spaceFreed = spaceFreed,
-                            loading = false,
+                            loading = stillLoading,
                         )
-                    } else if (showedLoading) {
+                    } else if (!stillLoading) {
                         mutableState.update { it.copy(loading = false) }
                     }
                 }
             } catch (e: CancellationException) {
-                if (showedLoading) mutableState.update { it.copy(loading = false) }
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Could not read the trash", e)
                 changes.withLock {
+                    val stillLoading = if (holdingLoad) {
+                        holdingLoad = false
+                        activeLoads.decrementAndGet() > 0
+                    } else {
+                        activeLoads.get() > 0
+                    }
                     val prev = before
                     if (prev != null && mutableState.value.screen == Screen.Trash && changeCount == beforeCount) {
-                        mutableState.value = prev.copy(loading = false, changeFailed = true)
-                    } else if (showedLoading) {
+                        mutableState.value = prev.copy(loading = stillLoading, changeFailed = true)
+                    } else if (!stillLoading) {
                         mutableState.update { it.copy(loading = false) }
                     }
+                }
+            } finally {
+                if (holdingLoad) {
+                    holdingLoad = false
+                    val stillLoading = activeLoads.decrementAndGet() > 0
+                    mutableState.update { it.copy(loading = stillLoading) }
                 }
             }
         }
     }
+
+    private fun ReviewState.withGroupedTrash(grouped: ReviewState): ReviewState = copy(
+        trashed = grouped.trashed,
+        trashDays = grouped.trashDays,
+        trashExpiry = grouped.trashExpiry,
+        trashNow = grouped.trashNow,
+        trashToday = grouped.trashToday,
+        trashZone = grouped.trashZone,
+    )
 
     /** The trash page's list read again. What left the trash meanwhile leaves the selection. */
     private suspend fun ReviewState.withTrashList(trashed: List<TrashedImage>): ReviewState {
@@ -1052,10 +1078,10 @@ class ReviewViewModel @JvmOverloads constructor(
 
     /** Re-reads the trash and recomputes day grouping off the main thread when the calendar day or time zone changes. */
     fun refreshTrashClock(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()) {
-        trashRead?.cancel()
         load { state ->
             val today = now.atZone(zone).toLocalDate()
             if (today == state.trashToday && zone == state.trashZone) return@load state
+            trashRead?.cancel()
             val trashed = review.trashed()
             val remainingPaths = trashed.mapTo(HashSet()) { it.file.path }
             val updated = state.withTrashed(trashed, now, zone)
@@ -2241,6 +2267,8 @@ class ReviewViewModel @JvmOverloads constructor(
         changes.withLock {
             changeCount++
             val before = mutableState.value
+            activeLoads.incrementAndGet()
+            var holdingLoad = true
             mutableState.value = before.copy(loading = true)
             try {
                 val changed = change(mutableState.value)
@@ -2253,14 +2281,22 @@ class ReviewViewModel @JvmOverloads constructor(
                     Log.w(TAG, "Could not read the end of the category", e)
                     changed.copy(end = null)
                 }
-                mutableState.value = ended.copy(loading = false)
+                holdingLoad = false
+                val stillLoading = activeLoads.decrementAndGet() > 0
+                mutableState.value = ended.copy(loading = stillLoading)
             } catch (e: CancellationException) {
-                // A read of Storage cancelled by leaving it: what comes next may not be a load, and would keep the bar.
-                mutableState.update { it.copy(loading = false) }
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Change failed", e)
-                mutableState.value = before.copy(loading = false, changeFailed = true)
+                holdingLoad = false
+                val stillLoading = activeLoads.decrementAndGet() > 0
+                mutableState.value = before.copy(loading = stillLoading, changeFailed = true)
+            } finally {
+                if (holdingLoad) {
+                    holdingLoad = false
+                    val stillLoading = activeLoads.decrementAndGet() > 0
+                    mutableState.update { it.copy(loading = stillLoading) }
+                }
             }
         }
     }

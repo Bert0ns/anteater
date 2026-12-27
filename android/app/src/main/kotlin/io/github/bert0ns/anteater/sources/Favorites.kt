@@ -22,7 +22,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 
 private val IMAGES: Uri get() = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -66,28 +68,64 @@ suspend fun favoritePaths(resolver: ContentResolver): Set<String> = withContext(
 
 /**
  * Process-local cache of MediaStore favourite paths backed by a ContentObserver on external image and video tables,
- * plus explicit [invalidate] calls on activity resume, heart toggles and before destructive trash checks.
+ * a short TTL, a generation counter against stale in-flight writes, and [live] for destructive trash checks.
  */
-class FavoritePathsCache(private val resolver: ContentResolver) : AutoCloseable {
+class FavoritePathsCache(
+    private val resolver: ContentResolver,
+    private val ttlNanos: Long = TimeUnit.SECONDS.toNanos(30),
+    private val clockNanos: () -> Long = System::nanoTime,
+    private val query: suspend () -> Set<String> = { favoritePaths(resolver) },
+) : AutoCloseable {
+    private class Entry(val paths: Set<String>, val expiresAtNanos: Long)
+
+    private val generation = AtomicLong(0)
+
     @Volatile
-    private var cached: Set<String>? = null
+    private var cached: Entry? = null
 
     private val observer = object : ContentObserver(null) {
         override fun onChange(selfChange: Boolean) = invalidate()
     }
 
-    private val observed: Boolean = runCatching {
-        for (table in TABLES) resolver.registerContentObserver(table, true, observer)
-        true
-    }.getOrDefault(false)
+    private val observed: Boolean = run {
+        var registeredAny = false
+        try {
+            for (table in TABLES) {
+                resolver.registerContentObserver(table, true, observer)
+                registeredAny = true
+            }
+            true
+        } catch (_: Exception) {
+            if (registeredAny) {
+                try {
+                    resolver.unregisterContentObserver(observer)
+                } catch (_: Exception) {
+                }
+            }
+            false
+        }
+    }
 
     suspend fun get(): Set<String> {
-        if (!observed) return favoritePaths(resolver)
-        cached?.let { return it }
-        return favoritePaths(resolver).also { cached = it }
+        if (!observed) return query()
+        val gen = generation.get()
+        val now = clockNanos()
+        cached?.takeIf { now < it.expiresAtNanos }?.let { return it.paths }
+        val fresh = query()
+        if (generation.get() == gen) {
+            cached = Entry(fresh, clockNanos() + ttlNanos)
+        }
+        return fresh
+    }
+
+    /** Always queries MediaStore live and drops any cached snapshot; used before destructive trash confirmation. */
+    suspend fun live(): Set<String> {
+        invalidate()
+        return query()
     }
 
     fun invalidate() {
+        generation.incrementAndGet()
         cached = null
     }
 
@@ -98,7 +136,7 @@ class FavoritePathsCache(private val resolver: ContentResolver) : AutoCloseable 
             } catch (_: Exception) {
             }
         }
-        cached = null
+        invalidate()
     }
 }
 
