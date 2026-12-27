@@ -111,7 +111,7 @@ class SharedPartsTest {
 
     @Test
     fun `the panel's tabs all fit at font scale 1,5, a long label on two lines`() {
-        show(fontScale = 1.5f) { SizeTabs(listOf(SizeTab("Foto", "3,0 GB"), SizeTab("Video", "da scansionare"), SizeTab("Audio", "…"), SizeTab("File", "…")), 1, {}, Modifier.width(PANEL_OPEN_LARGE_WIDTH)) }
+        show(fontScale = 1.5f) { SizeTabs(listOf(SizeTab("Foto", "3,0 GB"), SizeTab("Video", "da scansionare"), SizeTab("Audio", "? GB"), SizeTab("File", "? GB")), 1, {}, Modifier.width(PANEL_OPEN_LARGE_WIDTH)) }
         val widths = tabWidths()
         assertTrue("$widths", widths.sumOf { it.value.toDouble() } <= 288.5)
     }

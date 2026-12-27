@@ -9,8 +9,8 @@
         <item quantity="one">What you trash can be restored for %d day.</item>
         <item quantity="other">What you trash can be restored for %d days.</item>
     </plurals>
-    <string name="access_scan_title">Then the first scan starts</string>
-    <string name="access_scan_body">About 15 to 20 minutes for 10,000 images. You can leave the app meanwhile. Then it updates every night, if you want.</string>
+    <string name="access_scan_title">Start the scan when you\'re ready</string>
+    <string name="access_scan_body">Tap Scan now after allowing access. For 10,000 images, allow about 15 to 20 minutes. You can leave the app while it scans.</string>
     <string name="access_grant">Allow access</string>
     <string name="scan_channel">Looking for images</string>
     <string name="scan_phase_scan">Looking for images</string>
@@ -46,7 +46,7 @@
     <string name="daily_scan">Daily scan</string>
     <string name="daily_scan_hint">Every day, the scan starts between this time and 4 hours later, once the battery is not low.</string>
     <string name="daily_scan_save">Save</string>
-    <string name="scan_empty">No images found yet. Tap Scan now to look for them. The first time takes about 15 to 20 minutes for 10,000 images, and you can leave the app. Then Anteater scans again every day at the time shown below, unless you turn that off.</string>
+    <string name="scan_empty">No images found yet. Tap Scan now to look for them. The first time takes about 15 to 20 minutes for 10,000 images, and you can leave the app. If daily scanning is on, Anteater then scans at the scheduled time.</string>
     <string name="scan_last">Last scan: %1$s</string>
     <string name="scan_step_scan">Files found: %1$d so far</string>
     <string name="scan_left_minutes">About %1$d min left in this step</string>
@@ -1184,8 +1184,12 @@
     </plurals>
     <string name="clean_tab_done">all done</string>
     <string name="clean_tab_to_scan">to scan</string>
+    <string name="size_unknown">\? GB</string>
+    <string name="size_unknown_spoken">Size not available yet</string>
+    <string name="clean_welcome_title">Welcome to Anteater</string>
+    <string name="clean_welcome_scan">A scan looks for files you could clear, such as copies, blurry photos and temporary files. Categories open as results come in.</string>
+    <string name="clean_welcome_review">Review suggestions in Clean. Use Storage to see what takes up space and Trash to restore files you\'ve moved there.</string>
     <string name="clean_tab_not_scanned">Not scanned yet</string>
-    <string name="clean_tab_waiting" translatable="false">…</string>
     <string name="clean_tab_spoken">%1$s, %2$s to free</string>
     <string name="clean_tab_spoken_state">%1$s, %2$s</string>
     <string name="clean_freeable_photos">From photos you can free up to</string>
@@ -1206,14 +1210,12 @@
     <string name="clean_panel_progress_spoken">%1$s. Page %2$d of %3$d, %4$s left.</string>
     <string name="clean_panel_done">%1$d in the trash</string>
     <string name="clean_panel_done_spoken">%1$s. Done, %2$s in the trash.</string>
-    <string name="clean_fold_type_spoken">Type: %1$s, %2$s. Opens a menu</string>
+    <string name="clean_fold_type_spoken">%1$s. Opens a menu</string>
     <string name="clean_fold_menu_scan">Scan</string>
     <string name="clean_videos_unscanned_title">Videos haven\'t been scanned yet</string>
     <string name="clean_videos_unscanned_body">They have a separate scan, slower than the photo scan. You can start it now or schedule it for tonight. After that it updates every night.</string>
     <string name="clean_videos_unscanned_header">How much you can free from videos</string>
     <string name="clean_videos_unscanned_after">Shown after the scan</string>
-    <string name="clean_videos_not_searched_f">Not searched yet</string>
-    <string name="clean_videos_not_searched_m">Not searched yet</string>
     <string name="clean_nothing_header">Nothing to clean</string>
     <string name="clean_all_done_photos">No photos left to clean</string>
     <string name="clean_all_done_videos">No videos left to clean</string>
@@ -1306,4 +1308,8 @@
     <string name="viewer_next_group">Next group</string>
     <string name="viewer_video_error">Anteater cannot open this video. It may be damaged or in a format your phone does not support.</string>
     <string name="viewer_photo_error">Anteater cannot open this photo. It may be damaged or in a format your phone does not support.</string>
+    <plurals name="grid_columns_action">
+        <item quantity="one">%1$d column per row, switch to %2$d</item>
+        <item quantity="other">%1$d columns per row, switch to %2$d</item>
+    </plurals>
 </resources>

@@ -80,6 +80,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
@@ -152,17 +153,21 @@ val LocalDetailTargetWidth = compositionLocalOf { Dp.Unspecified }
 /** Open width of the enclosing [FoldSplit] panel, used to keep row heights identical when folded. */
 internal val LocalPanelOpenWidth = compositionLocalOf { PANEL_OPEN_WIDTH }
 
-/** Adaptive [GridCells] with no gutter at the crease, using [LocalDetailTargetWidth] inside [FoldSplit]. */
+/** Adaptive column count with no gutter at the crease, using [LocalDetailTargetWidth] inside [FoldSplit]. */
 @Composable
-fun adaptiveGridCells(minTile: Dp = 136.dp, minColumns: Int = 3): GridCells {
+fun adaptiveGridColumnCount(minTile: Dp = 136.dp, minColumns: Int = 3): Int {
     val target = LocalDetailTargetWidth.current
     val width = if (target != Dp.Unspecified) {
         target
     } else {
         with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     }
-    return GridCells.Fixed(adaptiveColumns(width, minTile = minTile, minColumns = minColumns))
+    return adaptiveColumns(width, minTile = minTile, minColumns = minColumns)
 }
+
+/** Adaptive [GridCells] with no gutter at the crease, using [LocalDetailTargetWidth] inside [FoldSplit]. */
+@Composable
+fun adaptiveGridCells(minTile: Dp = 136.dp, minColumns: Int = 3): GridCells = GridCells.Fixed(adaptiveGridColumnCount(minTile = minTile, minColumns = minColumns))
 
 /** Remembers whether the side panel of the open Fold is folded to its 72 dp strip: one value for all pages. */
 class PanelSetting(private val preferences: SharedPreferences) {
@@ -578,7 +583,7 @@ fun FoldPanelRow(
     leading: @Composable () -> Unit,
     title: String,
     spokenDescription: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     subtitleMaxLines: Int = 1,
@@ -611,14 +616,10 @@ fun FoldPanelRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) palette.raised else Color.Transparent)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-                role = Role.Tab,
-            )
+            .then(if (onClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick, role = Role.Tab) else Modifier)
             .semantics(mergeDescendants = true) {
                 contentDescription = spokenDescription
-                this.selected = selected
+                if (onClick != null) this.selected = selected else disabled()
                 if (index >= 0) collectionItemInfo = CollectionItemInfo(rowIndex = index, rowSpan = 1, columnIndex = 0, columnSpan = 1)
             }
         val silent = Modifier.clearAndSetSemantics {}
@@ -634,7 +635,7 @@ fun FoldPanelRow(
                     }
                 }
                 Column(silent.alpha(if (folded) 0f else openAlpha)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(title, style = MaterialTheme.typography.titleMedium, color = if (onClick != null) palette.text else palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (subtitle != null) {
                         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = palette.muted, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis)
                     }

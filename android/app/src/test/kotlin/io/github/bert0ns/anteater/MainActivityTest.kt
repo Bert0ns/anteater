@@ -7,7 +7,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
@@ -235,7 +235,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun `the first scan starts only after the access is granted, once`() {
+    fun `granting access and recreating the app leave the first scan waiting for a tap`() {
         var granted = false
         MainActivity.permissions = object : Permissions by DefaultPermissions {
             override fun hasAllFilesAccess() = granted
@@ -244,31 +244,18 @@ class MainActivityTest {
         fun scans() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Indexing.WORK).get().size
         Robolectric.buildActivity(MainActivity::class.java).use { controller ->
             controller.setup()
+            granted = true
+            controller.pause().resume()
+            settle(controller.get().model)
             compose.waitForIdle()
             assertEquals(0, scans())
-            waitFor { compose.onAllNodesWithText("Then the first scan starts").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("Then the first scan starts").assertExists()
 
-            granted = true
-            controller.pause().resume()
-            compose.waitForIdle()
-            waitFor { app.lastScan.firstScanStarted }
-            assertEquals(1, scans())
-
-            // Taken back and granted again, then rotated: still the one.
-            WorkManager.getInstance(app).pruneWork().result.get()
-            val left = scans()
-            granted = false
-            controller.pause().resume()
-            // The same gate, which no longer says that a scan follows.
-            compose.onNodeWithText("Allow access").assertIsDisplayed()
-            compose.onNodeWithText("You decide what to trash").assertExists()
-            compose.onNodeWithText("Then the first scan starts").assertDoesNotExist()
-            granted = true
-            controller.pause().resume()
             controller.recreate()
             compose.waitForIdle()
-            assertEquals(left, scans())
+            assertEquals(0, scans())
+
+            compose.onNodeWithTag("cleanScanAction").performClick()
+            waitFor { scans() == 1 }
         }
     }
 

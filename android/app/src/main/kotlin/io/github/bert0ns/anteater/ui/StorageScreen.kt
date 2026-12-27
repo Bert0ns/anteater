@@ -157,9 +157,14 @@ fun StorageScreen(
 ) {
     val haptics = LocalHapticFeedback.current
     val openFold = isOpenFold()
+    val gridColumns = LocalGridColumns.current
+    val selectedColumns = gridColumns.columns(openFold)
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     val short = !openFold && windowHeight < SHORT_WINDOW_DP.dp
     val tab = state.tab
+    val media = tab == StorageTab.PHOTOS || tab == StorageTab.VIDEOS
+    val effectiveMediaColumns = selectedColumns ?: adaptiveGridColumnCount(minTile = 176.dp, minColumns = if (tab == StorageTab.PHOTOS) 3 else 2)
+    val displayColumns = effectiveMediaColumns.coerceIn(MIN_GRID_COLUMNS, MAX_GRID_COLUMNS)
     val selecting = state.selected.isNotEmpty()
     val shown = state.shown
     val dated = tab == StorageTab.AUDIO && state.order != ReviewOrder.SIZE
@@ -220,14 +225,24 @@ fun StorageScreen(
     }
     val favorites = state.chosen.count { it.favorite }
     val header: @Composable () -> Unit = {
-        StorageHeader(state, actions, openFold, batches, selectPage, Modifier.onSizeChanged { headerPx = it.height })
+        StorageHeader(
+            state,
+            actions,
+            openFold,
+            batches,
+            selectPage,
+            media,
+            displayColumns,
+            { gridColumns.cycle(openFold, fallback = displayColumns) },
+            Modifier.onSizeChanged { headerPx = it.height },
+        )
     }
 
     // Back leaves the selection first: leaving the page would drop it without a word.
     BackHandler(enabled = selecting) { actions.onClearSelection() }
     Column(modifier.fillMaxSize()) {
         if (selecting) {
-            SelectionBar(state, actions, loading, selectPage, apply)
+            SelectionBar(state, actions, loading, selectPage, apply, media, displayColumns) { gridColumns.cycle(openFold, fallback = displayColumns) }
         } else if (!short) {
             header()
         }
@@ -236,11 +251,7 @@ fun StorageScreen(
         }
         val loops = remember { LoopPlayers() }
         val motion = rememberTileMotion(grid, movers, fullSize != null, canPlay, loops)
-        val media = tab == StorageTab.PHOTOS || tab == StorageTab.VIDEOS
-        val cells = when {
-            media -> adaptiveGridCells(minTile = 176.dp, minColumns = if (tab == StorageTab.PHOTOS) 3 else 2)
-            else -> GridCells.Fixed(if (openFold) 2 else 1)
-        }
+        val cells = if (media) GridCells.Fixed(effectiveMediaColumns) else GridCells.Fixed(if (openFold) 2 else 1)
         LazyVerticalGrid(
             cells,
             Modifier.weight(1f),
@@ -356,7 +367,16 @@ private fun selectionActions(state: StorageState, loading: Boolean, onTrash: () 
 }
 
 @Composable
-private fun SelectionBar(state: StorageState, actions: StorageActions, loading: Boolean, onSelectPage: () -> Unit, onApply: (Boolean) -> Unit) {
+private fun SelectionBar(
+    state: StorageState,
+    actions: StorageActions,
+    loading: Boolean,
+    onSelectPage: () -> Unit,
+    onApply: (Boolean) -> Unit,
+    showColumns: Boolean,
+    columns: Int,
+    onCycleColumns: () -> Unit,
+) {
     val count = state.chosen.size
     val bytes = state.chosen.sumOf { it.file.size }
     val size = shortSize(bytes)
@@ -390,6 +410,7 @@ private fun SelectionBar(state: StorageState, actions: StorageActions, loading: 
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        if (showColumns) GridColumnsButton(columns, onCycle = onCycleColumns)
         OverflowMenu(state.tab, onSelectPage, loading, onKeep = { onApply(false) })
     }
 }
@@ -436,7 +457,17 @@ private fun OverflowMenu(tab: StorageTab, onSelectPage: () -> Unit, loading: Boo
 }
 
 @Composable
-private fun StorageHeader(state: StorageState, actions: StorageActions, openFold: Boolean, batches: List<Batch>, onSelectPage: () -> Unit, modifier: Modifier) {
+private fun StorageHeader(
+    state: StorageState,
+    actions: StorageActions,
+    openFold: Boolean,
+    batches: List<Batch>,
+    onSelectPage: () -> Unit,
+    showColumns: Boolean,
+    columns: Int,
+    onCycleColumns: () -> Unit,
+    modifier: Modifier,
+) {
     Column(modifier.fillMaxWidth()) {
         val used = state.device?.let { device ->
             val apps = (device.usedBytes - StorageTab.entries.sumOf { state.bytes(it) }).coerceAtLeast(0)
@@ -463,6 +494,7 @@ private fun StorageHeader(state: StorageState, actions: StorageActions, openFold
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (showColumns) GridColumnsButton(columns, onCycle = onCycleColumns)
             folders()
             if (!openFold) SettingsGear(actions.onOpenSettings)
         }
@@ -472,8 +504,9 @@ private fun StorageHeader(state: StorageState, actions: StorageActions, openFold
         SizeTabs(
             StorageTab.entries.map { tab ->
                 val name = stringResource(tabName(tab))
-                val size = if (state.loaded) shortSize(state.bytes(tab)) else "…"
-                SizeTab(name, size, spoken = "$name, $size", dot = palette.storageColor(tab))
+                val size = if (state.loaded) shortSize(state.bytes(tab)) else stringResource(R.string.size_unknown)
+                val spoken = if (state.loaded) size else stringResource(R.string.size_unknown_spoken)
+                SizeTab(name, size, spoken = stringResource(R.string.clean_tab_spoken_state, name, spoken), dot = palette.storageColor(tab))
             },
             state.tab.ordinal,
             { actions.onTab(StorageTab.entries[it]) },

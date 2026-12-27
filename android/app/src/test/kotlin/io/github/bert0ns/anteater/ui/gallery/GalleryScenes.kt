@@ -536,11 +536,18 @@ val scenes: List<Scene> = listOf(
                 compose.onAllNodesWithTag("foldPanel").fetchSemanticsNodes().isNotEmpty()
         }
     },
-    Scene("clean-first-run", "Clean, first run with nothing scanned", "Start the first scan with Scan now. The categories are empty until it ends.", Variant.base) {
+    Scene("clean-first-run", "Clean, first run with nothing scanned", "Start the first scan with Scan now. See the empty categories and, on the open Fold, read what the scan finds and how to review it.", Variant.base + Variant.foldOpen) {
         world.commit(scanned = false)
         val model = app()
         awaitModel(model, "an empty index") { it.state.value.indexEmpty }
         awaitText(str(R.string.scan_empty))
+    },
+    Scene("clean-fold-first-scan-welcome", "Clean on open Fold while the first scan looks for files", "Read how the scan works beside the empty categories while it looks for files. Watch its progress or stop it from the panel.", Variant.foldOpen) {
+        world.commit(scanned = false)
+        val model = app()
+        awaitModel(model, "an empty index") { it.state.value.indexEmpty }
+        scanRunning("walk", 240, 0)
+        awaitText(str(R.string.clean_welcome_title))
     },
     Scene("clean-scanning", "Clean, a scan running in its detector phase", "Watch the phase, the count and the time left. Stop the scan, open a category that already has candidates, or leave the app while the scan goes on.", Variant.review) {
         world.library()
@@ -549,7 +556,7 @@ val scenes: List<Scene> = listOf(
         awaitHome(model)
         scanRunning("detectors", 4_320, 10_220, 11 * 60_000L)
     },
-    Scene("clean-scanning-first", "Clean, the first scan running with categories appearing", "Watch categories appear while the first scan runs, open one, or stop the scan. Types not read yet show an ellipsis.", storageVariants) {
+    Scene("clean-scanning-first", "Clean, the first scan running with categories appearing", "Open categories as results come in or stop the scan. Empty categories stay visible and unknown sizes show ? GB.", storageVariants) {
         repeat(4) { world.picture(SCREENSHOTS, "Screenshot_2026101${it}_120000.png", GalleryPictures.screenshot(500 + it), 2_100_000L, taken(it), world.signal(Category.SCREENSHOT, 0.9f - it * 0.02f)) }
         repeat(4) { world.picture(CAMERA, "IMG_2026101${it}_120000.jpg", GalleryPictures.scene(400 + it), 4_200_000L, taken(it), world.signal(Category.BLURRY, 0.9f - it * 0.02f)) }
         world.file("Download", "old-app.apk", 140_000_000L, taken(2), world.signal(Category.INSTALLED_APK, 1f))
@@ -1513,7 +1520,7 @@ val scenes: List<Scene> = listOf(
         openSettingsPage(model, Screen.Diagnostics)
     },
     // Permissions
-    Scene("permission-all-files", "First run, the screen that asks for All files access", "Open the system settings to grant All files access. Nothing else in the app works before that.", storageVariants) {
+    Scene("permission-all-files", "First run, the screen that asks for All files access", "Open the system settings to grant All files access, then return to Clean to start the first scan when ready.", storageVariants) {
         launchMainActivity(allFilesAccess = false)
         awaitText(str(R.string.access_title))
     },

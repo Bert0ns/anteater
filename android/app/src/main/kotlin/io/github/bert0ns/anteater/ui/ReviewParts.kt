@@ -79,6 +79,7 @@ internal fun ReviewHeader(
     onInfo: (() -> Unit)?,
     sortMenu: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    columnsButton: @Composable () -> Unit = {},
     /** The last page turn the title took focus for. A screen with more than one header shares it between them. */
     focusedTurn: MutableIntState = remember { mutableIntStateOf(pageTurn) },
     showBack: Boolean = true,
@@ -114,6 +115,7 @@ internal fun ReviewHeader(
             if (onInfo != null) {
                 IconButton(onInfo) { Icon(Icons.Outlined.Info, stringResource(R.string.review_info)) }
             }
+            columnsButton()
             sortMenu()
         }
         if (pageCount > 1) {
