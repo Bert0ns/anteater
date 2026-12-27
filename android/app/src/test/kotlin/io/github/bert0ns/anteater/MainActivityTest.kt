@@ -11,11 +11,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.Signal
+import io.github.bert0ns.anteater.pipeline.Indexing
 import io.github.bert0ns.anteater.ui.Destination
 import io.github.bert0ns.anteater.ui.ReviewState
 import io.github.bert0ns.anteater.ui.ReviewViewModel
@@ -77,6 +79,7 @@ class MainActivityTest {
             shadowOf(Looper.getMainLooper()).idle()
 
             compose.onNodeWithText("Anteater needs All files access").assertIsDisplayed()
+            compose.onNodeWithText("What you trash can be restored for 30 days.").assertExists()
             val grantButton = compose.onNodeWithText("Allow access")
             grantButton.assertIsDisplayed()
             grantButton.performClick()
@@ -227,6 +230,43 @@ class MainActivityTest {
             settle(recreated)
 
             assertEquals(Screen.Settings, recreated.state.value.screen)
+        }
+    }
+
+    @Test
+    fun `the first scan starts only after the access is granted, once`() {
+        var granted = false
+        MainActivity.permissions = object : Permissions by DefaultPermissions {
+            override fun hasAllFilesAccess() = granted
+            override fun hasNotificationPermission(context: Context) = true
+        }
+        fun scans() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Indexing.WORK).get().size
+        Robolectric.buildActivity(MainActivity::class.java).use { controller ->
+            controller.setup()
+            compose.waitForIdle()
+            assertEquals(0, scans())
+            compose.onNodeWithText("Then the first scan starts").assertExists()
+
+            granted = true
+            controller.pause().resume()
+            compose.waitForIdle()
+            waitFor { app.lastScan.firstScanStarted }
+            assertEquals(1, scans())
+
+            // Taken back and granted again, then rotated: still the one.
+            WorkManager.getInstance(app).pruneWork().result.get()
+            val left = scans()
+            granted = false
+            controller.pause().resume()
+            // The same gate, which no longer says that a scan follows.
+            compose.onNodeWithText("Allow access").assertIsDisplayed()
+            compose.onNodeWithText("You decide what to trash").assertExists()
+            compose.onNodeWithText("Then the first scan starts").assertDoesNotExist()
+            granted = true
+            controller.pause().resume()
+            controller.recreate()
+            compose.waitForIdle()
+            assertEquals(left, scans())
         }
     }
 

@@ -21,6 +21,7 @@ import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.PHOTOS_AND_VIDEOS
 import io.github.bert0ns.anteater.pipeline.Coverage
 import io.github.bert0ns.anteater.pipeline.Indexing
+import io.github.bert0ns.anteater.pipeline.ScanKind
 import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.pipeline.coverage
 import io.github.bert0ns.anteater.ranker.AUDIO_THRESHOLDS
@@ -294,6 +295,8 @@ data class ReviewState(
     val coverage: List<Coverage>? = null,
     val lastScan: ScanReport? = null,
     val lastScanFailed: Boolean = false,
+    /** The kinds of scan that started and have not reached their end, so what they fill may be empty for that alone. */
+    val unfinishedScans: Set<ScanKind> = emptySet(),
     /** The thresholds in use, and how many candidates each category lists at them and at the defaults. */
     val thresholds: Map<Category, Float> = THRESHOLDS,
     val thresholdCounts: Map<Category, Int> = emptyMap(),
@@ -1137,7 +1140,12 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     /** Every figure of Clean read again from the index. */
-    private suspend fun ReviewState.withSummaries(): ReviewState = withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary().copy(cleanLoaded = true)
+    private suspend fun ReviewState.withSummaries(): ReviewState = withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary().withScanOutcome().copy(cleanLoaded = true)
+
+    /** What Clean needs besides the index to say a type is clean, and the total it shows then. */
+    private suspend fun ReviewState.withScanOutcome(): ReviewState = withContext(Dispatchers.IO) {
+        copy(lastScanFailed = app.lastScan.failed, unfinishedScans = ScanKind.entries.filterTo(HashSet()) { app.lastScan.unfinished(it) }, spaceFreed = app.spaceFreed.records())
+    }
 
     /** The figures of Clean [read] outside the lock, and nothing else of it: marks and selections may have changed since. */
     private fun ReviewState.withSummariesOf(read: ReviewState) = copy(
@@ -1158,6 +1166,9 @@ class ReviewViewModel @JvmOverloads constructor(
         filesIndexed = read.filesIndexed,
         lastScan = read.lastScan,
         indexEmpty = read.indexEmpty,
+        lastScanFailed = read.lastScanFailed,
+        unfinishedScans = read.unfinishedScans,
+        spaceFreed = read.spaceFreed,
         cleanLoaded = true,
     )
 

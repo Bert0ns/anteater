@@ -26,6 +26,8 @@ import io.github.bert0ns.anteater.pipeline.ScanProgress
 import io.github.bert0ns.anteater.pipeline.ScanReport
 import io.github.bert0ns.anteater.review.CategorySummary
 import io.github.bert0ns.anteater.review.VideoItem
+import io.github.bert0ns.anteater.trash.Freed
+import io.github.bert0ns.anteater.trash.FreedKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,6 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
+import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w411dp-h960dp-xhdpi")
@@ -73,12 +76,20 @@ class CleanScreenTest {
                     onOpenDaily = {},
                     onOpenTrash = { opened += "trash" },
                     onOpenSettings = { opened += "settings" },
+                    onOpenStorage = { opened += "storage" },
+                    onOpenSpaceFreed = { opened += "freed" },
                     onTogglePanelFolded = {},
                     snackbar = snackbar,
                 )
             }
         }
     }
+
+    /** A report of scans that reached their end, of photos and videos, with audio and files counted. */
+    private val scanned = ScanReport(1, 0, emptyMap(), emptyList(), videos = true, videosFound = 3, audioFound = 0, filesFound = 0)
+
+    /** Clean once it has read what a finished scan left: what is empty there is empty. */
+    private fun done(tab: CleanTab = CleanTab.PHOTOS) = ReviewState(cleanLoaded = true, cleanTab = tab, lastScan = scanned, videoScanRan = true)
 
     private val videos = listOf(VideoItem(MediaRef("/sdcard/Movies/big.mp4", 1_500_000_000, 0, MediaType.VIDEO), 61_000, false, false))
 
@@ -100,8 +111,9 @@ class CleanScreenTest {
         compose.onNodeWithText("Scan videos").assertDoesNotExist()
         compose.onNodeWithText("No videos left to clean").assertDoesNotExist()
 
-        state = state.copy(cleanLoaded = true, videoScanRan = true)
-        compose.onNodeWithText("No videos left to clean").assertIsDisplayed()
+        state = done(CleanTab.VIDEOS)
+        compose.onNodeWithText("No videos left to clean").assertDoesNotExist()
+        compose.onNodeWithText("Nothing to clean").assertIsDisplayed()
     }
 
     @Test
@@ -120,7 +132,7 @@ class CleanScreenTest {
     @Test
     fun `an empty tab says nothing about it while the scan that fills it runs`() {
         progress = ScanProgress("", 0, 0, waiting = true)
-        show(ReviewState(cleanLoaded = true))
+        show(done().copy(videoCategories = listOf(CategorySummary(Category.TAKES, 2, hasDetector = true, bytes = 2_000))))
 
         compose.onNodeWithText("No photos left to clean").assertDoesNotExist()
         compose.onNodeWithContentDescription("Photos, …").assertExists()
@@ -132,7 +144,7 @@ class CleanScreenTest {
         // Nor that there is no image yet, which an index with images never says.
         compose.onNodeWithText("No images found yet", substring = true).assertDoesNotExist()
         progress = null
-        state = state.copy(indexEmpty = true)
+        state = state.copy(lastScan = null, indexEmpty = true)
         compose.onNodeWithText("No images found yet", substring = true).assertExists()
         progress = ScanProgress("detectors", 12, 100)
         compose.onNodeWithText("No images found yet", substring = true).assertDoesNotExist()
@@ -190,15 +202,17 @@ class CleanScreenTest {
     @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths, so the header can be too long for the panel
     fun `the open Fold says there is nothing to clean instead of 0 B to free`() {
-        show(ReviewState(cleanLoaded = true), openFold = true)
+        val audio = listOf(CategorySummary(Category.SHORT_AUDIO, 2, hasDetector = true, bytes = 2_000))
+        show(done().copy(audioIndexed = true, audioCategories = audio), openFold = true)
 
         val layouts = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText("Nothing to clean").assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertFalse("the header is cut", layouts.single().hasVisualOverflow)
         compose.onNodeWithText("From photos you can free up to").assertDoesNotExist()
+        compose.onNodeWithText("No photos left to clean").assertIsDisplayed()
 
         // A phone not scanned yet has not been found clean.
-        state = state.copy(indexEmpty = true)
+        state = state.copy(lastScan = null, indexEmpty = true)
         compose.onNodeWithText("Nothing to clean").assertDoesNotExist()
     }
 
@@ -281,5 +295,104 @@ class CleanScreenTest {
         state = state.copy(cleanTab = CleanTab.VIDEOS)
         compose.onNodeWithText("Scan videos").assertIsDisplayed()
         compose.onNodeWithText("Undo").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a scan that was stopped or failed leaves a tab unknown, not clean`() {
+        show(done().copy(unfinishedScans = setOf(ScanKind.IMAGES)))
+
+        compose.onNodeWithContentDescription("Photos, …").assertExists()
+        compose.onNodeWithContentDescription("Audio, …").assertExists()
+        compose.onNodeWithText("No photos left to clean").assertDoesNotExist()
+        compose.onNodeWithText("The last scan did not finish", substring = true).assertIsDisplayed()
+
+        state = state.copy(unfinishedScans = emptySet(), lastScanFailed = true)
+        compose.onNodeWithText("No photos left to clean").assertDoesNotExist()
+        compose.onNodeWithText("The last scan did not finish", substring = true).assertIsDisplayed()
+
+        // A video scan that did not finish says nothing about the photos.
+        state = state.copy(lastScanFailed = false, unfinishedScans = setOf(ScanKind.VIDEOS))
+        compose.onNodeWithText("No photos left to clean").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Videos, …").assertExists()
+    }
+
+    @Test
+    fun `videos that wait for their scan are not nothing to clean`() {
+        show(done(CleanTab.VIDEOS).copy(videosWaiting = 4))
+
+        compose.onNodeWithText("No videos left to clean").assertDoesNotExist()
+        compose.onNodeWithText("Nothing to clean").assertDoesNotExist()
+        compose.onNodeWithText("4 videos not analysed yet").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Videos, …").assertExists()
+    }
+
+    @Test
+    fun `a type with nothing left offers the heaviest other type, and what takes the most space`() {
+        show(
+            done().copy(
+                audioIndexed = true,
+                audioCategories = listOf(CategorySummary(Category.SHORT_AUDIO, 2, hasDetector = true, bytes = 30_000_000)),
+                audioFreeableBytes = 30_000_000,
+                videoCategories = listOf(CategorySummary(Category.TAKES, 2, hasDetector = true, bytes = 2_000_000_000)),
+                videoFreeableBytes = 2_000_000_000,
+                spaceFreed = listOf(Freed(LocalDate.now(), FreedKind.DELETED_PHOTOS, 41_000_000_000)),
+            ),
+        )
+
+        compose.onNodeWithText("No photos left to clean").assertIsDisplayed()
+        compose.onNodeWithText("41 GB").assertIsDisplayed()
+        compose.onNodeWithText("freed so far").performClick()
+        compose.onNodeWithText("See what takes the most space").performClick()
+        compose.onNodeWithText("Switch to videos, 2.0 GB").performClick()
+
+        assertEquals(CleanTab.VIDEOS, state.cleanTab)
+        assertEquals(listOf("freed", "storage"), opened)
+    }
+
+    @Test
+    fun `nothing left in any type says so for all, with no type to switch to`() {
+        show(done())
+
+        compose.onNodeWithText("Nothing to clean").assertIsDisplayed()
+        compose.onNodeWithText("Switch to", substring = true).assertDoesNotExist()
+        for (tab in listOf("Photos", "Videos", "Audio", "Files")) compose.onNodeWithContentDescription("$tab, all done").assertExists()
+
+        // Not while one of them still has something, or has not been looked at.
+        state = state.copy(videoScanRan = false)
+        compose.onNodeWithText("Nothing to clean").assertDoesNotExist()
+        compose.onNodeWithText("No photos left to clean").assertIsDisplayed()
+    }
+
+    @Test
+    fun `during the first photo scan the total is what was found so far, and the copies come at the end`() {
+        progress = ScanProgress("detectors", 10, 100)
+        show(ReviewState(cleanLoaded = true, categories = listOf(CategorySummary(Category.SCREENSHOT, 2, hasDetector = true, bytes = 2_000_000)), freeableBytes = 2_000_000))
+
+        compose.onNodeWithText("Photos found so far").assertIsDisplayed()
+        compose.onNodeWithText("The copies arrive at the end").assertExists()
+
+        // A later scan is not the first one.
+        state = state.copy(lastScan = scanned)
+        compose.onNodeWithText("Photos found so far").assertDoesNotExist()
+        compose.onNodeWithText("The copies arrive at the end").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-xhdpi")
+    fun `the open Fold lists what is left beside a type with nothing to clean`() {
+        show(
+            done().copy(
+                audioIndexed = true,
+                audioCategories = listOf(CategorySummary(Category.SHORT_AUDIO, 2, hasDetector = true, bytes = 30_000_000)),
+                audioFreeableBytes = 30_000_000,
+            ),
+            openFold = true,
+        )
+
+        compose.onNodeWithText("Left to check").assertIsDisplayed()
+        compose.onNodeWithText("Switch to", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Audio, 30 MB. 2 audio files in 1 category").assertIsDisplayed().performClick()
+
+        assertEquals(CleanTab.AUDIO, state.cleanTab)
     }
 }

@@ -33,7 +33,17 @@
         as in "1.000.000 di immagini".
     -->
     <string name="access_title">Anteater ha bisogno dell\'accesso a tutti i file</string>
-    <string name="access_body">Molte immagini si trovano in cartelle che la galleria non mostra, come le foto ricevute su WhatsApp. Per trovarle, Anteater legge ogni cartella del telefono. Niente esce dal telefono e niente viene eliminato senza la tua conferma.</string>
+    <string name="access_body">Molte immagini si trovano in cartelle che la galleria non mostra, come le foto ricevute su WhatsApp. Per trovarle, Anteater legge ogni cartella del telefono.</string>
+    <string name="access_private_title">Niente esce dal telefono</string>
+    <string name="access_private_body">Foto e file si analizzano qui.</string>
+    <string name="access_decide_title">Decidi tu cosa cestinare</string>
+    <plurals name="access_decide_body">
+        <item quantity="one">Quello che cestini resta recuperabile per %d giorno.</item>
+        <item quantity="many">Quello che cestini resta recuperabile per %d giorni.</item>
+        <item quantity="other">Quello che cestini resta recuperabile per %d giorni.</item>
+    </plurals>
+    <string name="access_scan_title">Poi parte la prima scansione</string>
+    <string name="access_scan_body">Circa 15–20 minuti per 10.000 immagini. Intanto puoi uscire dall\'app. Poi si aggiorna ogni notte, se vuoi.</string>
     <string name="access_grant">Consenti l\'accesso</string>
     <string name="scan_channel">Ricerca di immagini</string>
     <string name="scan_phase_scan">Ricerca di immagini</string>
@@ -1289,6 +1299,35 @@
     <string name="queue_allow_background">Consenti in background</string>
 
     <!-- Clean page and scan sheet (#723) -->
+    <string name="clean_found_photos">Foto trovate finora</string>
+    <string name="clean_found_videos">Video trovati finora</string>
+    <string name="clean_found_audio">Audio trovati finora</string>
+    <string name="clean_found_files">File trovati finora</string>
+    <string name="clean_copies_later_title">Le copie arrivano alla fine</string>
+    <string name="clean_copies_later_body">L\'elenco cresce mentre la scansione va avanti. Puoi iniziare ora, o tornare quando ha finito.</string>
+    <string name="clean_copies_later_panel">Le copie arrivano alla fine. L\'elenco cresce mentre la scansione va avanti.</string>
+    <string name="clean_scan_unfinished">L\'ultima scansione non è finita. Scansiona di nuovo per trovare cosa si può pulire.</string>
+    <string name="clean_done_all_nightly">Hai controllato foto, video, audio e file. Quello che arriva si analizza ogni notte, durante la ricarica.</string>
+    <string name="clean_done_all_later">Hai controllato foto, video, audio e file. Quello che arriva si analizza alla prossima scansione.</string>
+    <string name="clean_done_photos_nightly">Hai controllato tutte quelle trovate. Le foto nuove si analizzano ogni notte, durante la ricarica.</string>
+    <string name="clean_done_photos_later">Hai controllato tutte quelle trovate. Le foto nuove si analizzano alla prossima scansione.</string>
+    <string name="clean_done_videos_nightly">Hai controllato tutti quelli trovati. I video nuovi si analizzano ogni notte, durante la ricarica.</string>
+    <string name="clean_done_videos_later">Hai controllato tutti quelli trovati. I video nuovi si analizzano alla prossima scansione.</string>
+    <string name="clean_done_audio_nightly">Hai controllato tutti quelli trovati. Gli audio nuovi si analizzano ogni notte, durante la ricarica.</string>
+    <string name="clean_done_audio_later">Hai controllato tutti quelli trovati. Gli audio nuovi si analizzano alla prossima scansione.</string>
+    <string name="clean_done_files_nightly">Hai controllato tutti quelli trovati. I file nuovi si analizzano ogni notte, durante la ricarica.</string>
+    <string name="clean_done_files_later">Hai controllato tutti quelli trovati. I file nuovi si analizzano alla prossima scansione.</string>
+    <string name="clean_switch_photos">Passa alle foto, %s</string>
+    <string name="clean_switch_videos">Passa ai video, %s</string>
+    <string name="clean_switch_audio">Passa agli audio, %s</string>
+    <string name="clean_switch_files">Passa ai file, %s</string>
+    <string name="clean_see_storage">Vedi cosa occupa di più</string>
+    <string name="clean_left_to_check">Resta da controllare</string>
+    <plurals name="clean_left_in_categories">
+        <item quantity="one">%1$s in %2$d categoria</item>
+        <item quantity="many">%1$s in %2$d categorie</item>
+        <item quantity="other">%1$s in %2$d categorie</item>
+    </plurals>
     <string name="clean_tab_done">a posto</string>
     <string name="clean_tab_to_scan">da scansionare</string>
     <string name="clean_tab_spoken">%1$s, %2$s da liberare</string>
@@ -1319,10 +1358,10 @@
     <string name="clean_videos_not_searched_f">Non ancora cercate</string>
     <string name="clean_videos_not_searched_m">Non ancora cercati</string>
     <string name="clean_nothing_header">Niente da pulire</string>
-    <string name="clean_all_done_photos">Nessuna foto da pulire</string>
-    <string name="clean_all_done_videos">Nessun video da pulire</string>
-    <string name="clean_all_done_audio">Nessun audio da pulire</string>
-    <string name="clean_all_done_files">Nessun file da pulire</string>
+    <string name="clean_all_done_photos">Niente da pulire tra le foto</string>
+    <string name="clean_all_done_videos">Niente da pulire tra i video</string>
+    <string name="clean_all_done_audio">Niente da pulire tra gli audio</string>
+    <string name="clean_all_done_files">Niente da pulire tra i file</string>
     <string name="scan_sheet_title">Scansione</string>
     <string name="scan_sheet_running_title">Scansione in corso</string>
     <string name="scan_photos_audio_files">Foto, audio e file</string>

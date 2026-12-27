@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.busy
@@ -182,7 +183,13 @@ class MainActivity : ComponentActivity() {
                     App(model = model)
                 } else {
                     Scaffold { padding ->
-                        AllFilesAccess({ startActivity(allFilesAccessSettings(this)) }, Modifier.padding(padding))
+                        val app = application as AnteaterApp
+                        AllFilesAccess(
+                            onGrant = { startActivity(allFilesAccessSettings(this)) },
+                            retentionDays = app.trashRetention.days,
+                            firstScanAhead = remember { !app.lastScan.firstScanStarted && app.lastScan.report == null },
+                            modifier = Modifier.padding(padding),
+                        )
                     }
                 }
             }
@@ -208,6 +215,8 @@ class MainActivity : ComponentActivity() {
             model.refreshAfterAccessGranted()
         }
         hasAllFilesAccess = granted
+        // The first scan after install. It asks only once, so a rotation or a new process starts none.
+        if (granted) lifecycleScope.launch { Indexing.startFirstScan(this@MainActivity) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -652,6 +661,8 @@ private fun AppContent(model: ReviewViewModel) {
                                 onOpenTrash = model::openTrash,
                                 onOpenSettings = model::openSettings,
                                 onTogglePanelFolded = model::togglePanelFolded,
+                                onOpenStorage = { model.selectDestination(Destination.Storage) },
+                                onOpenSpaceFreed = model::openSpaceFreed,
                                 snackbar = snackbar,
                                 categoryDetail = { categoryContent() },
                             )

@@ -97,24 +97,26 @@ internal enum class ScheduleTarget { IMAGES, VIDEOS, DAILY }
 
 /**
  * The anteater's tongue progress line (docs/redesign/README.md): solid rounded bar on the left, dotted track on the
- * right. Used only beside the scan icon while a scan runs (and on first opening).
+ * right. Used only beside the scan icon while a scan runs and, [large], on the first opening. It is drawn once for each
+ * [fraction] and animates nothing, so there is nothing for "remove animations" to turn off.
  */
 @Composable
-internal fun ScanTongueLine(fraction: Float?, modifier: Modifier = Modifier) {
+internal fun ScanTongueLine(fraction: Float?, modifier: Modifier = Modifier, large: Boolean = false) {
     val palette = LocalPalette.current
-    Canvas(modifier.fillMaxWidth().height(6.dp).clearAndSetSemantics {}) {
-        val barHeight = 5.dp.toPx()
+    Canvas(modifier.fillMaxWidth().height(if (large) 12.dp else 6.dp).clearAndSetSemantics {}) {
+        val barHeight = (if (large) 9.dp else 5.dp).toPx()
+        val corner = CornerRadius((if (large) 5.dp else 3.dp).toPx())
         val barTop = (size.height - barHeight) / 2f
         val filled = ((fraction ?: 0.18f).coerceIn(0.06f, 1f)) * size.width
         drawRoundRect(
             color = palette.text,
             topLeft = Offset(0f, barTop),
             size = Size(filled, barHeight),
-            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+            cornerRadius = corner,
         )
-        val dotRadius = 1.7.dp.toPx()
-        val spacing = 10.dp.toPx()
-        var x = filled + 5.dp.toPx() + dotRadius
+        val dotRadius = (if (large) 3.dp else 1.7.dp).toPx()
+        val spacing = (if (large) 18.dp else 10.dp).toPx()
+        var x = filled + (if (large) 8.dp else 5.dp).toPx() + dotRadius
         val cy = size.height / 2f
         while (x + dotRadius <= size.width) {
             drawCircle(color = palette.outline, radius = dotRadius, center = Offset(x, cy))

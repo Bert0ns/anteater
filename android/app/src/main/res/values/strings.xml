@@ -1,7 +1,16 @@
 <resources>
     <string name="app_name" translatable="false">Anteater</string>
     <string name="access_title">Anteater needs All files access</string>
-    <string name="access_body">Many images live in folders the gallery never shows, such as the photos you sent on WhatsApp. To find them, Anteater reads every folder on this phone. Nothing leaves the phone, and nothing is deleted without your confirmation.</string>
+    <string name="access_body">Many images live in folders the gallery never shows, such as the photos you sent on WhatsApp. To find them, Anteater reads every folder on this phone.</string>
+    <string name="access_private_title">Nothing leaves the phone</string>
+    <string name="access_private_body">Photos and files are analysed here.</string>
+    <string name="access_decide_title">You decide what to trash</string>
+    <plurals name="access_decide_body">
+        <item quantity="one">What you trash can be restored for %d day.</item>
+        <item quantity="other">What you trash can be restored for %d days.</item>
+    </plurals>
+    <string name="access_scan_title">Then the first scan starts</string>
+    <string name="access_scan_body">About 15 to 20 minutes for 10,000 images. You can leave the app meanwhile. Then it updates every night, if you want.</string>
     <string name="access_grant">Allow access</string>
     <string name="scan_channel">Looking for images</string>
     <string name="scan_phase_scan">Looking for images</string>
@@ -1145,6 +1154,34 @@
     <string name="queue_allow_background">Allow in background</string>
 
     <!-- Clean page and scan sheet (#723) -->
+    <string name="clean_found_photos">Photos found so far</string>
+    <string name="clean_found_videos">Videos found so far</string>
+    <string name="clean_found_audio">Audio found so far</string>
+    <string name="clean_found_files">Files found so far</string>
+    <string name="clean_copies_later_title">The copies arrive at the end</string>
+    <string name="clean_copies_later_body">The list grows while the scan runs. You can start now, or come back when it has finished.</string>
+    <string name="clean_copies_later_panel">The copies arrive at the end. The list grows while the scan runs.</string>
+    <string name="clean_scan_unfinished">The last scan did not finish. Scan again to find what can be cleaned.</string>
+    <string name="clean_done_all_nightly">You have checked photos, videos, audio and files. What arrives is analysed every night, while charging.</string>
+    <string name="clean_done_all_later">You have checked photos, videos, audio and files. What arrives is analysed at the next scan.</string>
+    <string name="clean_done_photos_nightly">You have checked all those found. New photos are analysed every night, while charging.</string>
+    <string name="clean_done_photos_later">You have checked all those found. New photos are analysed at the next scan.</string>
+    <string name="clean_done_videos_nightly">You have checked all those found. New videos are analysed every night, while charging.</string>
+    <string name="clean_done_videos_later">You have checked all those found. New videos are analysed at the next scan.</string>
+    <string name="clean_done_audio_nightly">You have checked all those found. New audio is analysed every night, while charging.</string>
+    <string name="clean_done_audio_later">You have checked all those found. New audio is analysed at the next scan.</string>
+    <string name="clean_done_files_nightly">You have checked all those found. New files are analysed every night, while charging.</string>
+    <string name="clean_done_files_later">You have checked all those found. New files are analysed at the next scan.</string>
+    <string name="clean_switch_photos">Switch to photos, %s</string>
+    <string name="clean_switch_videos">Switch to videos, %s</string>
+    <string name="clean_switch_audio">Switch to audio, %s</string>
+    <string name="clean_switch_files">Switch to files, %s</string>
+    <string name="clean_see_storage">See what takes the most space</string>
+    <string name="clean_left_to_check">Left to check</string>
+    <plurals name="clean_left_in_categories">
+        <item quantity="one">%1$s in %2$d category</item>
+        <item quantity="other">%1$s in %2$d categories</item>
+    </plurals>
     <string name="clean_tab_done">all done</string>
     <string name="clean_tab_to_scan">to scan</string>
     <string name="clean_tab_waiting" translatable="false">…</string>

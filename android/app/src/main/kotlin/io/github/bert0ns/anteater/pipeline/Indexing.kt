@@ -1,5 +1,5 @@
-// Background indexing with WorkManager (docs/design.md §4): a scan when the user asks for one, "Scan now" or
-// "Scan videos", and an incremental one every day at the time the Clean tabs show.
+// Background indexing with WorkManager (docs/design.md §4): a first scan by itself after install, one when the user asks,
+// "Scan now" or "Scan videos", and an incremental one every day at the time the Clean tabs show.
 package io.github.bert0ns.anteater.pipeline
 
 import android.app.NotificationChannel
@@ -53,6 +53,7 @@ import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.trash.ExpiredPurge
 import io.github.bert0ns.anteater.ui.TilePreparing
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -119,6 +120,19 @@ object Indexing {
      * for the next day, and the Clean tabs show the window ("between 02:00 and 06:00").
      */
     val DAILY_WINDOW: Duration = Duration.ofHours(4)
+
+    /**
+     * The first scan after install starts by itself once the access is granted, and never again by itself (docs/design.md
+     * §4). An install that was scanned before, as one updated from 5.x, has had its first.
+     */
+    suspend fun startFirstScan(context: Context) {
+        val app = context.applicationContext as AnteaterApp
+        if (withContext(Dispatchers.IO) { app.lastScan.firstScanStarted }) return
+        val scanned = withContext(Dispatchers.IO) { app.lastScan.report != null } || app.index.images().isNotEmpty()
+        // Enqueued first: a process that dies in between asks again, and KEEP adds nothing while the request is pending.
+        if (!scanned) scanNow(app)
+        app.lastScan.firstScanStarted = true
+    }
 
     /** Starts a scan now, unless one is running. */
     fun scanNow(context: Context) = enqueue(context, OneTimeWorkRequestBuilder<IndexWorker>().addTag(TAG))

@@ -5,12 +5,12 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,7 +38,6 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
@@ -67,7 +67,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -86,6 +85,7 @@ import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -138,6 +138,8 @@ fun CleanScreen(
     onOpenSettings: () -> Unit,
     onTogglePanelFolded: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenStorage: () -> Unit = {},
+    onOpenSpaceFreed: () -> Unit = {},
     snackbar: SnackbarHostState? = null,
     categoryDetail: @Composable () -> Unit = {},
 ) {
@@ -152,6 +154,22 @@ fun CleanScreen(
         if (isVideoTab) onScanVideos() else onScanImages()
     }
     val tabLastScanAt = if (isVideoTab) state.lastScan?.videosAt else state.lastScan?.imagesAt
+    // What fills the place of the rows when a tab has none.
+    val emptyPage: @Composable (Modifier) -> Unit = { emptyModifier ->
+        CleanEmptyPage(
+            state = state,
+            tab = tab,
+            progress = progress,
+            daily = daily,
+            openFold = openFold,
+            compressing = compressing,
+            onScan = scanNowForTab,
+            onSelectTab = onSelectTab,
+            onOpenStorage = onOpenStorage,
+            onOpenSpaceFreed = onOpenSpaceFreed,
+            modifier = emptyModifier,
+        )
+    }
     // One place in the list for each tab.
     val listState = CleanTab.entries.map { key(it) { rememberLazyListState() } }[tab.ordinal]
 
@@ -172,6 +190,7 @@ fun CleanScreen(
             onOpenTrash = onOpenTrash,
             onTogglePanelFolded = onTogglePanelFolded,
             categoryDetail = categoryDetail,
+            emptyPage = emptyPage,
             snackbar = snackbar,
             listState = listState,
             modifier = modifier,
@@ -192,6 +211,7 @@ fun CleanScreen(
             onScheduleVideos = { scheduleVideosOpen = true },
             onOpenTrash = onOpenTrash,
             onOpenSettings = onOpenSettings,
+            emptyPage = emptyPage,
             snackbar = snackbar,
             listState = listState,
             modifier = modifier,
@@ -236,16 +256,6 @@ fun CleanScreen(
     }
 }
 
-/**
- * Whether what [tab] holds is known. Not before Clean has loaded, and not for an empty tab while the scan that fills it
- * runs: it must not say "nothing to clean", or "0 B", before that is true.
- */
-private fun known(state: ReviewState, tab: CleanTab, progress: ScanProgress?): Boolean = state.cleanLoaded && (state.cleanCategoriesFor(tab).isNotEmpty() || progress == null || (progress.kind == ScanKind.VIDEOS) != (tab == CleanTab.VIDEOS))
-
-/** The last scan counted the videos and found none (#411). A report from before it counted them says nothing. */
-private val ReviewState.noVideos: Boolean
-    get() = lastScan?.videosFound == 0 && videos.isEmpty()
-
 private val ReviewState.videosToScan: Boolean
     get() = cleanLoaded && !videoScanRan && !noVideos
 
@@ -259,30 +269,13 @@ private fun buildCleanTabs(state: ReviewState, progress: ScanProgress?): List<Si
         val name = cleanTabName(tab)
         val categories = state.cleanCategoriesFor(tab)
         val bytes = state.freeableBytesFor(tab)
-        val unindexed = when (tab) {
-            CleanTab.PHOTOS -> state.indexEmpty
-            CleanTab.AUDIO -> !state.audioIndexed
-            CleanTab.FILES -> !state.filesIndexed
-            CleanTab.VIDEOS -> false
-        }
         when {
             tab == CleanTab.VIDEOS && state.videosToScan -> SizeTab(
                 name = name,
                 detail = toScanText,
                 spoken = stringResource(R.string.clean_tab_spoken_state, name, toScanText),
             )
-            !known(state, tab, progress) || (categories.isEmpty() && unindexed) -> SizeTab(
-                name = name,
-                detail = waitingText,
-                spoken = stringResource(R.string.clean_tab_spoken_state, name, waitingText),
-            )
-            categories.isEmpty() -> SizeTab(
-                name = name,
-                detail = doneText,
-                done = true,
-                spoken = stringResource(R.string.clean_tab_spoken_state, name, doneText),
-            )
-            else -> {
+            categories.isNotEmpty() -> {
                 val formatted = Formatter.formatShortFileSize(context, bytes)
                 SizeTab(
                     name = name,
@@ -290,6 +283,18 @@ private fun buildCleanTabs(state: ReviewState, progress: ScanProgress?): List<Si
                     spoken = stringResource(R.string.clean_tab_spoken, name, formatted),
                 )
             }
+            state.nothingToClean(tab, progress) -> SizeTab(
+                name = name,
+                detail = doneText,
+                done = true,
+                spoken = stringResource(R.string.clean_tab_spoken_state, name, doneText),
+            )
+            // Not read yet, or the step that fills it has not run to its end.
+            else -> SizeTab(
+                name = name,
+                detail = waitingText,
+                spoken = stringResource(R.string.clean_tab_spoken_state, name, waitingText),
+            )
         }
     }
 }
@@ -305,12 +310,21 @@ private fun cleanTabName(tab: CleanTab): String = stringResource(
 )
 
 @Composable
-private fun freeableLabel(tab: CleanTab, hasProgress: Boolean): String = stringResource(
-    when (tab) {
-        CleanTab.PHOTOS -> if (hasProgress) R.string.clean_freeable_more_photos else R.string.clean_freeable_photos
-        CleanTab.VIDEOS -> if (hasProgress) R.string.clean_freeable_more_videos else R.string.clean_freeable_videos
-        CleanTab.AUDIO -> if (hasProgress) R.string.clean_freeable_more_audio else R.string.clean_freeable_audio
-        CleanTab.FILES -> if (hasProgress) R.string.clean_freeable_more_files else R.string.clean_freeable_files
+private fun freeableLabel(tab: CleanTab, hasProgress: Boolean, foundSoFar: Boolean): String = stringResource(
+    if (foundSoFar) {
+        when (tab) {
+            CleanTab.PHOTOS -> R.string.clean_found_photos
+            CleanTab.VIDEOS -> R.string.clean_found_videos
+            CleanTab.AUDIO -> R.string.clean_found_audio
+            CleanTab.FILES -> R.string.clean_found_files
+        }
+    } else {
+        when (tab) {
+            CleanTab.PHOTOS -> if (hasProgress) R.string.clean_freeable_more_photos else R.string.clean_freeable_photos
+            CleanTab.VIDEOS -> if (hasProgress) R.string.clean_freeable_more_videos else R.string.clean_freeable_videos
+            CleanTab.AUDIO -> if (hasProgress) R.string.clean_freeable_more_audio else R.string.clean_freeable_audio
+            CleanTab.FILES -> if (hasProgress) R.string.clean_freeable_more_files else R.string.clean_freeable_files
+        }
     },
 )
 
@@ -342,6 +356,7 @@ private fun CleanPhoneContent(
     onScheduleVideos: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
+    emptyPage: @Composable (Modifier) -> Unit,
     snackbar: SnackbarHostState?,
     listState: LazyListState,
     modifier: Modifier = Modifier,
@@ -368,7 +383,8 @@ private fun CleanPhoneContent(
             onOpenSettings = onOpenSettings,
         )
         SizeTabs(tabs = tabs, selected = tab.ordinal, onSelect = { onSelectTab(CleanTab.entries[it]) })
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val pageHeight = maxHeight
             when {
                 tab == CleanTab.VIDEOS && state.videosToScan -> {
                     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Alignment.Center) {
@@ -408,21 +424,14 @@ private fun CleanPhoneContent(
                                 }
                             }
                             item(key = "empty") {
-                                CleanAllDoneState(
-                                    tab = tab,
-                                    known = known(state, tab, progress),
-                                    indexEmpty = state.indexEmpty,
-                                    audioIndexed = state.audioIndexed,
-                                    filesIndexed = state.filesIndexed,
-                                    noVideos = state.noVideos,
-                                    onScan = onScanTab,
-                                    compressing = compressing || progress != null,
-                                )
+                                // In the middle of the page, unless a row above already takes part of it.
+                                val alone = !(state.hasCleanedInSession && state.cleanTrashBytes > 0) && !(tab == CleanTab.VIDEOS && state.videosWaiting > 0)
+                                emptyPage(if (alone && !filling(tab, progress)) Modifier.heightIn(min = pageHeight) else Modifier)
                             }
                         } else {
                             item(key = "hero") {
                                 val sizeText = Formatter.formatShortFileSize(context, bytes)
-                                val label = freeableLabel(tab, hasProgress)
+                                val label = freeableLabel(tab, hasProgress, state.firstScanRunning(tab, progress))
                                 val buttonText = stringResource(if (hasProgress) R.string.clean_continue else R.string.clean_start)
                                 val startTarget = categories.first().category
                                 Column(Modifier.fillMaxWidth().padding(start = Spacing.margin, end = Spacing.margin, top = 12.dp, bottom = 8.dp)) {
@@ -475,6 +484,22 @@ private fun CleanPhoneContent(
                                 )
                             }
                         }
+                        // Copies are found by the last step, so their rows come last.
+                        if (tab == CleanTab.PHOTOS && state.firstScanRunning(tab, progress)) {
+                            item(key = "copiesLater") {
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = Spacing.margin, vertical = 14.dp)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(palette.card)
+                                        .padding(16.dp),
+                                ) {
+                                    Text(stringResource(R.string.clean_copies_later_title), style = MaterialTheme.typography.titleMedium)
+                                    Text(stringResource(R.string.clean_copies_later_body), style = MaterialTheme.typography.bodyMedium, color = palette.muted)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -525,20 +550,7 @@ private fun CleanPhoneTopBar(
                 .padding(start = Spacing.margin, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF14181B))
-                    .clearAndSetSemantics {},
-                Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(R.mipmap.ic_launcher_foreground),
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                )
-            }
+            AppIcon(36.dp)
             Spacer(Modifier.width(12.dp))
             val topLine: String
             val bottomLine: String
@@ -754,22 +766,28 @@ private fun CategoryThumb(category: Category, mediaType: MediaType, samples: Lis
             }
         }
     } else {
-        val iconRes = when (mediaType) {
-            MediaType.VIDEO -> R.drawable.ic_file_video
-            MediaType.AUDIO -> R.drawable.ic_file_audio
-            MediaType.FILE -> if (category == Category.INSTALLED_APK) R.drawable.ic_file_apk else R.drawable.ic_file_document
-            MediaType.IMAGE -> R.drawable.ic_file_image
-        }
-        Box(
-            Modifier
-                .size(boxSize)
-                .clip(RoundedCornerShape(12.dp))
-                .background(palette.raised)
-                .clearAndSetSemantics {},
-            Alignment.Center,
-        ) {
-            Icon(painterResource(iconRes), null, Modifier.size(24.dp), tint = palette.muted)
-        }
+        TypeThumb(mediaType, sizeDp, apk = category == Category.INSTALLED_APK)
+    }
+}
+
+@Composable
+private fun TypeThumb(mediaType: MediaType, sizeDp: Int = 48, apk: Boolean = false) {
+    val palette = LocalPalette.current
+    val iconRes = when (mediaType) {
+        MediaType.VIDEO -> R.drawable.ic_file_video
+        MediaType.AUDIO -> R.drawable.ic_file_audio
+        MediaType.FILE -> if (apk) R.drawable.ic_file_apk else R.drawable.ic_file_document
+        MediaType.IMAGE -> R.drawable.ic_file_image
+    }
+    Box(
+        Modifier
+            .size(sizeDp.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.raised)
+            .clearAndSetSemantics {},
+        Alignment.Center,
+    ) {
+        Icon(painterResource(iconRes), null, Modifier.size(24.dp), tint = palette.muted)
     }
 }
 
@@ -834,59 +852,6 @@ private fun VideosUnscannedState(
     }
 }
 
-@Composable
-private fun CleanAllDoneState(
-    tab: CleanTab,
-    known: Boolean,
-    indexEmpty: Boolean,
-    audioIndexed: Boolean,
-    filesIndexed: Boolean,
-    noVideos: Boolean,
-    onScan: () -> Unit,
-    compressing: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    if (!known) return
-    val palette = LocalPalette.current
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        when {
-            indexEmpty && tab == CleanTab.PHOTOS -> {
-                Text(stringResource(R.string.scan_empty), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                Button(onClick = onScan, enabled = !compressing, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.scan_now))
-                }
-            }
-            tab == CleanTab.AUDIO && !audioIndexed -> {
-                Text(stringResource(R.string.audio_after_scan), style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center)
-            }
-            tab == CleanTab.VIDEOS && noVideos -> {
-                Text(stringResource(R.string.videos_none_found), style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center)
-            }
-            tab == CleanTab.FILES && !filesIndexed -> {
-                Text(stringResource(R.string.files_after_scan), style = MaterialTheme.typography.bodyMedium, color = palette.muted, textAlign = TextAlign.Center)
-            }
-            else -> {
-                Box(Modifier.size(72.dp).clip(CircleShape).background(palette.keepc), Alignment.Center) {
-                    Icon(Icons.Filled.Check, null, Modifier.size(32.dp), tint = palette.onkeepc)
-                }
-                val title = stringResource(
-                    when (tab) {
-                        CleanTab.PHOTOS -> R.string.clean_all_done_photos
-                        CleanTab.VIDEOS -> R.string.clean_all_done_videos
-                        CleanTab.AUDIO -> R.string.clean_all_done_audio
-                        CleanTab.FILES -> R.string.clean_all_done_files
-                    },
-                )
-                Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            }
-        }
-    }
-}
-
 /** One row in the open Fold's Clean panel: either a live category (unstarted or in progress) or a finished category. */
 private data class FoldCategoryItem(
     val category: Category,
@@ -915,6 +880,7 @@ private fun CleanFoldContent(
     onOpenTrash: () -> Unit,
     onTogglePanelFolded: () -> Unit,
     categoryDetail: @Composable () -> Unit,
+    emptyPage: @Composable (Modifier) -> Unit,
     snackbar: SnackbarHostState?,
     listState: LazyListState,
     modifier: Modifier = Modifier,
@@ -927,7 +893,6 @@ private fun CleanFoldContent(
     val mediaType = tab.mediaType
     val isVideoTab = tab == CleanTab.VIDEOS
     val unscannedVideos = isVideoTab && state.videosToScan
-    val known = known(state, tab, progress)
     val liveCategories = state.cleanCategoriesFor(tab)
     val bytes = state.freeableBytesFor(tab)
     val activeCategory = (state.screen as? Screen.Category)?.takeIf { it.mediaType == mediaType }?.category
@@ -1000,7 +965,7 @@ private fun CleanFoldContent(
                     // Where the tab says "all done", "you can free up to 0 B" would say it badly.
                     val done = tabs[tab.ordinal].done
                     Text(
-                        if (done) tabs[tab.ordinal].name else freeableLabel(tab, hasProgress),
+                        if (done) tabs[tab.ordinal].name else freeableLabel(tab, hasProgress, state.firstScanRunning(tab, progress)),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.muted,
                         maxLines = 2,
@@ -1009,7 +974,7 @@ private fun CleanFoldContent(
                     Text(
                         when {
                             done -> stringResource(R.string.clean_nothing_header)
-                            known -> Formatter.formatShortFileSize(context, bytes)
+                            liveCategories.isNotEmpty() -> Formatter.formatShortFileSize(context, bytes)
                             else -> stringResource(R.string.clean_tab_waiting)
                         },
                         style = MaterialTheme.typography.headlineMedium,
@@ -1188,6 +1153,20 @@ private fun CleanFoldContent(
                             onLongClick = if (folded) ({ Toast.makeText(context, name, Toast.LENGTH_SHORT).show() }) else null,
                         )
                     }
+                    if (!folded && tab == CleanTab.PHOTOS && state.firstScanRunning(tab, progress)) {
+                        item(key = "foldCopiesLater") {
+                            Text(
+                                stringResource(R.string.clean_copies_later_panel),
+                                Modifier.padding(horizontal = 12.dp, vertical = 16.dp).alpha(openAlpha),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.muted,
+                            )
+                        }
+                    }
+                    // A type with nothing left leads to the others, once its finished rows are gone too.
+                    if (panelItems.isEmpty() && tabs[tab.ordinal].done) {
+                        leftToCheck(state, tab, tabs, folded, openAlpha, onSelectTab)
+                    }
                 }
             }
         },
@@ -1336,19 +1315,43 @@ private fun CleanFoldContent(
             else -> {
                 FoldPageActions(emptyList())
                 SnackbarBox(snackbar) {
-                    CleanAllDoneState(
-                        tab = tab,
-                        known = known,
-                        indexEmpty = state.indexEmpty,
-                        audioIndexed = state.audioIndexed,
-                        filesIndexed = state.filesIndexed,
-                        noVideos = state.noVideos,
-                        onScan = onScanTab,
-                        compressing = compressing || progress != null,
-                    )
+                    emptyPage(Modifier.verticalScroll(rememberScrollState()))
                 }
             }
         }
+    }
+}
+
+/** "Left to check" and a row for each other type that has something, in the panel of a type with nothing left. */
+private fun LazyListScope.leftToCheck(state: ReviewState, tab: CleanTab, tabs: List<SizeTab>, folded: Boolean, openAlpha: Float, onSelectTab: (CleanTab) -> Unit) {
+    val others = CleanTab.entries.filter { it != tab && state.cleanCategoriesFor(it).isNotEmpty() && (it != CleanTab.VIDEOS || state.videoScanRan) }
+    if (others.isEmpty()) return
+    if (!folded) {
+        item(key = "leftToCheck") {
+            Text(
+                stringResource(R.string.clean_left_to_check),
+                Modifier.padding(horizontal = 12.dp, vertical = 4.dp).alpha(openAlpha).semantics { heading() },
+                style = MaterialTheme.typography.bodyMedium,
+                color = LocalPalette.current.muted,
+            )
+        }
+    }
+    itemsIndexed(others, key = { _, other -> other.name }) { index, other ->
+        val categories = state.cleanCategoriesFor(other)
+        val count = categories.sumOf { it.count }
+        val title = stringResource(R.string.clean_tab_spoken_state, tabs[other.ordinal].name, tabs[other.ordinal].detail)
+        val subtitle = pluralStringResource(R.plurals.clean_left_in_categories, categories.size, countLabel(other.mediaType, count), categories.size)
+        FoldPanelRow(
+            selected = false,
+            folded = folded,
+            openAlpha = openAlpha,
+            leading = { TypeThumb(other.mediaType) },
+            title = title,
+            subtitle = subtitle,
+            index = index,
+            spokenDescription = "$title. $subtitle",
+            onClick = { onSelectTab(other) },
+        )
     }
 }
 
