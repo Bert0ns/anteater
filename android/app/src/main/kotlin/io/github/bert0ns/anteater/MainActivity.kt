@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +52,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
@@ -63,6 +65,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.bert0ns.anteater.compress.Batch
 import io.github.bert0ns.anteater.compress.BatchState
 import io.github.bert0ns.anteater.compress.busy
 import io.github.bert0ns.anteater.model.Category
@@ -143,6 +146,8 @@ import io.github.bert0ns.anteater.ui.settingsTitle
 import io.github.bert0ns.anteater.ui.showFreeNow
 import io.github.bert0ns.anteater.ui.trailHue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -388,8 +393,10 @@ private fun AppContent(model: ReviewViewModel) {
     }
     // The open Fold shows the thresholds beside the list of Settings before an entry is picked.
     LaunchedEffect(openFold, state.screen) { if (openFold && state.screen == Screen.Settings) model.reloadThresholds() }
-    val storage = model.storagePage.state.collectAsStateWithLifecycle()
-    val selectionEmpty by remember(storage) { derivedStateOf { storage.value.selected.isEmpty() } }
+    // Only observe whether Storage has an active selection so tab/filter switches inside Storage do not recompose AppContent.
+    val selectionEmpty by remember(model) {
+        model.storagePage.state.map { it.selected.isEmpty() }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = model.storagePage.state.value.selected.isEmpty())
     var wasOpenFold by remember { mutableStateOf(openFold) }
     LaunchedEffect(openFold, state.screen, state.loading, state.cleanTab, state.categories, state.videoCategories, state.audioCategories, state.fileCategories, state.videoScanRan) {
         if (openFold && state.screen == Screen.Home && !state.loading) {
@@ -444,7 +451,7 @@ private fun AppContent(model: ReviewViewModel) {
         model.dismissChangeFailed()
     }
     val favoriteAppeared = state.favoriteAppeared
-    val favoriteAppearedMessage = stringResource(if (favoriteAppeared && state.screen == Screen.Storage && storage.value.tab == StorageTab.VIDEOS || (state.screen as? Screen.Category)?.mediaType == MediaType.VIDEO) R.string.favorite_appeared_videos_snackbar else R.string.favorite_appeared_snackbar)
+    val favoriteAppearedMessage = stringResource(if (favoriteAppeared && state.screen == Screen.Storage && model.storagePage.state.value.tab == StorageTab.VIDEOS || (state.screen as? Screen.Category)?.mediaType == MediaType.VIDEO) R.string.favorite_appeared_videos_snackbar else R.string.favorite_appeared_snackbar)
     LaunchedEffect(favoriteAppeared) {
         if (!favoriteAppeared) return@LaunchedEffect
         snackbar.showSnackbar(favoriteAppearedMessage, withDismissAction = true, duration = SnackbarDuration.Long)
@@ -670,8 +677,7 @@ private fun AppContent(model: ReviewViewModel) {
                 },
             ) { padding ->
                 val ownInsets = isClean || currentScreen == Screen.Trash || besideSettings
-                Column(Modifier.fillMaxSize().then(if (ownInsets) Modifier else Modifier.padding(padding))) {
-                    if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Box(Modifier.fillMaxSize().then(if (ownInsets) Modifier else Modifier.padding(padding))) {
                     val body: @Composable () -> Unit = {
                         when {
                             isClean -> CleanScreen(
@@ -710,15 +716,14 @@ private fun AppContent(model: ReviewViewModel) {
                                 // Shown above.
                                 Screen.Home -> Unit
                                 is Screen.Category -> categoryContent()
-                                Screen.Storage -> StorageScreen(
-                                    storage.value,
-                                    storageActions,
-                                    Modifier.fillMaxSize().ignoringTaps(settling),
+                                Screen.Storage -> StorageScreenHost(
+                                    model = model,
+                                    actions = storageActions,
+                                    modifier = Modifier.fillMaxSize().ignoringTaps(settling),
                                     snackbar = snackbar,
                                     retentionDays = state.retentionDays,
                                     loading = state.loading,
                                     batches = batches,
-                                    canPlay = rememberCanPlay(true),
                                 )
                                 Screen.Trash -> TrashScreen(
                                     state.trashed,
@@ -782,6 +787,17 @@ private fun AppContent(model: ReviewViewModel) {
                         else -> null
                     }
                     if (kept == null) body() else saveable.SaveableStateProvider(kept, body)
+                    // Overlay the loading bar after a short grace delay so fast switches do not shift layout or flash it.
+                    var showProgress by remember { mutableStateOf(false) }
+                    LaunchedEffect(state.loading) {
+                        if (state.loading) {
+                            delay(PROGRESS_GRACE_MILLIS)
+                            showProgress = true
+                        } else {
+                            showProgress = false
+                        }
+                    }
+                    if (showProgress) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                 }
             }
         }
@@ -836,4 +852,30 @@ private fun AppContent(model: ReviewViewModel) {
             pageContent()
         }
     }
+}
+
+private const val PROGRESS_GRACE_MILLIS = 120L
+
+/** Isolates [StorageModel.state] collection so Storage tab and selection changes do not recompose [AppContent]. */
+@Composable
+private fun StorageScreenHost(
+    model: ReviewViewModel,
+    actions: StorageActions,
+    modifier: Modifier,
+    snackbar: SnackbarHostState,
+    retentionDays: Int,
+    loading: Boolean,
+    batches: List<Batch>,
+) {
+    val storage by model.storagePage.state.collectAsStateWithLifecycle()
+    StorageScreen(
+        storage,
+        actions,
+        modifier,
+        snackbar = snackbar,
+        retentionDays = retentionDays,
+        loading = loading,
+        batches = batches,
+        canPlay = rememberCanPlay(true),
+    )
 }

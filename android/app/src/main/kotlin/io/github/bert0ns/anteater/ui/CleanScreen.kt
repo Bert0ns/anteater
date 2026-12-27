@@ -398,7 +398,9 @@ private fun CleanPhoneContent(
         )
         SizeTabs(tabs = tabs, selected = tab.ordinal, onSelect = { onSelectTab(CleanTab.entries[it]) })
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            val rows = categories + (tab.detectorCategories - categories.map { it.category }.toSet()).sorted().map { CategorySummary(it, 0) }
+            val rows = remember(categories, tab) {
+                categories + (tab.detectorCategories - categories.map { it.category }.toSet()).sorted().map { CategorySummary(it, 0) }
+            }
             val sizesKnown = state.scanResultsReady(tab)
             val unscannedVideos = tab == CleanTab.VIDEOS && state.videosToScan && !filling(tab, progress)
             LazyColumn(

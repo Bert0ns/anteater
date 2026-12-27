@@ -176,10 +176,22 @@ fun StorageScreen(
     // Room made for one list: another one, or another page of it, starts with none.
     var gapPx by rememberSaveable(tab, state.filter, state.source, state.kind, state.order, state.shownPage) { mutableIntStateOf(0) }
     val barPx = with(LocalDensity.current) { SELECTION_BAR_HEIGHT.roundToPx() }
-    // A new list starts at its top; a rotation or the Fold opening keeps the first visible file.
-    val grid = rememberSaveable(tab, state.filter, state.source, state.kind, state.order, state.shownPage, saver = LazyGridState.Saver) { LazyGridState() }
+    // Keep one LazyGridState across tab and filter switches so Compose reuses the grid instead of tearing it down;
+    // reset to the top when the list identity changes while preserving scroll across rotation or Fold open/close.
+    val listKey = remember(tab, state.filter, state.source, state.kind, state.order, state.shownPage) {
+        "${tab.name}|${state.filter.name}|${state.source?.name}|${state.kind?.name}|${state.order.name}|${state.shownPage}"
+    }
+    val grid = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    var lastListKey by rememberSaveable { mutableStateOf(listKey) }
+    LaunchedEffect(listKey) {
+        if (listKey != lastListKey) {
+            grid.scrollToItem(0)
+            lastListKey = listKey
+        }
+    }
+    val externalRoot = remember { Environment.getExternalStorageDirectory() }
     val playback = rememberAudioPlayback(advance = true)
-    val queue = if (tab == StorageTab.AUDIO) shown.map { it.file.path } else emptyList()
+    val queue = remember(tab, shown) { if (tab == StorageTab.AUDIO) shown.map { it.file.path } else emptyList() }
     LaunchedEffect(queue) { playback.setQueue(queue) }
     // A page, source or sort change stops the file at once, not only once the new page leaves it out.
     LaunchedEffect(tab, state.source, state.order, state.shownPage) { playback.stop() }
@@ -293,7 +305,7 @@ fun StorageScreen(
                     val selected = path in state.selected
                     when (tab) {
                         StorageTab.PHOTOS, StorageTab.VIDEOS -> StorageTile(item, selected, motion, { toggle(path) }) { open(path) }
-                        StorageTab.AUDIO, StorageTab.FILES -> StorageRow(item, selected, playback.takeIf { tab == StorageTab.AUDIO }, { toggle(path) }) { open(path) }
+                        StorageTab.AUDIO, StorageTab.FILES -> StorageRow(item, selected, playback.takeIf { tab == StorageTab.AUDIO }, externalRoot, { toggle(path) }) { open(path) }
                     }
                 }
             }
@@ -846,17 +858,20 @@ private fun StorageTile(item: StorageItem, selected: Boolean, motion: TileMotion
 
 /** An audio file or a file: Play or the icon of its kind, the check once selected, the name, the folder, the size and the expand mark. */
 @Composable
-private fun StorageRow(item: StorageItem, selected: Boolean, playback: AudioPlayback?, onToggle: () -> Unit, onOpen: () -> Unit) {
+private fun StorageRow(item: StorageItem, selected: Boolean, playback: AudioPlayback?, externalRoot: File, onToggle: () -> Unit, onOpen: () -> Unit) {
+    val context = LocalContext.current
     val path = item.file.path
-    val name = File(path).name
-    // A chat app files voice notes by week, "202644", which says nothing: the folder above names them. A file at the top of
-    // the phone's storage is in no folder to name.
-    val parent = File(path).parentFile?.let { if (it.name.length == 6 && it.name.all(Char::isDigit)) it.parentFile else it }
-    val folder = parent?.takeUnless { it == Environment.getExternalStorageDirectory() }?.name.orEmpty()
+    val (name, folder, audioPlayable) = remember(path, externalRoot) {
+        val file = File(path)
+        // A chat app files voice notes by week, "202644", which says nothing: the folder above names them. A file at the top of
+        // the phone's storage is in no folder to name.
+        val parent = file.parentFile?.let { if (it.name.length == 6 && it.name.all(Char::isDigit)) it.parentFile else it }
+        Triple(file.name, parent?.takeUnless { it == externalRoot }?.name.orEmpty(), canPlayAudio(path))
+    }
     val length = item.durationMs?.takeIf { it > 0 }
-    val cannotPlay = playback != null && (!canPlayAudio(path) || playback.failed == path)
+    val cannotPlay = playback != null && (!audioPlayable || playback.failed == path)
     val playing = playback != null && playback.loaded == path && playback.playing
-    val size = Formatter.formatShortFileSize(LocalContext.current, item.file.size)
+    val size = remember(context, item.file.size) { Formatter.formatShortFileSize(context, item.file.size) }
     // With large text the size would leave the name a few letters.
     val largeText = LocalDensity.current.fontScale >= LARGE_TEXT
     val what = when {
