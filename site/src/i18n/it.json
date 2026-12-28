@@ -29,7 +29,7 @@
   },
   "hero": {
     "title": "Il tuo telefono, senza il superfluo.",
-    "lead": "Anteater trova le foto sfocate, le copie, gli screenshot e i file inoltrati che si accumulano sul tuo telefono Android. Anteater suggerisce e tu decidi: nulla viene eliminato senza la tua conferma, i file rimossi restano in un cestino, e niente lascia il telefono.",
+    "lead": "Anteater trova le foto sfocate, le copie, gli screenshot e i file inoltrati che si accumulano sul tuo telefono Android. Decidi tu cosa eliminare, e niente lascia il telefono.",
     "download": "Scarica l'ultimo APK",
     "viewSource": "Vedi il codice su GitHub",
     "requirements": "Richiede Android 11 o successivo. Software libero con licenza GPL-3.0.",
@@ -147,7 +147,7 @@
     ]
   },
   "photos": {
-    "title": "Foto: cosa trova",
+    "title": "Nove tipi di foto di troppo",
     "intro": "Anteater analizza la tua memoria, comprese le cartelle che le app della galleria ignorano, come quella di WhatsApp. La scheda Foto di Pulisci elenca nove categorie, e ognuna si apre in una griglia con le foto suggerite già segnate.",
     "items": [
       {
@@ -190,8 +190,8 @@
     "more": "Ogni categoria nel dettaglio"
   },
   "videos": {
-    "title": "Video",
-    "intro": "La scheda Video di Pulisci ha la sua scansione, i suoi conteggi e il suo totale. Quando hanno risultati, Copie identiche, Copie simili, Riprese dello stesso momento, Clip brevi e Sfocate compaiono per prime, in quest'ordine. Le altre categorie con risultati sono ordinate per spazio liberabile, a partire da quella che ne libera di più.",
+    "title": "I video che occupano spazio",
+    "intro": "I video hanno la loro scansione, i loro conteggi e il loro totale in Pulisci. Spazio li elenca tutti, dal più grande.",
     "items": [
       {
         "id": "videos-largest",
@@ -226,7 +226,7 @@
   },
   "audioFiles": {
     "title": "Audio e altri file",
-    "intro": "Nelle schede Audio e File di Pulisci, le categorie con risultati sono ordinate per spazio liberabile. Spazio elenca gli audio e i file dal più grande, senza preselezionarli.",
+    "intro": "Spazio elenca tutti gli audio e i file, dal più grande, senza preselezionarli. Le schede Audio e File di Pulisci mostrano quelli che Anteater suggerisce di eliminare.",
     "items": [
       {
         "term": "Audio",
@@ -248,8 +248,8 @@
     "more": "Ogni categoria di audio e file nel dettaglio"
   },
   "compress": {
-    "title": "Spazio e compressione",
-    "intro": "Spazio elenca ogni foto, video, audio e file dal più grande, senza selezionare nulla. Seleziona foto o video grandi per comprimerli invece di eliminarli, oppure cestinali subito. Una barra con segmenti color pastello mostra lo spazio occupato da foto, video, audio, file, app e sistema. I puntini sulle schede riprendono i colori della barra.",
+    "title": "Comprimi quello che tieni",
+    "intro": "Seleziona foto o video grandi in Spazio e rendili più piccoli invece di eliminarli. L'originale aspetta nel cestino.",
     "items": [
       {
         "term": "Tre livelli di qualità per le foto",
@@ -359,7 +359,7 @@
   },
   "install": {
     "title": "Installa Anteater",
-    "lead": "Anteater si scarica direttamente da GitHub, non da uno store di app.",
+    "lead": "Anteater non è in uno store di app. Scarica l'APK da GitHub, oppure aggiungilo a Obtainium per ricevere anche gli aggiornamenti.",
     "download": "Scarica l'ultimo APK",
     "requirements": "Richiede Android 11 o successivo. Software libero con licenza GPL-3.0.",
     "stepsLabel": "Passaggi dell'installazione",
@@ -371,14 +371,6 @@
       {
         "title": "Consenti le app sconosciute",
         "body": "Apri il file. Quando Android chiede di consentire le installazioni dal browser o dal gestore di file, conferma."
-      },
-      {
-        "title": "Concedi l'accesso a tutti i file",
-        "body": "Al primo avvio, Android apre una schermata di sistema. Attiva l'accesso a tutti i file per Anteater."
-      },
-      {
-        "title": "Scansiona e controlla",
-        "body": "Dopo aver consentito l'accesso, tocca Scansiona ora in Pulisci. Quando la scansione trova dei file, apri una categoria per controllarli."
       }
     ],
     "verify": {
@@ -393,13 +385,32 @@
       "download": "Scarica Obtainium",
       "steps": [
         "Installa Obtainium sul telefono.",
-        "In Obtainium, tocca Aggiungi app. Incolla l'indirizzo qui sotto in URL della fonte dell'app e tocca il pulsante +. Lascia le impostazioni predefinite.",
+        "Apri questa pagina sul telefono e tocca il badge. Obtainium si apre con l'indirizzo di Anteater già inserito. Tocca il pulsante + e lascia le impostazioni predefinite.",
         "Tocca Installa e, quando Android lo chiede, consenti a Obtainium di installare app. Se Anteater è già sul telefono, Obtainium la riconosce e mostra Aggiorna quando c'è una versione più recente."
-      ]
+      ],
+      "badge": "Disponibile su Obtainium",
+      "manual": "Se il badge non fa nulla, apri Obtainium, tocca Aggiungi app e incolla questo indirizzo in URL della fonte dell'app."
     },
     "play": {
       "text": "Non è su Google Play: Anteater ha bisogno dell'accesso a tutti i file, che Google Play consente solo ad alcuni tipi di app.",
       "link": "Perché non Google Play?"
+    },
+    "direct": {
+      "title": "Download diretto",
+      "body": "L'ultima release su GitHub, come file APK. Per aggiornare, scarica quella nuova allo stesso modo."
+    },
+    "launch": {
+      "title": "Al primo avvio",
+      "items": [
+        {
+          "term": "Concedi l'accesso a tutti i file",
+          "desc": "Al primo avvio, Android apre una schermata di sistema. Attiva l'accesso a tutti i file per Anteater."
+        },
+        {
+          "term": "Scansiona e controlla",
+          "desc": "Dopo aver consentito l'accesso, tocca Scansiona ora in Pulisci. Quando la scansione trova dei file, apri una categoria per controllarli."
+        }
+      ]
     }
   },
   "features": {
@@ -666,7 +677,7 @@
     "compress": {
       "nav": "Compressione",
       "title": "Compressione",
-      "intro": "Spazio rende più piccoli foto e video grandi invece di eliminarli. Le sue schede Foto e Video elencano ciascuna i file dal più grande e non ne selezionano nessuno.",
+      "intro": "Spazio rende più piccoli foto e video grandi invece di eliminarli. Le sue schede Foto e Video elencano ciascuna i file dal più grande e non ne selezionano nessuno. Una barra con segmenti color pastello mostra lo spazio occupato da foto, video, audio, file, app e sistema. I puntini sulle schede riprendono i colori della barra.",
       "items": [
         {
           "id": "compress-levels",

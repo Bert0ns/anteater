@@ -330,6 +330,7 @@ const initialValueText = fill(t.sliderValue, { percent: 50 });
   .cs {
     display: grid;
     gap: var(--space-4);
+    margin-bottom: var(--space-7);
   }
 
   .cs-meta {
@@ -625,7 +626,28 @@ const initialValueText = fill(t.sliderValue, { percent: 50 });
 
   @media (min-width: 56.25rem) {
     .cs {
-      margin: var(--space-5) 0 var(--space-6);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+      gap: var(--space-6);
+    }
+
+    .cs-meta {
+      align-content: start;
+      align-self: start;
+    }
+
+    .cs-meta-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-5);
+    }
+
+    .cs-stat-value {
+      font-size: var(--step-3);
+      line-height: 1.05;
+    }
+
+    .cs-saving {
+      display: block;
+      margin: var(--space-1) 0 0;
     }
   }
 

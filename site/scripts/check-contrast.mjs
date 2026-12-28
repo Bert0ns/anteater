@@ -35,6 +35,20 @@ const pairs = [
   ["accent", "bg", SHAPE],
   ["accent", "surface", SHAPE],
   ["accent", "text", SHAPE],
+  // The cream bands. Same roles, on the other palette.
+  ["cream-text", "cream-bg", TEXT],
+  ["cream-text", "cream-surface", TEXT],
+  ["cream-text", "cream-raised", TEXT],
+  ["cream-text-muted", "cream-bg", TEXT],
+  ["cream-text-muted", "cream-surface", TEXT],
+  ["cream-text-dim", "cream-bg", TEXT],
+  ["cream-text-dim", "cream-surface", TEXT],
+  ["cream-accent-text", "cream-bg", TEXT],
+  ["cream-accent-text", "cream-surface", TEXT],
+  ["cream-bg", "cream-text", TEXT],
+  ["accent", "cream-bg", SHAPE],
+  ["accent", "cream-surface", SHAPE],
+  ["accent", "cream-text", SHAPE],
 ];
 
 let failed = false;

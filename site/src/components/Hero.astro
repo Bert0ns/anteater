@@ -1,5 +1,6 @@
 ---
 import HeroDemo from "./HeroDemo.astro";
+import ObtainiumBadge from "./ObtainiumBadge.astro";
 import { pagePath, strings, type Lang } from "../i18n";
 
 interface Props {
@@ -11,44 +12,54 @@ const t = strings[lang].hero;
 const repo = "https://github.com/Bert0ns/anteater";
 ---
 
-<div class="hero container">
-  <div class="hero-copy">
-    <h1>{t.title}</h1>
-    <p class="hero-lead">{t.lead}</p>
+<div class="hero">
+  <div class="hero-grid container">
+    <div class="hero-copy">
+      <h1>{t.title}</h1>
+      <p class="hero-lead">{t.lead}</p>
 
-    <div class="cta-row">
-      <a href={`${repo}/releases/latest`} class="btn btn-primary"><span class="dot" aria-hidden="true"></span>{t.download}</a>
-      <a href={repo} class="btn btn-secondary" target="_blank" rel="noopener noreferrer">{t.viewSource}</a>
+      <div class="cta-row">
+        <a href={`${repo}/releases/latest`} class="btn btn-primary hero-download"><span class="dot" aria-hidden="true"></span>{t.download}</a>
+        <ObtainiumBadge lang={lang} />
+      </div>
+      <p class="meta-text">{t.requirements}</p>
+      <p class="meta-text">
+        <a class="text-link" href={repo} target="_blank" rel="noopener noreferrer">{t.viewSource}</a>
+      </p>
+      <p class="meta-text">{t.faqBefore}<a class="text-link" href={pagePath(lang, "faq")}>{t.faqLink}</a></p>
     </div>
-    <p class="meta-text">{t.requirements}</p>
-    <p class="meta-text">{t.faqBefore}<a class="text-link" href={pagePath(lang, "faq")}>{t.faqLink}</a></p>
-  </div>
 
-  <HeroDemo lang={lang} />
+    <HeroDemo lang={lang} />
+  </div>
 </div>
 
 <style>
+  /* The anteater is wider than a phone screen, and this cuts it at the page's edge. */
   .hero {
+    overflow-x: clip;
+  }
+
+  .hero-grid {
     display: grid;
     gap: var(--space-7);
-    padding-block: var(--space-8) var(--space-7);
+    padding-block: var(--space-7) var(--space-8);
   }
 
   .hero-lead {
-    max-width: 38rem;
+    max-width: 32rem;
     margin-top: var(--space-5);
     font-size: var(--step-1);
     line-height: 1.5;
   }
 
-  /* From 900 px the text sits on the left and the demo on the right, and the title steps down a size
-     to fit in the column. Below 1152 px the two columns share space evenly so the controls wrap under
-     the phone rather than squeezing the copy. */
+  .hero-download {
+    min-height: 3rem;
+  }
+
   @media (min-width: 56.25rem) {
-    .hero {
+    .hero-grid {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       align-items: center;
-      gap: var(--space-7);
     }
 
     h1 {
@@ -57,9 +68,12 @@ const repo = "https://github.com/Bert0ns/anteater";
   }
 
   @media (min-width: 72rem) {
-    .hero {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: var(--space-8);
+    .hero-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 39rem);
+    }
+
+    h1 {
+      font-size: var(--step-5);
     }
   }
 </style>

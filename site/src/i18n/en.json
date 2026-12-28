@@ -29,7 +29,7 @@
   },
   "hero": {
     "title": "Your phone, minus the clutter.",
-    "lead": "Anteater finds the blurry shots, copies, screenshots and forwarded files that pile up on your Android phone. It suggests and you decide: nothing is deleted without your confirmation, removed files wait in a trash, and nothing leaves the phone.",
+    "lead": "Anteater finds the blurry shots, copies, screenshots and forwarded files that pile up on your Android phone. You pick what goes, and nothing leaves the phone.",
     "download": "Download latest APK",
     "viewSource": "View source on GitHub",
     "requirements": "Requires Android 11 or newer. Free software under GPL-3.0.",
@@ -147,7 +147,7 @@
     ]
   },
   "photos": {
-    "title": "Photos: what it finds",
+    "title": "Nine kinds of photo clutter",
     "intro": "Anteater scans your storage, including folders that gallery apps skip, such as WhatsApp's. The Photos tab of Clean lists nine categories, and each opens into a grid with the suggested photos already marked.",
     "items": [
       {
@@ -190,8 +190,8 @@
     "more": "Every category in detail"
   },
   "videos": {
-    "title": "Videos",
-    "intro": "Videos has its own scan, counts and total in Clean. When they have results, Exact copies, Similar copies, Takes of one moment, Short clips and Blurry come first, in that order. The other categories with results are ordered by how much space they can free.",
+    "title": "The videos that take the space",
+    "intro": "Videos have their own scan, counts and total in Clean. Storage lists them all, biggest first.",
     "items": [
       {
         "id": "videos-largest",
@@ -226,7 +226,7 @@
   },
   "audioFiles": {
     "title": "Audio and other files",
-    "intro": "In the Audio and Files tabs of Clean, categories with results are ordered by how much space they can free. Storage lists every audio file and document largest first with nothing selected.",
+    "intro": "Storage lists every audio file and document, largest first, with nothing selected. The Audio and Files tabs of Clean show the ones Anteater suggests deleting.",
     "items": [
       {
         "term": "Audio",
@@ -248,8 +248,8 @@
     "more": "Every audio and file category in detail"
   },
   "compress": {
-    "title": "Storage and compression",
-    "intro": "Storage lists every photo, video, audio file and document from the largest, with nothing selected. Select large photos or videos to compress them instead of deleting them, or trash them straight away. A pastel bar shows how much space photos, videos, audio, files, apps and the system use. The dots on the media tabs match their segments.",
+    "title": "Compress what you keep",
+    "intro": "Select large photos or videos in Storage and make them smaller instead of deleting them. The original waits in the trash.",
     "items": [
       {
         "term": "Three photo quality levels",
@@ -359,7 +359,7 @@
   },
   "install": {
     "title": "Install Anteater",
-    "lead": "Anteater is a direct download from GitHub, not from an app store.",
+    "lead": "Anteater is not in an app store. Download the APK from GitHub, or add it to Obtainium to get the updates too.",
     "download": "Download latest APK",
     "requirements": "Requires Android 11 or newer. Free software under GPL-3.0.",
     "stepsLabel": "Install steps",
@@ -371,14 +371,6 @@
       {
         "title": "Allow unknown apps",
         "body": "Open the file. When Android asks to allow installs from your browser or file manager, confirm."
-      },
-      {
-        "title": "Allow All files access",
-        "body": "On first launch, Android opens a system screen. Turn on All files access for Anteater."
-      },
-      {
-        "title": "Scan and review",
-        "body": "After granting access, tap Scan now in Clean. When the scan finds items, open a category to review them."
       }
     ],
     "verify": {
@@ -393,13 +385,32 @@
       "download": "Get Obtainium",
       "steps": [
         "Install Obtainium on your phone.",
-        "In Obtainium, tap Add app. Paste the address below into App source URL and tap the + button. Keep the default settings.",
+        "Open this page on the phone and tap the badge. Obtainium opens with Anteater's address filled in. Tap the + button and keep the default settings.",
         "Tap Install, and allow Obtainium to install apps when Android asks. If Anteater is already on the phone, Obtainium recognizes it and shows Update when there is a newer version."
-      ]
+      ],
+      "badge": "Get it on Obtainium",
+      "manual": "If the badge does nothing, open Obtainium, tap Add app and paste this address into App source URL."
     },
     "play": {
       "text": "Not on Google Play: Anteater needs All files access, which Google Play allows only for a few kinds of apps.",
       "link": "Why not Google Play?"
+    },
+    "direct": {
+      "title": "Direct download",
+      "body": "The latest release on GitHub, as an APK file. To update later, download the new one the same way."
+    },
+    "launch": {
+      "title": "On first launch",
+      "items": [
+        {
+          "term": "Allow All files access",
+          "desc": "On first launch, Android opens a system screen. Turn on All files access for Anteater."
+        },
+        {
+          "term": "Scan and review",
+          "desc": "After granting access, tap Scan now in Clean. When the scan finds items, open a category to review them."
+        }
+      ]
     }
   },
   "features": {
@@ -666,7 +677,7 @@
     "compress": {
       "nav": "Compression",
       "title": "Compression",
-      "intro": "Storage makes large photos and videos smaller instead of deleting them. Its Photos and Videos tabs each list every file largest first and select none.",
+      "intro": "Storage makes large photos and videos smaller instead of deleting them. Its Photos and Videos tabs each list every file largest first and select none. A pastel bar shows how much space photos, videos, audio, files, apps and the system use. The dots on the media tabs match their segments.",
       "items": [
         {
           "id": "compress-levels",

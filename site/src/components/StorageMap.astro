@@ -59,11 +59,13 @@ function describe({ folder, isDirectFiles }: Pick<Tile, "folder" | "isDirectFile
 const hueOf = (parentHue: number, folder: Folder, parent: Folder) => childHue(parentHue, parent.children.indexOf(folder));
 ---
 
-<section id="storage-map" class="storage-map" data-storage-map aria-labelledby="storage-map-title">
-  <h2 id="storage-map-title">{t.title}</h2>
+<section id="storage-map" class="storage-map band" data-storage-map aria-labelledby="storage-map-title">
+  <div class="container band-head">
+    <h2 id="storage-map-title">{t.title}</h2>
+    <p>{t.lead}</p>
+  </div>
 
-  <div class="sm">
-    <p class="sm-lead">{t.lead}</p>
+  <div class="sm container">
     <p class="sm-hint">{t.hint}</p>
     <p class="sm-example"><span class="sm-badge">{t.badge}</span>{t.note}</p>
 
@@ -316,12 +318,6 @@ const hueOf = (parentHue: number, folder: Folder, parent: Folder) => childHue(pa
     margin: 0;
   }
 
-  .storage-map .sm-lead {
-    max-width: 38rem;
-    font-size: var(--step-1);
-    line-height: 1.5;
-  }
-
   .storage-map .sm-status {
     position: absolute;
     width: 1px;
@@ -567,6 +563,39 @@ const hueOf = (parentHue: number, folder: Folder, parent: Folder) => childHue(pa
   @media (min-width: 40rem) {
     .storage-map .sm-details {
       min-height: 1lh;
+    }
+  }
+
+  /* The map on the left, and what it says about the selection beside it. */
+  @media (min-width: 56.25rem) {
+    .storage-map .sm-view {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      gap: var(--space-4) var(--space-5);
+    }
+
+    .storage-map .sm-canvas {
+      grid-row: 1 / span 2;
+      grid-column: 1;
+    }
+
+    .storage-map .sm-card,
+    .storage-map .sm-list {
+      grid-column: 2;
+    }
+
+    .storage-map .sm-card {
+      grid-row: 1;
+    }
+
+    .storage-map .sm-details,
+    .storage-map .sm-video {
+      min-height: 2lh;
+    }
+
+    .storage-map .sm-list {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: start;
     }
   }
 </style>

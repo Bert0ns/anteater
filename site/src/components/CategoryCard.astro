@@ -69,15 +69,22 @@ const { title, line, href } = Astro.props;
     line-height: 1.5;
   }
 
-  /* The list item around the card is the container (see CategoryCards). A card that spans two columns puts the visual beside the text, so it keeps the size of the others. */
-  @container card (min-width: 32rem) {
+  /* The list item around the card is the container (see CategoryCards). A card that spans two columns puts the visual beside the text, and the visual fills the height of the row. */
+  @container card (min-width: 27rem) {
     .cat {
-      grid-template-columns: 1fr 1fr;
-      align-items: center;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-content: stretch;
+      align-items: stretch;
+    }
+
+    .cat-visual > :global(.vis) {
+      height: 100%;
+      aspect-ratio: auto;
     }
 
     .cat-body {
-      padding: var(--space-5) var(--space-6);
+      align-self: end;
+      padding: var(--space-5);
     }
 
     .cat h3 {

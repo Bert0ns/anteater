@@ -49,6 +49,7 @@ const permissions = [
     border-radius: var(--radius-m);
     background: var(--surface);
     overflow: hidden;
+    container-type: inline-size;
   }
 
   .manifest-file {
@@ -119,7 +120,7 @@ const permissions = [
     background: var(--accent);
   }
 
-  @media (min-width: 40rem) {
+  @container (min-width: 36rem) {
     .perm {
       grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
       align-items: baseline;
