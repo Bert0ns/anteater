@@ -23,25 +23,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          format='^(feat|fix|docs|test|refactor|perf|build|ci|chore)(\((android|lab|site|skills)\))?!?: [a-z](.*[^.])?$'
-          skip='^(Merge (pull request #[0-9]+ from |branch |remote-tracking branch )|Revert ")'
           bad=0
-          check() {
-            grep -Eq "$skip" <<<"$2" && return
-            if ! grep -Eq "$format" <<<"$2" || [ "${#2}" -gt "${3:-72}" ]; then
-              echo "::error::$1 does not follow 'type(scope): subject' (lowercase, no final period, at most ${3:-72} characters): $2"
-              bad=1
-            fi
-          }
-          check "PR title" "$TITLE" "$TITLE_MAX"
-          while IFS= read -r subject; do
-            check "Commit" "$subject"
-          done < <(git log --format=%s "$BASE..$HEAD")
-          # GitHub lists a commit's author and its co-authors as contributors (#702).
-          while IFS= read -r commit; do
-            if git show -s --format='author: %an <%ae>%n%B' "$commit" | grep -Eiq '^(author|co-authored-by):.*(@anthropic\.com>|claude\[bot\]|[+<]claude@users\.noreply\.github\.com>)'; then
-              echo "::error::Commit $commit credits Claude. Remove its Co-Authored-By line, or reset its author (git commit --amend --reset-author)."
-              bad=1
-            fi
-          done < <(git rev-list "$BASE..$HEAD")
+          bash .github/scripts/check-commit.sh --title "$TITLE" || bad=1
+          bash .github/scripts/check-commit.sh --range "$BASE..$HEAD" || bad=1
           exit "$bad"
