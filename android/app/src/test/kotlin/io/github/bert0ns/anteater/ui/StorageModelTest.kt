@@ -88,6 +88,48 @@ class StorageModelTest {
         assertEquals(before, state)
     }
 
+    private val compressible get() = names(state.listed) to names(state.compressible)
+
+    private fun openCompressible() {
+        files = listOf("a.mp4", "b.mp4").map { storageFile("/sdcard/$it", 10, MediaType.VIDEO, saving = 5) }
+        model.open(StorageTab.VIDEOS, ReviewOrder.SIZE, DayOfWeek.MONDAY)
+        runBlocking { model.reload() }
+        model.setFilter(MediaFilter.COMPRESSIBLE)
+        model.selectPage()
+    }
+
+    @Test
+    fun `a video a batch takes leaves what can be compressed before the files are read again`() {
+        openCompressible()
+
+        runBlocking { model.hold(setOf("/sdcard/a.mp4")) }
+
+        assertEquals(listOf("b.mp4") to listOf("b.mp4"), compressible)
+        model.setFilter(MediaFilter.ALL)
+        assertEquals(listOf("a.mp4", "b.mp4"), names(state.listed))
+    }
+
+    @Test
+    fun `a read that began before the batch does not offer its video again`() {
+        openCompressible()
+
+        lateRead { runBlocking { model.hold(setOf("/sdcard/a.mp4")) } }
+
+        assertEquals(listOf("b.mp4") to listOf("b.mp4"), compressible)
+    }
+
+    @Test
+    fun `a video a batch is done with is offered again only by a new read`() {
+        openCompressible()
+        runBlocking { model.hold(setOf("/sdcard/a.mp4")) }
+
+        runBlocking { model.hold(emptySet()) }
+        assertEquals(listOf("b.mp4"), names(state.listed))
+
+        runBlocking { model.reload() }
+        assertEquals(listOf("a.mp4", "b.mp4"), names(state.listed))
+    }
+
     @Test
     fun `a heart shows on the tile and on the selection, and a new read says what the gallery says`() {
         runBlocking { model.reload() }
