@@ -575,7 +575,7 @@ class CompressBatchTest {
         start(photo("a.jpg"))
         waitFor { started.isNotEmpty() }
         Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.IMAGES, charging = false)
-        val request = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Indexing.scheduledWork(ScanKind.IMAGES)).get().single().id
+        val request = WorkManager.getInstance(app).getWorkInfosByTag(Indexing.SCHEDULED_TAG).get().single().id
 
         WorkManagerTestInitHelper.getTestDriver(app)!!.apply {
             setAllConstraintsMet(request)

@@ -1287,7 +1287,7 @@ class IndexingWorkTest {
             .addTag("index-scheduled-at:07:30")
             .addTag(Indexing.VIDEO_TAG)
             .build()
-        WorkManager.getInstance(app).enqueueUniqueWork(Indexing.LEGACY_SCHEDULED_WORK, ExistingWorkPolicy.REPLACE, legacy).result.get()
+        WorkManager.getInstance(app).enqueueUniqueWork("scan-scheduled", ExistingWorkPolicy.REPLACE, legacy).result.get()
         assertEquals(ScheduledScan(LocalTime.of(7, 30), ScanKind.VIDEOS, charging = false), scheduleNow())
 
         Indexing.cancelSchedule(app, ScanKind.IMAGES)
@@ -1306,7 +1306,7 @@ class IndexingWorkTest {
             .addTag("index-scheduled-at:07:30")
             .addTag(Indexing.VIDEO_TAG)
             .build()
-        WorkManager.getInstance(app).enqueueUniqueWork(Indexing.LEGACY_SCHEDULED_WORK, ExistingWorkPolicy.REPLACE, legacy).result.get()
+        WorkManager.getInstance(app).enqueueUniqueWork("scan-scheduled", ExistingWorkPolicy.REPLACE, legacy).result.get()
 
         schedule(23, ScanKind.VIDEOS)
 
@@ -1355,6 +1355,24 @@ class IndexingWorkTest {
 
         runBlocking { withTimeout(10_000) { while (IndexWorker.running.isLocked) yield() } }
         assertEquals(emptyList<WorkInfo>(), scheduledScans())
+    }
+
+    @Test
+    fun `while a scheduled scan runs, the next one of its kind can be scheduled and cancelled without stopping it`() {
+        schedule(23)
+        val running = scheduledScans().single().id
+        startScheduled()
+        assertEquals(1, scans.get())
+
+        schedule(9)
+
+        assertEquals(ScheduledScan(LocalTime.of(9, 0), ScanKind.IMAGES, charging = false), scheduleNow())
+        assertEquals(WorkInfo.State.RUNNING, WorkManager.getInstance(app).getWorkInfoById(running).get()!!.state)
+
+        Indexing.cancelSchedule(app, ScanKind.IMAGES)
+
+        assertNull(scheduleNow())
+        assertEquals(WorkInfo.State.RUNNING, WorkManager.getInstance(app).getWorkInfoById(running).get()!!.state)
     }
 
     @Test
