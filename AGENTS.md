@@ -70,7 +70,7 @@ Edit only `ui-council` here. The others are pinned in `skills-lock.json` from [B
 
 - Heavy phone work (installing builds, driving the app, measuring) needs at least Opus 5.6 medium.
 - If a model is out of credits, pick another in the same tier. If it gets a task wrong, move the task up one tier. If a strong model fails, ask the maintainer.
-- In T3 Code, start each issue as its own top-level thread in a worktree, not a subagent or delegated task. Reviews can be delegated tasks.
+- In T3 Code, use its own tools to start agents.
 
 ## Commits and pull requests
 
