@@ -6,9 +6,17 @@ import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
+import io.github.bert0ns.anteater.compress.BatchKind
+import io.github.bert0ns.anteater.compress.BatchSchedule
+import io.github.bert0ns.anteater.compress.CompressBatch
+import io.github.bert0ns.anteater.compress.FrameRateCap
+import io.github.bert0ns.anteater.compress.ResolutionCap
+import io.github.bert0ns.anteater.compress.VideoInfo
+import io.github.bert0ns.anteater.compress.VideoStatus
 import io.github.bert0ns.anteater.files.FileKind
 import io.github.bert0ns.anteater.folders.HiddenFolderSummary
 import io.github.bert0ns.anteater.metadata.ImageMetadata
+import io.github.bert0ns.anteater.metadata.VideoMetadata
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.MediaRef
@@ -55,6 +63,7 @@ import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -1761,6 +1770,32 @@ class ReviewViewModelTest {
         model.openOrganizeDownloads()
 
         settle(model) { it.state.value.screen == Screen.OrganizeDownloads && it.state.value.coverage != null && it.state.value.storage != null }
+    }
+
+    @Test
+    fun `a video in a batch cannot be compressed again, and can once its batch is cancelled`() {
+        val path = "/sdcard/a.mp4"
+        clip(path, 100_000_000)
+        runBlocking {
+            app.index.setVideoMetadata(path, VideoMetadata(3840, 2160, 10_000, 30.0, 80_000_000L, true, "video/hevc", false))
+            app.index.setVideo(path, VideoInfo(VideoStatus.ELIGIBLE))
+        }
+        CompressBatch.reset()
+        try {
+            val model = onStorage(StorageTab.VIDEOS, 1)
+            fun saving() = model.storagePage.state.value.listed.single().saving
+            assertTrue(saving() > 0)
+
+            // Scheduled, so no job runs it here. Nothing asks for the files to be read again.
+            CompressBatch.start(app, listOf(path), BatchKind.Videos(ResolutionCap.P1080, FrameRateCap.FPS_60), BatchSchedule(LocalTime.NOON, charging = false))
+            settle(model) { saving() == 0L }
+
+            CompressBatch.cancelSchedule(app, CompressBatch.state.value.single().id)
+            model.openStorage()
+            settle(model) { saving() > 0 }
+        } finally {
+            CompressBatch.reset()
+        }
     }
 
     @Test

@@ -54,7 +54,7 @@ private fun periodOf(day: LocalDate?, order: ReviewOrder, firstDayOfWeek: DayOfW
  * thread. A library has tens of thousands of files, so choosing what to see and selecting only look things up here.
  * [items] come largest first.
  */
-class StorageFiles(items: List<StorageItem>, private val firstDayOfWeek: DayOfWeek) {
+class StorageFiles(private val items: List<StorageItem>, private val firstDayOfWeek: DayOfWeek) {
     private val byType = items.groupBy { it.file.mediaType }
     private val byPath = items.associateBy { it.file.path }
     private val media = listOf(StorageTab.PHOTOS, StorageTab.VIDEOS).associateWith { tab ->
@@ -86,6 +86,12 @@ class StorageFiles(items: List<StorageItem>, private val firstDayOfWeek: DayOfWe
     }
 
     private fun List<StorageItem>.total() = sumOf { it.file.size }
+
+    /** The same files with nothing to save on those a batch has still to do ([paths]), which can't be compressed a second time. */
+    fun holding(paths: Set<String>): StorageFiles {
+        if (paths.none { (byPath[it]?.saving ?: 0) > 0 }) return this
+        return StorageFiles(items.map { if (it.file.path in paths) it.copy(saving = 0) else it }, firstDayOfWeek)
+    }
 
     fun of(tab: StorageTab): List<StorageItem> = byType[tab.mediaType].orEmpty()
 
@@ -183,9 +189,14 @@ class StorageModel(
     private val read: suspend () -> List<StorageItem>,
     private val device: suspend () -> DeviceStorage?,
     private val onLoaded: () -> Unit = {},
+    /** What the batches have still to do now, asked off the main thread. */
+    private val held: () -> Set<String> = { emptySet() },
 ) {
     private val mutableState = MutableStateFlow(StorageState())
     val state: StateFlow<StorageState> = mutableState.asStateFlow()
+
+    /** How many times [hold] was called, so a read sees that a batch started under it. */
+    private var holds = 0
 
     /** The page as it opens on [tab]: unfiltered, on the first page, with nothing selected. */
     fun open(tab: StorageTab, order: ReviewOrder, firstDayOfWeek: DayOfWeek) {
@@ -201,8 +212,27 @@ class StorageModel(
         val storageDeferred = async { device() }
         val files = withContext(Dispatchers.Default) { StorageFiles(read(), firstDayOfWeek) }
         val storage = storageDeferred.await()
-        mutableState.update { it.copy(files = files, device = storage, hearts = emptyMap(), selected = it.selected - acted).settled() }
-        onLoaded()
+        // A batch may have started since the read began, or start while its files are taken out.
+        var current: StorageFiles
+        do {
+            val seen = holds
+            current = withContext(Dispatchers.Default) { files.holding(held()) }
+        } while (seen != holds)
+        mutableState.update { it.copy(files = current, device = storage, hearts = emptyMap(), selected = it.selected - acted).settled() }
+        // Else the list is not what the read found, and the next opening reads it again.
+        if (current === files) onLoaded()
+    }
+
+    /**
+     * What the batches have still to do changed: it leaves what can be compressed at once, without waiting for the files to
+     * be read again (#775). A file no longer held is offered again only by a new read, which knows what became of it.
+     */
+    suspend fun hold() {
+        holds++
+        val before = state.value.files ?: return
+        val after = withContext(Dispatchers.Default) { before.holding(held()) }
+        // A read that ended meanwhile has applied them itself.
+        mutableState.update { if (it.files === before) it.copy(files = after).settled() else it }
     }
 
     /** Refreshes only the phone's free/total bytes when the file list itself is already up to date. */

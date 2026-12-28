@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.compress.CompressBatch
 import io.github.bert0ns.anteater.compress.PlatformHeicCodec
 import io.github.bert0ns.anteater.compress.TransformerCodec
 import io.github.bert0ns.anteater.diagnostics.diagnosticReport
@@ -52,6 +53,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -464,7 +468,18 @@ class ReviewViewModel @JvmOverloads constructor(
         },
         device = { deviceStorageOf(app) },
         onLoaded = { lastStorageKey = pendingStorageKey },
+        held = { DeviceBatches(app).held() },
     )
+
+    init {
+        viewModelScope.launch {
+            CompressBatch.state.drop(1).map { withContext(Dispatchers.Default) { DeviceBatches(app).held() } }.distinctUntilChanged().collect {
+                // The list will not match its key. Before the hold, so a batch cancelled while it runs still causes a new read.
+                lastStorageKey = null
+                storagePage.hold()
+            }
+        }
+    }
 
     /** "Move to trash after sharing". Here, so a recreation of the activity behind the other app does not lose the share. */
     val shareThenTrash = ShareThenTrash(application, { app.index.media(it) }, ::sharedAndBack)
