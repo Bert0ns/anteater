@@ -1,0 +1,2 @@
+- Puoi programmare la prossima scansione mentre ne è già in corso un'altra.
+- I video spariscono dall'elenco dei video comprimibili in Spazio appena parte la loro compressione.
