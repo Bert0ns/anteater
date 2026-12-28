@@ -29,6 +29,25 @@ All relevant checks must pass locally before a PR is ready (CI runs `lab`, `andr
 - `site/` (Node from `site/.nvmrc`): `npm ci && npm run check` (runs `build`, `check:i18n`, `check:links` and `check:contrast`).
 - `python3 lab/scripts/check_parity.py`: checks that `lab/` and `android/` agree on detector ids, versions, media types, thresholds and constants. Bump the detector version if its output changes.
 
+How often to run them:
+
+- Run the full check once, when the PR is ready. After a review fix, rerun only the tasks the change affects and leave the rest to CI. After a rebase without conflicts, rely on CI. Treat a conflict resolution as a change. Run the full check again only if the PR will be merged before CI finishes.
+- List the checks you ran and the ones you skipped in the PR description.
+
+## Waiting and delegating
+
+- Never poll CI or another thread with `sleep`, loops or repeated `gh pr checks`: every wake-up sends the whole context to the model again. In T3 Code, the thread that will merge pushes, calls `watch_pull_request` and ends its turn. Outside T3 Code, run one blocking `gh pr checks <n> --watch`.
+- Delegated threads never watch. They report the PR URL, the head SHA and the state of the checks, then stop.
+- Start independent delegates together and act when all of them are done. Act on an early result only if it blocks or changes the others. Otherwise end the turn without reading state again.
+- Give a delegate the issue, the relevant parts of `docs/design.md` and one focused task. Summarize checks that passed and quote the output of those that failed.
+
+## Reviews
+
+- These need an independent `code-review` before merging: a code PR with more than 500 changed lines (without generated files, fixtures and lockfiles), and a change of any size to file deletion or restore, database migrations, the ranker or concurrency. For the rest, reading your own full diff is enough unless the issue or the maintainer asks for a review.
+- Use a different model from the author (another provider when possible), at the tier that matches the change's difficulty.
+- Start a new reviewer thread for each PR and send the re-check to that same thread. Replace it only if it is unavailable or has lost its context.
+- Fix or answer every finding. After substantive fixes, one re-check is mandatory: send the original findings and the diff of the fixes. Repeat it only while a blocking finding is open. Check minor fixes yourself, with a test where one makes sense, without a new round.
+
 ## Skills
 
 Project skills live in [`.agents/skills/`](.agents/skills/) (`.claude/skills/` holds symlinks). Read a skill's `SKILL.md` before the task it covers.
@@ -56,12 +75,14 @@ Project skills live in [`.agents/skills/`](.agents/skills/) (`.claude/skills/` h
 | Strong | Opus 5.6 medium or high, Gemini 4 Neon medium or high, Codex Astra 6.3 low, Codex Sol 6.2 high | The ranker and its scoring, concurrency and the scan worker, database migrations, design decisions, performance work whose output must not change, and tasks a worker got wrong |
 
 - Gemini 4 Helium high gets simpler worker tasks than Sonnet 5.6 high. Opus 5.6 medium fits moderate logic changes, and Opus 5.6 high or Gemini 4 Neon the hardest ones. Heavy phone work (installing builds, driving the app, measuring) needs at least Opus 5.6 medium.
-- Reviews use `code-review` with a different model from the author (another provider when possible), at the tier that matches the change's difficulty. Editing `docs/design.md` alone takes a worker; a new design decision takes a strong model. Re-checking review fixes takes a worker. If a model is out of credits, pick another in the same tier.
-- In T3 Code, start each issue as its own top-level thread in a worktree, not a subagent or delegated task. Reviews and review-fix checks can run as delegated tasks.
+- Editing `docs/design.md` alone takes a worker; a new design decision takes a strong model. If a model is out of credits, pick another in the same tier. If it gets a task wrong, move the task up one tier.
+- In T3 Code, start each issue as its own top-level thread in a worktree, not a subagent or delegated task. Reviews can run as delegated tasks.
 
 ## Commits and pull requests
 
 Every commit subject and PR title must pass `commit-format`: `type(scope): subject` (at most 72 characters, imperative, lowercase after the colon, no trailing period; `!` before `:` for breaking changes).
+
+Install the commit hook once per clone with `.github/scripts/check-commit.sh --install`. It covers every worktree and runs the same script as CI. Never skip it with `--no-verify`. The hook does not see the PR title, so run `.github/scripts/check-commit.sh --title "<title>"` before opening the PR.
 
 - Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`.
 - Scopes: `android`, `lab`, `site`, `skills` (omit when a change spans the repo).
@@ -71,14 +92,8 @@ Every commit subject and PR title must pass `commit-format`: `type(scope): subje
 - Rulesets protect `main`. Nobody can force push or delete it. Changes need a PR with the `android`, `lab`, `parity`, `site` and `commit-format` checks, which repository admins can bypass.
 - Never push to `main` directly unless the maintainer asks for it in that moment: open a PR. Agents push with the maintainer's account, so GitHub does not stop them.
 - With the maintainer's OK, a reviewed PR may be merged before CI finishes, never over a failed check.
-- Faster PR/review workflow (used for 6.0): run `UiGallery` in parallel when reviewing UI changes, stack PRs when a step builds on an unmerged one, run one cross-provider review per step (with a short re-check only when fixes are many or touch file deletion or restore), and merge once the review is clean and the full local check passes (with maintainer OK).
-
-## Redesign (6.0)
-
-- Until 6.0, redesign work (epic #712, issues #713 to #726) targets the `redesign` branch: branch from it and open pull requests into it. Fixes and 5.x releases still go to `main`. `redesign` has the same rules as `main`.
-- The drawings and their text are in `docs/redesign/` on the `redesign-mockups` branch, which is never merged (`git show origin/redesign-mockups:docs/redesign/README.md`).
-- `Closes #N` works only for pull requests into `main`, so close each redesign issue by hand after its merge.
-- Merge `main` into `redesign` after every fix or release on `main`, before a large step, and at least weekly if `main` changed. Do it with a pull request and a merge commit, never a rebase. A database migration on `main` goes in the same day, or both branches would take the same version number.
+- When reviewing UI changes, run `UiGallery` in parallel. Stack PRs when a step builds on an unmerged one.
+- After a merge, delete the branch, locally and on GitHub, only if no thread, worktree or open PR uses it and its tip is the merged PR's head. Check with `gh pr list --state merged --head <branch> --json number,headRefOid`, because `git branch --merged` misses squash merges.
 
 ## Layout
 
