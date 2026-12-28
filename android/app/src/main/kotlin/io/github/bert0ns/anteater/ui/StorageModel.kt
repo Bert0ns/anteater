@@ -189,12 +189,14 @@ class StorageModel(
     private val read: suspend () -> List<StorageItem>,
     private val device: suspend () -> DeviceStorage?,
     private val onLoaded: () -> Unit = {},
+    /** What the batches have still to do now, asked off the main thread. */
+    private val held: () -> Set<String> = { emptySet() },
 ) {
     private val mutableState = MutableStateFlow(StorageState())
     val state: StateFlow<StorageState> = mutableState.asStateFlow()
 
-    /** What the batches have still to do, as [hold] last said. */
-    private var held: Set<String> = emptySet()
+    /** How many times [hold] was called, so a read sees that a batch started under it. */
+    private var holds = 0
 
     /** The page as it opens on [tab]: unfiltered, on the first page, with nothing selected. */
     fun open(tab: StorageTab, order: ReviewOrder, firstDayOfWeek: DayOfWeek) {
@@ -210,21 +212,25 @@ class StorageModel(
         val storageDeferred = async { device() }
         val files = withContext(Dispatchers.Default) { StorageFiles(read(), firstDayOfWeek) }
         val storage = storageDeferred.await()
-        // A batch may have started since the read began.
-        val current = files.holding(held)
+        // A batch may have started since the read began, or start while its files are taken out.
+        var current: StorageFiles
+        do {
+            val seen = holds
+            current = withContext(Dispatchers.Default) { files.holding(held()) }
+        } while (seen != holds)
         mutableState.update { it.copy(files = current, device = storage, hearts = emptyMap(), selected = it.selected - acted).settled() }
         // Else the list is not what the read found, and the next opening reads it again.
         if (current === files) onLoaded()
     }
 
     /**
-     * The batches have still to do [paths]: they leave what can be compressed at once, without waiting for the files to be
-     * read again (#775). A path that is no longer held is offered again only by a new read, which knows what became of it.
+     * What the batches have still to do changed: it leaves what can be compressed at once, without waiting for the files to
+     * be read again (#775). A file no longer held is offered again only by a new read, which knows what became of it.
      */
-    suspend fun hold(paths: Set<String>) {
-        held = paths
+    suspend fun hold() {
+        holds++
         val before = state.value.files ?: return
-        val after = withContext(Dispatchers.Default) { before.holding(paths) }
+        val after = withContext(Dispatchers.Default) { before.holding(held()) }
         // A read that ended meanwhile has applied them itself.
         mutableState.update { if (it.files === before) it.copy(files = after).settled() else it }
     }

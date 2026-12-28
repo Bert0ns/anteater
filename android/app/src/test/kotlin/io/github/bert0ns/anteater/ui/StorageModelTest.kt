@@ -26,7 +26,10 @@ class StorageModelTest {
     /** Holds the next read until it completes. */
     private var gate: CompletableDeferred<Unit>? = null
 
-    private val model = StorageModel({ files.also { gate?.await() } }, { null }).apply { open(StorageTab.AUDIO, ReviewOrder.SIZE, DayOfWeek.MONDAY) }
+    private var held = emptySet<String>()
+    private var loads = 0
+
+    private val model = StorageModel({ files.also { gate?.await() } }, { null }, { loads++ }, { held }).apply { open(StorageTab.AUDIO, ReviewOrder.SIZE, DayOfWeek.MONDAY) }
 
     private fun audio(name: String, size: Long, source: AudioSource, day: LocalDate, kept: Boolean) = storageFile("/sdcard/$name", size, MediaType.AUDIO, kept = kept, source = source, day = day)
 
@@ -90,6 +93,12 @@ class StorageModelTest {
 
     private val compressible get() = names(state.listed) to names(state.compressible)
 
+    /** A batch changed what is held, and the model was told. */
+    private suspend fun hold(vararg paths: String) {
+        held = paths.toSet()
+        model.hold()
+    }
+
     private fun openCompressible() {
         files = listOf("a.mp4", "b.mp4").map { storageFile("/sdcard/$it", 10, MediaType.VIDEO, saving = 5) }
         model.open(StorageTab.VIDEOS, ReviewOrder.SIZE, DayOfWeek.MONDAY)
@@ -102,7 +111,7 @@ class StorageModelTest {
     fun `a video a batch takes leaves what can be compressed before the files are read again`() {
         openCompressible()
 
-        runBlocking { model.hold(setOf("/sdcard/a.mp4")) }
+        runBlocking { hold("/sdcard/a.mp4") }
 
         assertEquals(listOf("b.mp4") to listOf("b.mp4"), compressible)
         model.setFilter(MediaFilter.ALL)
@@ -113,17 +122,30 @@ class StorageModelTest {
     fun `a read that began before the batch does not offer its video again`() {
         openCompressible()
 
-        lateRead { runBlocking { model.hold(setOf("/sdcard/a.mp4")) } }
+        lateRead { runBlocking { hold("/sdcard/a.mp4") } }
 
         assertEquals(listOf("b.mp4") to listOf("b.mp4"), compressible)
     }
 
     @Test
+    fun `a read after a cancelled batch offers its video, before the model is told of the cancellation`() {
+        openCompressible()
+        runBlocking { hold("/sdcard/a.mp4") }
+        val before = loads
+
+        held = emptySet()
+        runBlocking { model.reload() }
+
+        assertEquals(listOf("a.mp4", "b.mp4"), names(state.listed))
+        assertEquals(before + 1, loads)
+    }
+
+    @Test
     fun `a video a batch is done with is offered again only by a new read`() {
         openCompressible()
-        runBlocking { model.hold(setOf("/sdcard/a.mp4")) }
+        runBlocking { hold("/sdcard/a.mp4") }
 
-        runBlocking { model.hold(emptySet()) }
+        runBlocking { hold() }
         assertEquals(listOf("b.mp4"), names(state.listed))
 
         runBlocking { model.reload() }

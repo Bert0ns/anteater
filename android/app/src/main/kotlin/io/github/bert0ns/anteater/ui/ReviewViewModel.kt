@@ -468,14 +468,15 @@ class ReviewViewModel @JvmOverloads constructor(
         },
         device = { deviceStorageOf(app) },
         onLoaded = { lastStorageKey = pendingStorageKey },
+        held = { DeviceBatches(app).held() },
     )
 
     init {
         viewModelScope.launch {
-            CompressBatch.state.drop(1).map { withContext(Dispatchers.Default) { DeviceBatches(app).held() } }.distinctUntilChanged().collect { held ->
-                // The list no longer matches its key: a batch cancelled before the next read must still cause one.
+            CompressBatch.state.drop(1).map { withContext(Dispatchers.Default) { DeviceBatches(app).held() } }.distinctUntilChanged().collect {
+                // The list will not match its key. Before the hold, so a batch cancelled while it runs still causes a new read.
                 lastStorageKey = null
-                storagePage.hold(held)
+                storagePage.hold()
             }
         }
     }
