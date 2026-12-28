@@ -72,10 +72,11 @@ case "${1:-}" in
     done
     ;;
   --hook)
+    # Not visible here, so left to CI: --cleanup, commit.cleanup and core.commentChar=auto.
     author=$(git var GIT_AUTHOR_IDENT)
+    raw=$(cat "$2")
     if [ "${GIT_EDITOR:-}" = : ]; then
       # Git sets this when no editor opens (`-m`, `-F`), and then keeps the comment lines.
-      # A --cleanup option or commit.cleanup is not visible here: CI catches what it changes.
       message=$(git stripspace <"$2")
     else
       # `git commit -v` puts the diff below the scissors line.
@@ -85,7 +86,8 @@ case "${1:-}" in
     # Like git's %s, the subject is the whole first paragraph.
     subject=$(awk 'NF == 0 { exit } { printf "%s%s", (NR > 1 ? " " : ""), $0 }' <<<"$message")
     check_subject "The commit" "$subject" 72
-    check_credit "The commit" "author: $author"$'\n'"$message"
+    # The whole file, since git may keep what is below a scissors line. Diff lines have a prefix and never match.
+    check_credit "The commit" "author: $author"$'\n'"$raw"
     ;;
   *)
     echo "usage: check-commit.sh --install | --title <title> | --range <A..B> | --hook <file>" >&2

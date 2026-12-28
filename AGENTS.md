@@ -3,7 +3,7 @@
 ## Ground rules
 
 - Write everything in English: code, comments, docs, commits and issues. Only `android/app/src/main/res/values-it/strings.xml`, `site/src/i18n/it.json` and test assertion literals are Italian.
-- Add every user-facing string in English and Italian in the same change: `values/strings.xml` and `values-it/strings.xml`, or `site/src/i18n/en.json` and `it.json` (same keys, the app's Italian terms).
+- Add every user-facing string in `android/` or `site/` in English and Italian in the same change: `values/strings.xml` and `values-it/strings.xml`, or `site/src/i18n/en.json` and `it.json` (same keys, the app's Italian terms).
 - Read [`docs/design.md`](docs/design.md) before starting. If a change contradicts a decision there, update it in the same change and explain why.
 - Never commit image data or anything derived from personal images (embeddings, thumbnails, label files). Keep it in `lab/data/`, which git ignores.
 - Never write code that deletes files without going through the trash abstraction.
@@ -18,7 +18,7 @@
 
 ## Checks
 
-Run the full check of every area you touched once, when the PR is ready, and list in the PR the checks you ran and skipped. Skip the other areas (no Gradle for docs-only, `site/`-only or `lab/` changes outside `lab/src/`). After a review fix or a conflict resolution, rerun only the affected tasks. After a clean rebase, rely on CI.
+All relevant checks must pass locally before a PR is ready. Run the full check of every area you touched once, at that point, and list in the PR the checks you ran and skipped. Skip the other areas (no Gradle for docs-only, `site/`-only or `lab/` changes outside `lab/src/`). After a review fix or a conflict resolution, rerun only the affected tasks. After a clean rebase, rely on CI.
 
 - `lab/`: `uv run ruff check && uv run ruff format --check && uv run pytest` (while iterating, `uv run pytest -n0 tests/test_foo.py`).
 - `android/`: always run Gradle through `android/scripts/gradle-run.sh` (JDK 21 or newer, at most two builds at once across worktrees).
@@ -39,7 +39,7 @@ Run the full check of every area you touched once, when the PR is ready, and lis
 - An independent `code-review` is required for code PRs over 500 additions plus deletions (without generated files, fixtures and lockfiles), for any change to file deletion or restore, database migrations, the ranker or concurrency, and when the issue or the maintainer asks. Otherwise, read your own full diff.
 - The reviewer is a different model from the author, from another provider when possible, at the tier that matches the change's difficulty.
 - Use a new reviewer thread for each PR and send re-checks to the same thread, unless it is unavailable or has lost its context.
-- Fix or answer every finding. After substantive fixes, one re-check is mandatory: send the original findings and the diff of the fixes. Repeat it only while a blocking finding is open. Check minor fixes yourself.
+- Fix or answer every finding. After substantive fixes, one re-check is mandatory: send the original findings and the diff of the fixes. Repeat it only while a blocking finding is open. Check minor fixes yourself, with a test where useful.
 - When reviewing UI changes, run `UiGallery` in parallel.
 
 ## Skills
@@ -66,7 +66,7 @@ Edit only `ui-council` here. The others are pinned in `skills-lock.json` from [B
 | Light | Haiku 5.5 high, Codex Luna high | Small mechanical edits, translations, formatting, trivial fixes, quick lookups |
 | Workers | Sonnet 5.6 high, Gemini 4 Helium high (simpler tasks), Codex Terra | Most features and fixes, UI changes, tests, docs, edits to `docs/design.md` |
 | Senior | Opus 5.6 low, Gemini 4 Neon low, Codex Sol 6.2 medium | Features across several modules, tricky UI or state logic, non-trivial reviews, orchestration |
-| Strong | Opus 5.6 medium (moderate logic) or high (hardest), Gemini 4 Neon medium or high, Codex Astra 6.3 low, Codex Sol 6.2 high | The ranker and its scoring, concurrency and the scan worker, database migrations, new design decisions, performance work whose output must not change |
+| Strong | Opus 5.6 medium (moderate logic) or high (hardest), Gemini 4 Neon medium or high (also for the hardest), Codex Astra 6.3 low, Codex Sol 6.2 high | The ranker and its scoring, concurrency and the scan worker, database migrations, new design decisions, performance work whose output must not change |
 
 - Heavy phone work (installing builds, driving the app, measuring) needs at least Opus 5.6 medium.
 - If a model is out of credits, pick another in the same tier. If it gets a task wrong, move the task up one tier. If a strong model fails, ask the maintainer.
@@ -79,8 +79,8 @@ Edit only `ui-council` here. The others are pinned in `skills-lock.json` from [B
 - Install the commit hook once per clone with `.github/scripts/check-commit.sh --install`, and never skip it with `--no-verify`. It does not see the PR title: run `.github/scripts/check-commit.sh --title "<title>"` before opening the PR.
 - In the body, explain why and follow `unslop` (plain words, no em dashes).
 - Never credit an AI agent in commits or PRs: no `Co-Authored-By` line for a model and no "Generated with" line, even if your tool adds them by default.
-- Never push to `main` unless the maintainer asks for it in that moment: open a PR. Agents push with the maintainer's admin account, so GitHub does not stop them. Stack PRs when a step builds on an unmerged one.
-- Merge only with the maintainer's OK: squash small PRs, rebase medium ones, use a merge commit for large ones. With that OK, a reviewed PR may be merged before CI finishes if you rerun the full check on its final head. Never merge over a failed check.
+- Never push to `main` unless the maintainer asks for it in that moment: open a PR. Agents push with the maintainer's admin account, so GitHub does not stop them. Never force push or delete `main`. Stack PRs when a step builds on an unmerged one.
+- Merge only with the maintainer's OK: squash small PRs, rebase medium ones, use a merge commit for large ones. With that OK, a reviewed PR may be merged before CI finishes if the full check passes locally on its final head. Never merge over a failed check (`android`, `lab`, `parity`, `site` and `commit-format` are required).
 - After a merge, delete the branch, locally and on GitHub, only if no thread, worktree or open PR uses it and its tip is the merged PR's head. Check with `gh pr list --state merged --head <branch> --json number,headRefOid`, because `git branch --merged` misses squash merges.
 
 ## Layout
