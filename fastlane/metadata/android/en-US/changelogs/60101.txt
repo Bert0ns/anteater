@@ -1,0 +1,2 @@
+- Schedule the next scan while one is already running.
+- Videos disappear from the compressible list in Storage as soon as their compression batch starts.
