@@ -64,19 +64,28 @@ case "${1:-}" in
   --range)
     commits=$(git rev-list "$2")
     for commit in $commits; do
-      check_subject "Commit $commit" "$(git show -s --format=%s "$commit")" 72
-      check_credit "Commit $commit" "$(git show -s --format='author: %an <%ae>%n%B' "$commit")"
+      # Assigned on their own lines, so that a failing git stops the script.
+      subject=$(git show -s --format=%s "$commit")
+      message=$(git show -s --format='author: %an <%ae>%n%B' "$commit")
+      check_subject "Commit $commit" "$subject" 72
+      check_credit "Commit $commit" "$message"
     done
     ;;
   --hook)
-    # `git commit -v` puts the diff below the scissors line.
-    message=$(sed '/^. -* >8 -*$/,$d' "$2" | git stripspace --strip-comments)
-    # An empty message makes git abort the commit by itself.
-    [ -n "$message" ] || exit 0
+    author=$(git var GIT_AUTHOR_IDENT)
+    if [ "${GIT_EDITOR:-}" = : ]; then
+      # Git sets this when no editor opens (`-m`, `-F`), and then keeps the comment lines.
+      # A --cleanup option or commit.cleanup is not visible here: CI catches what it changes.
+      message=$(git stripspace <"$2")
+    else
+      # `git commit -v` puts the diff below the scissors line.
+      scissors=$(git stripspace --comment-lines <<<"------------------------ >8 ------------------------")
+      message=$(awk -v marker="$scissors" '$0 == marker { exit } { print }' "$2" | git stripspace --strip-comments)
+    fi
     # Like git's %s, the subject is the whole first paragraph.
     subject=$(awk 'NF == 0 { exit } { printf "%s%s", (NR > 1 ? " " : ""), $0 }' <<<"$message")
     check_subject "The commit" "$subject" 72
-    check_credit "The commit" "author: $(git var GIT_AUTHOR_IDENT)"$'\n'"$message"
+    check_credit "The commit" "author: $author"$'\n'"$message"
     ;;
   *)
     echo "usage: check-commit.sh --install | --title <title> | --range <A..B> | --hook <file>" >&2
