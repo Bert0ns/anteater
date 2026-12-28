@@ -28,7 +28,6 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import androidx.work.WorkQuery
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.github.bert0ns.anteater.AnteaterApp
@@ -94,14 +93,6 @@ object Indexing {
     /** The [ScanKind] the running scan reports, which a night pass that does both changes as it goes. */
     const val KIND = "kind"
 
-    /** The unique work of the scan scheduled for later of each kind: one "Scan now" and one "Scan videos" (docs/design.md §4, #580). */
-    fun scheduledWork(kind: ScanKind) = if (kind == ScanKind.VIDEOS) "scan-scheduled-videos" else "scan-scheduled-images"
-
-    /** The unique work of the one schedule of either kind before #580, which the tabs still show and cancel until it runs. */
-    internal const val LEGACY_SCHEDULED_WORK = "scan-scheduled"
-
-    private val scheduledWorks = listOf(scheduledWork(ScanKind.IMAGES), scheduledWork(ScanKind.VIDEOS), LEGACY_SCHEDULED_WORK)
-
     /** Only on a scheduled request: [stop] leaves it alone until it runs, and its worker retries rather than give way to a batch. */
     const val SCHEDULED_TAG = "index-scheduled"
 
@@ -142,9 +133,9 @@ object Indexing {
 
     /**
      * Schedules "Scan now", or "Scan videos" for [kind], at the next [at] after [now], replacing the schedule of that kind there was.
-     * A schedule of the other kind stays.
+     * A schedule of the other kind stays, and so does a scheduled scan that already runs.
      * It waits for a battery that is not low, and for the charger when [charging] is set, but never for an idle device.
-     * Its own unique work, so it does not block the buttons' KEEP. A batch that holds the lock puts it back by 10 minutes.
+     * It is not in the buttons' unique work, so it does not block the buttons' KEEP. A batch that holds the lock puts it back by 10 minutes.
      */
     fun schedule(context: Context, at: LocalTime, kind: ScanKind, charging: Boolean, now: ZonedDateTime = now(context)) {
         val constraints = Constraints.Builder().setRequiresBatteryNotLow(true).setRequiresCharging(charging).build()
@@ -156,27 +147,34 @@ object Indexing {
             .addTag(SCHEDULED_TAG)
             .addTag(SCHEDULED_AT + at)
         if (kind == ScanKind.VIDEOS) builder.addTag(VIDEO_TAG)
-        WorkManager.getInstance(context).enqueueUniqueWork(scheduledWork(kind), ExistingWorkPolicy.REPLACE, builder.build())
-        cancelLegacy(context, kind)
+        val request = builder.build()
+        cancelPending(context, kind) { it.enqueue(request) }
     }
 
-    /** Drops the scan of [kind] scheduled for later, and one of that kind from before #580, and leaves the other kind's. */
-    fun cancelSchedule(context: Context, kind: ScanKind) {
+    /** Drops the scan of [kind] scheduled for later, and leaves the other kind's and one that already runs. */
+    fun cancelSchedule(context: Context, kind: ScanKind) = cancelPending(context, kind)
+
+    /**
+     * Cancels the schedules of [kind] that wait for their time, then calls [then]. By tag and state, not through a unique
+     * work: its REPLACE and its cancel would also stop a scheduled scan that already runs (#773).
+     */
+    private fun cancelPending(context: Context, kind: ScanKind, then: (WorkManager) -> Unit = {}) {
         val manager = WorkManager.getInstance(context)
-        manager.cancelUniqueWork(scheduledWork(kind))
-        cancelLegacy(context, kind)
+        val infos = manager.getWorkInfosByTag(SCHEDULED_TAG)
+        infos.addListener({
+            runCatching { infos.get() }.onFailure { Log.w(TAG, "Failed to read the scheduled scans", it) }.getOrNull().orEmpty().filter { it.pending() && it.kind() == kind }.forEach { manager.cancelWorkById(it.id) }
+            then(manager)
+        }, Runnable::run)
     }
 
-    /** Drops a schedule of [kind] from before #580, which a new schedule of that kind replaces as it would its own. */
-    private fun cancelLegacy(context: Context, kind: ScanKind) {
-        val manager = WorkManager.getInstance(context)
-        val legacy = manager.getWorkInfosForUniqueWork(LEGACY_SCHEDULED_WORK)
-        legacy.addListener({ runCatching { legacy.get() }.getOrNull().orEmpty().filter { it.kind() == kind }.forEach { manager.cancelWorkById(it.id) } }, Runnable::run)
-    }
+    /** Whether a scan of [kind] waits for its time, which one a batch puts back gives way to: two of a kind never wait at once. */
+    internal suspend fun hasPending(context: Context, kind: ScanKind) = WorkManager.getInstance(context).getWorkInfosByTagFlow(SCHEDULED_TAG).first().any { it.pending() && it.kind() == kind }
+
+    private fun WorkInfo.pending() = !state.isFinished && state != WorkInfo.State.RUNNING
 
     /** The scans scheduled for later, at most one of each kind, photos first, until they run. A run put back by a batch shows as scheduled again. */
-    fun scheduled(context: Context): Flow<List<ScheduledScan>> = WorkManager.getInstance(context).getWorkInfosFlow(WorkQuery.fromUniqueWorkNames(scheduledWorks)).map { infos ->
-        infos.filter { !it.state.isFinished && it.state != WorkInfo.State.RUNNING }.mapNotNull { info ->
+    fun scheduled(context: Context): Flow<List<ScheduledScan>> = WorkManager.getInstance(context).getWorkInfosByTagFlow(SCHEDULED_TAG).map { infos ->
+        infos.filter { it.pending() }.mapNotNull { info ->
             val at = info.tags.firstOrNull { it.startsWith(SCHEDULED_AT) } ?: return@mapNotNull null
             ScheduledScan(LocalTime.parse(at.removePrefix(SCHEDULED_AT)), info.kind(), info.constraints.requiresCharging())
         }.sortedBy { it.kind }.distinctBy { it.kind }
@@ -517,8 +515,9 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             // Two scans would share the index and the model. A nightly run gives way to one already running. "Scan now"
             // waits instead: right after "Stop scanning" the stopped scan can still hold the lock, and a tap must not be
             // lost. It still gives way to a compression batch, which holds the lock for the whole batch (docs/design.md §9).
-            // A scheduled scan waits like "Scan now", and a batch puts it back for later instead.
-            val givenWay = if (scheduled) Result.retry() else Result.success()
+            // A scheduled scan waits like "Scan now", and a batch puts it back for later instead, unless the user has
+            // scheduled the next one of its kind meanwhile (#773).
+            suspend fun givenWay() = if (scheduled && !Indexing.hasPending(applicationContext, if (videoScan) ScanKind.VIDEOS else ScanKind.IMAGES)) Result.retry() else Result.success()
             val locked = when {
                 nightly -> running.tryLock()
                 CompressBatch.busy(applicationContext) -> false
@@ -528,11 +527,11 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
                 }
             }
             return when {
-                !locked -> givenWay
+                !locked -> givenWay()
                 else -> try {
                     when {
                         // The scan after a compression batch reads its copies (docs/design.md §9).
-                        CompressBatch.busy(applicationContext) -> givenWay
+                        CompressBatch.busy(applicationContext) -> givenWay()
                         nightly && Indexing.firstScanAhead(applicationContext) -> Result.success()
                         else -> {
                             val app = applicationContext as AnteaterApp

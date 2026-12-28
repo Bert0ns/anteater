@@ -184,7 +184,7 @@ class ScanStatusTest {
             }
         }
 
-        compose.onNodeWithText("Videos").assertExists()
+        compose.onAllNodesWithText("Videos").assertCountEquals(2) // the running scan and the card that schedules the next
         compose.onNodeWithText("Looking for videos, stage 1 of 4").assertExists()
         compose.onNodeWithText("Files found: 300 so far").assertExists()
         compose.onNodeWithText("You can leave the app or review what it already found.").assertExists()
@@ -245,10 +245,32 @@ class ScanStatusTest {
     }
 
     @Test
-    fun `nothing can be scheduled while a scan runs`() {
-        showSheet(progress = ScanProgress("detectors", 12, 100))
+    fun `the next scan of either kind can be scheduled while a scan runs, but not started`() {
+        val scheduled = mutableListOf<ScanKind>()
+        showSheet(progress = ScanProgress("detectors", 12, 100), onSchedule = { kind, _, _ -> scheduled += kind })
 
-        compose.onNodeWithText("Schedule").assertDoesNotExist()
+        compose.onNodeWithText("Scan now").assertDoesNotExist()
+        compose.onNodeWithText("Scan videos").assertDoesNotExist()
+        for (card in 0..1) {
+            compose.onAllNodesWithText("Schedule")[card].performScrollTo().performClick()
+            compose.onNodeWithText("Schedule the scan").performScrollTo().performClick()
+        }
+
+        assertEquals(listOf(ScanKind.IMAGES, ScanKind.VIDEOS), scheduled)
+    }
+
+    @Test
+    fun `a scheduled scan shows with its Cancel while another scan runs`() {
+        val cancelled = mutableListOf<ScanKind>()
+        showSheet(
+            progress = ScanProgress("detectors", 12, 100),
+            scheduled = listOf(ScheduledScan(LocalTime.of(23, 0), ScanKind.VIDEOS, charging = false)),
+            onCancelSchedule = { cancelled += it },
+        )
+
+        compose.onNodeWithContentDescription("Cancel the scheduled video scan").performScrollTo().performClick()
+
+        assertEquals(listOf(ScanKind.VIDEOS), cancelled)
     }
 
     @Test

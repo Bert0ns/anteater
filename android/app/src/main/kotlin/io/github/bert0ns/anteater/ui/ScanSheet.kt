@@ -200,7 +200,7 @@ internal fun ScanRingButton(
 
 /**
  * The scan sheet (v6-05, v6-49, v6-63, v6-103): starts, stops, schedules or cancels both scans and controls the daily
- * scan. On the open Fold the two scan cards sit side by side.
+ * scan. While a scan runs the cards only schedule the next one (#773). On the open Fold the two scan cards sit side by side.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -254,70 +254,73 @@ internal fun ScanSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.muted,
                 )
-            } else {
-                val scheduledImages = scheduled.firstOrNull { it.kind == ScanKind.IMAGES }
-                val scheduledVideos = scheduled.firstOrNull { it.kind == ScanKind.VIDEOS }
-                if (compressing) {
-                    Text(
-                        stringResource(R.string.compress_scan_blocked),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.muted,
-                    )
-                }
-                if (openFold) {
-                    Row(
-                        Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        ImagesScanCard(
-                            lastScanAt = imagesLastScanAt,
-                            scheduled = scheduledImages,
-                            compressing = compressing,
-                            onScan = {
-                                onScanImages()
-                                onDismiss()
-                            },
-                            onSchedule = { pickingFor = ScheduleTarget.IMAGES },
-                            onCancelSchedule = { onCancelSchedule(ScanKind.IMAGES) },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                        VideosScanCard(
-                            lastScanAt = videosLastScanAt,
-                            scheduled = scheduledVideos,
-                            compressing = compressing,
-                            onScan = {
-                                onScanVideos()
-                                onDismiss()
-                            },
-                            onSchedule = { pickingFor = ScheduleTarget.VIDEOS },
-                            onCancelSchedule = { onCancelSchedule(ScanKind.VIDEOS) },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                    }
-                } else {
+            }
+            val scheduledImages = scheduled.firstOrNull { it.kind == ScanKind.IMAGES }
+            val scheduledVideos = scheduled.firstOrNull { it.kind == ScanKind.VIDEOS }
+            if (compressing && progress == null) {
+                Text(
+                    stringResource(R.string.compress_scan_blocked),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.muted,
+                )
+            }
+            if (openFold) {
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     ImagesScanCard(
                         lastScanAt = imagesLastScanAt,
                         scheduled = scheduledImages,
                         compressing = compressing,
+                        scanning = progress != null,
                         onScan = {
                             onScanImages()
                             onDismiss()
                         },
                         onSchedule = { pickingFor = ScheduleTarget.IMAGES },
                         onCancelSchedule = { onCancelSchedule(ScanKind.IMAGES) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                     VideosScanCard(
                         lastScanAt = videosLastScanAt,
                         scheduled = scheduledVideos,
                         compressing = compressing,
+                        scanning = progress != null,
                         onScan = {
                             onScanVideos()
                             onDismiss()
                         },
                         onSchedule = { pickingFor = ScheduleTarget.VIDEOS },
                         onCancelSchedule = { onCancelSchedule(ScanKind.VIDEOS) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
+            } else {
+                ImagesScanCard(
+                    lastScanAt = imagesLastScanAt,
+                    scheduled = scheduledImages,
+                    compressing = compressing,
+                    scanning = progress != null,
+                    onScan = {
+                        onScanImages()
+                        onDismiss()
+                    },
+                    onSchedule = { pickingFor = ScheduleTarget.IMAGES },
+                    onCancelSchedule = { onCancelSchedule(ScanKind.IMAGES) },
+                )
+                VideosScanCard(
+                    lastScanAt = videosLastScanAt,
+                    scheduled = scheduledVideos,
+                    compressing = compressing,
+                    scanning = progress != null,
+                    onScan = {
+                        onScanVideos()
+                        onDismiss()
+                    },
+                    onSchedule = { pickingFor = ScheduleTarget.VIDEOS },
+                    onCancelSchedule = { onCancelSchedule(ScanKind.VIDEOS) },
+                )
             }
             DailyScanCard(
                 daily = daily,
@@ -351,6 +354,7 @@ private fun ImagesScanCard(
     lastScanAt: Long?,
     scheduled: ScheduledScan?,
     compressing: Boolean,
+    scanning: Boolean,
     onScan: () -> Unit,
     onSchedule: () -> Unit,
     onCancelSchedule: () -> Unit,
@@ -367,7 +371,7 @@ private fun ImagesScanCard(
         primaryFilled = true,
         primaryEnabled = !compressing,
         cancelSpoken = stringResource(R.string.scan_schedule_cancel_images),
-        onPrimary = onScan,
+        onPrimary = onScan.takeUnless { scanning },
         onSchedule = onSchedule,
         onCancelSchedule = onCancelSchedule,
         modifier = modifier,
@@ -379,6 +383,7 @@ private fun VideosScanCard(
     lastScanAt: Long?,
     scheduled: ScheduledScan?,
     compressing: Boolean,
+    scanning: Boolean,
     onScan: () -> Unit,
     onSchedule: () -> Unit,
     onCancelSchedule: () -> Unit,
@@ -395,7 +400,7 @@ private fun VideosScanCard(
         primaryFilled = false,
         primaryEnabled = !compressing,
         cancelSpoken = stringResource(R.string.scan_schedule_cancel_videos),
-        onPrimary = onScan,
+        onPrimary = onScan.takeUnless { scanning },
         onSchedule = onSchedule,
         onCancelSchedule = onCancelSchedule,
         modifier = modifier,
@@ -412,7 +417,7 @@ private fun ScanKindCard(
     primaryFilled: Boolean,
     primaryEnabled: Boolean,
     cancelSpoken: String,
-    onPrimary: () -> Unit,
+    onPrimary: (() -> Unit)?,
     onSchedule: () -> Unit,
     onCancelSchedule: () -> Unit,
     modifier: Modifier = Modifier,
@@ -458,7 +463,9 @@ private fun ScanKindCard(
         Spacer(Modifier.weight(1f, fill = false))
         Buttons(Modifier.fillMaxWidth()) {
             val buttonPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-            if (primaryFilled) {
+            if (onPrimary == null) {
+                // A scan runs: only a later one can be asked for.
+            } else if (primaryFilled) {
                 Button(
                     onClick = onPrimary,
                     enabled = primaryEnabled,

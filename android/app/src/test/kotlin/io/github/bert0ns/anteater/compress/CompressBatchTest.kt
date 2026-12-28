@@ -569,13 +569,36 @@ class CompressBatchTest {
     }
 
     @Test
+    fun `a scheduled scan that a batch would put back gives way to a newer schedule of its kind`() {
+        val work = WorkManager.getInstance(app)
+        runBlocking { IndexWorker.running.lock() }
+        Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.VIDEOS, charging = false)
+        val first = work.getWorkInfosByTag(Indexing.SCHEDULED_TAG).get().single().id
+        WorkManagerTestInitHelper.getTestDriver(app)!!.apply {
+            setAllConstraintsMet(first)
+            setInitialDelayMet(first)
+        }
+        waitFor { work.getWorkInfoById(first).get()!!.state == WorkInfo.State.RUNNING }
+        Indexing.schedule(app, LocalTime.of(9, 0), ScanKind.VIDEOS, charging = false)
+        start(photo("a.jpg"))
+
+        IndexWorker.running.unlock()
+
+        waitFor { work.getWorkInfoById(first).get()!!.state != WorkInfo.State.RUNNING }
+        assertEquals(WorkInfo.State.SUCCEEDED, work.getWorkInfoById(first).get()!!.state)
+        assertEquals(0, scans.get())
+        val left = work.getWorkInfosByTag(Indexing.SCHEDULED_TAG).get().filterNot { it.state.isFinished }
+        assertTrue("index-scheduled-at:09:00" in left.single().tags)
+    }
+
+    @Test
     fun `a scheduled scan that comes while a batch runs is put back for later, not dropped`() {
         val gate = gate()
         onPhoto = { gate.await() }
         start(photo("a.jpg"))
         waitFor { started.isNotEmpty() }
         Indexing.schedule(app, LocalTime.of(23, 0), ScanKind.IMAGES, charging = false)
-        val request = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Indexing.scheduledWork(ScanKind.IMAGES)).get().single().id
+        val request = WorkManager.getInstance(app).getWorkInfosByTag(Indexing.SCHEDULED_TAG).get().single().id
 
         WorkManagerTestInitHelper.getTestDriver(app)!!.apply {
             setAllConstraintsMet(request)
