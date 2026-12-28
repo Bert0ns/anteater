@@ -10,16 +10,90 @@ const { lang } = Astro.props;
 const t = strings[lang].privacy;
 ---
 
-<section id="privacy" class="privacy" aria-labelledby="privacy-title">
-  <h2 id="privacy-title">{t.title}</h2>
-  <p class="privacy-lead">{t.lead}</p>
-  <PermissionList lang={lang} />
-  <p><a class="text-link" href={pagePath(lang, "privacy")}>{t.policy}</a></p>
+<section id="privacy" class="band light" aria-labelledby="privacy-title">
+  <div class="container">
+    <h2 id="privacy-title">{t.title}</h2>
+    <!-- The last row of the list below, drawn large. The list says it to a screen reader. -->
+    <div class="struck" aria-hidden="true"><span>INTERNET</span></div>
+    <div class="proof">
+      <div class="proof-text">
+        <p class="privacy-lead">{t.lead}</p>
+        <p><a class="text-link" href={pagePath(lang, "privacy")}>{t.policy}</a></p>
+      </div>
+      <div><PermissionList lang={lang} /></div>
+    </div>
+  </div>
 </section>
 
 <style>
+  .struck {
+    container-type: inline-size;
+    margin-block: var(--space-6) var(--space-7);
+  }
+
+  .struck span {
+    position: relative;
+    display: block;
+    width: fit-content;
+    font-family: var(--font-display);
+    font-size: 21.3cqi;
+    font-weight: 800;
+    line-height: 0.82;
+    letter-spacing: -0.05em;
+    color: var(--text);
+  }
+
+  .struck span::after {
+    content: "";
+    position: absolute;
+    top: 47%;
+    left: 0;
+    width: calc(100% + 0.05em);
+    height: 0.085em;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    transform-origin: left;
+  }
+
+  .proof {
+    display: grid;
+    gap: var(--space-5) var(--space-7);
+  }
+
   .privacy-lead {
     font-size: var(--step-1);
     line-height: 1.5;
+  }
+
+  .proof :global(.manifest) {
+    margin-top: 0;
+  }
+
+  @media (min-width: 56.25rem) {
+    .proof {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+
+    .proof-text {
+      position: sticky;
+      top: calc(var(--header-height) + var(--space-6));
+      align-self: start;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .struck span::after {
+        animation: strike linear both;
+        animation-timeline: view();
+        animation-range: entry 60% cover 50%;
+      }
+    }
+  }
+
+  @keyframes strike {
+    from {
+      transform: scaleX(0);
+    }
   }
 </style>

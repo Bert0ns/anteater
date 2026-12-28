@@ -1,0 +1,37 @@
+---
+import { Image } from "astro:assets";
+import badge from "../assets/obtainium-badge.png";
+import { strings, type Lang } from "../i18n";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+// Obtainium's own page for its obtainium:// links. It opens the app with the address filled in, and shows
+// where to get Obtainium when the phone does not have it.
+const href = "https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Bert0ns/anteater";
+---
+
+<!-- The official artwork, from assets/graphics/badge_obtainium.png in ImranR98/Obtainium, without its margin. -->
+<a class="obtainium-badge" href={href} target="_blank" rel="noopener noreferrer">
+  <Image src={badge} alt={strings[lang].install.obtainium.badge} width={161} height={48} densities={[1, 2, 3]} loading="eager" />
+</a>
+
+<style>
+  .obtainium-badge {
+    display: inline-flex;
+    border-radius: var(--radius-s);
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+
+  .obtainium-badge img {
+    display: block;
+    width: auto;
+    height: 3rem;
+  }
+
+  .obtainium-badge:hover {
+    transform: translateY(-2px);
+  }
+</style>

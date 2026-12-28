@@ -1,5 +1,13 @@
 ---
 import { Image } from "astro:assets";
+import mark from "../assets/mark.svg?url";
+import catWindow from "../assets/samples/pet-cat-window.webp";
+import coastHills from "../assets/samples/landscape-coast-hills.webp";
+import crosswalkRain from "../assets/samples/street-crosswalk-rain.webp";
+import fountainPigeons from "../assets/samples/scene-fountain-pigeons.webp";
+import greetingFlowers from "../assets/samples/forwarded-greeting-flowers.webp";
+import memeCat from "../assets/samples/forwarded-meme-cat.webp";
+import receiptCafe from "../assets/samples/doc-receipt-cafe.webp";
 import { loadScreenshot, SCREEN_HEIGHT, SCREEN_WIDTH, screenIds } from "../lib/hero-demo";
 import { strings, type Lang } from "../i18n";
 
@@ -18,39 +26,68 @@ const screens = screenIds.map((id, i) => ({
   copy: t.screens[id],
   initial: i === 0,
 }));
+
+// The photos around the phone. The clutter starts at an offset from the red dot, in hundredths of the
+// scene's width, and ends inside the dot. The other two are worth keeping, and stay.
+const clutter = [
+  { src: memeCat, x: 13, y: -29, turn: 9 },
+  { src: fountainPigeons, x: -71, y: -36, turn: -12 },
+  { src: fountainPigeons, x: -66, y: -31, turn: -4 },
+  { src: crosswalkRain, x: 12, y: 13, turn: -7, blurry: true },
+  { src: receiptCafe, x: -68, y: 2, turn: 10 },
+  { src: greetingFlowers, x: -4, y: 42, turn: 6 },
+];
+const tile = { alt: "", width: 224, height: 224, quality: 70, loading: "eager", decoding: "async" } as const;
 ---
 
 <figure class="demo" data-hero-demo aria-label={t.label}>
-  <div class="phone-wrap">
-    <div class="phone">
-      <div class="screen" style={`aspect-ratio: ${SCREEN_WIDTH} / ${SCREEN_HEIGHT};`}>
-        {
-          screens.map((s) => (
-            <div
-              class:list={["panel", s.initial && "is-active"]}
-              id={`hero-panel-${s.id}`}
-              role="tabpanel"
-              aria-labelledby={`hero-tab-${s.id}`}
-              data-panel={s.id}
-            >
-              <Image
-                src={s.image}
-                alt={s.copy.alt}
-                width={SCREEN_WIDTH}
-                height={SCREEN_HEIGHT}
-                widths={[320, 640]}
-                sizes="(min-width: 56.25rem) 288px, 260px"
-                format="webp"
-                loading={s.initial ? "eager" : "lazy"}
-                fetchpriority={s.initial ? "high" : undefined}
-                decoding="async"
-                class="shot"
-              />
-            </div>
-          ))
-        }
+  <div class="scene">
+    <img class="mark" src={mark} width="233" height="223" alt="" />
+    <div class="tile keep keep-cat" aria-hidden="true"><Image src={catWindow} {...tile} /></div>
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="screen" style={`aspect-ratio: ${SCREEN_WIDTH} / ${SCREEN_HEIGHT};`}>
+          {
+            screens.map((s) => (
+              <div
+                class:list={["panel", s.initial && "is-active"]}
+                id={`hero-panel-${s.id}`}
+                role="tabpanel"
+                aria-labelledby={`hero-tab-${s.id}`}
+                data-panel={s.id}
+              >
+                <Image
+                  src={s.image}
+                  alt={s.copy.alt}
+                  width={SCREEN_WIDTH}
+                  height={SCREEN_HEIGHT}
+                  widths={[320, 640]}
+                  sizes="(min-width: 72rem) 230px, (min-width: 56.25rem) 18vw, 50vw"
+                  format="webp"
+                  loading={s.initial ? "eager" : "lazy"}
+                  fetchpriority={s.initial ? "high" : undefined}
+                  decoding="async"
+                  class="shot"
+                />
+              </div>
+            ))
+          }
+        </div>
       </div>
     </div>
+    <div class="tile keep keep-coast" aria-hidden="true"><Image src={coastHills} {...tile} /></div>
+    <span class="bite" aria-hidden="true"></span>
+    {
+      clutter.map((photo, i) => (
+        <div
+          class:list={["tile", "clutter", photo.blurry && "blurry"]}
+          style={`--x: ${photo.x}cqi; --y: ${photo.y}cqi; --turn: ${photo.turn}deg; --i: ${i}`}
+          aria-hidden="true"
+        >
+          <Image src={photo.src} {...tile} />
+        </div>
+      ))
+    }
   </div>
 
   <div class="side">
@@ -98,24 +135,131 @@ const screens = screenIds.map((id, i) => ({
 
 <style>
   .demo {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-5) var(--space-7);
+    display: grid;
+    justify-items: center;
+    gap: var(--space-5);
+    min-width: 0;
+  }
+
+  /* The scene is laid out in hundredths of its own width (cqi), so it scales as one drawing. The phone
+     sits in the hollow of the logo's anteater, and the red dot is where the logo has it. On a phone the
+     scene is wider than the page, so the app stays readable, and the hero cuts what sticks out. */
+  .scene {
+    --scene: min(136vw, 34rem);
+    position: relative;
+    width: var(--scene);
+    margin-inline: calc((100% - var(--scene)) / 2);
+    aspect-ratio: 100 / 101;
+    container-type: inline-size;
+  }
+
+  .mark {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: auto;
   }
 
   .phone-wrap {
-    flex: none;
-    width: clamp(15.5rem, 23vw, 18.5rem);
+    position: absolute;
+    top: 18.5cqi;
+    left: 28.5cqi;
+    width: 37cqi;
   }
 
   .phone {
-    padding: var(--space-2);
+    padding: 1.1cqi;
     border: 2px solid var(--line-strong);
-    border-radius: calc(var(--radius-l) + var(--space-2));
+    border-radius: 5.4cqi;
     background: var(--bg);
-    box-shadow: 0 var(--space-5) var(--space-7) color-mix(in srgb, var(--bg) 75%, transparent);
+    box-shadow:
+      0 0 0 0.7cqi var(--bg),
+      0 var(--space-5) var(--space-7) color-mix(in srgb, var(--bg) 75%, transparent);
+  }
+
+  .bite {
+    position: absolute;
+    top: 44.3cqi;
+    left: 65.9cqi;
+    width: 20cqi;
+    height: 20cqi;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .tile {
+    position: absolute;
+    width: 17cqi;
+    height: 17cqi;
+    overflow: hidden;
+    border: 0.6cqi solid var(--bg);
+    border-radius: 3cqi;
+    background: var(--bg);
+  }
+
+  .tile img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 2.2cqi;
+    object-fit: cover;
+  }
+
+  .blurry img {
+    filter: blur(0.5cqi);
+  }
+
+  .keep-cat {
+    top: 63cqi;
+    left: 9cqi;
+    rotate: -8deg;
+  }
+
+  .keep-coast {
+    top: 79cqi;
+    left: 72cqi;
+    rotate: 7deg;
+  }
+
+  /* The end state of the clutter is gone. Only the animation below ever shows it. */
+  .clutter {
+    top: calc(54.3cqi - 8.5cqi);
+    left: calc(75.9cqi - 8.5cqi);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .clutter {
+      animation: eaten var(--dur-hero) var(--ease-in) calc(900ms + var(--i) * 170ms) backwards;
+    }
+
+    .bite {
+      animation: grow calc(5 * 170ms) var(--ease-out) calc(900ms + var(--dur-hero) - 170ms) backwards;
+    }
+  }
+
+  @keyframes eaten {
+    from {
+      opacity: 1;
+      transform: translate(var(--x), var(--y)) rotate(var(--turn));
+    }
+
+    90% {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0;
+      transform: scale(0.1) rotate(180deg);
+    }
+  }
+
+  @keyframes grow {
+    from {
+      transform: scale(0.55);
+    }
   }
 
   .screen {
@@ -123,7 +267,7 @@ const screens = screenIds.map((id, i) => ({
     display: grid;
     overflow: hidden;
     border: 1px solid var(--line);
-    border-radius: var(--radius-l);
+    border-radius: 4.2cqi;
     background: var(--surface);
   }
 
@@ -154,16 +298,18 @@ const screens = screenIds.map((id, i) => ({
   }
 
   .side {
-    flex: 1 1 16rem;
-    max-width: 19rem;
-    min-width: 0;
     display: grid;
-    gap: var(--space-4);
+    justify-items: center;
+    gap: var(--space-3);
+    max-width: 34rem;
+    min-width: 0;
+    text-align: center;
   }
 
   .tabs {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: var(--space-2);
   }
 
@@ -246,10 +392,14 @@ const screens = screenIds.map((id, i) => ({
 
   .note {
     margin: 0;
-    padding-top: var(--space-3);
-    border-top: 1px solid var(--line);
     font-size: var(--step--1);
     color: var(--text-dim);
+  }
+
+  @media (min-width: 56.25rem) {
+    .scene {
+      --scene: 100%;
+    }
   }
 
   @media (scripting: none) {

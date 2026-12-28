@@ -7,9 +7,12 @@ sizes or durations in a component.
 
 ## Look
 
-Dark and editorial, in the colours of the logo: a near-black page, warm cream type, and the logo's red
-dot as the only accent. The dot is the motif. It sits inside the download button, and a demo can use it
-as the thing that eats the clutter. There is no light theme.
+A poster in the colours of the logo: a near-black page, warm cream, and the logo's red dot as the only
+accent. Two shapes carry it, both from the logo. The anteater curls around the phone in the hero, looks in
+from the edge of the other pages, and is always cut from one flat colour. The dot eats the clutter in the
+hero, sits inside the download button, and marks what the app would remove.
+
+The site has no light theme. The home page has cream bands instead, which swap the palette for one section.
 
 ## Colour
 
@@ -56,6 +59,21 @@ The storage map colours each block by hue, so it has no fixed pair. Its `--map-s
 `--map-step` live in `StorageMap.astro`, and `check:contrast` checks the page's dark ink on a block, and
 the light ink on a faded block, over twelve hues and five depths.
 
+### The cream bands
+
+A section with the class `light` gets the cream palette. `tokens.css` maps the same token names to the
+`--cream-*` values inside it, so a component needs no second set of rules and never names a `--cream-*`
+token. `check:contrast` checks both palettes. The storage map must stay on a dark band, since its
+contrast is computed on the page colour.
+
+| Token | On cream | Token | On cream |
+|---|---|---|---|
+| `--bg` | `#f4f1ea` | `--text` | `#121619` |
+| `--surface` | `#fdfbf6` | `--text-muted` | `#474b4b` |
+| `--raised` | `#e9e4d8` | `--text-dim` | `#62645f` |
+| `--line` | `#d9d3c4` | `--accent-text` | `#b3211d` |
+| `--line-strong` | `#b3ac9b` | `--accent` | the same red |
+
 ## Fonts
 
 Both are variable, OFL-1.1, and hosted on the site. Nothing loads from a font CDN.
@@ -80,9 +98,9 @@ Fluid, from a 360 px phone to a 1440 px screen. Use the steps, not pixel sizes.
 | `--step-0` | 16 / 18 px | Body |
 | `--step-1` | 19 / 22 px | Lead paragraphs, small headings |
 | `--step-2` | 23 / 30 px | Subheadings |
-| `--step-3` | 29 / 44 px | Section headings (`h2`) |
-| `--step-4` | 36 / 64 px | Big statements |
-| `--step-5` | 44 / 92 px | The page title (`h1`) |
+| `--step-3` | 29 / 44 px | Section headings (`h2`) of the other pages |
+| `--step-4` | 36 / 64 px | The headings of the home page bands |
+| `--step-5` | 45 / 96 px | The page title (`h1`) |
 
 Headings use the display font with tight letter spacing and `text-wrap: balance`. Body text is left
 aligned with `text-wrap: pretty`.
@@ -95,6 +113,12 @@ aligned with `text-wrap: pretty`.
 - Two breakpoints, both `min-width`: `40rem` (640 px, feature rows go to two columns) and `56.25rem`
   (900 px, the header nav replaces the menu, sections get a heading column, the footer goes to three
   columns). Build for 360 px first. A page never scrolls sideways at 360 px.
+- The home page is a stack of `.band` sections, each full width with a `.container` inside. A `.band-head`
+  puts the heading on the left and the lead on the right, and below it each band has its own layout.
+  Privacy, Compress and Install are cream. Keep dark bands between them.
+- The other pages keep `.sections`, with the heading in a left column that sticks.
+- `Facts.astro` is the row of short facts under a ruled line. `FeatureList.astro` is the long list of the
+  features page.
 - Radii: `--radius-s`, `--radius-m`, `--radius-l` and `--radius-pill`. Buttons, the header bar and
   the language switch are pills.
 
@@ -115,6 +139,8 @@ aligned with `text-wrap: pretty`.
   tags, the meta strings and the language switch. A new page adds its name to `Page` in `i18n/index.ts`.
 - The footer has the logo and a line about the app, two link lists and a bottom row with the licence
   and the privacy line.
+- The footer ends with the app's name across the page, cut by the bottom edge. It is decoration, hidden
+  from screen readers.
 - Every string is in `src/i18n/en.json` and `it.json`, under `nav`, `footer` and `a11y`.
 
 ## Motion
@@ -205,7 +231,12 @@ has to decide what its static end state is.
 
 ## The hero demo
 
-`HeroDemo.astro` is a dark phone frame showing five real dark-theme screenshots of the Android app, with a pill tablist to switch between them. The screen list, dimensions and image loader live in [`src/lib/hero-demo.ts`](src/lib/hero-demo.ts), and the localized labels, captions and text alternatives live under `hero.demo` in `src/i18n/en.json` and `it.json`.
+`HeroDemo.astro` is a scene: the logo's anteater (`src/assets/mark.svg`, traced from `logo-mark.png`) curls around a dark phone frame with five real dark-theme screenshots of the Android app, and a pill tablist under it switches between them.
+
+- Everything in the scene is placed in `cqi`, hundredths of the scene's width, so it scales as one drawing. On a phone the scene is wider than the page, so that the app stays readable, and the hero clips it.
+- When the page opens, six clutter photos sit around the phone, fly into the red dot one after the other, and the dot grows. Two photos worth keeping stay. The end state is the plain CSS, so with reduced motion the clutter never shows.
+
+The screen list, dimensions and image loader live in [`src/lib/hero-demo.ts`](src/lib/hero-demo.ts), and the localized labels, captions and text alternatives live under `hero.demo` in `src/i18n/en.json` and `it.json`.
 
 - The screenshots come from `site/screenshots/en/*.png` on `/` and `site/screenshots/it/*.png` on `/it/` (`home`, `category`, `group`, `compress-summary` and `trash`), rendered at 822 × 1782 (`xhdpi`) and served as responsive WebP images (`widths={[320, 640]}`) through Astro `<Image>`.
 - The initial screen (`home.png`) loads eagerly with `fetchpriority="high"` for LCP, and the remaining four screens stay `loading="lazy"` until the reader hovers, focuses or selects a tab, or shortly before an automatic step.
@@ -214,6 +245,10 @@ has to decide what its static end state is.
 - The screenshots are rendered from the real app UI using AI-generated sample photos and made-up counts. The note under the showcase says so and links to `provenance.json`.
 
 Motion. Panels cross-fade over `--dur-base` and captions over `--dur-fast` with `--ease-out`, changing only `opacity` and `visibility`. When scripting is enabled and `prefers-reduced-motion: reduce` is not set, the showcase advances once through the five screens when it enters view, and pauses or stops as soon as the reader hovers, focuses or selects a tab. Under `prefers-reduced-motion: reduce`, auto-advance never runs and tab switches are instant. Without JavaScript (`@media (scripting: none)`), the tab pills are hidden and the phone shows the primary `home.png` screenshot with its caption.
+
+## The Obtainium badge
+
+`ObtainiumBadge.astro` is in the hero and in the install section. The picture is the official badge from the Obtainium repository, cropped to its border and served from this site, so it adds no third-party request. Do not recolour or redraw it. The link goes to Obtainium's redirect page, which opens the app with Anteater's address filled in, or offers Obtainium when the phone does not have it.
 
 ## Features screenshots
 

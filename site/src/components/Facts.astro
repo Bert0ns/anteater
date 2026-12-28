@@ -1,0 +1,59 @@
+---
+interface Props {
+  items: { term: string; desc: string }[];
+}
+
+const { items } = Astro.props;
+---
+
+<!-- Rows of up to four. Five items go in rows of three, so that none is left alone. -->
+<dl class="facts" style={`--columns: ${items.length === 5 ? 3 : Math.min(items.length, 4)}`}>
+  {
+    items.map((item) => (
+      <div class="fact">
+        <dt>{item.term}</dt>
+        <dd>{item.desc}</dd>
+      </div>
+    ))
+  }
+</dl>
+
+<style>
+  .facts {
+    display: grid;
+    gap: var(--space-6) var(--space-5);
+  }
+
+  @media (min-width: 40rem) {
+    .facts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 56.25rem) {
+    .facts {
+      grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    }
+  }
+
+  .fact {
+    padding-top: var(--space-4);
+    border-top: 2px solid var(--text);
+  }
+
+  dt {
+    margin-bottom: var(--space-2);
+    font-family: var(--font-display);
+    font-size: var(--step-1);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  dd {
+    font-size: var(--step--1);
+    line-height: 1.55;
+    color: var(--text-muted);
+  }
+</style>

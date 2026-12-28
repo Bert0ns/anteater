@@ -190,6 +190,9 @@ const burst = [
 
   /* A veil over a copy the app would remove. It dims the picture and leaves the red dot at full strength. */
   .dim {
+    /* The tile's own moves are inherited. The veil already moves with the tile, so it must not repeat them. */
+    --from: none;
+    --to: none;
     position: absolute;
     inset: 0;
     background: var(--bg);
