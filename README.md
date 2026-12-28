@@ -18,6 +18,8 @@ Anteater is an Android app that inspects device storage, including folders marke
 
 The detectors are tuned on one person's library, so expect some wrong suggestions and some misses. Cloud libraries such as Google Photos, iOS and desktop are not covered.
 
+For a complete list of features go at the end of this file.
+
 ## Install and update
 
 Download the APK from the [latest release](https://github.com/Bert0ns/anteater/releases/latest) and open it on a phone with Android 11 or newer. The [website](https://anteater.bertons.me/#install) has the steps and how to check the file.
@@ -29,130 +31,6 @@ Anteater has no network access, so it cannot look for updates. [Obtainium](https
 3. Tap **Install**, and allow Obtainium to install apps when Android asks. If Anteater is already on the phone, Obtainium recognizes it and shows **Update** when there is a newer version.
 
 Keep Obtainium's default settings. They pick the newest release that is not a pre-release, so the releases that hold only a model (`model-*`) are not offered as app versions.
-
-## Features
-
-On Android 12 and newer, Material You supplies the accent colors for buttons, tabs and navigation. The circular Anteater mark appears at the top of Clean and on the access and welcome screens.
-
-On a phone, the bottom bar switches between Clean, Storage and Trash. Open Settings from the gear. On an open Fold, Settings joins the bottom bar and lists can sit beside their detail pages. Switching destinations keeps your review marks, selections and scroll positions.
-
-### Categories and cleanup
-
-Clean shows every category before, during and after a scan. Before the first scan, unknown sizes appear as `? GB`. Empty categories stay visible and cannot be opened.
-
-In the Photos tab, Exact copies, Similar copies, Documents and notes, and Bursts come first when they have results, in that order. The other categories with results are ordered by how much space they can free.
-
-- **Exact copies.** Identical files, matched with xxHash3-64.
-- **Similar copies.** Recompressed, resized or edited copies, found with 64-bit DCT perceptual hashes (pHash) and PE-Core embeddings.
-- **Bursts.** Photos taken at most three seconds apart.
-- **Blurry.** Low Laplacian sharpness on the subject, so intentional portrait blur is not flagged.
-- **Too dark or too bright.** Pocket shots, black frames and blown-out images, from luminance histograms.
-- **Screenshots.** Directory, display dimensions and missing camera metadata.
-- **Documents and notes.** Slides, whiteboards, handwriting, receipts and printed pages, from PP-OCRv4 text coverage and zero-shot classification.
-- **Forwarded.** Memes and greeting images in messaging folders that lack camera metadata.
-- **WhatsApp stickers.** Files in messaging apps' sticker folders.
-
-A photo category opens into a grid with the suggested deletions already marked by a red border and a red trash icon. The image stays fully visible. A tap flips a mark, a long press or the expand icon opens the image at full size with the reasons it was flagged, and a menu sorts by day, week, month or size. The button under the grid moves the marked images to the trash and shows an Undo snackbar. Finishing a category opens a summary page that undoes the whole category in one tap and offers the next heaviest category of the same type.
-
-Tap the grid icon in Clean, Storage or Trash to cycle through 4, 3, 2 and 1 columns. Anteater remembers the choice separately for the closed and open Fold layouts.
-
-At full size you can change the mark with the Keep or Trash switch, share the file or add it to the gallery favourites. One swipe down closes a photo, and a tap hides or shows the bar. Swiping up while the bar is shown, or tapping its info button, opens the file details. You can see the name, folder, size, type, resolution, dates and the length of a video.
-
-### Duplicate and burst groups
-
-Exact copies, similar copies and bursts open as groups. The app picks the best copy to keep, such as the highest resolution or the sharpest shot, and shows it beside the others. At full size, a "Show the best" switch flips to the best copy on a phone, and an unfolded Fold shows both copies side by side with synchronized zoom.
-
-### Videos
-
-The Videos tab of Clean has its own scan, counts and total. Exact copies, Similar copies, Takes of one moment, Short clips and Blurry come first when they have results. The other categories with results are ordered by how much space they can free.
-
-- **Exact copies.** Same size and content hash.
-- **Similar copies.** Videos of nearly the same length (within 100 ms) whose five PE-Core frame embeddings match and that start on the same frame, by its perceptual hash. Every copy in a group matches the one that is kept. It finds the re-encoded copy WhatsApp keeps in `Sent` and keeps the camera original. It has a threshold of its own.
-- **Blurry** and **Too dark or too bright.** The median over the five frames, with thresholds of their own.
-- **Forwarded.** Every video in a messaging app's folder, `Sent` included.
-- **Takes of one moment.** Camera videos that start within five minutes of the previous one's end, split where the frames differ. There is no best take, so nothing is preselected.
-- **Short clips.** Clips under 15 seconds, scored higher when a camera photo was taken beside them, they are a failed take, they are dark or blurred, or they are silent clips in a chat folder.
-
-A tile shows a frame, the length and the size. In the video lists some tiles move, muted, so you can decide at a glance: two play their clip and the others cycle through frames. In a video category a video's score is multiplied by its size, so large videos come first.
-
-Holding a tile opens the video in the app (Media3 ExoPlayer), where it starts muted and loops, with a strip of five frames to jump to. The bar hides while it plays. Swiping up brings it back, and swiping down while it is hidden closes the view. Holding a finger on a playing video opens a speed slider from 0.25x to 4x, and a swipe sideways locks the speed.
-
-### Audio
-
-The Audio tab of Clean lists categories found by the normal scan, with results ordered by how much space they can free.
-
-- **Exact copies.** Same size and content hash. A copy outside the messaging app folders is kept first.
-- **Short audio.** Recordings under 4.5 seconds, marked for the trash. Files in `Ringtones`, `Notifications` and `Alarms` folders are never flagged.
-
-Each row has a play button, and a mini-player above the buttons shows a seek bar, the length and a 1x, 1.5x or 2x speed, then moves on to the next file. Holding a row opens the file at full size, where a live spectrum moves with the sound while it plays.
-
-### Files
-
-The Files tab of Clean orders categories with results by how much space they can free. "Exact copies" holds identical files, "Empty and temporary files" holds the files of 0 bytes and the unfinished or temporary ones (`.part`, `.crdownload`, `.tmp` and the like), and "Installed APKs" holds the `.apk` files whose app is already installed at the same or a newer version. Holding a file opens it at full size with its name, folder, size and date, and an "Open with" button for every kind but APKs.
-
-Files and audio in WhatsApp's `Databases`, `Backups` and sticker backup folders, and in folders whose name starts with a dot, stay hidden. Each has a switch in Settings that starts on, and turning it off shows them.
-
-### Storage and compression
-
-**Storage** lists every photo, video, audio file and other file largest first, with nothing preselected, plus the **Folders** storage map and **Organize Downloads** on Files. From Storage you can trash big files directly or compress large photos and videos. Active and scheduled batches appear in a **Compressions** queue row.
-
-A horizontal pastel bar shows how much space photos, videos, audio, files, apps and the system use. The dots on the media tabs match their segments.
-
-#### Photos
-
-- **Three levels.** High quality is JPEG 90 at full resolution. Balanced is JPEG 85 and scales photos above 50 MP down to 50 MP. Smallest is JPEG 80 and scales photos above 12 MP down to 12 MP. Balanced saved a median 47% on one phone's camera photos in the lab.
-- **Split comparison.** A slider compares the original with the real recompressed result before you confirm, and zooms down to single pixels.
-- **Metadata.** The copy keeps the standard EXIF tags (date taken, camera and lens, orientation), GPS and, on Android 14 and newer, the Ultra HDR gain map. It loses the original XMP (except the new gain map's), the Samsung SEF trailer, C2PA credentials, IPTC, the EXIF thumbnail and the shooting mode info, and maker notes are not guaranteed. The summary says so before you confirm. If the photo was a gallery favourite, Android asks you, through a system dialog, to mark the copy as a favourite again.
-#### Videos
-
-- **Caps.** You pick the highest resolution (Original, 1440p, 1080p or 720p) and frame rate (30 or 60 fps) of the copies, 1080p and 60 fps at first. The phone's HEVC encoder re-encodes them (Media3 Transformer), and nothing is upscaled.
-- **Which videos.** A video scan has to read them first. Only `.mp4` files with one video track and at most one audio track qualify, and only when their bitrate is at least 1.5 times the target for the chosen caps. MOV files and videos saved by Samsung's editor stay out.
-- **HDR.** HLG stays HDR, on a phone with an HDR encoder (Android 13 or newer). HDR10 and HDR10+ videos are left as they are.
-- **What is lost.** The date, the place and the rotation are kept. Samsung's recording data is lost, and a slow motion video loses Samsung's slow motion editing.
-- **Checked first.** A copy replaces its original only if it is smaller and passes checks on its codec, length, frame count and first and last frames. Before confirming, a slider plays a 3-second clip of the original next to the compressed copy with synchronized zoom.
-
-#### Batches
-
-- **Reversible.** Originals go to the trash, and one button undoes the whole batch.
-- **Background.** A batch holds photos or videos and runs with a notification that opens the Compressions queue. A photo batch pauses while the phone is severely hot, and a video batch does not.
-- **Pause and resume.** Pause waits for the photo in progress. A video in progress stops and starts again from the beginning on Resume. A paused batch can also be ended.
-- **Later.** A new or paused batch can be scheduled after a time, with the option to wait for the charger.
-- **Kept across restarts.** The batch is saved after each file, so one that Android kills, or that a reboot interrupts, goes on later.
-
-### Trash and undo
-
-- **By day.** The trash screen groups removed files by the day they were trashed, with tabs inside each day for All, Photos, Videos, Stickers, Audio and Files.
-- **Where.** A `.anteater-trash` folder at the root of each storage volume, with a `.nomedia` file. Moving is a rename on the same volume, never a copy, and the folder survives an uninstall.
-- **Retention.** 30 days by default, or 7, 14, 60 or 90 days in Settings. The scan purges expired files, and so does opening the app while the daily scan is off. Files are deleted for good only when the retention ends, when you delete them from the trash, or when you tap "Free X now". The last two ask first.
-- **Restore.** A file goes back to its original path, and is not restored over another file.
-- **Freeing space now.** After a page that trashes more than 1 GB, the snackbar offers "Free 2.3 GB now". It asks first, then deletes only the files of that page.
-
-### Favourites and protection
-
-- **Gallery favourites.** Photos and videos you hearted in the gallery show a heart and start unticked. You can heart or unheart one from the full-size view.
-- **Confirmation.** A page that marks a favourite for the trash asks first.
-- **Recall over precision.** Protections never hide a candidate. They only move it down the order.
-
-### Background scans
-
-After granting All files access, tap **Scan now** in Clean to start the first scan. The scan icon starts or stops the scan for the current tab. The last-scan time opens the scan sheet to schedule a photo or video scan or manage the daily scan. A running scan shows a notification that opens the app and offers a stop button.
-
-- **Daily scan.** Once a day, at 02:00 at first and while the phone charges. The scan sheet shows its switch and opens the Daily scan page to change the time or what it analyses. It runs only in the 4 hours after the chosen time, and otherwise skips the day.
-- **Scheduled scan.** "Schedule" plans one photo or video scan after a time you pick, optionally waiting for the charger.
-- **Photos.** The normal scan finds and records videos but never opens them, so you do not pay for the video steps.
-- **Videos.** The daily scan analyses new videos only after you ran "Scan videos" once.
-- **Switches.** Settings turns the daily scan off and on, and has "Analyse images in the daily scan" and "Analyse videos in the daily scan", both on by default. With both off, the daily run only empties the expired trash.
-- **Heat.** The scan shows a line when the phone is hot enough to slow it down, and does not pause for it.
-
-### Settings and storage map
-
-- **Trash retention**, **Daily scan**, **Haptics**, and **Language** on Android 13 and newer.
-- **Detection thresholds.** A slider for each category except Exact copies, WhatsApp stickers, Takes of one moment and the file categories, with live candidate counts. Similar copies, Blurry and Too dark or too bright have a second slider for videos, Short clips has one for videos only, and Short audio one for audio. Three presets, Conservative, Balanced and Aggressive, set every slider at once for a shorter or a deeper review.
-- **Excluded folders.** Folders and their subfolders left out of the review and the map.
-- **Hidden app folders.** One switch per preset folder rule that matches something on the phone. It starts on, which hides the rule's files and audio, and turning it off shows them.
-- **Storage map.** A treemap of the space per folder, with lines for videos, audio and other files. Tap a block for its size and file count, open it, or exclude the folder.
-- **Organize Downloads.** Opens from Settings and from the Files tab of Storage, before the first scan too. Moves the photos, videos, audio and documents sitting directly in `Download/` to `Pictures/`, `Movies/`, `Music/` and `Documents/` on the same volume. Nothing is preselected and nothing is overwritten: a file whose name is taken stays in `Download/`. Subfolders, archives, APKs, other files, empty and temporary files, and files modified in the last 5 minutes stay put.
-- **Scan report.** The last scan, the steps that have not covered every file, what the app takes on the phone, and Space freed, the history of what deletions and compression gave back.
 
 ## Screenshots
 
@@ -296,6 +174,130 @@ python3 lab/scripts/check_parity.py
 ## Roadmap
 
 The next steps are in [`docs/design.md`](docs/design.md#11-future-work-and-open-questions), section 11. The main one is measuring the recall of the default thresholds and the sensitivity presets on newly labeled photos and videos ([#673](https://github.com/Bert0ns/anteater/issues/673)).
+
+## Features
+
+On Android 12 and newer, Material You supplies the accent colors for buttons, tabs and navigation. The circular Anteater mark appears at the top of Clean and on the access and welcome screens.
+
+On a phone, the bottom bar switches between Clean, Storage and Trash. Open Settings from the gear. On an open Fold, Settings joins the bottom bar and lists can sit beside their detail pages. Switching destinations keeps your review marks, selections and scroll positions.
+
+### Categories and cleanup
+
+Clean shows every category before, during and after a scan. Before the first scan, unknown sizes appear as `? GB`. Empty categories stay visible and cannot be opened.
+
+In the Photos tab, Exact copies, Similar copies, Documents and notes, and Bursts come first when they have results, in that order. The other categories with results are ordered by how much space they can free.
+
+- **Exact copies.** Identical files, matched with xxHash3-64.
+- **Similar copies.** Recompressed, resized or edited copies, found with 64-bit DCT perceptual hashes (pHash) and PE-Core embeddings.
+- **Bursts.** Photos taken at most three seconds apart.
+- **Blurry.** Low Laplacian sharpness on the subject, so intentional portrait blur is not flagged.
+- **Too dark or too bright.** Pocket shots, black frames and blown-out images, from luminance histograms.
+- **Screenshots.** Directory, display dimensions and missing camera metadata.
+- **Documents and notes.** Slides, whiteboards, handwriting, receipts and printed pages, from PP-OCRv4 text coverage and zero-shot classification.
+- **Forwarded.** Memes and greeting images in messaging folders that lack camera metadata.
+- **WhatsApp stickers.** Files in messaging apps' sticker folders.
+
+A photo category opens into a grid with the suggested deletions already marked by a red border and a red trash icon. The image stays fully visible. A tap flips a mark, a long press or the expand icon opens the image at full size with the reasons it was flagged, and a menu sorts by day, week, month or size. The button under the grid moves the marked images to the trash and shows an Undo snackbar. Finishing a category opens a summary page that undoes the whole category in one tap and offers the next heaviest category of the same type.
+
+Tap the grid icon in Clean, Storage or Trash to cycle through 4, 3, 2 and 1 columns. Anteater remembers the choice separately for the closed and open Fold layouts.
+
+At full size you can change the mark with the Keep or Trash switch, share the file or add it to the gallery favourites. One swipe down closes a photo, and a tap hides or shows the bar. Swiping up while the bar is shown, or tapping its info button, opens the file details. You can see the name, folder, size, type, resolution, dates and the length of a video.
+
+### Duplicate and burst groups
+
+Exact copies, similar copies and bursts open as groups. The app picks the best copy to keep, such as the highest resolution or the sharpest shot, and shows it beside the others. At full size, a "Show the best" switch flips to the best copy on a phone, and an unfolded Fold shows both copies side by side with synchronized zoom.
+
+### Videos
+
+The Videos tab of Clean has its own scan, counts and total. Exact copies, Similar copies, Takes of one moment, Short clips and Blurry come first when they have results. The other categories with results are ordered by how much space they can free.
+
+- **Exact copies.** Same size and content hash.
+- **Similar copies.** Videos of nearly the same length (within 100 ms) whose five PE-Core frame embeddings match and that start on the same frame, by its perceptual hash. Every copy in a group matches the one that is kept. It finds the re-encoded copy WhatsApp keeps in `Sent` and keeps the camera original. It has a threshold of its own.
+- **Blurry** and **Too dark or too bright.** The median over the five frames, with thresholds of their own.
+- **Forwarded.** Every video in a messaging app's folder, `Sent` included.
+- **Takes of one moment.** Camera videos that start within five minutes of the previous one's end, split where the frames differ. There is no best take, so nothing is preselected.
+- **Short clips.** Clips under 15 seconds, scored higher when a camera photo was taken beside them, they are a failed take, they are dark or blurred, or they are silent clips in a chat folder.
+
+A tile shows a frame, the length and the size. In the video lists some tiles move, muted, so you can decide at a glance: two play their clip and the others cycle through frames. In a video category a video's score is multiplied by its size, so large videos come first.
+
+Holding a tile opens the video in the app (Media3 ExoPlayer), where it starts muted and loops, with a strip of five frames to jump to. The bar hides while it plays. Swiping up brings it back, and swiping down while it is hidden closes the view. Holding a finger on a playing video opens a speed slider from 0.25x to 4x, and a swipe sideways locks the speed.
+
+### Audio
+
+The Audio tab of Clean lists categories found by the normal scan, with results ordered by how much space they can free.
+
+- **Exact copies.** Same size and content hash. A copy outside the messaging app folders is kept first.
+- **Short audio.** Recordings under 4.5 seconds, marked for the trash. Files in `Ringtones`, `Notifications` and `Alarms` folders are never flagged.
+
+Each row has a play button, and a mini-player above the buttons shows a seek bar, the length and a 1x, 1.5x or 2x speed, then moves on to the next file. Holding a row opens the file at full size, where a live spectrum moves with the sound while it plays.
+
+### Files
+
+The Files tab of Clean orders categories with results by how much space they can free. "Exact copies" holds identical files, "Empty and temporary files" holds the files of 0 bytes and the unfinished or temporary ones (`.part`, `.crdownload`, `.tmp` and the like), and "Installed APKs" holds the `.apk` files whose app is already installed at the same or a newer version. Holding a file opens it at full size with its name, folder, size and date, and an "Open with" button for every kind but APKs.
+
+Files and audio in WhatsApp's `Databases`, `Backups` and sticker backup folders, and in folders whose name starts with a dot, stay hidden. Each has a switch in Settings that starts on, and turning it off shows them.
+
+### Storage and compression
+
+**Storage** lists every photo, video, audio file and other file largest first, with nothing preselected, plus the **Folders** storage map and **Organize Downloads** on Files. From Storage you can trash big files directly or compress large photos and videos. Active and scheduled batches appear in a **Compressions** queue row.
+
+A horizontal pastel bar shows how much space photos, videos, audio, files, apps and the system use. The dots on the media tabs match their segments.
+
+#### Photos
+
+- **Three levels.** High quality is JPEG 90 at full resolution. Balanced is JPEG 85 and scales photos above 50 MP down to 50 MP. Smallest is JPEG 80 and scales photos above 12 MP down to 12 MP. Balanced saved a median 47% on one phone's camera photos in the lab.
+- **Split comparison.** A slider compares the original with the real recompressed result before you confirm, and zooms down to single pixels.
+- **Metadata.** The copy keeps the standard EXIF tags (date taken, camera and lens, orientation), GPS and, on Android 14 and newer, the Ultra HDR gain map. It loses the original XMP (except the new gain map's), the Samsung SEF trailer, C2PA credentials, IPTC, the EXIF thumbnail and the shooting mode info, and maker notes are not guaranteed. The summary says so before you confirm. If the photo was a gallery favourite, Android asks you, through a system dialog, to mark the copy as a favourite again.
+#### Videos
+
+- **Caps.** You pick the highest resolution (Original, 1440p, 1080p or 720p) and frame rate (30 or 60 fps) of the copies, 1080p and 60 fps at first. The phone's HEVC encoder re-encodes them (Media3 Transformer), and nothing is upscaled.
+- **Which videos.** A video scan has to read them first. Only `.mp4` files with one video track and at most one audio track qualify, and only when their bitrate is at least 1.5 times the target for the chosen caps. MOV files and videos saved by Samsung's editor stay out.
+- **HDR.** HLG stays HDR, on a phone with an HDR encoder (Android 13 or newer). HDR10 and HDR10+ videos are left as they are.
+- **What is lost.** The date, the place and the rotation are kept. Samsung's recording data is lost, and a slow motion video loses Samsung's slow motion editing.
+- **Checked first.** A copy replaces its original only if it is smaller and passes checks on its codec, length, frame count and first and last frames. Before confirming, a slider plays a 3-second clip of the original next to the compressed copy with synchronized zoom.
+
+#### Batches
+
+- **Reversible.** Originals go to the trash, and one button undoes the whole batch.
+- **Background.** A batch holds photos or videos and runs with a notification that opens the Compressions queue. A photo batch pauses while the phone is severely hot, and a video batch does not.
+- **Pause and resume.** Pause waits for the photo in progress. A video in progress stops and starts again from the beginning on Resume. A paused batch can also be ended.
+- **Later.** A new or paused batch can be scheduled after a time, with the option to wait for the charger.
+- **Kept across restarts.** The batch is saved after each file, so one that Android kills, or that a reboot interrupts, goes on later.
+
+### Trash and undo
+
+- **By day.** The trash screen groups removed files by the day they were trashed, with tabs inside each day for All, Photos, Videos, Stickers, Audio and Files.
+- **Where.** A `.anteater-trash` folder at the root of each storage volume, with a `.nomedia` file. Moving is a rename on the same volume, never a copy, and the folder survives an uninstall.
+- **Retention.** 30 days by default, or 7, 14, 60 or 90 days in Settings. The scan purges expired files, and so does opening the app while the daily scan is off. Files are deleted for good only when the retention ends, when you delete them from the trash, or when you tap "Free X now". The last two ask first.
+- **Restore.** A file goes back to its original path, and is not restored over another file.
+- **Freeing space now.** After a page that trashes more than 1 GB, the snackbar offers "Free 2.3 GB now". It asks first, then deletes only the files of that page.
+
+### Favourites and protection
+
+- **Gallery favourites.** Photos and videos you hearted in the gallery show a heart and start unticked. You can heart or unheart one from the full-size view.
+- **Confirmation.** A page that marks a favourite for the trash asks first.
+- **Recall over precision.** Protections never hide a candidate. They only move it down the order.
+
+### Background scans
+
+After granting All files access, tap **Scan now** in Clean to start the first scan. The scan icon starts or stops the scan for the current tab. The last-scan time opens the scan sheet to schedule a photo or video scan or manage the daily scan. A running scan shows a notification that opens the app and offers a stop button.
+
+- **Daily scan.** Once a day, at 02:00 at first and while the phone charges. The scan sheet shows its switch and opens the Daily scan page to change the time or what it analyses. It runs only in the 4 hours after the chosen time, and otherwise skips the day.
+- **Scheduled scan.** "Schedule" plans one photo or video scan after a time you pick, optionally waiting for the charger.
+- **Photos.** The normal scan finds and records videos but never opens them, so you do not pay for the video steps.
+- **Videos.** The daily scan analyses new videos only after you ran "Scan videos" once.
+- **Switches.** Settings turns the daily scan off and on, and has "Analyse images in the daily scan" and "Analyse videos in the daily scan", both on by default. With both off, the daily run only empties the expired trash.
+- **Heat.** The scan shows a line when the phone is hot enough to slow it down, and does not pause for it.
+
+### Settings and storage map
+
+- **Trash retention**, **Daily scan**, **Haptics**, and **Language** on Android 13 and newer.
+- **Detection thresholds.** A slider for each category except Exact copies, WhatsApp stickers, Takes of one moment and the file categories, with live candidate counts. Similar copies, Blurry and Too dark or too bright have a second slider for videos, Short clips has one for videos only, and Short audio one for audio. Three presets, Conservative, Balanced and Aggressive, set every slider at once for a shorter or a deeper review.
+- **Excluded folders.** Folders and their subfolders left out of the review and the map.
+- **Hidden app folders.** One switch per preset folder rule that matches something on the phone. It starts on, which hides the rule's files and audio, and turning it off shows them.
+- **Storage map.** A treemap of the space per folder, with lines for videos, audio and other files. Tap a block for its size and file count, open it, or exclude the folder.
+- **Organize Downloads.** Opens from Settings and from the Files tab of Storage, before the first scan too. Moves the photos, videos, audio and documents sitting directly in `Download/` to `Pictures/`, `Movies/`, `Music/` and `Documents/` on the same volume. Nothing is preselected and nothing is overwritten: a file whose name is taken stays in `Download/`. Subfolders, archives, APKs, other files, empty and temporary files, and files modified in the last 5 minutes stay put.
+- **Scan report.** The last scan, the steps that have not covered every file, what the app takes on the phone, and Space freed, the history of what deletions and compression gave back.
 
 ## License
 
