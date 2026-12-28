@@ -162,10 +162,13 @@ object Indexing {
         val manager = WorkManager.getInstance(context)
         val infos = manager.getWorkInfosByTag(SCHEDULED_TAG)
         infos.addListener({
-            runCatching { infos.get() }.getOrNull().orEmpty().filter { it.pending() && it.kind() == kind }.forEach { manager.cancelWorkById(it.id) }
+            runCatching { infos.get() }.onFailure { Log.w(TAG, "Failed to read the scheduled scans", it) }.getOrNull().orEmpty().filter { it.pending() && it.kind() == kind }.forEach { manager.cancelWorkById(it.id) }
             then(manager)
         }, Runnable::run)
     }
+
+    /** Whether a scan of [kind] waits for its time, which one a batch puts back gives way to: two of a kind never wait at once. */
+    internal suspend fun hasPending(context: Context, kind: ScanKind) = WorkManager.getInstance(context).getWorkInfosByTagFlow(SCHEDULED_TAG).first().any { it.pending() && it.kind() == kind }
 
     private fun WorkInfo.pending() = !state.isFinished && state != WorkInfo.State.RUNNING
 
@@ -512,8 +515,9 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             // Two scans would share the index and the model. A nightly run gives way to one already running. "Scan now"
             // waits instead: right after "Stop scanning" the stopped scan can still hold the lock, and a tap must not be
             // lost. It still gives way to a compression batch, which holds the lock for the whole batch (docs/design.md §9).
-            // A scheduled scan waits like "Scan now", and a batch puts it back for later instead.
-            val givenWay = if (scheduled) Result.retry() else Result.success()
+            // A scheduled scan waits like "Scan now", and a batch puts it back for later instead, unless the user has
+            // scheduled the next one of its kind meanwhile (#773).
+            suspend fun givenWay() = if (scheduled && !Indexing.hasPending(applicationContext, if (videoScan) ScanKind.VIDEOS else ScanKind.IMAGES)) Result.retry() else Result.success()
             val locked = when {
                 nightly -> running.tryLock()
                 CompressBatch.busy(applicationContext) -> false
@@ -523,11 +527,11 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
                 }
             }
             return when {
-                !locked -> givenWay
+                !locked -> givenWay()
                 else -> try {
                     when {
                         // The scan after a compression batch reads its copies (docs/design.md §9).
-                        CompressBatch.busy(applicationContext) -> givenWay
+                        CompressBatch.busy(applicationContext) -> givenWay()
                         nightly && Indexing.firstScanAhead(applicationContext) -> Result.success()
                         else -> {
                             val app = applicationContext as AnteaterApp
