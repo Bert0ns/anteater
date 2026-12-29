@@ -560,11 +560,14 @@ interface ModelRuntime                   // ONNX Runtime behind one interface
 
 **The capture time of a video.** An MP4 stores its creation time in UTC, and an image's EXIF time is the camera's local time with no zone. `captured_at` stores local time for both: a video's UTC time is turned into local time with the zone the phone is in when the video step reads it, at the rules of that instant, so a winter clip read in summer gets the winter offset. The lab does the same with the zone `scan --zone` names, the machine's own by default, and it warns when that zone is UTC, as in a container or on a fresh VM, where every clip would land hours from the photos beside it. Two `captured_at` values then compare as two wall clocks, which is what the photo taken beside a clip (#395) needs. The takes (#392) compare one clip with another, so they read `captured_instant` instead (§5). The limit: a clip recorded in another time zone than the one the phone is in when it reads the clip moves by the difference, while a photo of the same trip keeps the trip's local time. So a photo and a clip taken together abroad and read at home are hours apart in `captured_at`, and a clip's value depends on where the phone was when it read the clip. So a video also keeps the moment itself in `captured_instant`, as epoch milliseconds in UTC, which no zone moves, and #395 can match instants when a photo has `OffsetTimeOriginal`, which Pixel and Galaxy cameras write. An image leaves the column empty for now, and can fill it when a detector needs it: the column came with the version 8 migration, so that needs no other. Storing UTC alone was the alternative, and it needs an offset for every image, while screenshots and messaging apps write none. A camera that writes local time in the MP4, against the format, is shifted the same way in both columns. A time before 1971 is a camera with no clock, whose zero is 1904 or 1970, and counts as no time in either column. A Matroska or WebM date is not read, since Android's extractor does not give one, so the lab leaves it out too. Nobody has checked yet what a Galaxy writes in the creation time of its clips.
 
+**The figures of the widgets (#784).** The home screen widgets (§8) draw while the app is closed, and the figures of Clean come from reading the whole index and running the ranker. So the app keeps the last figures in a small record of its own, beside its settings and out of the index: for each media type the bytes it can free, and for each of its categories the count and the bytes, in the order of Clean, with what the states of §8 need. It holds no path, no file name and no thumbnail. The app writes it when Clean reads its figures again and at the end of a scan, the daily one included. At the end of a scan it ranks only if a widget is on the home screen, and the first widget added computes the figures once. An older figure never replaces a newer one. The index stays the only source: a lost record is computed again.
+
 ### Planned stack
 
 | Concern | Choice |
 |---|---|
 | UI | Jetpack Compose |
+| Home screen widgets | Jetpack Glance (`androidx.glance:glance-appwidget`), so they are written as composables like the rest of the UI |
 | Index | Room (SQLite) |
 | Background work | WorkManager |
 | Thumbnails | Coil |
@@ -682,7 +685,7 @@ Three destinations at the bottom on the phone and on the closed Fold: Clean, Sto
 
 #### Clean
 
-- Four tabs, always in this order: Photos, Videos, Audio, Files. Each says how much it can free. The total, the list and Start belong to the open tab, and the app reopens on the tab used last. Start reads Continue once a part of the type is done.
+- Four tabs, always in this order: Photos, Videos, Audio, Files. Each says how much it can free. The total, the list and Start belong to the open tab (only the [total widget](#home-screen-widgets) sums the four), and the app reopens on the tab used last. Start reads Continue once a part of the type is done.
 - Every tab lists its detector categories before, during and after a scan (#748). Photo categories with results put Exact copies, Similar copies, Documents and notes, and Bursts first, in that order. Video categories with results put Exact copies, Similar copies, Takes of one moment, Short clips, and Blurry first. Remaining categories with results are heaviest first; Audio and Files are entirely heaviest first. Empty rows appear muted and cannot be opened. A category that exists for two types, such as Similar copies, is in both tabs, each with its own files.
 - A cleanup never moves from one type to another without a tap.
 - A type with nothing left says "all done" ("a posto") on its tab.
@@ -767,6 +770,46 @@ Every option of 5.x, in four groups:
 - Scan and trash: daily scan, scan status, days in the trash.
 - Storage: space freed, Organize Downloads, Anteater's data.
 - App: language, haptic feedback, diagnostic report, about.
+
+#### Home screen widgets
+
+Epic #782 adds four widgets, so the user sees how much there is to free and reaches the right review page with one tap. The drawings are on the [`widget-mockups` branch](https://github.com/Bert0ns/anteater/tree/widget-mockups/docs/widgets), which is never merged. Their figures are invented, and where a drawing and this text differ, follow the text.
+
+| Widget | Sizes | What it shows | What a tap opens |
+|---|---|---|---|
+| Total | 2x2, 4x2 | The anteater of the logo, the dot and the sum of what the four types can free. 4x2 adds "You can free" ("Puoi liberare") and Start ("Inizia") | Anywhere, Start included: the tab of Clean with the most to free |
+| Category | 2x2, 4x2 | The drawing, the size and the name of one category, and its type when it is not photos. 4x2 adds the count and Start | Anywhere, Start included: the category |
+| Nest | 4x3 | The total of one type and a bubble for each of its five heaviest categories. The area of a bubble is proportional to the space of its category | A bubble: its category, if the touch areas allow it (#788). Elsewhere: the tab of the type |
+| Where to start | 4x3 | The total of one type and its first three categories in the order of Clean, more when the widget is taller | A row: its category. Start: the first category. Elsewhere: the tab of the type |
+
+The sizes are the ones a widget is added at. The user can resize it, and it picks its layout from the size the launcher gives.
+
+**What the user picks.** The total has nothing to pick. The category widget asks for a category of one type, or "The heaviest" ("La più pesante"), the default: the category with the most bytes over the four types, so the widget moves on when that one is empty. The nest and "Where to start" ask for a type, or "The type with the most to free" ("Il tipo con più da liberare"), the default. A fixed type would leave a widget saying "all done" while gigabytes of videos wait, and a widget that only follows the heaviest could never stay on the type the user cares about, so both are there. The choice can be changed later from the launcher. On equal bytes the order of the tabs decides, then the order of Clean.
+
+**Why the total sums the four types.** In Clean the total, the list and Start belong to the open tab. The home screen has no open tab, so the widget answers for the whole phone (the maintainer's choice, 2026-12-28). A file has one type, so no file counts twice. The total of a type is the one of its tab, never the sum of its categories, because a file can be in two of them. For the same reason the bubbles of the nest, or the rows of "Where to start", can add up to more than the total above them.
+
+**The states.** A widget shows the first one that applies:
+
+| State | When | What it says | What a tap opens |
+|---|---|---|---|
+| No access | All files access is missing | "Access needed" ("Serve l'accesso") | The page that asks for the access |
+| Never scanned | No scan of what the widget shows has ever finished, and there are no figures | "To scan" ("Da scansionare") | The tab of Clean, which offers the scan |
+| Normal | There is something to free, even if the last scan did not finish | The figures | As in the table above |
+| Scan not finished | Nothing to free, but the last scan did not reach its end | "Scan not finished" ("Scansione non finita") | The tab of Clean |
+| Nothing left | The scans have finished and nothing is left | "All done" ("A posto"), and the anteater has no dot | The tab of Clean |
+
+- "What the widget shows" is one type for a category, the nest and "Where to start". For the total it is all four, and so it is for the choices that follow the heaviest. Videos have their own scan, so with the photos done and the videos never scanned the total says "Videos to scan" ("Video da scansionare") and opens the Videos tab. "All done" would promise something nobody checked.
+- With no access an old figure is not shown, since its tap could not open the review.
+- A chosen category that is empty says "All done" and opens its tab. It does not move to another one, because the user chose it.
+
+**The rules for all of them.**
+
+- A widget only opens the app. It never trashes, deletes or empties anything, because the home screen has no page to confirm on (D6).
+- No photo, thumbnail, file name or path, because anyone who looks at the phone sees the home screen. The pictures are drawings of the app.
+- Red means the trash and green means kept, as in the app, and never as the only sign where the drawing has room for the check and the bin. The red dot of the logo is the exception. Start follows the accent of the phone.
+- The figures are the ones Clean shows. A widget reads the small record of §7, never the index, and never runs the ranker, because the launcher can ask it to draw at any time.
+- A widget updates when a figure or a state changes. It has no periodic refresh, which would wake the phone to draw the same figures.
+- A tap opens its page over the current one, as a tap on a notification does, so it drops no marks and no review in progress. If the category is empty by then, its tab opens.
 
 ### The open Fold
 
