@@ -115,8 +115,10 @@ class StartWidgetTest {
         val shown = reading(MediaType.IMAGE to media(row(Category.EXACT_DUPLICATE, 164_000_000, 42), row(Category.NEAR_DUPLICATE, 1_020_000_000, 217), bytes = 3_100_000_000)).startFor(null)
         for (scale in listOf(1f, 1.5f, 2f)) {
             // From a row that only just fits to rows with room to spare, and from a narrow name column to a wide one.
-            for ((width, height) in listOf(250, 300, 360).flatMap { width -> listOf(150, 244, 300, 460).map { width to it } }) {
-                val view = inflate(shown, DpSize(width.dp, height.dp), fontScale = scale)
+            val sizes = listOf(250, 300, 360).flatMap { width -> listOf(150, 244, 300, 460).map { width to it } }
+            val views = sizes.chunked(4).flatMap { some -> tiles(shown, some.map { (width, height) -> DpSize(width.dp, height.dp) }, Locale.ENGLISH, scale, false) }
+            for ((dimensions, view) in sizes.zip(views)) {
+                val (width, height) = dimensions
                 val metrics = context.createConfigurationContext(view.resources.configuration).resources.displayMetrics
                 fun TextView.isAt(sp: Int) = assertEquals("\"$text\" at $width x $height dp, font $scale", TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), metrics), textSize, 0.5f)
                 val texts = views(view).filterIsInstance<TextView>().associateBy { it.text.toString() }
@@ -154,12 +156,13 @@ class StartWidgetTest {
     @Test
     fun `a row opens its category, Start the first one, and elsewhere the tab`() {
         val view = inflate(reading(MediaType.VIDEO to media(row(Category.NEAR_DUPLICATE, 9), row(Category.TAKES, 5))).startFor(null), FOUR_BY_THREE)
-        val (header, start) = views(view).filter { it.hasOnClickListeners() && it !in rows(view) && said(it).isNotEmpty() }
+        val (header, start) = views(view).filter { it.hasOnClickListeners() && it !in rows(view) }
         assertEquals("anteater://clean/VIDEOS", opened(header))
         // The margin of the tile and the room between the total and Start.
         Robolectric.buildActivity(Activity::class.java).setup().get().setContentView(view.rootView)
         shadowOf(Looper.getMainLooper()).idle()
-        val between = (bounds(view, header).right + bounds(view, start).left) / 2f
+        val total = views(header).filterIsInstance<TextView>().last()
+        val between = (bounds(view, total).right + bounds(view, start).left) / 2f
         assertEquals("anteater://clean/VIDEOS", touched(view, 2f, view.height / 2f))
         assertEquals("anteater://clean/VIDEOS", touched(view, between, bounds(view, start).exactCenterY()))
         assertEquals("anteater://clean/VIDEOS/near_duplicate", opened(start))
@@ -177,6 +180,8 @@ class StartWidgetTest {
         assertEquals(listOf(total, "Start") + rows, said(inflate(shown, FOUR_BY_THREE, fontScale = 1.5f)))
         assertEquals(listOf(total, rows[0]), said(inflate(shown, DpSize(336.dp, 110.dp))))
         assertEquals(listOf(total, rows[0]), said(inflate(shown, DpSize(336.dp, 110.dp), fontScale = 2f)))
+        // TalkBack stops on every view with a tap, and calls one without words "unlabelled".
+        for (view in views(inflate(shown, FOUR_BY_THREE)).filter { it.hasOnClickListeners() }) assertTrue("$view has no words", said(view).isNotEmpty())
     }
 
     @Test

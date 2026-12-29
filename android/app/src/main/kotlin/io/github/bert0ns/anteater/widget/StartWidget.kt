@@ -194,30 +194,35 @@ private fun Categories(shown: StartOnShow, figures: WidgetMediaFigures, modifier
     val nameHeight = if (spare >= 0.dp) nameLine + spare / 2 else room * (nameLine / (nameLine + countLine))
     val layout = RowLayout.of(context, rows, width, room, nameHeight, room - nameHeight)
 
-    // TalkBack reads the texts inside a view with a tap of its own again, so the tab's tap and sentence are on no view that
-    // holds Start or a row: they are on the header's texts and behind the list, for the rest of the tile.
+    val withStart = header.start && roomForStart
+    val headerRoom = headerHeight(header) - HEADER_GAP
+
+    // The tab's tap and sentence are on one view behind the list. It holds the texts of the header, which its sentence
+    // stands for, and no view with a tap of its own, or TalkBack would read those texts again.
     Box(modifier) {
-        Box(GlanceModifier.fillMaxSize().then(tab).then(if (header == Header.NONE) sentence else GlanceModifier)) {}
+        Box(GlanceModifier.fillMaxSize().then(tab).then(sentence)) {
+            if (header != Header.NONE) {
+                val left = if (withStart) besideStart else width
+                Column(GlanceModifier.padding(start = SIDE, top = top).height(top + headerRoom), verticalAlignment = Alignment.CenterVertically) {
+                    if (header.caption) {
+                        val caption = context.getString(shown.tab.fromCaption)
+                        val fitted = fitText(context, caption, 12, left, line(12), bold = false)
+                        Text(caption, style = TextStyle(WidgetColors.muted, fitted.size), maxLines = 1)
+                    }
+                    val fitted = fitText(context, total, 26, left, line(26))
+                    Text(total, style = TextStyle(WidgetColors.text, fitted.size, FontWeight.Bold), maxLines = 1)
+                }
+            }
+        }
         Column(GlanceModifier.fillMaxSize().padding(start = SIDE, end = SIDE, top = top, bottom = bottom)) {
             if (header != Header.NONE) {
-                val withStart = header.start && roomForStart
-                val left = if (withStart) besideStart else width
-                Row(GlanceModifier.fillMaxWidth().padding(bottom = HEADER_GAP), verticalAlignment = Alignment.CenterVertically) {
-                    Column(GlanceModifier.defaultWeight().then(tab).then(sentence)) {
-                        if (header.caption) {
-                            val caption = context.getString(shown.tab.fromCaption)
-                            val fitted = fitText(context, caption, 12, left, line(12), bold = false)
-                            Text(caption, style = TextStyle(WidgetColors.muted, fitted.size), maxLines = 1)
-                        }
-                        val fitted = fitText(context, total, 26, left, line(26))
-                        Text(total, style = TextStyle(WidgetColors.text, fitted.size, FontWeight.Bold), maxLines = 1)
-                    }
+                Row(GlanceModifier.fillMaxWidth().height(headerRoom), Alignment.End, Alignment.CenterVertically) {
                     if (withStart) {
-                        Spacer(GlanceModifier.width(GAP))
                         val first = MainActivity.linking(context, shown.tab, rows.first().category)
                         Box(GlanceModifier.height(TAP).clickable(actionStartActivity(first)), Alignment.Center) { Start(startWidth) }
                     }
                 }
+                Spacer(GlanceModifier.height(HEADER_GAP))
             }
             Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
                 for (row in rows) CategoryRow(shown.tab, row, layout, GlanceModifier.fillMaxWidth().defaultWeight())
