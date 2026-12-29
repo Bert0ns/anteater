@@ -1312,4 +1312,13 @@
         <item quantity="one">%1$d column per row, switch to %2$d</item>
         <item quantity="other">%1$d columns per row, switch to %2$d</item>
     </plurals>
+    <string name="widget_total_name">Total</string>
+    <string name="widget_total_description">Space you can free across photos, videos, audio and files</string>
+    <string name="widget_total_you_can_free">You can free</string>
+    <string name="widget_total_talkback_normal">You can free %1$s</string>
+    <string name="widget_state_all_done">All done</string>
+    <string name="widget_state_access_needed">Access needed</string>
+    <string name="widget_state_to_scan">To scan</string>
+    <string name="widget_state_videos_to_scan">Videos to scan</string>
+    <string name="widget_state_scan_not_finished">Scan not finished</string>
 </resources>
