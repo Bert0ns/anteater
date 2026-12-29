@@ -1,0 +1,4 @@
+- Schermata di avvio coordinata col tema, gesto Indietro predittivo e scorciatoie sull'icona per Pulisci, Spazio e Cestino.
+- Chiusura interattiva con scorrimento verso il basso nel visualizzatore a tutto schermo e animazioni leggere su selezioni, griglie e schermate.
+- Tocca di nuovo la scheda attiva per tornare in cima e trascina in orizzontale sulle tessere per selezionare o segnare.
+- Scelta del tema (Sistema, Chiaro, Scuro) e opzione Material You in Impostazioni.
