@@ -78,6 +78,19 @@ class ThemeTest {
     }
 
     @Test
+    fun `viewer show the best pill reads over white and black photos`() {
+        val pillOverWhite = DarkPalette.popup.copy(alpha = 0.92f).compositeOver(Color.White)
+        val pillOverBlack = DarkPalette.popup.copy(alpha = 0.92f).compositeOver(Color.Black)
+        check(
+            4.5f,
+            listOf(
+                Triple("dark text on pill over white", DarkPalette.text, pillOverWhite),
+                Triple("dark text on pill over black", DarkPalette.text, pillOverBlack),
+            ),
+        )
+    }
+
+    @Test
     fun `storage bar pastels are distinct and have a contrast of at least 3 on bg and card`() {
         for ((theme, p) in palettes) {
             val segments = listOf(
