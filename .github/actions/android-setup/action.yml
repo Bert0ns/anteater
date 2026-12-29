@@ -25,9 +25,9 @@ runs:
       with:
         cache-disabled: true
     # Maven Central sometimes answers 429 (too many requests). Gradle gives up after three tries within a few seconds:
-    # eight take about two minutes.
+    # eight, one second apart and then twice as long each time, take about two minutes.
     - shell: bash
-      run: echo "GRADLE_OPTS=-Dorg.gradle.internal.network.retry.max.attempts=8" >> "$GITHUB_ENV"
+      run: echo "GRADLE_OPTS=-Dorg.gradle.internal.repository.max.tentatives=8 -Dorg.gradle.internal.repository.initial.backoff=1000" >> "$GITHUB_ENV"
     - if: github.event_name == 'push'
       uses: actions/cache@v6
       with:

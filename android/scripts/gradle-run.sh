@@ -36,6 +36,11 @@ if [[ -z "${ANDROID_HOME:-}" ]]; then
     done
 fi
 
+if ! command -v flock >/dev/null; then
+    echo "gradle-run.sh: flock not found; install util-linux." >&2
+    exit 1
+fi
+
 slots="${ANTEATER_GRADLE_SLOTS:-2}"
 workers="${ANTEATER_GRADLE_WORKERS:-4}"
 
@@ -70,7 +75,7 @@ alone() {
 
 # A test JVM of the full suite grows to 3 GB, and two builds with three each fill 27 GB. So a third one runs only when no
 # other build does, with enough memory left for one that starts later. The UI gallery renders in four parts, whose JVMs
-# stay under 2 GB, so a run of the gallery alone gets four with that memory.
+# stay under 2 GB, so a run of only the gallery gets four with that memory, also beside another build.
 forks="${ANTEATER_TEST_FORKS:-}"
 if [[ -z "$forks" ]]; then
     forks=2
