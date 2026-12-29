@@ -1478,7 +1478,7 @@
     <string name="widget_nest_name">Nido</string>
     <string name="widget_nest_description">Spazio che puoi liberare nelle categorie più pesanti di un tipo</string>
     <string name="widget_nest_category_size">%1$s, %2$s</string>
-    <string name="widget_start_name">Da dove partire</string>
+    <string name="widget_start_name">Da dove iniziare</string>
     <string name="widget_start_description">Le prime categorie di un tipo, nell\'ordine di Pulisci</string>
     <string name="widget_state_all_done">A posto</string>
     <string name="widget_state_access_needed">Serve l\'accesso</string>

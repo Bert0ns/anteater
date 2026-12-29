@@ -814,6 +814,11 @@
           "desc": "Mostra un tipo, oppure quello con più da liberare, con bolle grandi quanto lo spazio delle sue cinque categorie più pesanti. Toccare una bolla grande apre la sua categoria, toccare altrove apre la scheda."
         },
         {
+          "id": "widgets-start",
+          "term": "Da dove iniziare",
+          "desc": "Mostra un tipo, oppure quello con più da liberare, con il totale e le sue prime categorie nell'ordine di Pulisci, ognuna con numero e dimensione. Toccare una riga apre la sua categoria, Inizia apre la prima, toccare altrove apre la scheda."
+        },
+        {
           "id": "widgets-updates",
           "term": "Nessun aggiornamento periodico",
           "desc": "I widget si aggiornano quando una scansione o un controllo cambiano i numeri, senza risvegli periodici."

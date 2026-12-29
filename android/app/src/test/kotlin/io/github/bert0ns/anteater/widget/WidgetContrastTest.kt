@@ -50,10 +50,12 @@ class WidgetContrastTest {
         val totalSize = DpSize(336.dp, 156.dp)
         val categorySize = DpSize(336.dp, 156.dp)
         val nestSize = DpSize(420.dp, 320.dp)
+        val startSize = DpSize(336.dp, 244.dp)
         val items: List<Triple<String, Int, Pair<DpSize, @Composable () -> Unit>>> = listOf(
             Triple("Total 4x2", 3, totalSize to { TotalWidgetContent(previewTotalState(), totalSize) }),
             Triple("Category 4x2", 4, categorySize to { CategoryContent(previewCategory(), GlanceModifier) }),
             Triple("Nest 5x4", 6, nestSize to { NestWidgetContent(previewNestState(), CleanTab.PHOTOS, nestSize) }),
+            Triple("Where to start 4x3", 12, startSize to { StartContent(previewStart(), GlanceModifier) }),
         )
 
         for (night in listOf(false, true)) {

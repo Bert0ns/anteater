@@ -4,6 +4,7 @@ import android.content.Context
 import android.text.format.Formatter
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
@@ -17,9 +18,11 @@ import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -51,9 +54,14 @@ import io.github.bert0ns.anteater.ui.title
 /** The total of one type and its first categories, in the order of Clean (docs/design.md §8). */
 internal class StartWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(DpSize(336.dp, 244.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideWidget(context) { reading ->
         StartContent(reading.startFor(WidgetChoice.of(currentState<Preferences>()).type))
+    }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        provideContent { StartContent(previewStart()) }
     }
 }
 

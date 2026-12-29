@@ -814,6 +814,11 @@
           "desc": "Shows one type, or the heaviest type, with bubbles sized by the space of its five heaviest categories. Tapping a large bubble opens its category, and tapping elsewhere opens the tab."
         },
         {
+          "id": "widgets-start",
+          "term": "Where to start",
+          "desc": "Shows one type, or the heaviest type, with its total and its first categories in the order of Clean, each with its count and size. Tapping a row opens its category, Start opens the first one, and tapping elsewhere opens the tab."
+        },
+        {
           "id": "widgets-updates",
           "term": "No background polling",
           "desc": "Widgets update when a scan or a review changes your figures, with no periodic refresh."

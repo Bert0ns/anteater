@@ -15,6 +15,8 @@ import io.github.bert0ns.anteater.ui.CleanTab
 import io.github.bert0ns.anteater.widget.CategoryContent
 import io.github.bert0ns.anteater.widget.CategoryOnShow
 import io.github.bert0ns.anteater.widget.NestWidgetContent
+import io.github.bert0ns.anteater.widget.StartContent
+import io.github.bert0ns.anteater.widget.StartOnShow
 import io.github.bert0ns.anteater.widget.TotalWidget
 import io.github.bert0ns.anteater.widget.TotalWidgetContent
 import io.github.bert0ns.anteater.widget.WidgetChoice
@@ -108,6 +110,11 @@ class UiGalleryWidgets(private val widgetId: String) {
             else -> CategoryOnShow(state, WidgetChoice(MediaType.IMAGE, Category.NEAR_DUPLICATE), CleanTab.PHOTOS)
         }
 
+        private fun startShown(state: WidgetState): StartOnShow {
+            val tab = if (state is WidgetState.NeverScanned && state.types == setOf(MediaType.VIDEO)) CleanTab.VIDEOS else CleanTab.PHOTOS
+            return StartOnShow(state, null, tab, (state as? WidgetState.Normal)?.figures?.get(tab.mediaType))
+        }
+
         /** Every widget rendered by the gallery. Add one entry here for a new widget. */
         private val widgets: List<WidgetGalleryKind> = listOf(
             WidgetGalleryKind(
@@ -125,6 +132,11 @@ class UiGalleryWidgets(private val widgetId: String) {
                 title = "Nest widget",
                 canDo = "Tap a bubble to open its category, or elsewhere to open the tab.",
             ) { state, size -> NestWidgetContent(state, CleanTab.PHOTOS, size) },
+            WidgetGalleryKind(
+                id = "start",
+                title = "Where to start widget",
+                canDo = "Tap a row to open its category, Start to open the first, or elsewhere to open the tab.",
+            ) { state, _ -> StartContent(startShown(state), GlanceModifier) },
         )
 
         @JvmStatic
