@@ -131,6 +131,8 @@ class WidgetFiguresStoreTest {
             }
             finishingScan.await()
             assertEquals(0L, store.read()!!.byType.getValue(MediaType.IMAGE).freeableBytes)
+            // Clean does not wait for its call to the widgets.
+            while (notifications.get() < 2) yield()
             assertEquals(2, notifications.get())
         }
     }
