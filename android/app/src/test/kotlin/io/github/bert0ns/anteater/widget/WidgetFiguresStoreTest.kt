@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -31,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -201,8 +203,10 @@ class WidgetFiguresStoreTest {
             store.isWidgetPlaced = { true }
             val drawn = CompletableDeferred<Unit>()
             val drawing = CompletableDeferred<Unit>()
-            store.onFiguresChanged = { drawn.await() }
+            val drawnForClean = CompletableDeferred<Unit>()
+            store.onFiguresChanged = { drawnForClean.await() }
             assertEquals(1L, store.record { overviews(1) }.getValue(MediaType.IMAGE).freeableBytes)
+            drawnForClean.complete(Unit)
 
             store.onFiguresChanged = {
                 drawing.complete(Unit)
@@ -214,6 +218,53 @@ class WidgetFiguresStoreTest {
             assertFalse(worker.isCompleted)
             drawn.complete(Unit)
             worker.await()
+        }
+    }
+
+    @Test
+    fun `a slow drawing of older figures ends before the newer ones are drawn`() = runBlocking {
+        withTimeout(10_000) {
+            val store = store { overviews(2) }
+            store.isWidgetPlaced = { true }
+            val drawing = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val drawn = CopyOnWriteArrayList<Long>()
+            store.onFiguresChanged = {
+                val bytes = store.photos().freeableBytes
+                if (bytes == 1L) {
+                    drawing.complete(Unit)
+                    resume.await()
+                }
+                drawn += bytes
+            }
+            store.record { overviews(1) }
+            drawing.await()
+            val worker = async { store.refreshForPlacedWidget() }
+            while (store.photos().freeableBytes != 2L) yield()
+            delay(100)
+            assertEquals(emptyList<Long>(), drawn)
+            resume.complete(Unit)
+            worker.await()
+            assertEquals(listOf(1L, 2L), drawn)
+        }
+    }
+
+    @Test
+    fun `a request that runs out of memory leaves the next one working`() = runBlocking {
+        withTimeout(10_000) {
+            val store = store { overviews(0) }
+            store.isWidgetPlaced = { true }
+            val told = CompletableDeferred<Unit>()
+            store.onFiguresChanged = { told.complete(Unit) }
+            val failing = CompletableDeferred<Unit>()
+            store.requestRefresh {
+                failing.complete(Unit)
+                throw OutOfMemoryError()
+            }
+            failing.await()
+            store.requestRefresh { overviews(7) }
+            told.await()
+            assertEquals(7L, store.photos().freeableBytes)
         }
     }
 

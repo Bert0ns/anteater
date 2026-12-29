@@ -48,6 +48,9 @@ class WidgetFiguresStore(
     private val lock = Mutex()
     private var writeFailed = false
 
+    /** One call to the widgets at a time, so a slow one cannot draw an older record over a newer one. Never taken inside [lock]. */
+    private val notifyLock = Mutex()
+
     /** Outlives screens and workers: once asked for, a refresh ends even if its caller is gone. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -171,7 +174,7 @@ class WidgetFiguresStore(
 
     private suspend fun notifyChanged() {
         try {
-            onFiguresChanged()
+            notifyLock.withLock { onFiguresChanged() }
         } catch (e: Exception) {
             Log.w(TAG, "Could not update widgets", e)
         }
@@ -182,6 +185,9 @@ class WidgetFiguresStore(
         try {
             refresh()?.join()
         } catch (e: Exception) {
+            Log.w(TAG, "Could not read widget figures", e)
+        } catch (e: OutOfMemoryError) {
+            // Ranking a large index. The widgets keep their figures, and the next request still finds its reader.
             Log.w(TAG, "Could not read widget figures", e)
         }
         Unit
