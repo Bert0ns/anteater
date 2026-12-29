@@ -17,8 +17,10 @@ import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -46,12 +48,17 @@ import io.github.bert0ns.anteater.ui.categoryTitle
 
 internal class NestWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(DpSize(336.dp, 224.dp)))
     override val stateDefinition = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideWidget(context) { reading ->
         val type = WidgetChoice.of(currentState<Preferences>()).type
         val tab = CleanTab.entries.firstOrNull { it.mediaType == type }
         NestWidgetContent(reading.state(tab?.let { setOf(it.mediaType) } ?: TotalWidget.ALL_TYPES), tab)
+    }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        provideContent { NestWidgetContent(previewNestState(), CleanTab.PHOTOS) }
     }
 }
 

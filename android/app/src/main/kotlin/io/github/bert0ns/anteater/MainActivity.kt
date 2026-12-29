@@ -147,6 +147,7 @@ import io.github.bert0ns.anteater.ui.rememberHeat
 import io.github.bert0ns.anteater.ui.settingsTitle
 import io.github.bert0ns.anteater.ui.showFreeNow
 import io.github.bert0ns.anteater.ui.trailHue
+import io.github.bert0ns.anteater.widget.publishWidgetPreviews
 import io.github.bert0ns.anteater.widget.updatePlacedWidgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -187,6 +188,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            lifecycleScope.launch(Dispatchers.IO) { publishWidgetPreviews(applicationContext) }
+        }
         if (savedInstanceState != null) {
             hasAllFilesAccess = savedInstanceState.getBoolean(KEY_ALL_FILES_ACCESS, false)
             asked = BundleCompat.getParcelable(savedInstanceState, KEY_ASKED, Intent::class.java)

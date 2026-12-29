@@ -4,6 +4,7 @@ import android.content.Context
 import android.text.format.Formatter
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.datastore.preferences.core.Preferences
@@ -16,9 +17,11 @@ import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -50,9 +53,14 @@ import io.github.bert0ns.anteater.ui.title
 /** One category with its drawing: the one the user picked, or the heaviest (docs/design.md §8). */
 internal class CategoryWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
+    override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(DpSize(156.dp, 156.dp), DpSize(336.dp, 156.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideWidget(context) { reading ->
         CategoryContent(reading.categoryFor(WidgetChoice.of(currentState<Preferences>())))
+    }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        provideContent { CategoryContent(previewCategory()) }
     }
 }
 

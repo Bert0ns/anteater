@@ -15,8 +15,10 @@ import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.PreviewSizeMode
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -45,9 +47,14 @@ import io.github.bert0ns.anteater.ui.DarkPalette
 /** Widget A: total space the user can free across all four media types (docs/design.md §8). */
 internal class TotalWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(DpSize(156.dp, 156.dp), DpSize(336.dp, 156.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provideWidget(context) { reading ->
         TotalWidgetContent(reading.state(ALL_TYPES))
+    }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        provideContent { TotalWidgetContent(previewTotalState()) }
     }
 
     companion object {

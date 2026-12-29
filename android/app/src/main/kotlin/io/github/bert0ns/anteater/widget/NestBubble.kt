@@ -12,8 +12,12 @@ internal fun fitNest(context: Context, labels: List<NestLabel>, frame: NestFrame
         val shown = positive.take(count)
         val circles = layoutNest(shown.map { it.bytes }, frame, reserved)
         if (circles.size != count) continue
-        val bubbles = shown.zip(circles).map { (label, circle) -> fitBubble(context, label, circle) }
-        if (bubbles.none { it == null }) return bubbles.filterNotNull()
+        val bubbles = ArrayList<NestBubble>(count)
+        for (i in 0 until count) {
+            val fitted = fitBubble(context, shown[i], circles[i]) ?: break
+            bubbles.add(fitted)
+        }
+        if (bubbles.size == count) return bubbles
     }
     return emptyList()
 }

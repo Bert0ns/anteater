@@ -793,6 +793,33 @@
         }
       ]
     },
+    "widgets": {
+      "nav": "Widgets",
+      "title": "Home screen widgets",
+      "intro": "Add widgets to your home screen to see how much space you can free and open the right page in one tap. Widgets show no photos, thumbnails, file names or paths, and never delete anything.",
+      "items": [
+        {
+          "id": "widgets-total",
+          "term": "Total",
+          "desc": "Shows the total space you can free across photos, videos, audio and files. Tapping opens the heaviest tab of Clean."
+        },
+        {
+          "id": "widgets-category",
+          "term": "One category",
+          "desc": "Shows a category you pick, or the heaviest category across all four types, with its drawing and size. Tapping opens that category."
+        },
+        {
+          "id": "widgets-nest",
+          "term": "Nest",
+          "desc": "Shows one type, or the heaviest type, with bubbles sized by the space of its five heaviest categories. Tapping a large bubble opens its category, and tapping elsewhere opens the tab."
+        },
+        {
+          "id": "widgets-updates",
+          "term": "No background polling",
+          "desc": "Widgets update when a scan or a review changes your figures, with no periodic refresh."
+        }
+      ]
+    },
     "settings": {
       "nav": "Settings",
       "title": "Settings",
