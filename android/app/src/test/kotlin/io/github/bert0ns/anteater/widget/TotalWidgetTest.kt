@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.net.Uri
 import android.text.format.Formatter
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -263,6 +264,11 @@ class TotalWidgetTest {
                                         0,
                                         layout.getEllipsisCount(line),
                                     )
+                                    val end = layout.getLineEnd(line)
+                                    assertTrue(
+                                        "Text '${tv.text}' broken inside a word ($sizeName/$stateName/$locale/${fontScale}x)",
+                                        end == tv.text.length || tv.text[end - 1].isWhitespace(),
+                                    )
                                 }
                             }
                         }
@@ -272,6 +278,22 @@ class TotalWidgetTest {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    @Test
+    fun `the figure and Start follow the font size of the phone on the usual sizes`() = runBlocking {
+        val state = WidgetState.Normal(sampleFigures(photos = 1_000_000_000L, videos = 2_000_000_000L, audio = 50_000_000L, files = 50_000_000L))
+        for (fontScale in listOf(1.0f, 1.3f, 1.5f)) {
+            val ctx = configured(night = true, locale = Locale.ITALIAN, fontScale = fontScale)
+            fun px(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, ctx.resources.displayMetrics)
+            val compact = collectTextViews(inflateWidget(ctx, state, DpSize(156.dp, 156.dp))).single()
+            assertEquals("2x2 figure at ${fontScale}x", px(20f), compact.textSize, 0.5f)
+            for (size in listOf(DpSize(336.dp, 156.dp), DpSize(376.dp, 320.dp))) {
+                val (_, figure, start) = collectTextViews(inflateWidget(ctx, state, size))
+                assertTrue("Figure at $size/${fontScale}x is ${figure.textSize}, wanted ${px(26f)}", figure.textSize >= px(26f) * 0.9f)
+                assertEquals("Start at $size/${fontScale}x", px(14f), start.textSize, 0.5f)
             }
         }
     }

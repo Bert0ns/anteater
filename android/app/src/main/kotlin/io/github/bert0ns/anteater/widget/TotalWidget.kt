@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -119,6 +118,7 @@ internal fun TotalWidgetContent(state: WidgetState, size: DpSize = LocalSize.cur
 
 private const val WIDE_ANTEATER_RATIO = 164f / 160f
 private const val COMPACT_ANTEATER_RATIO = 100f / 128f
+private val MIN_ANTEATER = 44.dp
 
 @Composable
 private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, modifier: GlanceModifier) {
@@ -130,12 +130,12 @@ private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, m
     val imageHeight = minOf(size.height, maxImageWidth / WIDE_ANTEATER_RATIO)
     val imageWidth = imageHeight * WIDE_ANTEATER_RATIO
 
-    val textAreaWidth = (size.width - imageWidth - 20.dp).value.coerceAtLeast(80f)
+    val textWidth = size.width - imageWidth - 18.dp
     val isShort = size.height < (125.dp + 12.dp * (fontScale - 1f))
     val verticalPad = if (isShort) 8.dp else 14.dp
-    val figureSp = minOf(26f, textAreaWidth / (4.8f * fontScale), if (isShort) 22f / fontScale * 1.25f else 26f).coerceAtLeast(12f).sp
-    val buttonSp = minOf(14f, textAreaWidth / (5.5f * fontScale), if (isShort) 18f / fontScale else 14f).coerceAtLeast(10f).sp
-    val stateSp = minOf(18f, textAreaWidth / (6.5f * fontScale)).coerceAtLeast(11f).sp
+    val textHeight = size.height - verticalPad * 2
+    val buttonHorizontalPad = if (isShort) 12.dp else 16.dp
+    val buttonVerticalPad = if (isShort) 5.dp else 8.dp
 
     Row(
         modifier = modifier,
@@ -157,39 +157,44 @@ private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, m
         ) {
             when (state) {
                 is WidgetState.Normal -> {
+                    // The label, the figure and the button share the height, so none pushes another out of the tile.
                     if (!isShort) {
+                        val label = context.getString(R.string.widget_total_you_can_free)
                         Text(
-                            text = context.getString(R.string.widget_total_you_can_free),
+                            text = label,
                             style = TextStyle(
                                 color = ColorProvider(DarkPalette.muted),
-                                fontSize = minOf(12f, textAreaWidth / (8.5f * fontScale)).coerceAtLeast(9f).sp,
+                                fontSize = fitText(context, label, 12, textWidth, textHeight * 0.18f, bold = false).size,
                                 textAlign = TextAlign.End,
                             ),
                             maxLines = 1,
                         )
                     }
+                    val figure = Formatter.formatShortFileSize(context, TotalWidget.totalBytes(state.figures))
                     Text(
-                        text = Formatter.formatShortFileSize(context, TotalWidget.totalBytes(state.figures)),
+                        text = figure,
                         style = TextStyle(
                             color = ColorProvider(DarkPalette.text),
-                            fontSize = figureSp,
+                            fontSize = fitText(context, figure, 26, textWidth, textHeight * (if (isShort) 0.57f else 0.42f)).size,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.End,
                         ),
                         maxLines = 1,
                     )
                     Spacer(modifier = GlanceModifier.defaultWeight())
+                    val start = "${context.getString(R.string.clean_start)} ›"
+                    val startHeight = textHeight * (if (isShort) 0.43f else 0.4f) - buttonVerticalPad * 2
                     Box(
                         modifier = GlanceModifier
                             .background(ImageProvider(R.drawable.widget_total_button))
-                            .padding(horizontal = if (isShort) 12.dp else 16.dp, vertical = if (isShort) 5.dp else 8.dp),
+                            .padding(horizontal = buttonHorizontalPad, vertical = buttonVerticalPad),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "${context.getString(R.string.clean_start)} ›",
+                            text = start,
                             style = TextStyle(
                                 color = buttonFg,
-                                fontSize = buttonSp,
+                                fontSize = fitText(context, start, 14, textWidth - buttonHorizontalPad * 2, startHeight).size,
                                 fontWeight = FontWeight.Bold,
                             ),
                             maxLines = 1,
@@ -198,11 +203,12 @@ private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, m
                 }
                 WidgetState.Computing -> Unit
                 else -> {
+                    val label = stateLabel(context, state)
                     Text(
-                        text = stateLabel(context, state),
+                        text = label,
                         style = TextStyle(
                             color = ColorProvider(DarkPalette.text),
-                            fontSize = stateSp,
+                            fontSize = fitText(context, label, 18, textWidth, textHeight, maxLines = 2).size,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.End,
                         ),
@@ -217,22 +223,26 @@ private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, m
 @Composable
 private fun CompactTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, modifier: GlanceModifier) {
     val context = LocalContext.current
-    val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
     val isSmall = size.width < 130.dp
     val sidePad = if (isSmall) 8.dp else 12.dp
     val bottomPad = if (isSmall) 8.dp else 12.dp
-    val textWidth = (size.width - sidePad * 2).value.coerceAtLeast(60f)
-
-    val figureSp = minOf(20f, textWidth / (4.9f * fontScale)).coerceAtLeast(10f).sp
-    val labelSp = minOf(16f, textWidth / (7.5f * fontScale)).coerceAtLeast(9f).sp
-
-    val reservedBottom = when (state) {
-        is WidgetState.Normal -> ((figureSp.value * fontScale) * 1.4f).dp + bottomPad + 4.dp
-        WidgetState.Computing -> 16.dp
-        else -> ((labelSp.value * fontScale) * 2.8f).dp + bottomPad + 4.dp
+    val text = when (state) {
+        is WidgetState.Normal -> Formatter.formatShortFileSize(context, TotalWidget.totalBytes(state.figures))
+        else -> stateLabel(context, state)
     }
-    val maxHeight = (size.height - reservedBottom).coerceAtLeast(44.dp)
-    val maxWidth = (size.width * 0.72f).coerceAtLeast(44.dp)
+    val isFigure = state is WidgetState.Normal
+    val maxLines = if (isFigure) 1 else 3
+    val fitted = fitText(
+        context,
+        text,
+        maxSp = if (isFigure) 20 else 16,
+        width = size.width - sidePad * 2,
+        height = size.height - bottomPad - 4.dp - MIN_ANTEATER,
+        maxLines = maxLines,
+    )
+    val reservedBottom = if (state is WidgetState.Computing) 16.dp else fitted.height + bottomPad + 4.dp
+    val maxHeight = (size.height - reservedBottom).coerceAtLeast(MIN_ANTEATER)
+    val maxWidth = (size.width * 0.72f).coerceAtLeast(MIN_ANTEATER)
     val imageHeight = minOf(maxHeight, maxWidth / COMPACT_ANTEATER_RATIO)
     val imageWidth = imageHeight * COMPACT_ANTEATER_RATIO
 
@@ -248,21 +258,15 @@ private fun CompactTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize
                 modifier = GlanceModifier.fillMaxSize().padding(start = sidePad, end = sidePad, bottom = bottomPad),
                 contentAlignment = Alignment.BottomEnd,
             ) {
-                val isNormal = state is WidgetState.Normal
-                val text = if (isNormal) {
-                    Formatter.formatShortFileSize(context, TotalWidget.totalBytes(state.figures))
-                } else {
-                    stateLabel(context, state)
-                }
                 Text(
                     text = text,
                     style = TextStyle(
                         color = ColorProvider(DarkPalette.text),
-                        fontSize = if (isNormal) figureSp else labelSp,
+                        fontSize = fitted.size,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.End,
                     ),
-                    maxLines = if (isNormal) 1 else 3,
+                    maxLines = maxLines,
                 )
             }
         }
