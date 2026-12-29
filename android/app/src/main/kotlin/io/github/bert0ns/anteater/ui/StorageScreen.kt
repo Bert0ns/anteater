@@ -4,7 +4,7 @@ package io.github.bert0ns.anteater.ui
 import android.os.Build
 import android.os.Environment
 import android.text.format.Formatter
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -251,7 +251,14 @@ fun StorageScreen(
     }
 
     // Back leaves the selection first: leaving the page would drop it without a word.
-    BackHandler(enabled = selecting) { actions.onClearSelection() }
+    PredictiveBackHandler(enabled = selecting) { progress ->
+        try {
+            progress.collect { }
+            actions.onClearSelection()
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            // Back gesture cancelled; keep the selection.
+        }
+    }
     Column(modifier.fillMaxSize()) {
         if (selecting) {
             SelectionBar(state, actions, loading, selectPage, apply, media, displayColumns) { gridColumns.cycle(openFold, fallback = displayColumns) }

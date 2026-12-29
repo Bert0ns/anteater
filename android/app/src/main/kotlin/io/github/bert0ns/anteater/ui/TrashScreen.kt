@@ -7,7 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.text.format.DateFormat
 import android.text.format.Formatter
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -188,9 +188,14 @@ fun TrashScreen(
     }
 
     // On the phone, system Back inside an open day returns to the day list.
-    BackHandler(enabled = !openFold && openDay != null) {
-        audio.stop()
-        onOpenDay(null)
+    PredictiveBackHandler(enabled = !openFold && openDay != null) { progress ->
+        try {
+            progress.collect { }
+            audio.stop()
+            onOpenDay(null)
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            // Back gesture cancelled; stay in the open day.
+        }
     }
 
     // Empty or loading states.

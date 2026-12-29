@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The colors of the widget drawings (widget_*.xml). The launcher reads them in its own theme, so one drawing serves both. -->
 <resources>
+    <color name="window_bg">#121619</color>
     <color name="widget_drawing_bg">#121619</color>
     <color name="widget_drawing_text">#F4F1EA</color>
     <color name="widget_drawing_sky">#233A61</color>

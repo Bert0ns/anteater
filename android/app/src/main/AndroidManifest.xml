@@ -27,11 +27,13 @@
         android:name=".AnteaterApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.Anteater"
+        tools:targetApi="33">
         <!-- ONNX Runtime registers this provider for telemetry; the app has no use for it. -->
         <provider
             android:name="ai.onnxruntime.TelemetryInitializer"
@@ -39,11 +41,15 @@
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
-            android:exported="true">
+            android:exported="true"
+            android:theme="@style/Theme.Anteater.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
         <!-- AnteaterApp gives WorkManager its configuration, which it reads on first use instead (docs/design.md §8). -->
         <provider

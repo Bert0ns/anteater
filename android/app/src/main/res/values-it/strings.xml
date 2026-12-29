@@ -1487,4 +1487,10 @@
     <string name="widget_state_scan_not_finished">Scansione non finita</string>
     <string name="widget_state_computing">in caricamento</string>
     <string name="widget_spoken_state">%1$s, %2$s.</string>
+    <string name="shortcut_clean_short">Pulisci</string>
+    <string name="shortcut_clean_long">Apri Pulisci</string>
+    <string name="shortcut_storage_short">Spazio</string>
+    <string name="shortcut_storage_long">Apri Spazio</string>
+    <string name="shortcut_trash_short">Cestino</string>
+    <string name="shortcut_trash_long">Apri Cestino</string>
 </resources>
