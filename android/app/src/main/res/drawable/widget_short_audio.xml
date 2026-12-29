@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A short recording, and a clock. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="80dp"
+    android:viewportWidth="120"
+    android:viewportHeight="80">
+    <path
+        android:fillColor="@color/widget_drawing_sky"
+        android:pathData="M20,14h68a16,16 0,0 1 16,16v20a16,16 0,0 1 -16,16h-68a16,16 0,0 1 -16,-16v-20a16,16 0,0 1 16,-16z" />
+    <path
+        android:fillColor="@color/widget_drawing_hill"
+        android:pathData="M14.5,40a13.5,13.5 0,1 1 27,0a13.5,13.5 0,1 1 -27,0z" />
+    <path
+        android:fillColor="@color/widget_drawing_sun"
+        android:pathData="M24.43,34.8L33.52,40L24.43,45.2z"
+        android:strokeColor="@color/widget_drawing_sun"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.5" />
+    <path
+        android:pathData="M50,35v10M58,29v22M66,24v32M74,31v18M82,27v26M90,34v12"
+        android:strokeColor="@color/widget_drawing_hill"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+    <path
+        android:fillColor="@color/widget_drawing_bg"
+        android:pathData="M85.5,60a15.5,15.5 0,1 1 31,0a15.5,15.5 0,1 1 -31,0z" />
+    <path
+        android:fillColor="@color/widget_drawing_hill"
+        android:pathData="M88,60a13,13 0,1 1 26,0a13,13 0,1 1 -26,0z" />
+    <path
+        android:pathData="M101,52.85V60H106.85"
+        android:strokeColor="@color/widget_drawing_sun"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.4" />
+</vector>

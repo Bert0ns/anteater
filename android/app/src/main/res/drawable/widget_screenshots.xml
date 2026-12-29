@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A screen inside the corners of a capture. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="80dp"
+    android:viewportWidth="120"
+    android:viewportHeight="80">
+    <path
+        android:fillColor="@color/widget_drawing_sky"
+        android:pathData="M44,8h32a10,10 0,0 1 10,10v44a10,10 0,0 1 -10,10h-32a10,10 0,0 1 -10,-10v-44a10,10 0,0 1 10,-10z" />
+    <path
+        android:fillColor="@color/widget_drawing_hill"
+        android:pathData="M40.2,23a4.8,4.8 0,1 1 9.6,0a4.8,4.8 0,1 1 -9.6,0z" />
+    <path
+        android:pathData="M54,20h22"
+        android:strokeColor="@color/widget_drawing_hill"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.6" />
+    <path
+        android:pathData="M54,27h15"
+        android:strokeAlpha="0.55"
+        android:strokeColor="@color/widget_drawing_hill"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+    <path
+        android:fillColor="@color/widget_drawing_hill"
+        android:pathData="M40.2,40a4.8,4.8 0,1 1 9.6,0a4.8,4.8 0,1 1 -9.6,0z" />
+    <path
+        android:pathData="M54,37h16"
+        android:strokeColor="@color/widget_drawing_hill"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.6" />
+    <path
+        android:pathData="M54,44h22"
+        android:strokeAlpha="0.55"
+        android:strokeColor="@color/widget_drawing_hill"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+    <path
+        android:fillColor="@color/widget_drawing_hill"
+        android:pathData="M40.2,57a4.8,4.8 0,1 1 9.6,0a4.8,4.8 0,1 1 -9.6,0z" />
+    <path
+        android:pathData="M54,54h23"
+        android:strokeColor="@color/widget_drawing_hill"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.6" />
+    <path
+        android:pathData="M54,61h12"
+        android:strokeAlpha="0.55"
+        android:strokeColor="@color/widget_drawing_hill"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+    <path
+        android:pathData="M22,18V4H36M98,18V4H84M22,62V76H36M98,62V76H84"
+        android:strokeColor="@color/widget_drawing_text"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.5" />
+</vector>

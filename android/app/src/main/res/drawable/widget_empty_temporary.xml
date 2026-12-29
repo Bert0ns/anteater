@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An empty file, and one that was not there to stay. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="80dp"
+    android:viewportWidth="120"
+    android:viewportHeight="80">
+    <path
+        android:pathData="M18,10H25M32,10H37L43,16M48,21L53,26V34M53,41V49M53,56V62A8,8 0,0 1 45,70M38,70H32M25,70H18A8,8 0,0 1 10,62M10,55V47M10,40V32M10,25V18A8,8 0,0 1 18,10"
+        android:strokeColor="@color/widget_drawing_hill"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+    <path
+        android:fillColor="@color/widget_drawing_sky"
+        android:pathData="M70,8.5H90L106,24.5V63.5a8,8 0,0 1 -8,8H70a8,8 0,0 1 -8,-8V16.5a8,8 0,0 1 8,-8z" />
+    <path
+        android:fillAlpha="0.55"
+        android:fillColor="@color/widget_drawing_hill"
+        android:pathData="M90,8.5V20.5a4,4 0,0 0 4,4H106z" />
+    <path
+        android:pathData="M71,36h24M71,45h20"
+        android:strokeAlpha="0.6"
+        android:strokeColor="@color/widget_drawing_hill"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.5" />
+    <path
+        android:fillColor="@color/widget_drawing_bg"
+        android:pathData="M88.5,62a15.5,15.5 0,1 1 31,0a15.5,15.5 0,1 1 -31,0z" />
+    <path
+        android:fillColor="@color/widget_drawing_hill"
+        android:pathData="M91,62a13,13 0,1 1 26,0a13,13 0,1 1 -26,0z" />
+    <path
+        android:pathData="M104,54.85V62H109.85"
+        android:strokeColor="@color/widget_drawing_sun"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.4" />
+</vector>

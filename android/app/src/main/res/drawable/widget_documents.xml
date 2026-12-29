@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two pages. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="80dp"
+    android:viewportWidth="120"
+    android:viewportHeight="80">
+    <group
+        android:pivotX="80"
+        android:pivotY="40"
+        android:rotation="8">
+        <path
+            android:fillAlpha="0.55"
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M65,8h32a7,7 0,0 1 7,7v50a7,7 0,0 1 -7,7h-32a7,7 0,0 1 -7,-7v-50a7,7 0,0 1 7,-7z" />
+    </group>
+    <group
+        android:pivotX="45"
+        android:pivotY="40"
+        android:rotation="-6">
+        <path
+            android:fillColor="@color/widget_drawing_bg"
+            android:pathData="M27,6h36a9,9 0,0 1 9,9v50a9,9 0,0 1 -9,9h-36a9,9 0,0 1 -9,-9v-50a9,9 0,0 1 9,-9z" />
+        <path
+            android:fillColor="@color/widget_drawing_sky"
+            android:pathData="M27,8h36a7,7 0,0 1 7,7v50a7,7 0,0 1 -7,7h-36a7,7 0,0 1 -7,-7v-50a7,7 0,0 1 7,-7z" />
+        <path
+            android:pathData="M28,19h20"
+            android:strokeColor="@color/widget_drawing_hill"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="5.5" />
+        <path
+            android:pathData="M28,31h34M28,39.5h29M28,48h33M28,56.5h20"
+            android:strokeAlpha="0.6"
+            android:strokeColor="@color/widget_drawing_hill"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="3.5" />
+    </group>
+</vector>

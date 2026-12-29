@@ -265,7 +265,8 @@ fun CleanScreen(
 private val ReviewState.videosToScan: Boolean
     get() = cleanLoaded && !videoScanRan && !noVideos
 
-private val CleanTab.detectorCategories: Set<Category>
+/** The categories this tab can list. */
+internal val CleanTab.detectorCategories: Set<Category>
     get() = when (this) {
         CleanTab.PHOTOS -> DETECTOR_CATEGORIES - VIDEO_ONLY_CATEGORIES
         CleanTab.VIDEOS -> VIDEO_DETECTOR_CATEGORIES
