@@ -1,8 +1,6 @@
 package io.github.bert0ns.anteater.ui
 
-import android.content.Context
 import android.content.SharedPreferences
-import android.provider.Settings
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDp
@@ -68,7 +66,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -182,19 +179,6 @@ class PanelSetting(private val preferences: SharedPreferences) {
     private companion object {
         const val KEY = "panel_folded"
     }
-}
-
-/** True when the user has disabled animations in system accessibility settings. */
-fun isReducedMotion(context: Context): Boolean = try {
-    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-} catch (_: SecurityException) {
-    false
-}
-
-@Composable
-fun isReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) { isReducedMotion(context) }
 }
 
 /** One top-level destination in the left half of the open Fold's bottom bar. */

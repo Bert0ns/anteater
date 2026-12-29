@@ -369,6 +369,7 @@ fun TrashScreen(
                 }
             },
             panelRows = { folded, openAlpha ->
+                val reduced = isReducedMotion()
                 LazyColumn(
                     Modifier
                         .fillMaxSize()
@@ -395,6 +396,7 @@ fun TrashScreen(
                             index = index,
                             spokenDescription = spoken,
                             onClick = { onOpenDay(day.date) },
+                            modifier = if (reduced) Modifier else Modifier.animateItem(),
                         )
                     }
                 }
@@ -578,6 +580,7 @@ private fun TrashOverview(
             actions = { SettingsGear(onOpenSettings) },
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            val reduced = isReducedMotion()
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 24.dp),
@@ -618,13 +621,15 @@ private fun TrashOverview(
                     }
                 }
                 itemsIndexed(days, key = { _, day -> day.date.toString() }) { _, day ->
-                    TrashDayBlock(
-                        day = day,
-                        today = today,
-                        locale = locale,
-                        onOpen = { onOpenDay(day) },
-                        onRestore = { onRestoreDay(day) },
-                    )
+                    Box(if (reduced) Modifier else Modifier.animateItem()) {
+                        TrashDayBlock(
+                            day = day,
+                            today = today,
+                            locale = locale,
+                            onOpen = { onOpenDay(day) },
+                            onRestore = { onRestoreDay(day) },
+                        )
+                    }
                 }
             }
             if (snackbar != null) {
@@ -974,6 +979,7 @@ private fun TrashDayDetail(
         val fileItems = if (activeTab == TrashDayTab.FILES || activeTab == TrashDayTab.ALL) day.itemsFor(TrashDayTab.FILES) else emptyList()
 
         val effectiveColumns = LocalGridColumns.current.columns(openFold) ?: adaptiveGridColumnCount()
+        val reduced = isReducedMotion()
         LazyVerticalGrid(
             columns = GridCells.Fixed(effectiveColumns),
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("trashGrid"),
@@ -983,7 +989,7 @@ private fun TrashDayDetail(
             verticalArrangement = Arrangement.spacedBy(Spacing.tile),
         ) {
             if (visualItems.isNotEmpty()) {
-                trashMediaTiles(visualItems, selected, onSelect, onOpenFullSize)
+                trashMediaTiles(visualItems, selected, reduced, onSelect, onOpenFullSize)
             }
             val hasListItems = audioItems.isNotEmpty() || fileItems.isNotEmpty()
             if (activeTab == TrashDayTab.ALL && visualItems.isNotEmpty() && hasListItems) {
@@ -999,10 +1005,10 @@ private fun TrashDayDetail(
                 }
             }
             if (audioItems.isNotEmpty()) {
-                trashAudioRows(audioItems, selected, audio, onSelect, onOpenFullSize)
+                trashAudioRows(audioItems, selected, audio, reduced, onSelect, onOpenFullSize)
             }
             if (fileItems.isNotEmpty()) {
-                trashFileRows(fileItems, selected, onSelect, onOpenFullSize)
+                trashFileRows(fileItems, selected, reduced, onSelect, onOpenFullSize)
             }
         }
 
@@ -1058,6 +1064,7 @@ private fun TrashDayDetail(
 private fun LazyGridScope.trashMediaTiles(
     items: List<TrashedImage>,
     selected: Set<String>,
+    reduced: Boolean,
     onSelect: (TrashedImage) -> Unit,
     onOpenFullSize: (TrashedImage) -> Unit,
 ) {
@@ -1071,7 +1078,7 @@ private fun LazyGridScope.trashMediaTiles(
         val description = stringResource(R.string.tile_description, File(item.original.path).name, details)
         val ringModifier = if (isSelected) Modifier.ring(MaterialTheme.colorScheme.primary) else Modifier
         Box(
-            Modifier
+            (if (reduced) Modifier else Modifier.animateItem())
                 .aspectRatio(1f)
                 .clip(TileShape)
                 .then(ringModifier)
@@ -1118,19 +1125,22 @@ private fun LazyGridScope.trashAudioRows(
     items: List<TrashedImage>,
     selected: Set<String>,
     playback: AudioPlayback,
+    reduced: Boolean,
     onSelect: (TrashedImage) -> Unit,
     onOpenFullSize: (TrashedImage) -> Unit,
 ) {
     items(items, key = { it.file.path }, span = { GridItemSpan(maxLineSpan) }) { item ->
-        AudioRow(
-            file = item.original,
-            durationMs = rememberAudioLength(item.file),
-            selected = item.file.path in selected,
-            playback = playback,
-            playPath = item.file.path,
-            onToggle = { onSelect(item) },
-            onHold = { onOpenFullSize(item) },
-        )
+        Box(if (reduced) Modifier else Modifier.animateItem()) {
+            AudioRow(
+                file = item.original,
+                durationMs = rememberAudioLength(item.file),
+                selected = item.file.path in selected,
+                playback = playback,
+                playPath = item.file.path,
+                onToggle = { onSelect(item) },
+                onHold = { onOpenFullSize(item) },
+            )
+        }
     }
 }
 
@@ -1138,6 +1148,7 @@ private fun LazyGridScope.trashAudioRows(
 private fun LazyGridScope.trashFileRows(
     items: List<TrashedImage>,
     selected: Set<String>,
+    reduced: Boolean,
     onSelect: (TrashedImage) -> Unit,
     onOpenFullSize: (TrashedImage) -> Unit,
 ) {
@@ -1151,7 +1162,7 @@ private fun LazyGridScope.trashFileRows(
         val description = stringResource(R.string.tile_description, name, "$folder, $size")
         val open = stringResource(R.string.action_open_full_size)
         Row(
-            Modifier
+            (if (reduced) Modifier else Modifier.animateItem())
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .clip(RoundedCornerShape(12.dp))

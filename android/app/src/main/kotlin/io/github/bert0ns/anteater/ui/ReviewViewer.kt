@@ -1,6 +1,16 @@
 package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -91,6 +101,8 @@ import java.io.File
 @Composable
 private fun MarkChoice(marked: Boolean, enabled: Boolean = true, onToggle: () -> Unit) {
     val colors = LocalPalette.current
+    val reduced = isReducedMotion()
+    val colorSpec = if (reduced) snap<Color>() else tween(SHORT_MOTION_MS)
     Row(
         Modifier.fillMaxWidth().alpha(if (enabled) 1f else .4f).selectableGroup()
             .semantics { collectionInfo = CollectionInfo(rowCount = 1, columnCount = 2) }
@@ -98,20 +110,22 @@ private fun MarkChoice(marked: Boolean, enabled: Boolean = true, onToggle: () ->
     ) {
         for ((index, trash) in listOf(false, true).withIndex()) {
             val selected = marked == trash
-            val fill = if (!selected) {
+            val targetFill = if (!selected) {
                 Color.Transparent
             } else if (trash) {
                 colors.redc
             } else {
                 colors.keepc
             }
-            val content = if (!selected) {
+            val targetContent = if (!selected) {
                 colors.text
             } else if (trash) {
                 colors.onredc
             } else {
                 colors.onkeepc
             }
+            val fill by animateColorAsState(targetFill, colorSpec, label = "markChoiceFill")
+            val content by animateColorAsState(targetContent, colorSpec, label = "markChoiceContent")
             Row(
                 Modifier.weight(1f).clip(CircleShape).background(fill)
                     .selectable(selected, enabled, Role.RadioButton) { if (!selected) onToggle() }
@@ -120,7 +134,13 @@ private fun MarkChoice(marked: Boolean, enabled: Boolean = true, onToggle: () ->
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (selected) Icon(if (trash) Icons.Default.Delete else Icons.Default.Check, null, Modifier.size(20.dp), tint = content)
+                AnimatedVisibility(
+                    visible = selected,
+                    enter = if (reduced) EnterTransition.None else fadeIn(tween(SHORT_MOTION_MS)) + expandHorizontally(tween(SHORT_MOTION_MS)),
+                    exit = if (reduced) ExitTransition.None else fadeOut(tween(SHORT_MOTION_MS)) + shrinkHorizontally(tween(SHORT_MOTION_MS)),
+                ) {
+                    Icon(if (trash) Icons.Default.Delete else Icons.Default.Check, null, Modifier.size(20.dp), tint = content)
+                }
                 Text(stringResource(if (trash) R.string.viewer_trash else R.string.action_keep), color = content, style = MaterialTheme.typography.titleSmall)
             }
         }
