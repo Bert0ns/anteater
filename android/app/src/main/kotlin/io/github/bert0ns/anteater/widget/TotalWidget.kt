@@ -2,7 +2,6 @@ package io.github.bert0ns.anteater.widget
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.text.format.Formatter
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -19,7 +18,6 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -59,19 +57,18 @@ internal class TotalWidget : GlanceAppWidget() {
         /** Width threshold at which the widget switches from compact (2x2/3x2) to wide (4x2/5x2). */
         internal val WIDE_THRESHOLD = 260.dp
 
-        /** Start pill colors on the fixed dark tile: always light accent with dark ink so contrast stays >= 4.5:1 in both themes. */
-        internal fun startButtonColors(context: Context): Pair<ColorProvider, ColorProvider> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ColorProvider(Color(context.getColor(android.R.color.system_accent1_200))) to
-                ColorProvider(Color(context.getColor(android.R.color.system_accent1_800)))
-        } else {
-            ColorProvider(DarkPalette.pri) to ColorProvider(DarkPalette.onpri)
-        }
+        /** Start pill colors on the fixed dark tile, resolved from resources so Android 12+ follows wallpaper changes. */
+        internal fun startButtonColors(context: Context): Pair<ColorProvider, ColorProvider> = ColorProvider(Color(context.getColor(R.color.widget_total_button_bg))) to
+            ColorProvider(Color(context.getColor(R.color.widget_total_button_fg)))
 
         /** Sum of freeable bytes across all four tabs. */
         internal fun totalBytes(figures: Map<MediaType, WidgetMediaFigures>): Long = figures.values.sumOf { it.freeableBytes }
 
-        /** Tab with the most bytes to free, breaking ties by [CleanTab.entries] order. */
-        internal fun heaviestTab(figures: Map<MediaType, WidgetMediaFigures>): CleanTab = CleanTab.entries.maxBy { figures[it.mediaType]?.freeableBytes ?: 0L }
+        /** Tab with the most bytes to free, breaking ties on having categories first, then by [CleanTab.entries] order. */
+        internal fun heaviestTab(figures: Map<MediaType, WidgetMediaFigures>): CleanTab = CleanTab.entries.maxWith(
+            compareBy<CleanTab> { figures[it.mediaType]?.freeableBytes ?: 0L }
+                .thenBy { if (figures[it.mediaType]?.categories?.isNotEmpty() == true) 1 else 0 },
+        )
 
         /** Destination intent when the widget is tapped in [state]. */
         internal fun linkFor(context: Context, state: WidgetState): Intent = when (state) {
@@ -89,13 +86,8 @@ internal class TotalWidget : GlanceAppWidget() {
                 R.string.widget_total_talkback_normal,
                 Formatter.formatShortFileSize(context, totalBytes(state.figures)),
             )
-            WidgetState.NoAccess -> context.getString(R.string.widget_state_access_needed)
-            is WidgetState.NeverScanned -> context.getString(
-                if (state.types == setOf(MediaType.VIDEO)) R.string.widget_state_videos_to_scan else R.string.widget_state_to_scan,
-            )
-            WidgetState.ScanNotFinished -> context.getString(R.string.widget_state_scan_not_finished)
-            WidgetState.NothingLeft -> context.getString(R.string.widget_state_all_done)
             WidgetState.Computing -> context.getString(R.string.app_name)
+            else -> stateLabel(context, state)
         }
     }
 }
@@ -114,8 +106,7 @@ internal fun TotalWidgetContent(state: WidgetState, size: DpSize = LocalSize.cur
 
     val rootModifier = GlanceModifier
         .fillMaxSize()
-        .background(ColorProvider(DarkPalette.bg))
-        .cornerRadius(24.dp)
+        .background(ImageProvider(R.drawable.widget_total_background))
         .clickable(actionStartActivity(intent))
         .semantics { contentDescription = description }
 
@@ -132,13 +123,23 @@ private const val COMPACT_ANTEATER_RATIO = 100f / 128f
 @Composable
 private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, modifier: GlanceModifier) {
     val context = LocalContext.current
-    val (buttonBg, buttonFg) = TotalWidget.startButtonColors(context)
-    val imageHeight = size.height
+    val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
+    val (_, buttonFg) = TotalWidget.startButtonColors(context)
+    val textMin = (132.dp * (1f + (fontScale - 1f) * 0.45f)).coerceAtMost(size.width * 0.65f)
+    val maxImageWidth = (size.width - textMin).coerceAtLeast(48.dp)
+    val imageHeight = minOf(size.height, maxImageWidth / WIDE_ANTEATER_RATIO)
     val imageWidth = imageHeight * WIDE_ANTEATER_RATIO
+
+    val textAreaWidth = (size.width - imageWidth - 20.dp).value.coerceAtLeast(80f)
+    val isShort = size.height < (125.dp + 12.dp * (fontScale - 1f))
+    val verticalPad = if (isShort) 8.dp else 14.dp
+    val figureSp = minOf(26f, textAreaWidth / (4.8f * fontScale), if (isShort) 22f / fontScale * 1.25f else 26f).coerceAtLeast(12f).sp
+    val buttonSp = minOf(14f, textAreaWidth / (5.5f * fontScale), if (isShort) 18f / fontScale else 14f).coerceAtLeast(10f).sp
+    val stateSp = minOf(18f, textAreaWidth / (6.5f * fontScale)).coerceAtLeast(11f).sp
 
     Row(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Bottom,
     ) {
         Image(
             provider = ImageProvider(if (hasDot) R.drawable.ic_widget_total_anteater_wide_dot else R.drawable.ic_widget_total_anteater_wide),
@@ -150,26 +151,28 @@ private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, m
             modifier = GlanceModifier
                 .defaultWeight()
                 .fillMaxHeight()
-                .padding(start = 8.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+                .padding(start = 4.dp, end = 14.dp, top = verticalPad, bottom = verticalPad),
             horizontalAlignment = Alignment.End,
             verticalAlignment = if (state is WidgetState.Normal) Alignment.Top else Alignment.CenterVertically,
         ) {
             when (state) {
                 is WidgetState.Normal -> {
-                    Text(
-                        text = context.getString(R.string.widget_total_you_can_free),
-                        style = TextStyle(
-                            color = ColorProvider(DarkPalette.muted),
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.End,
-                        ),
-                        maxLines = 1,
-                    )
+                    if (!isShort) {
+                        Text(
+                            text = context.getString(R.string.widget_total_you_can_free),
+                            style = TextStyle(
+                                color = ColorProvider(DarkPalette.muted),
+                                fontSize = minOf(12f, textAreaWidth / (8.5f * fontScale)).coerceAtLeast(9f).sp,
+                                textAlign = TextAlign.End,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
                     Text(
                         text = Formatter.formatShortFileSize(context, TotalWidget.totalBytes(state.figures)),
                         style = TextStyle(
                             color = ColorProvider(DarkPalette.text),
-                            fontSize = 26.sp,
+                            fontSize = figureSp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.End,
                         ),
@@ -178,16 +181,15 @@ private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, m
                     Spacer(modifier = GlanceModifier.defaultWeight())
                     Box(
                         modifier = GlanceModifier
-                            .background(buttonBg)
-                            .cornerRadius(20.dp)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .background(ImageProvider(R.drawable.widget_total_button))
+                            .padding(horizontal = if (isShort) 12.dp else 16.dp, vertical = if (isShort) 5.dp else 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = "${context.getString(R.string.clean_start)} ›",
                             style = TextStyle(
                                 color = buttonFg,
-                                fontSize = 14.sp,
+                                fontSize = buttonSp,
                                 fontWeight = FontWeight.Bold,
                             ),
                             maxLines = 1,
@@ -200,7 +202,7 @@ private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, m
                         text = stateLabel(context, state),
                         style = TextStyle(
                             color = ColorProvider(DarkPalette.text),
-                            fontSize = 18.sp,
+                            fontSize = stateSp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.End,
                         ),
@@ -216,12 +218,22 @@ private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, m
 private fun CompactTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, modifier: GlanceModifier) {
     val context = LocalContext.current
     val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
+    val isSmall = size.width < 130.dp
+    val sidePad = if (isSmall) 8.dp else 12.dp
+    val bottomPad = if (isSmall) 8.dp else 12.dp
+    val textWidth = (size.width - sidePad * 2).value.coerceAtLeast(60f)
+
+    val figureSp = minOf(20f, textWidth / (4.9f * fontScale)).coerceAtLeast(10f).sp
+    val labelSp = minOf(16f, textWidth / (7.5f * fontScale)).coerceAtLeast(9f).sp
+
     val reservedBottom = when (state) {
-        is WidgetState.Normal -> (28.dp * fontScale) + 14.dp
+        is WidgetState.Normal -> ((figureSp.value * fontScale) * 1.4f).dp + bottomPad + 4.dp
         WidgetState.Computing -> 16.dp
-        else -> (42.dp * fontScale) + 14.dp
+        else -> ((labelSp.value * fontScale) * 2.8f).dp + bottomPad + 4.dp
     }
-    val imageHeight = (size.height - reservedBottom).coerceAtLeast(48.dp)
+    val maxHeight = (size.height - reservedBottom).coerceAtLeast(44.dp)
+    val maxWidth = (size.width * 0.72f).coerceAtLeast(44.dp)
+    val imageHeight = minOf(maxHeight, maxWidth / COMPACT_ANTEATER_RATIO)
     val imageWidth = imageHeight * COMPACT_ANTEATER_RATIO
 
     Box(modifier = modifier) {
@@ -233,7 +245,7 @@ private fun CompactTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize
         )
         if (state !is WidgetState.Computing) {
             Box(
-                modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                modifier = GlanceModifier.fillMaxSize().padding(start = sidePad, end = sidePad, bottom = bottomPad),
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 val isNormal = state is WidgetState.Normal
@@ -246,11 +258,11 @@ private fun CompactTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize
                     text = text,
                     style = TextStyle(
                         color = ColorProvider(DarkPalette.text),
-                        fontSize = if (isNormal) 20.sp else 16.sp,
+                        fontSize = if (isNormal) figureSp else labelSp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.End,
                     ),
-                    maxLines = if (isNormal) 1 else 2,
+                    maxLines = if (isNormal) 1 else 3,
                 )
             }
         }
