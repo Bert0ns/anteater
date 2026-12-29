@@ -36,7 +36,8 @@ data class ScanReport(
     val filesFound: Int? = null,
 )
 
-internal data class ScanOutcome(val finishedAt: Long?, val unfinished: Boolean)
+/** How the scans of one kind stand, by the rules Clean follows. */
+internal data class ScanOutcome(val finished: Boolean, val unfinished: Boolean)
 
 /** The report of the last scan that finished, kept with the other settings. A scan that stops leaves the previous report. */
 class LastScan(private val preferences: SharedPreferences) {
@@ -54,13 +55,16 @@ class LastScan(private val preferences: SharedPreferences) {
      */
     fun unfinished(kind: ScanKind): Boolean = preferences.getBoolean(unfinishedKey(kind), false)
 
-    /** A single snapshot of the completion time and unfinished flag of each scan. */
+    /**
+     * A single snapshot of how each scan stands. As in Clean, a failed attempt leaves both unfinished, and with no video on
+     * the phone the video scan has nothing left to do.
+     */
     internal fun outcomes(): Map<ScanKind, ScanOutcome> {
         val saved = preferences.all
         val report = (saved[KEY] as? String)?.let { runCatching { parse(JSONObject(it)) }.getOrNull() }
         return ScanKind.entries.associateWith { kind ->
-            val finishedAt = if (kind == ScanKind.VIDEOS) report?.videosAt else report?.imagesAt
-            ScanOutcome(finishedAt, saved[unfinishedKey(kind)] == true)
+            val finished = if (kind == ScanKind.VIDEOS) report?.videosAt != null || report?.videosFound == 0 else report?.imagesAt != null
+            ScanOutcome(finished, saved[KEY_FAILED] == true || saved[unfinishedKey(kind)] == true)
         }
     }
 

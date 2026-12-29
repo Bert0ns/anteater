@@ -712,6 +712,39 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `the widgets have the rows, the order and the totals of each tab of Clean`() {
+        fun file(name: String, size: Long, type: MediaType, category: Category, evidence: Map<String, String> = emptyMap()) = runBlocking {
+            app.index.record(MediaRef("/sdcard/$name", size, 1, type))
+            app.index.setSignals("/sdcard/$name", category.value, 1, listOf(Signal(category.value, 1, category, 0.95f, evidence)))
+        }
+        fun copies(name: String, size: Long, type: MediaType) {
+            file("1-$name", size, type, Category.EXACT_DUPLICATE, mapOf(GROUP_KEY to name, ROLE_KEY to Role.BEST.value))
+            file("2-$name", size, type, Category.EXACT_DUPLICATE, mapOf(GROUP_KEY to name, ROLE_KEY to Role.INFERIOR.value))
+        }
+        copies("a.jpg", 10, MediaType.IMAGE)
+        file("b.jpg", 500, MediaType.IMAGE, Category.BLURRY)
+        file("c.jpg", 900, MediaType.IMAGE, Category.SCREENSHOT)
+        copies("a.mp4", 20, MediaType.VIDEO)
+        file("b.mp4", 700, MediaType.VIDEO, Category.SHORT_CLIPS)
+        copies("a.opus", 30, MediaType.AUDIO)
+        file("b.opus", 5, MediaType.AUDIO, Category.SHORT_AUDIO)
+        copies("a.bin", 40, MediaType.FILE)
+        file("b.apk", 50, MediaType.FILE, Category.INSTALLED_APK)
+        val model = ReviewViewModel(app)
+        model.refresh()
+        settle(model) { it.state.value.cleanLoaded }
+
+        val state = model.state.value
+        val figures = app.widgetFigures.read()!!
+        for (tab in CleanTab.entries) {
+            val media = figures.byType.getValue(tab.mediaType)
+            assertTrue("$tab has one row", media.categories.size > 1)
+            assertEquals(state.cleanCategoriesFor(tab).map { Triple(it.category, it.count, it.bytes) }, media.categories.map { Triple(it.category, it.count, it.bytes) })
+            assertEquals(state.freeableBytesFor(tab), media.freeableBytes)
+        }
+    }
+
+    @Test
     fun `trashing and keeping on a phone updates widget figures before leaving the category, and Undo brings them back`() {
         app.widgetFigures.isWidgetPlaced = { true }
         val kept = MediaRef("/sdcard/keep.jpg", 1_000, 1)

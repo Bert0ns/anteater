@@ -3,6 +3,9 @@ package io.github.bert0ns.anteater.compress
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.os.Environment
+import android.os.Process
+import android.os.storage.StorageManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.ExistingWorkPolicy
@@ -22,9 +25,11 @@ import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.assertOpensApp
 import io.github.bert0ns.anteater.index.memoryIndex
 import io.github.bert0ns.anteater.metadata.readMetadata
+import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaRef
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.model.ReviewState
+import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.model.toMediaRef
 import io.github.bert0ns.anteater.pipeline.FakeScan
 import io.github.bert0ns.anteater.pipeline.IndexWorker
@@ -71,6 +76,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.StorageVolumeBuilder
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -89,7 +95,7 @@ class CompressBatchTest {
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val volume by lazy { folder.newFolder("storage") }
     private val camera by lazy { File(volume, "DCIM/Camera").apply { mkdirs() } }
-    private val index = memoryIndex()
+    private var index = memoryIndex()
     private var flagged = emptySet<String>()
     private val history by lazy { SpaceFreed.forDevice(app) }
     private val trash by lazy { AppTrash({ listOf(volume) }, favorites = { it intersect flagged }, freed = history::add) }
@@ -318,6 +324,59 @@ class CompressBatchTest {
         assertEquals(BatchState.Finished(result, favoritesLost = 1), current())
         runBlocking { CompressBatch.undo(Review(index, trash), result) }
         assertNull(current())
+    }
+
+    /** Counts the changes a widget on the launcher is told of, with the index and the trash of the app behind the batches. */
+    private fun placeWidget(): AtomicInteger {
+        val anteater = app as AnteaterApp
+        val card = StorageVolumeBuilder("card", volume, "card", Process.myUserHandle(), Environment.MEDIA_MOUNTED).build()
+        shadowOf(app.getSystemService(StorageManager::class.java)).addStorageVolume(card)
+        index = anteater.index
+        anteater.widgetFigures.isWidgetPlaced = { true }
+        return AtomicInteger().also { changes -> anteater.widgetFigures.onFiguresChanged = { changes.incrementAndGet() } }
+    }
+
+    private fun widgetBytes(type: MediaType) = (app as AnteaterApp).widgetFigures.read()!!.byType.getValue(type).freeableBytes
+
+    private fun flag(ref: MediaRef) = runBlocking { index.setSignals(ref.path, "blur", 1, listOf(Signal("blur", 1, Category.BLURRY, 0.9f))) }
+
+    @Test
+    fun `a batch refreshes the widgets once when it ends, and its undo refreshes them again`() {
+        val changes = placeWidget()
+        val photos = listOf(photo("a.jpg"), photo("b.jpg")).onEach(::flag)
+        runBlocking { (app as AnteaterApp).widgetFigures.refreshForFirstWidget() }
+        val before = photos.sumOf { it.size }
+        assertEquals(before, widgetBytes(MediaType.IMAGE))
+
+        start(*photos.toTypedArray())
+        val result = finished()
+        waitFor { !running() }
+        assertEquals(2, result.compressed)
+        assertEquals(2, changes.get())
+        assertEquals(0L, widgetBytes(MediaType.IMAGE))
+
+        // The next scan flags the copies. Their undo changes the files again, which clears the flags until another scan.
+        photos.forEach(::flag)
+        runBlocking { (app as AnteaterApp).widgetFigures.refreshForFirstWidget() }
+        assertEquals(before - result.savedBytes, widgetBytes(MediaType.IMAGE))
+        assertEquals(emptyList<MediaRef>(), runBlocking { CompressBatch.undo(app, result) })
+        waitFor { changes.get() == 4 }
+        assertEquals(0L, widgetBytes(MediaType.IMAGE))
+    }
+
+    @Test
+    fun `a batch paused after a file refreshes the widgets`() {
+        val changes = placeWidget()
+        val photos = listOf(photo("a.jpg"), photo("b.jpg")).onEach(::flag)
+        runBlocking { (app as AnteaterApp).widgetFigures.refreshForFirstWidget() }
+        onPhoto = { CompressBatch.pause(app, id()) }
+
+        start(*photos.toTypedArray())
+        paused()
+        waitFor { changes.get() == 2 }
+
+        assertEquals(1, started.size)
+        assertTrue(widgetBytes(MediaType.IMAGE) < photos.sumOf { it.size })
     }
 
     @Test

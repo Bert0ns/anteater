@@ -570,11 +570,10 @@ class ReviewViewModel @JvmOverloads constructor(
      * and starts over when another change started meanwhile.
      */
     private fun refreshPanelInBackground() {
+        // Apart from the panel, whose read ends with the screen.
+        refreshWidgetFigures()
         // On a phone a category hides Clean, and the home reads everything again when it comes back.
-        if (!panelShown && state.value.screen is Screen.Category) {
-            refreshWidgetFigures()
-            return
-        }
+        if (!panelShown && state.value.screen is Screen.Category) return
         panelRefreshJob?.cancel()
         panelRefreshJob = viewModelScope.launch {
             try {
@@ -597,10 +596,8 @@ class ReviewViewModel @JvmOverloads constructor(
         }
     }
 
-    /** A change outside Clean can still affect a widget on the launcher. */
-    private fun refreshWidgetFigures() {
-        viewModelScope.launch { app.widgetFigures.refreshForPlacedWidget(review::cleanOverviews) }
-    }
+    /** A change made on any screen affects a widget on the launcher, also when the app is left right after it. */
+    private fun refreshWidgetFigures() = app.widgetFigures.requestRefresh(review::cleanOverviews)
 
     /** The home loads itself when it comes up, which is what granting access does, so only another screen needs this. */
     fun refreshAfterAccessGranted() {
@@ -769,6 +766,7 @@ class ReviewViewModel @JvmOverloads constructor(
         if (items.isEmpty()) return@load state
         val decision = joined(state.visit, items)
         val stayed = review.undo(decision)
+        refreshWidgetFigures()
         val left = review.stillTrashed(items)
         val remainder = decision.copy(trashed = left.map { it.original }, kept = emptyList(), items = left)
         state.copy(
@@ -1263,7 +1261,7 @@ class ReviewViewModel @JvmOverloads constructor(
             val folder = state.lastExclusion ?: return@load state
             review.removeExcludedFolder(folder)
             val undone = state.copy(lastExclusion = null)
-            if (state.screen != Screen.Home && state.screen !is Screen.Category) refreshWidgetFigures()
+            refreshWidgetFigures()
             when (val screen = state.screen) {
                 is Screen.Category -> {
                     refreshPanelInBackground()
@@ -1896,15 +1894,15 @@ class ReviewViewModel @JvmOverloads constructor(
     /**
      * The screen read again after a file was trashed after a share, or put back. The user's marks stay as [showing] keeps them.
      */
-    private suspend fun ReviewState.afterShareChange(): ReviewState = when (val screen = screen) {
-        is Screen.Category -> showing(pageFor(screen.category, this), keepMarksOf = this)
-        Screen.Storage -> also {
-            storagePage.reload()
-            refreshWidgetFigures()
+    private suspend fun ReviewState.afterShareChange(): ReviewState {
+        refreshWidgetFigures()
+        return when (val screen = screen) {
+            is Screen.Category -> showing(pageFor(screen.category, this), keepMarksOf = this)
+            Screen.Storage -> also { storagePage.reload() }
+            Screen.Home -> withCleanOverviews()
+            Screen.Trash -> withTrashed(review.trashed())
+            else -> this
         }
-        Screen.Home -> withCleanOverviews()
-        Screen.Trash -> withTrashed(review.trashed()).also { refreshWidgetFigures() }
-        else -> this
     }
 
     /** Undoes [decision], the one the snackbar shows, and only while it is still the last one: an older Undo must not undo a newer page. */

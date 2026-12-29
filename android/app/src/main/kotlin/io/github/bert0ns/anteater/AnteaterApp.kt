@@ -67,7 +67,7 @@ class AnteaterApp :
     val favoritesCache: FavoritePathsCache by lazy { FavoritePathsCache(contentResolver) }
 
     val widgetFigures: WidgetFiguresStore by lazy {
-        WidgetFiguresStore(getSharedPreferences("widget_figures", MODE_PRIVATE), lastScan) { newReview().cleanOverviews() }
+        WidgetFiguresStore({ getSharedPreferences("widget_figures", MODE_PRIVATE) }, { lastScan }) { newReview().cleanOverviews() }
     }
 
     internal fun newReview() = Review(

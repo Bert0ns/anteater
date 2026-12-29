@@ -553,6 +553,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             (applicationContext as? AnteaterApp)?.run {
                 crashes.addFailedJob(error)
                 lastScan.recordFailure()
+                widgetFigures.refreshScanStateForPlacedWidget()
             }
             return Result.failure()
         } finally {
@@ -573,6 +574,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
         val app = applicationContext as AnteaterApp
         if (!hasStorageAccess()) {
             app.lastScan.recordFailure()
+            app.widgetFigures.refreshScanStateForPlacedWidget()
             return Result.failure()
         }
         // A night pass takes the videos after the images once "Scan videos" has run (docs/design.md §4).
@@ -581,6 +583,7 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
         // It is the latest attempt, so the failed flag follows the purge, but it writes no scan report.
         if (!images && !videos) {
             app.lastScan.failed = purgeTrash(app).isNotEmpty()
+            app.widgetFigures.refreshScanStateForPlacedWidget()
             return Result.success()
         }
         try {

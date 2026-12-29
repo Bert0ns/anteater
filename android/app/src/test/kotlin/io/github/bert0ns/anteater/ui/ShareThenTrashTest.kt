@@ -165,6 +165,23 @@ class ShareThenTrashTest {
     }
 
     @Test
+    fun `an Undo tapped on Settings brings a shared file back to the widgets`() {
+        fun bytes() = app.widgetFigures.read()?.byType?.getValue(MediaType.IMAGE)?.freeableBytes
+        app.widgetFigures.isWidgetPlaced = { true }
+        val shared = photo("a.jpg")
+        val model = model()
+        openBlurry(model, 1)
+        leaveAndReturn(model, arm(model, shared))
+        settle(model) { it.lastDecision != null && bytes() == 0L }
+        model.selectDestination(Destination.Settings)
+        settle(model) { it.destination == Destination.Settings }
+
+        model.undo(model.state.value.lastDecision!!)
+
+        settle(model) { bytes() == shared.size }
+    }
+
+    @Test
     fun `a shared file goes to the trash once an app was picked and the user is back, and Undo puts it back`() {
         val shared = photo("a.jpg")
         val other = photo("b.jpg", 0.8f)

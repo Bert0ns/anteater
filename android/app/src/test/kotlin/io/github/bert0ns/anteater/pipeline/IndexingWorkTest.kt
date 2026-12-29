@@ -765,7 +765,7 @@ class IndexingWorkTest {
     }
 
     @Test
-    fun `the daily worker records an empty completed scan and leaves videos to scan`() {
+    fun `the daily worker records an empty completed scan, with no video scan to do when it finds no video`() {
         val figures = (app as AnteaterApp).widgetFigures
         figures.isWidgetPlaced = { true }
 
@@ -774,7 +774,7 @@ class IndexingWorkTest {
         val byType = figures.read()!!.byType
         for (type in MediaType.entries) {
             val media = byType.getValue(type)
-            assertEquals(type != MediaType.VIDEO, media.hasFinishedScan)
+            assertTrue(media.hasFinishedScan)
             assertFalse(media.scanUnfinished)
             assertEquals(0L, media.freeableBytes)
         }
@@ -1024,10 +1024,18 @@ class IndexingWorkTest {
         }
     }
 
+    /** Has a widget show "All done", so a test can tell that a scan failing before its first step reaches it. */
+    private fun placeWidget(app: AnteaterApp) {
+        app.widgetFigures.isWidgetPlaced = { true }
+        runBlocking { app.widgetFigures.refreshForFirstWidget() }
+        assertTrue(app.widgetFigures.read()!!.byType.values.none { it.scanUnfinished })
+    }
+
     @Test
     fun `a crashing scan records failure and pins the next night`() {
         val appInstance = app as AnteaterApp
         appInstance.lastScan.record(Stats(), finishedAt = 100)
+        placeWidget(appInstance)
         assertFalse(appInstance.lastScan.failed)
         val done = CompletableDeferred<Unit>()
 
@@ -1049,6 +1057,7 @@ class IndexingWorkTest {
 
         assertEquals(1, scans.get())
         assertTrue(appInstance.lastScan.failed)
+        assertTrue(appInstance.widgetFigures.read()!!.byType.values.all { it.scanUnfinished })
         assertEquals(listOf("java.lang.OutOfMemoryError"), appInstance.crashes.recent().filter { it.failedJob }.map { it.trace.lines().first() })
         assertEquals(millis(at(23, 2)), nightly().nextScheduleTimeMillis)
         assertFalse(IndexWorker.running.isLocked)
@@ -1058,6 +1067,7 @@ class IndexingWorkTest {
     fun `missing storage permission fails the scan, records failure and pins the next night`() {
         val appInstance = app as AnteaterApp
         appInstance.lastScan.record(Stats(), finishedAt = 100)
+        placeWidget(appInstance)
         assertFalse(appInstance.lastScan.failed)
         val done = CompletableDeferred<Unit>()
 
@@ -1078,6 +1088,7 @@ class IndexingWorkTest {
         waitForScan(done)
 
         assertTrue(appInstance.lastScan.failed)
+        assertTrue(appInstance.widgetFigures.read()!!.byType.values.all { it.scanUnfinished })
         assertEquals(millis(at(23, 2)), nightly().nextScheduleTimeMillis)
     }
 
