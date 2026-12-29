@@ -135,7 +135,7 @@ class CategoryWidgetTest {
         )
         val sizes = listOf(110, 156, 239, 240, 336).flatMap { width -> listOf(110, 156, 340).map { DpSize(width.dp, it.dp) } }
         for (locale in listOf(Locale.ENGLISH, Locale.ITALIAN)) {
-            for (scale in listOf(1f, 1.5f)) {
+            for (scale in listOf(1f, 1.5f, 2f)) {
                 for (night in listOf(false, true)) {
                     for ((reading, choice) in readings) {
                         val shown = reading.categoryFor(choice)
@@ -155,6 +155,7 @@ class CategoryWidgetTest {
             assertTrue("$what is on ${lines.lineCount} lines", lines.lineCount <= 2)
             assertTrue("$what is too tall", lines.height <= text.height)
             assertTrue("$what is too wide", (0 until lines.lineCount).all { lines.getLineMax(it) <= text.width })
+            assertTrue("$what is broken inside a word", (0 until lines.lineCount - 1).all { text.text[lines.getLineEnd(it) - 1].isWhitespace() })
             var bottom = text.height
             var view: View = text
             while (view !== root) {
@@ -185,8 +186,10 @@ class CategoryWidgetTest {
             shows("The heaviest")
             compose.onNodeWithText("The heaviest").assertIsSelected()
             compose.onNode(hasScrollAction()).performScrollToNode(hasText("Takes of one moment"))
+            var activity: Activity? = null
+            page.onActivity { activity = it }
             compose.onNodeWithText("Takes of one moment").performClick()
-            waitFor { saved(7) != WidgetChoice() }
+            waitFor { activity!!.isFinishing }
             assertEquals(Activity.RESULT_OK, page.result.resultCode)
             assertEquals(7, page.result.resultData.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0))
         }

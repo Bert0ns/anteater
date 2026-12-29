@@ -228,7 +228,7 @@ private class Room(private val context: Context, val width: Dp, val height: Dp) 
     fun fitting(vararg lines: Line?): List<Pair<Line, FittedText>> {
         val all = lines.filterNotNull()
         val tries = listOf(10, 9, 8).map { all to it } + (10 downTo 5).map { all.take(2) to it }
-        val sized = tries.map { (kept, tenths) -> kept.map { it to fit(it.copy(maxSp = it.maxSp * tenths / 10), width, height) } }
+        val sized = tries.asSequence().map { (kept, tenths) -> kept.map { it to fit(it.copy(maxSp = it.maxSp * tenths / 10), width, height) } }
         return sized.firstOrNull { it.height <= height } ?: sized.last()
     }
 

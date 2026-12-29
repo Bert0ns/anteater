@@ -29,9 +29,10 @@ internal fun fitText(context: Context, text: String, maxSp: Int, width: Dp, heig
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, widthPx).build()
         val textHeight = (layout.height / metrics.density).dp
         val fits = layout.lineCount <= maxLines && textHeight <= height && text.split(' ').all { paint.measureText(it) <= widthPx }
-        if (fits || sp <= MIN_SP) return FittedText(sp.sp, textHeight)
+        if (fits || sp == 1 || paint.textSize <= MIN_DP * metrics.density) return FittedText(sp.sp, textHeight)
         sp--
     }
 }
 
-private const val MIN_SP = 6
+/** On the screen, so that a larger font on the phone does not raise it and cut a text that would still fit. */
+private const val MIN_DP = 6

@@ -23,7 +23,9 @@ import io.github.bert0ns.anteater.ui.CleanTab
 import io.github.bert0ns.anteater.ui.categoryName
 import io.github.bert0ns.anteater.ui.detectorCategories
 import io.github.bert0ns.anteater.ui.title
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The page the launcher opens to choose the category of a [CategoryWidget], when it is added and later (docs/design.md §8). */
 class CategoryWidgetActivity : ComponentActivity() {
@@ -51,7 +53,7 @@ class CategoryWidgetActivity : ComponentActivity() {
         lifecycleScope.launch {
             updateAppWidgetState(this@CategoryWidgetActivity, widget, choice::save)
             // The launcher does not ask for the first drawing of a widget with a page.
-            updatePlacedWidgets(this@CategoryWidgetActivity)
+            withContext(Dispatchers.IO) { updatePlacedWidgets(applicationContext) }
             answer(RESULT_OK)
             finish()
         }
