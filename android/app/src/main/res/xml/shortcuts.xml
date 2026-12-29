@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="clean"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_clean"
+        android:shortcutShortLabel="@string/shortcut_clean_short"
+        android:shortcutLongLabel="@string/shortcut_clean_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.bert0ns.anteater"
+            android:targetClass="io.github.bert0ns.anteater.MainActivity"
+            android:data="anteater://clean" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="storage"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_storage"
+        android:shortcutShortLabel="@string/shortcut_storage_short"
+        android:shortcutLongLabel="@string/shortcut_storage_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.bert0ns.anteater"
+            android:targetClass="io.github.bert0ns.anteater.MainActivity"
+            android:data="anteater://storage" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="trash"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_trash"
+        android:shortcutShortLabel="@string/shortcut_trash_short"
+        android:shortcutLongLabel="@string/shortcut_trash_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.bert0ns.anteater"
+            android:targetClass="io.github.bert0ns.anteater.MainActivity"
+            android:data="anteater://trash" />
+    </shortcut>
+</shortcuts>

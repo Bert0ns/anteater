@@ -11,7 +11,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.text.format.Formatter
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -62,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.core.os.BundleCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -149,6 +150,7 @@ import io.github.bert0ns.anteater.ui.showFreeNow
 import io.github.bert0ns.anteater.ui.trailHue
 import io.github.bert0ns.anteater.widget.publishWidgetPreviews
 import io.github.bert0ns.anteater.widget.updatePlacedWidgets
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -187,6 +189,7 @@ class MainActivity : ComponentActivity() {
     private var firstScanAhead by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             lifecycleScope.launch(Dispatchers.IO) { publishWidgetPreviews(applicationContext) }
@@ -244,11 +247,26 @@ class MainActivity : ComponentActivity() {
         if (link != null) openLink(link) else model.openFromNotification(compressions = name == NotificationTap.Compressions.name)
     }
 
-    /** Follows a [linking] intent. Any app can send one, so a tab it does not know opens Clean, and an unknown category its tab. */
+    /**
+     * Follows a [linking] intent or a static launcher shortcut. Any app can send one, so an unknown destination or tab
+     * opens Clean, and an unknown category opens its tab.
+     */
     private fun openLink(link: Uri) {
-        val names = link.pathSegments
-        val tab = CleanTab.entries.firstOrNull { it.name == names.getOrNull(0) } ?: return model.openFromNotification(compressions = false)
-        model.openFromLink(tab, Category.entries.firstOrNull { it.value == names.getOrNull(1) })
+        when (link.authority) {
+            "storage" -> model.selectDestination(Destination.Storage)
+            "trash" -> model.selectDestination(Destination.Trash)
+            "clean" -> {
+                val names = link.pathSegments
+                if (names.isEmpty()) {
+                    model.selectDestination(Destination.Clean)
+                } else {
+                    val tab = CleanTab.entries.firstOrNull { it.name == names.getOrNull(0) }
+                        ?: return model.openFromNotification(compressions = false)
+                    model.openFromLink(tab, Category.entries.firstOrNull { it.value == names.getOrNull(1) })
+                }
+            }
+            else -> model.openFromNotification(compressions = false)
+        }
     }
 
     override fun onResume() {
@@ -566,7 +584,14 @@ private fun AppContent(model: ReviewViewModel) {
     // On the open Fold a category shows beside the list, which is where Back would lead. A page a notification opened over
     // another one still goes back to it.
     val atRoot = state.returnTo.isEmpty() && (state.screen == Screen.Home || openFold && state.screen is Screen.Category)
-    BackHandler(!atRoot) { model.back(besideList = openFold) }
+    PredictiveBackHandler(!atRoot) { progress ->
+        try {
+            progress.collect { }
+            model.back(besideList = openFold)
+        } catch (_: CancellationException) {
+            // Back gesture cancelled; stay on the current screen.
+        }
+    }
     val screen = state.screen
     val saveable = rememberSaveableStateHolder()
     val itemColors = destinationColors()

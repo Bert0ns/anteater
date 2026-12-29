@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
@@ -344,6 +345,59 @@ class WidgetLinkTest {
         assertEquals(links.map { it.data }, taps.map { shadowOf(it).savedIntent.data })
         assertEquals(links.size, links.map { it.data }.toSet().size)
     }
+
+    @Test
+    fun `launcher shortcuts open Clean, Storage and Trash and keep an in-progress review`() {
+        started(shortcut("storage")) { model, send ->
+            settle(model) { it.screen == Screen.Storage }
+            send(shortcut("trash"))
+            settle(model) { it.screen == Screen.Trash }
+            send(shortcut("clean"))
+            settle(model) { it.screen == Screen.Home }
+        }
+        started { model, send ->
+            model.open(Category.BLURRY)
+            settle(model) { it.screen == blurry && it.page.isNotEmpty() }
+            // Opening the Clean shortcut while reviewing keeps the active category.
+            send(shortcut("clean"))
+            settle(model) { it.screen == blurry }
+            // Switching to Storage and back via the Clean shortcut restores the in-progress review.
+            send(shortcut("storage"))
+            settle(model) { it.screen == Screen.Storage }
+            send(shortcut("clean"))
+            settle(model) { it.screen == blurry }
+        }
+    }
+
+    @Test
+    fun `a launcher shortcut without All files access waits on the permission screen until access is granted`() {
+        access = false
+        Robolectric.buildActivity(MainActivity::class.java, shortcut("trash")).use { controller ->
+            controller.setup()
+            waitFor { compose.onAllNodesWithText(app.getString(R.string.access_title)).fetchSemanticsNodes().isNotEmpty() }
+            access = true
+            controller.pause().resume()
+            settle(controller.get().model) { it.screen == Screen.Trash }
+        }
+    }
+
+    @Test
+    fun `predictive back returns from Storage and Trash to Clean and does not intercept at root`() {
+        Robolectric.buildActivity(MainActivity::class.java, shortcut("storage")).use { controller ->
+            controller.setup()
+            val activity = controller.get()
+            val model = activity.model
+            settle(model) { it.screen == Screen.Storage }
+            assertTrue(activity.onBackPressedDispatcher.hasEnabledCallbacks())
+            activity.onBackPressedDispatcher.onBackPressed()
+            settle(model) { it.screen == Screen.Home }
+            // At root on Clean, the predictive back handler is disabled so the system handles exit.
+            assertTrue(!activity.onBackPressedDispatcher.hasEnabledCallbacks())
+        }
+    }
+
+    private fun shortcut(destination: String) = Intent(Intent.ACTION_VIEW, Uri.parse("anteater://$destination"))
+        .setClass(app, MainActivity::class.java)
 
     private fun link(tab: CleanTab, category: Category? = null) = MainActivity.linking(app, tab, category)
 
