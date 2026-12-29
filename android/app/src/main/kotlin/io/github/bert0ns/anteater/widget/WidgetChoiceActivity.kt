@@ -8,7 +8,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.StringRes
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.res.stringResource
@@ -19,9 +21,12 @@ import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.lifecycleScope
+import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.ui.AnteaterTheme
 import io.github.bert0ns.anteater.ui.CleanTab
+import io.github.bert0ns.anteater.ui.applySystemBarStyle
+import io.github.bert0ns.anteater.ui.isDark
 import io.github.bert0ns.anteater.ui.title
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -51,9 +56,14 @@ abstract class WidgetChoiceActivity(
         val provider = AppWidgetManager.getInstance(applicationContext).getAppWidgetInfo(widgetId)?.provider
         if (provider != ComponentName(this, receiver)) return finish()
         val widget = GlanceAppWidgetManager(applicationContext).getGlanceIdBy(widgetId)
+        val appearance = (application as AnteaterApp).appearance
+        val themeMode = appearance.themeMode
+        val dynamicColor = appearance.dynamicColor
         enableEdgeToEdge()
         setContent {
-            AnteaterTheme {
+            val dark = themeMode.isDark(isSystemInDarkTheme())
+            LaunchedEffect(dark) { applySystemBarStyle(dark) }
+            AnteaterTheme(dark = dark, dynamicColor = dynamicColor) {
                 val saved by produceState<WidgetChoice?>(null) {
                     value = WidgetChoice.of(getAppWidgetState(applicationContext, PreferencesGlanceStateDefinition, widget))
                 }

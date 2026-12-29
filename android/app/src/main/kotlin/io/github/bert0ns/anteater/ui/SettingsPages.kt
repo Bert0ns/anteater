@@ -299,6 +299,60 @@ internal fun HapticsPage(enabled: Boolean, onChange: (Boolean) -> Unit, modifier
     }
 }
 
+internal fun themeModeLabel(mode: ThemeMode): Int = when (mode) {
+    ThemeMode.SYSTEM -> R.string.settings_theme_system
+    ThemeMode.LIGHT -> R.string.settings_theme_light
+    ThemeMode.DARK -> R.string.settings_theme_dark
+}
+
+/** Theme mode (system, light, dark) and Material You dynamic colors on Android 12+. */
+@Composable
+internal fun AppearancePage(
+    themeMode: ThemeMode,
+    dynamicColor: Boolean,
+    onThemeMode: (ThemeMode) -> Unit,
+    onDynamicColor: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.margin)) {
+        Text(
+            stringResource(R.string.settings_theme),
+            Modifier.padding(top = 12.dp, bottom = 6.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            color = LocalPalette.current.muted,
+        )
+        Card {
+            Column(Modifier.selectableGroup()) {
+                ThemeMode.entries.forEachIndexed { index, mode ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    ListItem(
+                        headlineContent = { Text(stringResource(themeModeLabel(mode))) },
+                        leadingContent = { RadioButton(mode == themeMode, null) },
+                        modifier = Modifier.selectable(mode == themeMode, role = Role.RadioButton) { onThemeMode(mode) },
+                        colors = cardColors(),
+                    )
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Text(
+                stringResource(R.string.settings_colors),
+                Modifier.padding(top = 16.dp, bottom = 6.dp).semantics { heading() },
+                style = MaterialTheme.typography.titleSmall,
+                color = LocalPalette.current.muted,
+            )
+            Card {
+                SwitchRow(
+                    R.string.settings_dynamic_color,
+                    R.string.settings_dynamic_color_hint,
+                    dynamicColor,
+                    onDynamicColor,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun AboutPage(onLicenses: () -> Unit, modifier: Modifier = Modifier) {
     val uriHandler = LocalUriHandler.current

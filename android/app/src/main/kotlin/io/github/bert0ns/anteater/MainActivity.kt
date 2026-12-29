@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,6 +86,7 @@ import io.github.bert0ns.anteater.ui.AllFilesAccess
 import io.github.bert0ns.anteater.ui.AnteaterTheme
 import io.github.bert0ns.anteater.ui.AppDataPage
 import io.github.bert0ns.anteater.ui.AppSnackbarHost
+import io.github.bert0ns.anteater.ui.AppearancePage
 import io.github.bert0ns.anteater.ui.CategoryScreen
 import io.github.bert0ns.anteater.ui.CleanScreen
 import io.github.bert0ns.anteater.ui.CleanTab
@@ -133,11 +135,13 @@ import io.github.bert0ns.anteater.ui.ThresholdsScreen
 import io.github.bert0ns.anteater.ui.TrashScreen
 import io.github.bert0ns.anteater.ui.WithHaptics
 import io.github.bert0ns.anteater.ui.allFilesAccessSettings
+import io.github.bert0ns.anteater.ui.applySystemBarStyle
 import io.github.bert0ns.anteater.ui.destinationColors
 import io.github.bert0ns.anteater.ui.freeNowBytes
 import io.github.bert0ns.anteater.ui.icon
 import io.github.bert0ns.anteater.ui.ignoringTaps
 import io.github.bert0ns.anteater.ui.inSettings
+import io.github.bert0ns.anteater.ui.isDark
 import io.github.bert0ns.anteater.ui.isOpenFold
 import io.github.bert0ns.anteater.ui.label
 import io.github.bert0ns.anteater.ui.navigationColors
@@ -204,7 +208,12 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         setContent {
-            AnteaterTheme {
+            val state = model.state.collectAsStateWithLifecycle()
+            val themeMode by remember(state) { derivedStateOf { state.value.themeMode } }
+            val dynamicColor by remember(state) { derivedStateOf { state.value.dynamicColor } }
+            val dark = themeMode.isDark(isSystemInDarkTheme())
+            LaunchedEffect(dark) { applySystemBarStyle(dark) }
+            AnteaterTheme(dark = dark, dynamicColor = dynamicColor) {
                 if (hasAllFilesAccess) {
                     App(model = model)
                 } else {
@@ -632,6 +641,8 @@ private fun AppContent(model: ReviewViewModel) {
             onHiddenFolder = model::setHiddenFolder,
             onDeleteEmbeddings = model::deleteEmbeddings,
             onHaptics = model::setHaptics,
+            onThemeMode = model::setThemeMode,
+            onDynamicColor = model::setDynamicColor,
             onDaily = { if (it) Indexing.turnOnDaily(context) else Indexing.turnOffDaily(context) },
             onChangeDaily = { at, charging -> Indexing.scheduleDaily(context, at, charging) },
             onImagesAtNight = model::setImagesAtNight,
@@ -721,6 +732,7 @@ private fun AppContent(model: ReviewViewModel) {
             Screen.OrganizeDownloads -> OrganizeDownloadsScreen(busy = progress != null || batches.busy, snackbar, model::refresh, modifier)
             Screen.AppData -> AppDataPage(state.embeddingCount, state.storage, scanning = progress != null, settingsActions.onDeleteEmbeddings, modifier)
             Screen.Language -> LanguagePage(modifier)
+            Screen.Appearance -> AppearancePage(state.themeMode, state.dynamicColor, settingsActions.onThemeMode, settingsActions.onDynamicColor, modifier)
             Screen.Haptics -> HapticsPage(state.hapticsEnabled, settingsActions.onHaptics, modifier)
             Screen.Diagnostics -> DiagnosticsScreen(state.diagnostics, modifier)
             Screen.About -> AboutPage(settingsActions.onLicenses, modifier)
@@ -861,7 +873,7 @@ private fun AppContent(model: ReviewViewModel) {
                                     atRoot = state.storageMap.size <= 1,
                                 )
                                 Screen.Settings, Screen.Thresholds, Screen.ExcludedFolders, Screen.HiddenFolders, Screen.DailyScan, Screen.ScanStatus,
-                                Screen.Retention, Screen.SpaceFreed, Screen.OrganizeDownloads, Screen.AppData, Screen.Language, Screen.Haptics,
+                                Screen.Retention, Screen.SpaceFreed, Screen.OrganizeDownloads, Screen.AppData, Screen.Language, Screen.Appearance, Screen.Haptics,
                                 Screen.Diagnostics, Screen.About, Screen.Licenses,
                                 -> settingsPage(currentScreen, Modifier.readableWidth())
                             }
@@ -900,7 +912,7 @@ private fun AppContent(model: ReviewViewModel) {
         Screen.Trash -> state.trashDay == null
         is Screen.Category, Screen.Compare, Screen.Compressions, Screen.StorageMap, Screen.OrganizeDownloads, Screen.Settings,
         Screen.Thresholds, Screen.ExcludedFolders, Screen.HiddenFolders, Screen.DailyScan, Screen.ScanStatus, Screen.Retention,
-        Screen.SpaceFreed, Screen.AppData, Screen.Language, Screen.Haptics, Screen.Diagnostics, Screen.About, Screen.Licenses,
+        Screen.SpaceFreed, Screen.AppData, Screen.Language, Screen.Appearance, Screen.Haptics, Screen.Diagnostics, Screen.About, Screen.Licenses,
         -> false
     }
     if (openFold) {

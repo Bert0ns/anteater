@@ -118,6 +118,7 @@ sealed interface Screen {
     /** "Anteater's data": the analysis data and what the index holds. */
     data object AppData : Screen
     data object Language : Screen
+    data object Appearance : Screen
     data object Haptics : Screen
 
     /** The diagnostic report (docs/design.md §8). */
@@ -131,7 +132,7 @@ val Screen.inSettings: Boolean
     get() = when (this) {
         Screen.Home, is Screen.Category, Screen.Storage, Screen.Compare, Screen.Compressions, Screen.StorageMap, Screen.Trash, Screen.OrganizeDownloads -> false
         Screen.Settings, Screen.Thresholds, Screen.ExcludedFolders, Screen.HiddenFolders, Screen.DailyScan, Screen.ScanStatus, Screen.Retention,
-        Screen.SpaceFreed, Screen.AppData, Screen.Language, Screen.Haptics, Screen.Diagnostics, Screen.About, Screen.Licenses,
+        Screen.SpaceFreed, Screen.AppData, Screen.Language, Screen.Appearance, Screen.Haptics, Screen.Diagnostics, Screen.About, Screen.Licenses,
         -> true
     }
 
@@ -275,6 +276,8 @@ data class ReviewState(
     val retentionDays: Int = TrashRetention.DEFAULT_DAYS,
     val pendingRetention: RetentionChange? = null,
     val hapticsEnabled: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = true,
     /** The switch in Settings that lets the night pass analyse images. */
     val imagesAtNight: Boolean = true,
     /** The switch in Settings that lets the night pass analyse videos once "Scan videos" has run. */
@@ -338,7 +341,7 @@ data class ReviewState(
             Screen.Trash -> Destination.Trash
             Screen.OrganizeDownloads -> if (returnTo.lastOrNull() == Screen.Storage) Destination.Storage else Destination.Settings
             Screen.Settings, Screen.Thresholds, Screen.ExcludedFolders, Screen.HiddenFolders, Screen.DailyScan, Screen.ScanStatus, Screen.Retention,
-            Screen.SpaceFreed, Screen.AppData, Screen.Language, Screen.Haptics, Screen.Diagnostics, Screen.About, Screen.Licenses,
+            Screen.SpaceFreed, Screen.AppData, Screen.Language, Screen.Appearance, Screen.Haptics, Screen.Diagnostics, Screen.About, Screen.Licenses,
             -> Destination.Settings
         }
 
@@ -520,6 +523,8 @@ class ReviewViewModel @JvmOverloads constructor(
                 it.copy(
                     retentionDays = app.trashRetention.days,
                     hapticsEnabled = app.haptics.enabled,
+                    themeMode = app.appearance.themeMode,
+                    dynamicColor = app.appearance.dynamicColor,
                     imagesAtNight = app.imageScans.atNight,
                     videosAtNight = app.videoScans.atNight,
                     cleanTab = app.cleanTab.tab,
@@ -1295,6 +1300,16 @@ class ReviewViewModel @JvmOverloads constructor(
     fun setHaptics(enabled: Boolean) {
         app.haptics.enabled = enabled
         queue { it.copy(hapticsEnabled = enabled) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        app.appearance.themeMode = mode
+        queue { it.copy(themeMode = mode) }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        app.appearance.dynamicColor = enabled
+        queue { it.copy(dynamicColor = enabled) }
     }
 
     fun setImagesAtNight(enabled: Boolean) {
