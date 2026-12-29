@@ -824,6 +824,8 @@ The widget uses oval drawables and live text so labels stay sharp on dense scree
 
 **Drawing again.** `updatePlacedWidgets` sends each widget on the home screen the broadcast Android sends when one is added. It finds them from the manifest, so a new widget needs no registration. It runs when the record of the figures changes and when the app opens without All files access or with the access back. Glance keeps the composition of a widget for a while after a drawing, and an update in that time does not start it again. So a widget draws with `provideWidget`, which reads the access and the record again at each update, and `WidgetReading.state` applies the table of the states above. The first widget of a kind, or a lost record, has the figures computed in a job, because a large library can take longer than a broadcast may. Until the job ends the state is `Computing`, which is not in the table: "To scan" would be wrong on a phone already scanned. A category whose files are all empty still counts as something to free, as Clean lists it.
 
+**Picker previews (#790).** On Android 15 and later each widget implements `providePreview` with invented figures in the phone's language (never the user's library), and `publishWidgetPreviews` registers them off the main thread through `GlanceAppWidgetManager.setWidgetPreviews`, once per app version and locale, stopping early on `SET_WIDGET_PREVIEWS_RESULT_RATE_LIMITED` so a later launch retries. Below Android 15 each provider XML points `previewImage` at a vector drawable (`ic_widget_*_preview.xml`).
+
 ### The open Fold
 
 The sizes were measured on the maintainer's Fold7 (SM-F966B, Android 17, default display zoom, 420 dpi) on 2026-12-25 (#714). Open it is 750 by 832 dp (1968 by 2184 px) and closed 411 by 960 dp (1080 by 2520 px), the sizes of the drawings. The fold is a zero-width line in the middle, 375 dp from the left edge in portrait and horizontal in landscape, and reports the state `FLAT`. Open, the status bar is 30 dp, the navigation bar 15 dp with gestures, and the system gesture zone 32 dp at the bottom and 30 dp at each side. The drawings assume 36 and 24 dp for the two bars, so the code reads the real insets and never a fixed value. The maintainer's font scale is 1.15, which was not drawn (only 1 and 1.5), so pages are checked at 1.15 too.
@@ -1147,3 +1149,17 @@ Goal: prove that the detectors work on real data before writing the app.
 - **Organize Downloads on a Galaxy (#592), still to check:** move a photo out of `Download/` and see whether the Samsung Gallery keeps it in the same albums and keeps its favourite mark, and whether a second favourite request appears when the rename already kept the row.
 - **Profiling the app:** profile a full first scan and the review screens on a real phone (Android Studio profiler, Macrobenchmark) and fix the hot spots. §5 already records the per-image cost of PE-Core and text coverage. The first target is the total time of a first scan of 10,000 photos.
 - **Near-duplicate audio (`NEAR_DUPLICATE` on `MediaType.AUDIO`, deferred from #619):** forwarded voice notes are already byte-identical (`EXACT_DUPLICATE`), music libraries on the test phone are tiny (19 MP3s and 3 WAVs), decoding ~170 hours of Opus for acoustic fingerprints takes ~20 to 30 minutes on a phone, and a ±1 to 2 s duration window across 24,000 voice notes produces tens of millions of candidate pairs where even a tiny false-link rate preselects personal recordings for the trash. If revisited later, exclude voice notes and keep the duration gap at or below 250 ms.
+- **Home screen widgets on a real phone (#790), still to check on a Galaxy:**
+  - Add, resize and remove each widget, on the cover screen and on the open Fold.
+  - Adding a configurable widget opens its choice page, and pressing Back leaves no widget.
+  - Two widgets of the same kind with different choices keep their own choices.
+  - Review a page and go back to the home screen to verify the figures update.
+  - Let the daily scan run with the app closed and verify the figures are updated in the morning.
+  - Restart the phone, then update the app: verify the widgets stay on the home screen and their choices survive both the restart and the update.
+  - Change the theme and the wallpaper colors.
+  - Take away All files access and check what each widget says and opens.
+  - Verify text fits with the phone's font.
+  - Turn on TalkBack and go through each widget, including Nest bubbles too small to tap.
+  - Measure the time to draw the Nest widget on the phone.
+  - Verify a release build (with R8) draws every widget.
+  - Check the widget previews in Samsung's widget picker.

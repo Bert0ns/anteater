@@ -793,6 +793,33 @@
         }
       ]
     },
+    "widgets": {
+      "nav": "Widget",
+      "title": "Widget nella schermata iniziale",
+      "intro": "Aggiungi i widget alla schermata iniziale per vedere quanto spazio puoi liberare e aprire subito la pagina giusta con un tocco. I widget non mostrano foto, miniature, nomi di file o percorsi, e non eliminano nulla.",
+      "items": [
+        {
+          "id": "widgets-total",
+          "term": "Totale",
+          "desc": "Mostra lo spazio totale che puoi liberare tra foto, video, audio e file. Un tocco apre la scheda più pesante di Pulisci."
+        },
+        {
+          "id": "widgets-category",
+          "term": "Una categoria",
+          "desc": "Mostra una categoria che scegli tu, oppure la più pesante tra tutti e quattro i tipi, con il suo disegno e la sua dimensione. Un tocco apre quella categoria."
+        },
+        {
+          "id": "widgets-nest",
+          "term": "Nido",
+          "desc": "Mostra un tipo, oppure quello con più da liberare, con bolle grandi quanto lo spazio delle sue cinque categorie più pesanti. Toccare una bolla grande apre la sua categoria, toccare altrove apre la scheda."
+        },
+        {
+          "id": "widgets-updates",
+          "term": "Nessun aggiornamento periodico",
+          "desc": "I widget si aggiornano quando una scansione o un controllo cambiano i numeri, senza risvegli periodici."
+        }
+      ]
+    },
     "settings": {
       "nav": "Opzioni",
       "title": "Opzioni",

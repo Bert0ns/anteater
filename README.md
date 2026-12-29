@@ -299,6 +299,16 @@ After granting All files access, tap **Scan now** in Clean to start the first sc
 - **Organize Downloads.** Opens from Settings and from the Files tab of Storage, before the first scan too. Moves the photos, videos, audio and documents sitting directly in `Download/` to `Pictures/`, `Movies/`, `Music/` and `Documents/` on the same volume. Nothing is preselected and nothing is overwritten: a file whose name is taken stays in `Download/`. Subfolders, archives, APKs, other files, empty and temporary files, and files modified in the last 5 minutes stay put.
 - **Scan report.** The last scan, the steps that have not covered every file, what the app takes on the phone, and Space freed, the history of what deletions and compression gave back.
 
+### Home screen widgets
+
+Anteater provides home screen widgets that show how much space you can free and open the matching review page in one tap:
+
+- **Total.** The space you can free across photos, videos, audio and files. Tapping opens the heaviest tab of Clean.
+- **One category.** One category you choose, or the heaviest one across all four types, with its drawing and size. Tapping opens that category.
+- **Nest.** The total for one type (or the heaviest type) with bubbles sized by the space of its five heaviest categories. Tapping a large bubble opens its category, and tapping elsewhere opens the tab.
+
+Widgets show no personal photos, thumbnails, file names or paths, and never delete files. They update when your figures change and have no periodic refresh.
+
 ## License
 
 Anteater is free software, released under the [GNU General Public License v3.0](LICENSE).
