@@ -6,14 +6,11 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -27,18 +24,9 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.glance.ExperimentalGlanceApi
-import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.LocalSize
-import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.runComposition
 import androidx.glance.appwidget.state.getAppWidgetState
-import androidx.glance.layout.Box
-import androidx.glance.layout.Column
-import androidx.glance.layout.size
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -47,7 +35,6 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.model.Category
 import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.ui.CleanTab
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -251,38 +238,4 @@ class CategoryWidgetTest {
 }
 
 /** What the launcher shows of [content] at each of [sizes]. One composition draws them all, because starting one is what takes the time. */
-@OptIn(ExperimentalGlanceApi::class)
-internal fun inflateWidgets(base: Context, sizes: List<DpSize>, locale: Locale, fontScale: Float, night: Boolean, content: @Composable () -> Unit): List<View> {
-    val context = base.createConfigurationContext(
-        Configuration(base.resources.configuration).apply {
-            setLocale(locale)
-            this.fontScale = fontScale
-            uiMode = if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
-        },
-    )
-    val widget = object : GlanceAppWidget() {
-        override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent {
-            // Glance takes ten children at most.
-            Column {
-                for (some in sizes.chunked(10)) {
-                    Column {
-                        for (size in some) CompositionLocalProvider(LocalSize provides size) { Box(GlanceModifier.size(size.width, size.height)) { content() } }
-                    }
-                }
-            }
-        }
-    }
-    val remote = runBlocking { widget.runComposition(context, sizes = listOf(DpSize(500.dp, 9000.dp))).first() }
-    val root = FrameLayout(context)
-    root.addView(remote.apply(context, root), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-    root.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-    root.layout(0, 0, root.measuredWidth, root.measuredHeight)
-    fun widgets(view: View): List<View> = if (view.hasOnClickListeners()) {
-        listOf(view)
-    } else if (view is ViewGroup) {
-        (0 until view.childCount).flatMap { widgets(view.getChildAt(it)) }
-    } else {
-        emptyList()
-    }
-    return widgets(root).also { assertEquals(sizes.size, it.size) }
-}
+internal fun inflateWidgets(base: Context, sizes: List<DpSize>, locale: Locale, fontScale: Float, night: Boolean, content: @Composable () -> Unit): List<View> = inflateWidgetBatch(base, sizes.map { it to content }, locale, fontScale, night)
