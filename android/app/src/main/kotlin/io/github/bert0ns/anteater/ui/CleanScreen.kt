@@ -149,6 +149,7 @@ fun CleanScreen(
     onOpenStorage: () -> Unit = {},
     onOpenSpaceFreed: () -> Unit = {},
     snackbar: SnackbarHostState? = null,
+    scrollToTop: Int = 0,
     categoryDetail: @Composable () -> Unit = {},
 ) {
     var scanSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -180,6 +181,9 @@ fun CleanScreen(
     }
     // One place in the list for each tab.
     val listState = CleanTab.entries.map { key(it) { rememberLazyListState() } }[tab.ordinal]
+    ScrollToTopEffect(scrollToTop) { reduced ->
+        if (reduced) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+    }
 
     if (openFold) {
         CleanFoldContent(

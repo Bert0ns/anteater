@@ -663,6 +663,14 @@ private fun AppContent(model: ReviewViewModel) {
     // Outside the pages: a notification's page replaces the category, and Back returns to the full size view.
     val fullSize = rememberSaveable { mutableStateOf<String?>(null) }
     var fullSizeIn by rememberSaveable { mutableStateOf<String?>(null) }
+    // Incremented when the user re-taps the active destination so its active list or grid scrolls back to item 0.
+    var scrollToTopCounts by remember { mutableStateOf(emptyMap<Destination, Int>()) }
+    val onSelectDestination: (Destination) -> Unit = { destination ->
+        if (destination == state.destination) {
+            scrollToTopCounts = scrollToTopCounts + (destination to (scrollToTopCounts[destination] ?: 0) + 1)
+        }
+        model.selectDestination(destination)
+    }
     val categoryContent = remember {
         movableContentOf {
             val categoryScreen = state.screen as? Screen.Category ?: return@movableContentOf
@@ -705,6 +713,7 @@ private fun AppContent(model: ReviewViewModel) {
                 onScrollPosition = { index -> model.recordCategoryScroll(index, categoryScreen, state.pageTurn) },
                 onTouch = { model.touchCategory(categoryScreen) },
                 fullSizeState = fullSize,
+                scrollToTop = scrollToTopCounts[Destination.Clean] ?: 0,
             )
         }
     }
@@ -834,6 +843,7 @@ private fun AppContent(model: ReviewViewModel) {
                                     onOpenStorage = { model.selectDestination(Destination.Storage) },
                                     onOpenSpaceFreed = model::openSpaceFreed,
                                     snackbar = snackbar,
+                                    scrollToTop = scrollToTopCounts[Destination.Clean] ?: 0,
                                     categoryDetail = { categoryContent() },
                                 )
                                 ScreenSlot.SettingsFold -> SettingsFold(
@@ -855,6 +865,7 @@ private fun AppContent(model: ReviewViewModel) {
                                         retentionDays = state.retentionDays,
                                         loading = state.loading,
                                         batches = batches,
+                                        scrollToTop = scrollToTopCounts[Destination.Storage] ?: 0,
                                     )
                                     Screen.Trash -> TrashScreen(
                                         state.trashed,
@@ -882,6 +893,7 @@ private fun AppContent(model: ReviewViewModel) {
                                         today = state.trashToday,
                                         now = state.trashNow,
                                         onClockChange = model::refreshTrashClock,
+                                        scrollToTop = scrollToTopCounts[Destination.Trash] ?: 0,
                                     )
                                     Screen.Compare -> ComparePage(
                                         compressModel,
@@ -957,7 +969,7 @@ private fun AppContent(model: ReviewViewModel) {
                     label = destination.label(),
                     icon = destination.icon,
                     selected = destination == state.destination,
-                    onClick = { model.selectDestination(destination) },
+                    onClick = { onSelectDestination(destination) },
                 )
             },
         ) {
@@ -971,7 +983,7 @@ private fun AppContent(model: ReviewViewModel) {
                 Destination.entries.filter { it != Destination.Settings }.forEach { destination ->
                     item(
                         selected = destination == state.destination,
-                        onClick = { model.selectDestination(destination) },
+                        onClick = { onSelectDestination(destination) },
                         icon = { Icon(destination.icon, contentDescription = null) },
                         label = { Text(destination.label()) },
                         colors = itemColors,
@@ -1009,6 +1021,7 @@ private fun StorageScreenHost(
     retentionDays: Int,
     loading: Boolean,
     batches: List<Batch>,
+    scrollToTop: Int = 0,
 ) {
     val storage by model.storagePage.state.collectAsStateWithLifecycle()
     StorageScreen(
@@ -1019,6 +1032,7 @@ private fun StorageScreenHost(
         retentionDays = retentionDays,
         loading = loading,
         batches = batches,
+        scrollToTop = scrollToTop,
         canPlay = rememberCanPlay(true),
     )
 }

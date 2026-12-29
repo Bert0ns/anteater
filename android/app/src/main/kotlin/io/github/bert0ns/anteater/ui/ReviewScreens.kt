@@ -394,6 +394,7 @@ fun CategoryScreen(
     onTouch: () -> Unit = {},
     /** The path of the image at full size. Held by the caller so it outlives the page, which a notification's can cover. */
     fullSizeState: MutableState<String?> = remember { mutableStateOf(null) },
+    scrollToTop: Int = 0,
 ) {
     val videos = mediaType == MediaType.VIDEO
     // Files have no picture: rows and a full size view as on Storage.
@@ -474,6 +475,9 @@ fun CategoryScreen(
             lastOrder = reviewOrder
             lastTurn = pageTurn
         }
+    }
+    ScrollToTopEffect(scrollToTop) { reduced ->
+        if (reduced) grid.scrollToItem(0) else grid.animateScrollToItem(0)
     }
     val latestOnScrollChanged by rememberUpdatedState(onScrollChanged)
     val latestOnScrollPosition by rememberUpdatedState(onScrollPosition)
@@ -591,10 +595,20 @@ fun CategoryScreen(
         }
         val gap = if (files) 0.dp else Spacing.tile
         val reduced = isReducedMotion()
+        val itemKeys = remember(images) { images.map { it.image.path } }
+        val imageByPath = remember(images) { images.associate { it.image.path to it.image } }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyVerticalGrid(
                 columns,
-                Modifier.fillMaxSize(),
+                Modifier
+                    .fillMaxSize()
+                    .dragToSelect(
+                        gridState = grid,
+                        itemKeys = itemKeys,
+                        isSelected = { it in marked },
+                        onToggle = { path -> imageByPath[path]?.let(onToggle) },
+                        enabled = settled && !files,
+                    ),
                 grid,
                 contentPadding = PaddingValues(horizontal = if (files) 0.dp else Spacing.margin),
                 verticalArrangement = Arrangement.spacedBy(gap),

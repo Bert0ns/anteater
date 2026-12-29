@@ -680,6 +680,7 @@ The design also changes four smaller decisions elsewhere in this document:
 Three destinations at the bottom on the phone and on the closed Fold: Clean, Storage and Trash. Settings opens from a gear in the top bar. On the open Fold all four are at the left of one bar at the bottom ([the open Fold](#the-open-fold)).
 
 - Changing destination loses nothing: marks, selections, filters, scroll positions and a pending Undo are there on the way back (#724).
+- Tapping the active destination (Clean, Storage or Trash, on both phone and open Fold) scrolls its active list or grid back to item 0 (#810).
 - Back from Storage and Trash goes to Clean, and so does Back from Settings picked in the open Fold's bar. Settings opened from the gear goes back to the page under it.
 - A tap on a notification opens its page over the current one, and Back returns there, so it never drops a selection or a review in progress. The scan's notification leads to Clean and the compression's to the queue. A notification that names a page of 5.x opens Clean.
 - On the open Fold a page of Settings is beside the list, so Back leaves Settings instead of going to the list. Another entry of the list takes the place of the page on show, however that page was reached (Organize Downloads from the list, the daily scan from the scan sheet, the space freed from the empty trash), so one Back still leaves.
@@ -707,6 +708,7 @@ Three destinations at the bottom on the phone and on the closed Fold: Clean, Sto
 - In a group of copies, every copy has the same size and crop, with its resolution and size. The best one has a green ring and the label "Best" ("Migliore"), the marked ones a red ring. "Keep all" clears the marks of a group.
 - The button counts everything on the page, best copies too: "Trash 31, keep 15".
 - Every tile has an expand icon at the bottom right, and a long press still opens it. The favourite heart is at the top left.
+- Dragging horizontally from a tile in a photo or video grid (in review pages and in Storage) enters drag-to-mark or drag-to-select mode (#810): sweeping across tiles and rows applies the starting tile's toggled state to each newly crossed tile and triggers `Haptic.TICK` per newly toggled tile (respecting the haptics setting). Starting the gesture with a horizontal drag keeps vertical scrolling, single-tap toggling, long-press full-size preview and TalkBack actions unchanged.
 - One sentence explains the marks. It is the first item of the grid on the first page of a category, so it scrolls away, and an "i" icon shows it again.
 - Audio and files are lists. Confirming a page stops the player.
 - On a phone on its side the header, the hint and the buttons take a column beside the grid, which then has five smaller tiles to a row.
