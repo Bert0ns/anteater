@@ -62,14 +62,10 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "ANTEATER_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-java@v6
+      # Reads the cache of the `build` job of android.yml, and never writes it.
+      - uses: ./.github/actions/android-setup
         with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          # The default cache of v6 is proprietary and has its own terms of use; this one is MIT.
-          cache-provider: basic
+          job: build
 
       # Tests and lint already ran on every PR before it merged to main.
       - name: Build
