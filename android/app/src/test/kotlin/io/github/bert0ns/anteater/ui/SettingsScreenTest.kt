@@ -100,6 +100,7 @@ class SettingsScreenTest {
             "Space freed" to Screen.SpaceFreed,
             "Organize Downloads" to Screen.OrganizeDownloads,
             "Anteater's data" to Screen.AppData,
+            "Appearance" to Screen.Appearance,
             "Diagnostic report" to Screen.Diagnostics,
             "About" to Screen.About,
         )
@@ -444,6 +445,73 @@ class SettingsScreenTest {
         compose.onNodeWithText("WhatsApp Databases (chat backups)").performClick()
         compose.onNodeWithText("WhatsApp Databases (chat backups)").assertIsOff()
         compose.onNodeWithText("WhatsApp Backups").assertIsOn()
+    }
+
+    @Test
+    fun `appearance page switches theme mode and toggles dynamic colors on Android 12+`() {
+        var mode = ThemeMode.SYSTEM
+        var dynamic = true
+        compose.setContent {
+            var currentMode by remember { mutableStateOf(mode) }
+            var currentDynamic by remember { mutableStateOf(dynamic) }
+            AppearancePage(
+                themeMode = currentMode,
+                dynamicColor = currentDynamic,
+                onThemeMode = {
+                    currentMode = it
+                    mode = it
+                },
+                onDynamicColor = {
+                    currentDynamic = it
+                    dynamic = it
+                },
+            )
+        }
+
+        compose.onNodeWithText("System default").assertIsDisplayed()
+        compose.onNodeWithText("Light").performClick()
+        assertEquals(ThemeMode.LIGHT, mode)
+
+        compose.onNodeWithText("Dark").performClick()
+        assertEquals(ThemeMode.DARK, mode)
+
+        compose.onNodeWithText("Dynamic colors").assertIsOn()
+        compose.onNodeWithText("Dynamic colors").performClick()
+        compose.onNodeWithText("Dynamic colors").assertIsOff()
+        assertEquals(false, dynamic)
+    }
+
+    @Test
+    @Config(sdk = [30])
+    fun `appearance page hides dynamic colors on Android 11`() {
+        compose.setContent {
+            AppearancePage(
+                themeMode = ThemeMode.SYSTEM,
+                dynamicColor = true,
+                onThemeMode = {},
+                onDynamicColor = {},
+            )
+        }
+
+        compose.onNodeWithText("System default").assertIsDisplayed()
+        compose.onAllNodesWithText("Dynamic colors").assertCountEquals(0)
+    }
+
+    @Test
+    fun `AnteaterTheme uses steel-blue fallback palette when dynamicColor is false`() {
+        var lightPalette: Palette? = null
+        var darkPalette: Palette? = null
+        compose.setContent {
+            AnteaterTheme(dark = false, dynamicColor = false) {
+                lightPalette = LocalPalette.current
+            }
+            AnteaterTheme(dark = true, dynamicColor = false) {
+                darkPalette = LocalPalette.current
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(LightPalette, lightPalette)
+        assertEquals(DarkPalette, darkPalette)
     }
 }
 

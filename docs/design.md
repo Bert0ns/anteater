@@ -665,7 +665,8 @@ The design also changes four smaller decisions elsewhere in this document:
 #### Colors
 
 - The app keeps its clean neutral base (`bg`, `card`, `raised`, `line`, `track`, `outline`, `text`, `muted`, `snack`, `onsnack`, `popup`) and fixed semantic marks: red only means trash (`red`, `redtext`, `redc`, `onredc`) and green-teal only means kept (`keep`, `keepc`, `onkeepc`).
-- On Android 12+ (`SDK_INT >= 31`), the accent roles (`pri`, `onpri`, `pric`, `onpric`) come from Material You dynamic color (`dynamicLightColorScheme` / `dynamicDarkColorScheme`). On Android 11, they fall back to a steel-blue accent (`#33558C` on `#FAFAF8` with container `#D6E2F6`/`#102A54` in light; `#9EBDF0` on `#0E254B` with container `#233A61`/`#D6E2F6` in dark). The accent colors primary controls, navigation pills, active tab labels and underlines, progress indicators, and highlights.
+- The user can pick System default, Light, or Dark theme in Settings (Appearance), updating the UI and system bars immediately and persisting across restarts.
+- On Android 12+ (`SDK_INT >= 31`), the accent roles (`pri`, `onpri`, `pric`, `onpric`) come from Material You dynamic color (`dynamicLightColorScheme` / `dynamicDarkColorScheme`) by default, and can be switched off in Settings (Appearance) to use the steel-blue fallback accent. On Android 11, they always use the steel-blue accent (`#33558C` on `#FAFAF8` with container `#D6E2F6`/`#102A54` in light; `#9EBDF0` on `#0E254B` with container `#233A61`/`#D6E2F6` in dark). The accent colors primary controls, navigation pills, active tab labels and underlines, progress indicators, and highlights.
 - The horizontal breakdown bar in Storage uses distinct pastel colors for each segment rather than grayscale, paired with a matching dot beside each Storage tab name. Every segment keeps at least 3:1 contrast against both `bg` and `card` in both themes:
   - Photos: `#5283BC` (light) / `#95BCEB` (dark)
   - Videos: `#846EC0` (light) / `#BAACEB` (dark)
@@ -769,7 +770,7 @@ Every option of 5.x, in four groups:
 - Suggestions: detection thresholds, excluded folders, hidden app folders.
 - Scan and trash: daily scan, scan status, days in the trash.
 - Storage: space freed, Organize Downloads, Anteater's data.
-- App: language, haptic feedback, diagnostic report, about.
+- App: language, appearance, haptic feedback, diagnostic report, about.
 
 #### Home screen widgets
 

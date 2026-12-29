@@ -1,6 +1,10 @@
 package io.github.bert0ns.anteater.ui
 
+import android.content.SharedPreferences
 import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
@@ -36,7 +40,52 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import io.github.bert0ns.anteater.R
+import android.graphics.Color as AndroidColor
+
+/** The app's light or dark theme preference: follow the system, or stay light or dark. */
+enum class ThemeMode(val key: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark"),
+}
+
+/** Whether [this] mode resolves to a dark theme given the system's [systemDark] state. */
+fun ThemeMode.isDark(systemDark: Boolean): Boolean = when (this) {
+    ThemeMode.SYSTEM -> systemDark
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
+/** Persisted appearance preferences: theme mode and Material You dynamic colors on Android 12+. */
+class AppearanceSetting(private val preferences: SharedPreferences) {
+    var themeMode: ThemeMode
+        get() {
+            val saved = preferences.getString(KEY_THEME_MODE, null)
+            return ThemeMode.entries.firstOrNull { it.key == saved } ?: ThemeMode.SYSTEM
+        }
+        set(value) = preferences.edit { putString(KEY_THEME_MODE, value.key) }
+
+    var dynamicColor: Boolean
+        get() = preferences.getBoolean(KEY_DYNAMIC_COLOR, true)
+        set(value) = preferences.edit { putBoolean(KEY_DYNAMIC_COLOR, value) }
+
+    private companion object {
+        const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_DYNAMIC_COLOR = "dynamic_color"
+    }
+}
+
+/** Updates the system status and navigation bar icon contrast to match [dark]. */
+internal fun ComponentActivity.applySystemBarStyle(dark: Boolean) {
+    val style = if (dark) {
+        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+    } else {
+        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+    }
+    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+}
 
 /**
  * The neutral base and semantic colors of the design, paired with Material You dynamic accents on Android 12+ and a
@@ -240,9 +289,9 @@ private val AnteaterTypography = Typography().run {
 }
 
 /**
- * The colors, corners and fonts of the design, light or dark as the system is set. The neutral base and the red/green
- * review marks stay fixed on every phone; on Android 12+ the accent roles follow Material You dynamic color, with a
- * steel-blue fallback accent on Android 11.
+ * The colors, corners and fonts of the design, light or dark as chosen by the user or the system. The neutral base and
+ * the red/green review marks stay fixed on every phone; on Android 12+ the accent roles follow Material You dynamic
+ * color when enabled, with a steel-blue fallback accent otherwise and on Android 11.
  */
 @Composable
 fun AnteaterTheme(

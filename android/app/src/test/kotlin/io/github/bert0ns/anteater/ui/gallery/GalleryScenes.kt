@@ -1505,6 +1505,12 @@ val scenes: List<Scene> = listOf(
         model.openSettingsPage(Screen.About)
         awaitText(str(R.string.settings_licenses))
     },
+    Scene("settings-appearance", "Settings, appearance", "Pick System default, Light or Dark theme, and turn Material You dynamic colors on or off.", Variant.base + Variant.foldOpen) {
+        val model = app()
+        settings(model)
+        model.openSettingsPage(Screen.Appearance)
+        awaitText(str(R.string.settings_theme_system))
+    },
     Scene("thresholds", "Detection thresholds", "Pick a sensitivity preset, move a slider to list more or fewer images in a category, read how many that adds or removes, or reset to the defaults.", Variant.full) {
         world.library()
         world.commit()

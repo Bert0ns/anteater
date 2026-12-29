@@ -22,6 +22,7 @@ import io.github.bert0ns.anteater.sources.FavoritePathsCache
 import io.github.bert0ns.anteater.trash.AppTrash
 import io.github.bert0ns.anteater.trash.SpaceFreed
 import io.github.bert0ns.anteater.trash.TrashRetention
+import io.github.bert0ns.anteater.ui.AppearanceSetting
 import io.github.bert0ns.anteater.ui.CleanTabSetting
 import io.github.bert0ns.anteater.ui.GridColumnsSetting
 import io.github.bert0ns.anteater.ui.HapticsSetting
@@ -50,6 +51,7 @@ class AnteaterApp :
     val trashRetention: TrashRetention by lazy { TrashRetention(getSharedPreferences("settings", MODE_PRIVATE)) }
     val thresholds: Thresholds by lazy { Thresholds(getSharedPreferences("settings", MODE_PRIVATE)) }
     val haptics: HapticsSetting by lazy { HapticsSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
+    val appearance: AppearanceSetting by lazy { AppearanceSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
     val cleanTab: CleanTabSetting by lazy { CleanTabSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
     val panel: PanelSetting by lazy { PanelSetting(getSharedPreferences("settings", MODE_PRIVATE)) }
     val gridColumns: GridColumnsSetting by lazy { GridColumnsSetting(getSharedPreferences("settings", MODE_PRIVATE)) }

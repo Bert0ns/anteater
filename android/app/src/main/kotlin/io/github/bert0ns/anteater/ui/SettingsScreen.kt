@@ -84,6 +84,7 @@ internal enum class SettingsEntry(val page: Screen, val group: SettingsGroup, @p
     ORGANIZE_DOWNLOADS(Screen.OrganizeDownloads, SettingsGroup.STORAGE, R.string.organize_downloads, MoveFilesIcon),
     APP_DATA(Screen.AppData, SettingsGroup.STORAGE, R.string.settings_app_data, SaveIcon),
     LANGUAGE(Screen.Language, SettingsGroup.APP, R.string.settings_language, LanguageIcon),
+    APPEARANCE(Screen.Appearance, SettingsGroup.APP, R.string.settings_appearance, PaletteIcon),
     HAPTICS(Screen.Haptics, SettingsGroup.APP, R.string.settings_haptics, VibrationIcon),
     DIAGNOSTICS(Screen.Diagnostics, SettingsGroup.APP, R.string.diagnostics, DocumentIcon),
     ABOUT(Screen.About, SettingsGroup.APP, R.string.settings_about, Icons.Filled.Info),
@@ -124,6 +125,8 @@ data class SettingsActions(
     val onHiddenFolder: (String, Boolean) -> Unit = { _, _ -> },
     val onDeleteEmbeddings: () -> Unit = {},
     val onHaptics: (Boolean) -> Unit = {},
+    val onThemeMode: (ThemeMode) -> Unit = {},
+    val onDynamicColor: (Boolean) -> Unit = {},
     val onDaily: (Boolean) -> Unit = {},
     val onChangeDaily: (java.time.LocalTime, Boolean) -> Unit = { _, _ -> },
     val onImagesAtNight: (Boolean) -> Unit = {},
@@ -244,6 +247,7 @@ private fun settingsSubtitle(entry: SettingsEntry, state: ReviewState, daily: Da
             val locale = LocalConfiguration.current.locales[0]
             locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
         }
+        SettingsEntry.APPEARANCE -> stringResource(themeModeLabel(state.themeMode))
         SettingsEntry.HAPTICS -> stringResource(
             when {
                 !short -> R.string.settings_haptics_when
@@ -335,6 +339,10 @@ private val SaveIcon = settingsIcon("Save", "M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.8
 private val LanguageIcon = settingsIcon(
     "Language",
     "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z",
+)
+private val PaletteIcon = settingsIcon(
+    "Palette",
+    "M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z",
 )
 private val VibrationIcon = settingsIcon("Vibration", "M0 15h2V9H0v6zm3 2h2V7H3v10zm19-8v6h2V9h-2zm-3 8h2V7h-2v10zM16.5 3h-9C6.67 3 6 3.67 6 4.5v15c0 .83.67 1.5 1.5 1.5h9c.83 0 1.5-.67 1.5-1.5v-15c0-.83-.67-1.5-1.5-1.5zM16 19H8V5h8v14z")
 private val DocumentIcon = settingsIcon("Document", "M14,2L6,2c-1.1,0 -1.99,0.9 -1.99,2L4,20c0,1.1 0.89,2 1.99,2L18,22c1.1,0 2,-0.9 2,-2L20,8l-6,-6zM16,18L8,18v-2h8v2zM16,14L8,14v-2h8v2zM13,9L13,3.5L18.5,9L13,9z")
