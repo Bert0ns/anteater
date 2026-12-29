@@ -258,6 +258,20 @@ class WidgetLinkTest {
     }
 
     @Test
+    fun `opening the app from its icon forgets a link that waited for the access`() {
+        access = false
+        Robolectric.buildActivity(MainActivity::class.java, link(CleanTab.PHOTOS, Category.BLURRY)).use { controller ->
+            controller.setup()
+            controller.newIntent(Intent(Intent.ACTION_MAIN))
+
+            access = true
+            controller.pause().resume()
+            settle(controller.get().model) { it.cleanLoaded }
+            assertEquals(Screen.Home, controller.get().model.state.value.screen)
+        }
+    }
+
+    @Test
     fun `reopening the app from Recents does not follow the old tap again`() {
         val notification = shadowOf(MainActivity.opening(app, NotificationTap.Compressions)).savedIntent
         for (tap in listOf(link(CleanTab.VIDEOS), link(CleanTab.PHOTOS, Category.BLURRY), notification)) {

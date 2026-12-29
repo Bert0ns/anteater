@@ -55,11 +55,14 @@ internal abstract class AnteaterWidgetReceiver : GlanceAppWidgetReceiver() {
 /** Reads the figures of a whole library, which can take longer than a broadcast may. */
 internal class FirstFiguresWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        (applicationContext as AnteaterApp).widgetFigures.refreshForFirstWidget()
-        return Result.success()
+        val figures = (applicationContext as AnteaterApp).widgetFigures
+        figures.refreshForFirstWidget()
+        // The store only logs a failure, and with no record no update would come to the widget.
+        return if (figures.read() == null && runAttemptCount < RETRIES) Result.retry() else Result.success()
     }
 
     companion object {
+        private const val RETRIES = 3
         const val WORK = "widget-figures"
 
         fun start(context: Context) {

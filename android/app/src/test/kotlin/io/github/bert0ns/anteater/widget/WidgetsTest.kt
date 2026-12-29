@@ -117,7 +117,9 @@ class WidgetsTest {
     }
 
     @Test
-    fun `a widget still composed follows the access and the figures, though it showed neither before`() {
+    fun `a widget still composed follows the access and has its figures computed, though it showed neither before`() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, WorkConfiguration.Builder().setExecutor(SynchronousExecutor()).build())
+        place()
         access = false
         val photos = setOf(MediaType.IMAGE)
         var state: WidgetState? = null
@@ -126,9 +128,6 @@ class WidgetsTest {
 
         access = true
         updatePlacedWidgets(context)
-        shows { state == WidgetState.Computing }
-
-        runBlocking { (context as AnteaterApp).widgetFigures.refreshForFirstWidget() }
         shows { state is WidgetState.NeverScanned }
     }
 

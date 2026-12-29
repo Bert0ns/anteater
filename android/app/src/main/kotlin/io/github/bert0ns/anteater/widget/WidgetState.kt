@@ -53,13 +53,11 @@ internal data class WidgetReading(private val access: Boolean, private val figur
 
 /**
  * What the `provideGlance` of each widget calls, in place of [provideContent]: draws [content] with the access and the
- * figures of now, and again at each update. A lost record is computed again.
+ * figures of now, and again at each update.
  */
 internal suspend fun GlanceAppWidget.provideWidget(context: Context, content: @Composable (WidgetReading) -> Unit): Nothing {
     // Read before the first drawing, so the widget never shows an empty one.
-    val first = withContext(Dispatchers.IO) {
-        read(context).also { if (it.state(MediaType.entries.toSet()) == WidgetState.Computing) FirstFiguresWorker.start(context) }
-    }
+    val first = withContext(Dispatchers.IO) { read(context) }
     provideContent { content(currentReading(context, first)) }
 }
 
@@ -70,4 +68,9 @@ internal fun currentReading(context: Context, first: WidgetReading): WidgetReadi
     return reading
 }
 
-private fun read(context: Context) = WidgetReading(MainActivity.permissions.hasAllFilesAccess(), (context.applicationContext as AnteaterApp).widgetFigures.read())
+/** Has the figures computed if there are none, at each reading: the access can come back to a widget that is still composed. */
+private fun read(context: Context): WidgetReading {
+    val reading = WidgetReading(MainActivity.permissions.hasAllFilesAccess(), (context.applicationContext as AnteaterApp).widgetFigures.read())
+    if (reading.state(MediaType.entries.toSet()) == WidgetState.Computing) FirstFiguresWorker.start(context)
+    return reading
+}

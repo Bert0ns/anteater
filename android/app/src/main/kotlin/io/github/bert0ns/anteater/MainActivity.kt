@@ -226,7 +226,11 @@ class MainActivity : ComponentActivity() {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val link = intent.data?.takeIf { it.scheme == LINK_SCHEME }
         val name = intent.getStringExtra(EXTRA_DESTINATION)
-        if (link == null && name == null) return
+        if (link == null && name == null) {
+            // Opened from its icon, the app forgets a tap that still waits for the access.
+            asked = null
+            return
+        }
         if (!permissions.hasAllFilesAccess()) {
             asked = Intent().setData(link).putExtra(EXTRA_DESTINATION, name)
             return
