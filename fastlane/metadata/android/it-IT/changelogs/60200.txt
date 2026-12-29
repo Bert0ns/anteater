@@ -1,0 +1,3 @@
+- Quattro widget per la schermata Home: Totale, Una categoria, Nido e Da dove iniziare. Mostrano quanto spazio puoi liberare e con un tocco aprono la pagina giusta.
+- Scegli la categoria o il tipo da mostrare, oppure lascia che il widget segua quello più pesante.
+- I widget non eliminano mai nulla e non mostrano foto o nomi di file.

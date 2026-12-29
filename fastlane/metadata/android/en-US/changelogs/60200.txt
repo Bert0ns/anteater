@@ -1,0 +1,3 @@
+- Four home screen widgets: Total, One category, Nest and Where to start. They show how much space you can free, and a tap opens the right page.
+- Choose the category or the type a widget shows, or let it follow the heaviest one.
+- Widgets never delete anything, and show no photos or file names.
