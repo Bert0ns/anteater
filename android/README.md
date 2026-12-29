@@ -15,7 +15,7 @@ cd android
 
 Every build takes its version code and name from [`version.properties`](version.properties), which changes only when a release bumps it (see Release), so a local build, the release workflow and F-Droid give a commit the same version.
 
-Unit tests run on the JVM with Robolectric, so they need no phone. CI runs the same command on every pull request that changes `android/`, `fixtures/` or `lab/src/`, and keeps the debug APK as an artifact.
+Unit tests run on the JVM with Robolectric, so they need no phone. CI runs the same tasks on every pull request that changes `android/`, `fixtures/` or `lab/src/`, in three jobs side by side: the tests of the package `ui` (`-PtestPart=ui`), all the other tests (`-PtestPart=rest`), and the rest of the command, which keeps the debug APK as an artifact. The required check `android` passes when all three do.
 
 A run filtered to one test used to abort the JVM now and then with `Class not found: java/nio/FloatBuffer` (or `ShortBuffer`, exit 134) before any test reported (#377). Robolectric's native runtime builds Android's `JniConstants` on the first native graphics call, with a `JNIEnv` that is not the calling thread's, and when that call came from a worker thread (a scan decoding on `Dispatchers.Default`) the lookup failed. `WarmedNativeRuntimeLoader` (`src/test`, registered in `META-INF/services`) makes that first call on the test thread when the runtime loads (native graphics tests on SDK 36 and later). A test that decodes images off the test thread needs no setup of its own.
 

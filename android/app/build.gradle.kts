@@ -100,12 +100,30 @@ android {
             it.maxHeapSize = "1536m"
             // The CI log is all there is of a failed run, and the short format leaves the message out.
             it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            // The C library keeps a memory pool for each of many threads, which Robolectric's bitmaps fill: two pools
+            // instead cut a test JVM from about 4 GB to 3.
+            it.environment("MALLOC_ARENA_MAX", "2")
             it.maxParallelForks =
                 providers
                     .gradleProperty("testForks")
                     .map(String::toInt)
                     .orElse((Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4))
                     .get()
+            // What the tests read outside this project. Undeclared, a change to only these files would take the old
+            // result from the build cache.
+            it.inputs.files(
+                rootProject.fileTree("../fixtures"),
+                rootProject.fileTree("../lab/src/anteater_lab") { include("folders.py", "index.py", "ranker.py", "screens.py") },
+                fileTree("schemas"),
+            ).withPropertyName("filesReadByTests").withPathSensitivity(PathSensitivity.RELATIVE)
+            // CI runs the tests in two jobs: -PtestPart=ui takes the package `ui` and -PtestPart=rest every other class.
+            // Each part is the complement of the other, so a new test is always in one. Without it, all of them run.
+            when (val part = providers.gradleProperty("testPart").orNull) {
+                null -> Unit
+                "ui" -> it.include("io/github/bert0ns/anteater/ui/**")
+                "rest" -> it.exclude("io/github/bert0ns/anteater/ui/**")
+                else -> error("-PtestPart must be ui or rest, not '$part'")
+            }
             // -PreadmeScreenshots makes ReadmeScreenshots write docs/screenshots and site/screenshots/{en,it} (android/README.md).
             if (providers.gradleProperty("readmeScreenshots").isPresent) {
                 it.systemProperty(

@@ -60,16 +60,31 @@ while [[ -z "$slot" ]]; do
     fi
 done
 
-# The UI gallery renders in four parts. Its test JVMs stay under 2 GB, while those of the full suite grow to 3 GB, so
-# only a run of the gallery alone gets four, and only with enough memory left for a build in the other slot.
+# Whether every other slot is free, so no other worktree is building.
+alone() {
+    local i
+    for ((i = 0; i < slots; i++)); do
+        [[ "$i" == "$slot" ]] || flock -n "/tmp/anteater-gradle-slot-${i}.lock" true || return 1
+    done
+}
+
+# A test JVM of the full suite grows to 3 GB, and two builds with three each fill 27 GB. So a third one runs only when no
+# other build does, with enough memory left for one that starts later. The UI gallery renders in four parts, whose JVMs
+# stay under 2 GB, so a run of the gallery alone gets four with that memory.
 forks="${ANTEATER_TEST_FORKS:-}"
 if [[ -z "$forks" ]]; then
     forks=2
-    if [[ (" $*" == *" -PuiGallery"* || " $*" == *" -P uiGallery"*) && "$*" == *UiGallery* ]] &&
-        awk '/^MemAvailable/ { found=1; ok=($2 >= 14 * 1024 * 1024) } END { exit !(found && ok) }' /proc/meminfo 2>/dev/null; then
-        forks=4
+    if awk '/^MemAvailable/ { found=1; ok=($2 >= 14 * 1024 * 1024) } END { exit !(found && ok) }' /proc/meminfo 2>/dev/null; then
+        if [[ (" $*" == *" -PuiGallery"* || " $*" == *" -P uiGallery"*) && "$*" == *UiGallery* ]]; then
+            forks=4
+        elif alone; then
+            forks=3
+        fi
     fi
 fi
+
+# The C library's memory pools, one for each of many threads, hold over 500 MB of a daemon after a build. Two are enough.
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 
 cd "$android_dir"
 # Each worktree has its own daemon. A shared one belongs to the agent that started it, and ends with that agent's
