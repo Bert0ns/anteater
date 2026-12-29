@@ -100,7 +100,8 @@ class TotalWidgetTest {
         assertEquals(Uri.parse("anteater://clean/VIDEOS"), TotalWidget.linkFor(baseContext, WidgetState.NeverScanned(setOf(MediaType.VIDEO))).data)
         assertEquals(Uri.parse("anteater://clean/PHOTOS"), TotalWidget.linkFor(baseContext, WidgetState.NeverScanned(TotalWidget.ALL_TYPES)).data)
         assertEquals(Uri.parse("anteater://clean/PHOTOS"), TotalWidget.linkFor(baseContext, WidgetState.NoAccess).data)
-        assertEquals(Uri.parse("anteater://clean/PHOTOS"), TotalWidget.linkFor(baseContext, WidgetState.ScanNotFinished).data)
+        assertEquals(Uri.parse("anteater://clean/PHOTOS"), TotalWidget.linkFor(baseContext, WidgetState.ScanNotFinished(MediaType.entries.toSet())).data)
+        assertEquals(Uri.parse("anteater://clean/VIDEOS"), TotalWidget.linkFor(baseContext, WidgetState.ScanNotFinished(setOf(MediaType.VIDEO))).data)
         assertEquals(Uri.parse("anteater://clean/PHOTOS"), TotalWidget.linkFor(baseContext, WidgetState.NothingLeft).data)
         assertEquals(Uri.parse("anteater://clean/PHOTOS"), TotalWidget.linkFor(baseContext, WidgetState.Computing).data)
     }
@@ -129,7 +130,7 @@ class TotalWidgetTest {
             "never_scanned" to WidgetState.NeverScanned(TotalWidget.ALL_TYPES),
             "videos_to_scan" to WidgetState.NeverScanned(setOf(MediaType.VIDEO)),
             "no_access" to WidgetState.NoAccess,
-            "scan_not_finished" to WidgetState.ScanNotFinished,
+            "scan_not_finished" to WidgetState.ScanNotFinished(MediaType.entries.toSet()),
             "computing" to WidgetState.Computing,
         )
         val sizes = listOf(
@@ -151,7 +152,7 @@ class TotalWidgetTest {
                         is WidgetState.Normal -> Formatter.formatShortFileSize(ctx, TotalWidget.totalBytes(state.figures))
                         WidgetState.NothingLeft -> if (locale == Locale.ITALIAN) "A posto" else "All done"
                         WidgetState.NoAccess -> if (locale == Locale.ITALIAN) "Serve l'accesso" else "Access needed"
-                        WidgetState.ScanNotFinished -> if (locale == Locale.ITALIAN) "Scansione non finita" else "Scan not finished"
+                        is WidgetState.ScanNotFinished -> if (locale == Locale.ITALIAN) "Scansione non finita" else "Scan not finished"
                         is WidgetState.NeverScanned -> if (state.types == setOf(MediaType.VIDEO)) {
                             if (locale == Locale.ITALIAN) "Video da scansionare" else "Videos to scan"
                         } else {
@@ -233,7 +234,7 @@ class TotalWidgetTest {
             "normal_1023mb" to WidgetState.Normal(sampleFigures(photos = 1_023_000_000L, videos = 0L, audio = 0L, files = 0L)),
             "nothing_left" to WidgetState.NothingLeft,
             "videos_to_scan" to WidgetState.NeverScanned(setOf(MediaType.VIDEO)),
-            "scan_not_finished" to WidgetState.ScanNotFinished,
+            "scan_not_finished" to WidgetState.ScanNotFinished(MediaType.entries.toSet()),
         )
         val renderDir = (System.getenv("ANTEATER_RENDER_WIDGETS") ?: System.getProperty("anteater.renderWidgets"))
             ?.takeIf { it.isNotBlank() }

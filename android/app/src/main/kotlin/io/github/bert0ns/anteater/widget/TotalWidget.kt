@@ -73,12 +73,12 @@ internal class TotalWidget : GlanceAppWidget() {
         /** Destination intent when the widget is tapped in [state]. */
         internal fun linkFor(context: Context, state: WidgetState): Intent = when (state) {
             is WidgetState.Normal -> MainActivity.linking(context, heaviestTab(state.figures))
-            is WidgetState.NeverScanned -> MainActivity.linking(
-                context,
-                if (state.types == setOf(MediaType.VIDEO)) CleanTab.VIDEOS else CleanTab.PHOTOS,
-            )
-            WidgetState.NoAccess, WidgetState.Computing, WidgetState.ScanNotFinished, WidgetState.NothingLeft -> MainActivity.linking(context, CleanTab.PHOTOS)
+            is WidgetState.NeverScanned -> MainActivity.linking(context, firstTab(state.types))
+            is WidgetState.ScanNotFinished -> MainActivity.linking(context, firstTab(state.types))
+            WidgetState.NoAccess, WidgetState.Computing, WidgetState.NothingLeft -> MainActivity.linking(context, CleanTab.PHOTOS)
         }
+
+        private fun firstTab(types: Set<MediaType>) = CleanTab.entries.first { it.mediaType in types }
 
         /** Single TalkBack sentence describing the widget in [state]. */
         internal fun talkBackText(context: Context, state: WidgetState): String = when (state) {
@@ -274,7 +274,7 @@ private fun stateLabel(context: Context, state: WidgetState): String = when (sta
     is WidgetState.NeverScanned -> context.getString(
         if (state.types == setOf(MediaType.VIDEO)) R.string.widget_state_videos_to_scan else R.string.widget_state_to_scan,
     )
-    WidgetState.ScanNotFinished -> context.getString(R.string.widget_state_scan_not_finished)
+    is WidgetState.ScanNotFinished -> context.getString(R.string.widget_state_scan_not_finished)
     WidgetState.NothingLeft -> context.getString(R.string.widget_state_all_done)
     is WidgetState.Normal, WidgetState.Computing -> ""
 }
