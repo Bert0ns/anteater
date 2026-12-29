@@ -306,6 +306,7 @@ Anteater provides home screen widgets that show how much space you can free and 
 - **Total.** The space you can free across photos, videos, audio and files. Tapping opens the heaviest tab of Clean.
 - **One category.** One category you choose, or the heaviest one across all four types, with its drawing and size. Tapping opens that category.
 - **Nest.** The total for one type (or the heaviest type) with bubbles sized by the space of its five heaviest categories. Tapping a large bubble opens its category, and tapping elsewhere opens the tab.
+- **Where to start.** The total for one type (or the heaviest type) over its first categories, in the order of Clean, with their count and size. Tapping a row opens its category, Start opens the first one, and tapping elsewhere opens the tab.
 
 Widgets show no personal photos, thumbnails, file names or paths, and never delete files. They update when your figures change and have no periodic refresh.
 

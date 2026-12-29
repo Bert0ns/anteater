@@ -11,6 +11,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.model.MediaType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -74,7 +75,7 @@ class WidgetPreviewsTest {
                 GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
             }
         }
-        assertEquals(listOf(previewReceivers[0], previewReceivers[2]), published)
+        assertEquals(previewReceivers - rateLimited, published)
 
         // Next launch retries only the provider that was rate-limited.
         published.clear()
@@ -127,8 +128,8 @@ class WidgetPreviewsTest {
 
     @Test
     fun `every widget has a preview drawable, localized name and description, and no periodic update`() {
-        val xmls = listOf(R.xml.total_widget_info, R.xml.category_widget_info, R.xml.nest_widget_info)
-        val drawables = listOf(R.drawable.ic_widget_total_preview, R.drawable.ic_widget_category_preview, R.drawable.ic_widget_nest_preview)
+        val xmls = listOf(R.xml.total_widget_info, R.xml.category_widget_info, R.xml.nest_widget_info, R.xml.start_widget_info)
+        val drawables = listOf(R.drawable.ic_widget_total_preview, R.drawable.ic_widget_category_preview, R.drawable.ic_widget_nest_preview, R.drawable.ic_widget_start_preview)
         for (drawable in drawables) assertNotNull(context.getDrawable(drawable))
 
         for (xml in xmls) {
@@ -145,6 +146,8 @@ class WidgetPreviewsTest {
             R.string.widget_category_description,
             R.string.widget_nest_name,
             R.string.widget_nest_description,
+            R.string.widget_start_name,
+            R.string.widget_start_description,
         )
         for (locale in listOf(Locale.ENGLISH, Locale.ITALIAN)) {
             val localized = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(locale) })
@@ -158,6 +161,8 @@ class WidgetPreviewsTest {
         assertTrue(TotalWidget.totalBytes(figures) > 0)
         assertNotNull(previewCategory().figures)
         assertEquals(5, previewNestState().figures.values.single().categories.size)
+        assertEquals(MediaType.IMAGE, previewStart().tab.mediaType)
+        assertEquals(previewFigures().getValue(MediaType.IMAGE), previewStart().figures)
         for (receiver in previewReceivers) {
             val widget = receiver.java.getDeclaredConstructor().newInstance().glanceAppWidget
             assertNotNull(widget.previewSizeMode)

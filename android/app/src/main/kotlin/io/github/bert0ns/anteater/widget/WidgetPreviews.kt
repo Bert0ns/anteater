@@ -28,6 +28,7 @@ internal val previewReceivers: List<KClass<out GlanceAppWidgetReceiver>> = listO
     TotalWidgetReceiver::class,
     CategoryWidgetReceiver::class,
     NestWidgetReceiver::class,
+    StartWidgetReceiver::class,
 )
 
 /** Invented figures for picker previews (docs/design.md §8). Never reads the user's library. */
@@ -77,6 +78,8 @@ internal fun previewCategory(): CategoryOnShow {
 }
 
 internal fun previewNestState(): WidgetState.Normal = WidgetState.Normal(mapOf(MediaType.IMAGE to previewFigures().getValue(MediaType.IMAGE)))
+
+internal fun previewStart(): StartOnShow = WidgetReading(true, WidgetFigures(previewFigures())).startFor(null)
 
 /**
  * Publishes Glance-generated picker previews on Android 15+, once per app version and locale, and again after a reboot

@@ -34,5 +34,15 @@ internal fun fitText(context: Context, text: String, maxSp: Int, width: Dp, heig
     }
 }
 
+/** How wide [text] is on one line at [sp], with the margin [fitText] leaves. */
+internal fun textWidth(context: Context, text: String, sp: Int, bold: Boolean = true): Dp {
+    val metrics = context.resources.displayMetrics
+    val paint = TextPaint().apply {
+        typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp.toFloat(), metrics)
+    }
+    return (paint.measureText(text) / metrics.density / 0.94f).dp
+}
+
 /** On the screen, so that a larger font on the phone does not raise it and cut a text that would still fit. */
 private const val MIN_DP = 6
