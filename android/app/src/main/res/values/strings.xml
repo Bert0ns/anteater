@@ -1321,6 +1321,14 @@
     <string name="widget_category_choice_title">What the widget shows</string>
     <string name="widget_category_heaviest">The heaviest</string>
     <string name="widget_category_heaviest_hint">The category that takes the most space. When it is empty, the next one takes its place.</string>
+    <string name="widget_nest_name">Nest</string>
+    <string name="widget_nest_heaviest">The type with the most to free</string>
+    <string name="widget_nest_description">Space you can free in the heaviest categories of one type</string>
+    <string name="widget_nest_from_photos">From photos</string>
+    <string name="widget_nest_from_videos">From videos</string>
+    <string name="widget_nest_from_audio">From audio</string>
+    <string name="widget_nest_from_files">From files</string>
+    <string name="widget_nest_category_size">%1$s, %2$s</string>
     <string name="widget_state_all_done">All done</string>
     <string name="widget_state_access_needed">Access needed</string>
     <string name="widget_state_to_scan">To scan</string>
