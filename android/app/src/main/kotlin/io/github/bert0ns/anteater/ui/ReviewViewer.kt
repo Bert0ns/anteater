@@ -105,6 +105,13 @@ private fun MarkChoice(marked: Boolean, enabled: Boolean = true, onToggle: () ->
             } else {
                 colors.keepc
             }
+            val content = if (!selected) {
+                colors.text
+            } else if (trash) {
+                colors.onredc
+            } else {
+                colors.onkeepc
+            }
             Row(
                 Modifier.weight(1f).clip(CircleShape).background(fill)
                     .selectable(selected, enabled, Role.RadioButton) { if (!selected) onToggle() }
@@ -113,8 +120,8 @@ private fun MarkChoice(marked: Boolean, enabled: Boolean = true, onToggle: () ->
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (selected) Icon(if (trash) Icons.Default.Delete else Icons.Default.Check, null, Modifier.size(20.dp), tint = Color.White)
-                Text(stringResource(if (trash) R.string.viewer_trash else R.string.action_keep), color = Color.White, style = MaterialTheme.typography.titleSmall)
+                if (selected) Icon(if (trash) Icons.Default.Delete else Icons.Default.Check, null, Modifier.size(20.dp), tint = content)
+                Text(stringResource(if (trash) R.string.viewer_trash else R.string.action_keep), color = content, style = MaterialTheme.typography.titleSmall)
             }
         }
     }
@@ -228,18 +235,19 @@ internal fun ReviewViewer(
                                 ZoomableImage(item.image.path, close)
                             }
                             if (item == current && best != null) {
+                                val colors = LocalPalette.current
                                 var toggledBest by remember(current.image.path) { mutableStateOf(false) }
                                 Text(
                                     stringResource(if (preview) R.string.viewer_showing_best else R.string.viewer_show_best),
                                     Modifier.align(Alignment.BottomCenter).padding(10.dp).clip(CircleShape)
-                                        .background(if (preview) LightPalette.keepc else LocalPalette.current.popup.copy(alpha = .92f))
+                                        .background(if (preview) colors.keepc else colors.popup.copy(alpha = .92f))
                                         .toggleable(preview, role = Role.Switch) {
                                             toggledBest = true
                                             showingBest = it
                                         }
                                         .then(if (toggledBest) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier)
                                         .padding(horizontal = 20.dp, vertical = 14.dp),
-                                    color = if (preview) LightPalette.onkeepc else Color.White,
+                                    color = if (preview) colors.onkeepc else colors.text,
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                             }
