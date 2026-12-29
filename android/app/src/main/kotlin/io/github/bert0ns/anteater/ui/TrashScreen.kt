@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
@@ -156,6 +157,7 @@ fun TrashScreen(
     onClockChange: (() -> Unit)? = null,
     now: Instant? = null,
     zone: ZoneId = ZoneId.systemDefault(),
+    scrollToTop: Int = 0,
 ) {
     val context = LocalContext.current
     val locale = LocalLocale.current.platformLocale
@@ -262,6 +264,7 @@ fun TrashScreen(
     val latestOnSelectAll by rememberUpdatedState(onSelectAll)
     val latestOnClearSelection by rememberUpdatedState(onClearSelection)
     val latestOnRestore by rememberUpdatedState(onRestore)
+    val latestScrollToTop by rememberUpdatedState(scrollToTop)
 
     val dayDetail = remember {
         movableContentOf<TrashDay, TrashDayTab, Boolean> { day, tab, isFold ->
@@ -306,6 +309,7 @@ fun TrashScreen(
                 onScrolled = {
                     if (isFold) latestOnTouchDay(day.date)
                 },
+                scrollToTop = latestScrollToTop,
             )
         }
     }
@@ -369,12 +373,17 @@ fun TrashScreen(
                 }
             },
             panelRows = { folded, openAlpha ->
+                val panelListState = rememberLazyListState()
                 val reduced = isReducedMotion()
+                ScrollToTopEffect(scrollToTop) { reducedMotion ->
+                    if (reducedMotion) panelListState.scrollToItem(0) else panelListState.animateScrollToItem(0)
+                }
                 LazyColumn(
                     Modifier
                         .fillMaxSize()
                         .padding(vertical = 6.dp)
                         .semantics { collectionInfo = CollectionInfo(rowCount = resolvedDays.size, columnCount = 1) },
+                    state = panelListState,
                 ) {
                     itemsIndexed(resolvedDays, key = { _, day -> day.date.toString() }) { index, day ->
                         val title = formatDayTitle(context, day.date, resolvedToday, locale)
@@ -453,6 +462,7 @@ fun TrashScreen(
                 letGo(day.items)
                 onRestore(day.items)
             },
+            scrollToTop = scrollToTop,
             modifier = modifier.windowInsetsPadding(WindowInsets.navigationBars),
         )
     }
@@ -570,10 +580,15 @@ private fun TrashOverview(
     onOpenDay: (TrashDay) -> Unit,
     onRestoreDay: (TrashDay) -> Unit,
     modifier: Modifier = Modifier,
+    scrollToTop: Int = 0,
 ) {
     val context = LocalContext.current
     val palette = LocalPalette.current
     val totalSize = Formatter.formatShortFileSize(context, totalBytes)
+    val listState = rememberLazyListState()
+    ScrollToTopEffect(scrollToTop) { reducedMotion ->
+        if (reducedMotion) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+    }
     Column(modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.trash)) },
@@ -583,6 +598,7 @@ private fun TrashOverview(
             val reduced = isReducedMotion()
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state = listState,
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 item(key = "header") {
@@ -828,6 +844,7 @@ private fun TrashDayDetail(
     onAskDelete: (List<TrashedImage>) -> Unit,
     onOpenFullSize: (TrashedImage) -> Unit,
     onScrolled: () -> Unit,
+    scrollToTop: Int = 0,
 ) {
     val context = LocalContext.current
     val palette = LocalPalette.current
@@ -962,6 +979,9 @@ private fun TrashDayDetail(
                 gridState.scrollToItem(0)
                 lastTab = activeTab
             }
+        }
+        ScrollToTopEffect(scrollToTop) { reducedMotion ->
+            if (reducedMotion) gridState.scrollToItem(0) else gridState.animateScrollToItem(0)
         }
         LaunchedEffect(gridState) {
             snapshotFlow { gridState.firstVisibleItemIndex }.first { it > 0 }

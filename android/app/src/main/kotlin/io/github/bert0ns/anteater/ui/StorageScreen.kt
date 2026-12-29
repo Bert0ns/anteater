@@ -154,6 +154,7 @@ fun StorageScreen(
     batches: List<Batch> = emptyList(),
     /** False while the phone is hot or in battery saver: the video tiles show the slideshow instead. */
     canPlay: Boolean = true,
+    scrollToTop: Int = 0,
 ) {
     val haptics = LocalHapticFeedback.current
     val openFold = isOpenFold()
@@ -188,6 +189,9 @@ fun StorageScreen(
             grid.scrollToItem(0)
             lastListKey = listKey
         }
+    }
+    ScrollToTopEffect(scrollToTop) { reduced ->
+        if (reduced) grid.scrollToItem(0) else grid.animateScrollToItem(0)
     }
     val externalRoot = remember { Environment.getExternalStorageDirectory() }
     val playback = rememberAudioPlayback(advance = true)
@@ -282,9 +286,21 @@ fun StorageScreen(
             }
         }
         val reduced = isReducedMotion()
+        val itemKeys = remember(shown) { shown.map { it.file.path } }
         LazyVerticalGrid(
             cells,
-            Modifier.weight(1f),
+            Modifier
+                .weight(1f)
+                .dragToSelect(
+                    gridState = grid,
+                    itemKeys = itemKeys,
+                    isSelected = { it in state.selected },
+                    onToggle = { path ->
+                        keepInPlace(path)
+                        actions.onToggle(path)
+                    },
+                    enabled = media,
+                ),
             grid,
             contentPadding = PaddingValues(horizontal = if (media) Spacing.margin - Spacing.tile / 2 else 0.dp),
         ) {
