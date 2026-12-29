@@ -1646,6 +1646,40 @@ class ReviewViewModel @JvmOverloads constructor(
         }
     }
 
+    /**
+     * A tap on a widget: [category] of [tab], or the tab when it is null or has nothing left. Back returns to what the user
+     * was doing, which is as they left it, and a pending Undo stays.
+     */
+    fun openFromLink(tab: CleanTab, category: Category?) {
+        storageRead?.cancel()
+        trashRead?.cancel()
+        app.cleanTab.tab = tab
+        load { state ->
+            val target = category?.let { Screen.Category(it, tab.mediaType) }
+                ?.takeIf { pageFor(it.category, state, skipped = emptySet(), mediaType = it.mediaType).total > 0 }
+            val current = state.screen
+            val beside = panelShown && current is Screen.Category && current.mediaType == tab.mediaType
+            when {
+                target != null && current == target || target == null && beside -> state
+                target == null && current == Screen.Home -> state.copy(cleanTab = tab)
+                else -> {
+                    val shown = if (target != null) {
+                        state.opened(target.category, target.mediaType, touched = true)
+                    } else {
+                        lastCleanScreen = Screen.Home
+                        state.savingCurrentCategory().home(keepUndo = true).copy(cleanTab = tab)
+                    }
+                    shown.copy(
+                        lastDecision = state.lastDecision ?: shown.lastDecision,
+                        lastExclusion = state.lastExclusion,
+                        // On the open Fold the list is beside the category, so Back does not stop on it.
+                        returnTo = if (current == Screen.Home && panelShown) state.returnTo else state.returnTo + current,
+                    )
+                }
+            }
+        }
+    }
+
     /** Clean as the user left it: the category that was open, or the list read again. */
     private suspend fun ReviewState.showingClean(): ReviewState {
         val previous = lastCleanScreen as? Screen.Category ?: return savingCurrentCategory().home(keepUndo = true)

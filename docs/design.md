@@ -810,6 +810,11 @@ The sizes are the ones a widget is added at. The user can resize it, and it pick
 - The figures are the ones Clean shows. A widget reads the small record of §7, never the index, and never runs the ranker, because the launcher can ask it to draw at any time.
 - A widget updates when a figure or a state changes. It has no periodic refresh, which would wake the phone to draw the same figures.
 - A tap opens its page over the current one, as a tap on a notification does, so it drops no marks and no review in progress. If the category is empty by then, its tab opens.
+- A link names its tab and category in its address. Another app can send one too, so an unknown tab opens Clean, an unknown category opens its tab, and a link never does anything but open a page.
+
+**The font.** The figures and all other text use the phone's font, not Bricolage Grotesque (#785). The launcher draws a widget, and Android gives it the app's resources in a restricted context, where `TextView` does not load a font file. Glance only takes the name of a font of the system. The alternative was to draw the large figures as an image. Text was chosen because it follows a new font size at once, while an image keeps the old size until the figures change. TalkBack also reads text without a second copy of it as a description. The drawings show the figures in Bricolage Grotesque, and there this text wins.
+
+**Drawing again.** `updatePlacedWidgets` sends each widget on the home screen the broadcast Android sends when one is added. It finds them from the manifest, so a new widget needs no registration. It runs when the record of the figures changes and when the app opens without All files access or with the access back. Glance keeps the composition of a widget for a while after a drawing, and an update in that time does not start it again. So a widget reads its figures with `currentFigures`, which reads the record again at each update. The first widget of a kind, or a lost record, has the figures computed in a job, because a large library can take longer than a broadcast may.
 
 ### The open Fold
 

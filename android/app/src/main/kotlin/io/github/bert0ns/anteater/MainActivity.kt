@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -84,6 +85,7 @@ import io.github.bert0ns.anteater.ui.AppDataPage
 import io.github.bert0ns.anteater.ui.AppSnackbarHost
 import io.github.bert0ns.anteater.ui.CategoryScreen
 import io.github.bert0ns.anteater.ui.CleanScreen
+import io.github.bert0ns.anteater.ui.CleanTab
 import io.github.bert0ns.anteater.ui.ComparePage
 import io.github.bert0ns.anteater.ui.CompressTab
 import io.github.bert0ns.anteater.ui.CompressViewModel
@@ -144,6 +146,8 @@ import io.github.bert0ns.anteater.ui.rememberHeat
 import io.github.bert0ns.anteater.ui.settingsTitle
 import io.github.bert0ns.anteater.ui.showFreeNow
 import io.github.bert0ns.anteater.ui.trailHue
+import io.github.bert0ns.anteater.widget.updatePlacedWidgets
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -211,11 +215,20 @@ class MainActivity : ComponentActivity() {
         openAskedDestination(intent)
     }
 
-    /** Goes where the notification the user tapped asks to ([opening]). Any other intent leaves the screen as it is. */
+    /** Goes where the notification ([opening]) or the widget ([linking]) the user tapped asks to. Any other intent leaves the screen as it is. */
     private fun openAskedDestination(intent: Intent) {
+        val link = intent.data
+        if (link?.scheme == LINK_SCHEME) return openLink(link)
         val name = intent.getStringExtra(EXTRA_DESTINATION) ?: return
         // A name of a version before this one, such as "Compress", opens Clean.
         model.openFromNotification(compressions = name == NotificationTap.Compressions.name)
+    }
+
+    /** Follows a [linking] intent. Any app can send one, so a tab it does not know opens Clean, and an unknown category its tab. */
+    private fun openLink(link: Uri) {
+        val names = link.pathSegments
+        val tab = CleanTab.entries.firstOrNull { it.name == names.getOrNull(0) } ?: return model.openFromNotification(compressions = false)
+        model.openFromLink(tab, Category.entries.firstOrNull { it.value == names.getOrNull(1) })
     }
 
     override fun onResume() {
@@ -224,6 +237,10 @@ class MainActivity : ComponentActivity() {
         val granted = permissions.hasAllFilesAccess()
         if (granted && !hasAllFilesAccess) {
             model.refreshAfterAccessGranted()
+        }
+        if (!granted || !hasAllFilesAccess) {
+            // A widget says when the access is missing, and no figure changes with it.
+            lifecycleScope.launch(Dispatchers.IO) { updatePlacedWidgets(applicationContext) }
         }
         hasAllFilesAccess = granted
         if (!granted) {
@@ -241,6 +258,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val KEY_ALL_FILES_ACCESS = "all_files_access"
         internal const val EXTRA_DESTINATION = "destination"
+        private const val LINK_SCHEME = "anteater"
         internal var permissions: Permissions = DefaultPermissions
 
         internal fun resetPermissions() {
@@ -249,12 +267,24 @@ class MainActivity : ComponentActivity() {
 
         /** What a tap on a notification does: shows what [tap] leads to in the activity already open, or in a new one. */
         internal fun opening(context: Context, tap: NotificationTap): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_DESTINATION, tap.name)
+            val intent = reusing(context).putExtra(EXTRA_DESTINATION, tap.name)
             // A request code of its own: intents that differ only in extras would share one PendingIntent.
             return PendingIntent.getActivity(context, tap.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
+
+        /**
+         * What a tap on a widget starts: [tab] of Clean, or its [category]. The target is in the data URI, because intents
+         * that differ only in extras would share one PendingIntent.
+         */
+        internal fun linking(context: Context, tab: CleanTab, category: Category? = null): Intent {
+            val link = Uri.Builder().scheme(LINK_SCHEME).authority("clean").appendPath(tab.name)
+            category?.let { link.appendPath(it.value) }
+            return reusing(context).setData(link.build())
+        }
+
+        /** Shows the activity already open, or a new one. */
+        private fun reusing(context: Context) = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }
 
@@ -567,9 +597,15 @@ private fun AppContent(model: ReviewViewModel) {
     // Movable so opening, rotating or closing the Fold keeps the review page's scroll, full-size viewer and dialogs.
     // Outside the pages: a notification's page replaces the category, and Back returns to the full size view.
     val fullSize = rememberSaveable { mutableStateOf<String?>(null) }
+    var fullSizeIn by rememberSaveable { mutableStateOf<String?>(null) }
     val categoryContent = remember {
         movableContentOf {
             val categoryScreen = state.screen as? Screen.Category ?: return@movableContentOf
+            // A widget's link can put another category in place of this one, which may hold the same file.
+            LaunchedEffect(categoryScreen) {
+                if (fullSizeIn != categoryScreen.toString()) fullSize.value = null
+                fullSizeIn = categoryScreen.toString()
+            }
             CategoryScreen(
                 state.page,
                 state.categoryTotal,
