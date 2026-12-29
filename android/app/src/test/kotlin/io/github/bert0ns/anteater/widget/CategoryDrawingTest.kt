@@ -35,7 +35,8 @@ class CategoryDrawingTest {
         for ((category, type) in pairs) {
             val drawing = categoryDrawing(category, type)
             val (day, night) = listOf(light, dark).map { checkNotNull(it.getDrawable(drawing)).toBitmap() }
-            assertFalse("$category of $type is empty", day.sameAs(Bitmap.createBitmap(day.width, day.height, Bitmap.Config.ARGB_8888)))
+            val empty = Bitmap.createBitmap(day.width, day.height, Bitmap.Config.ARGB_8888)
+            assertFalse("$category of $type is empty", day.sameAs(empty) || night.sameAs(empty))
             assertFalse("$category of $type looks the same in the dark", day.sameAs(night))
         }
         // Photos and videos share theirs. Audio and files have no picture to show.
