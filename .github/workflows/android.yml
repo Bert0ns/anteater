@@ -1,9 +1,8 @@
 name: android
 
-# Runs on every pull request, so it can be a required check. The steps are skipped when nothing
-# the app builds from changed, and the job still reports success. The app reads the lab's source
-# (ranker, index, screens, folders), its prompt embeddings and its YuNet model, so any change
-# under lab/src counts.
+# Runs on every pull request, so `android` can be a required check. The jobs that build are skipped when nothing the app
+# builds from changed, and `android` still reports success. The app reads the lab's source (ranker, index, screens,
+# folders), its prompt embeddings and its YuNet model, so any change under lab/src counts.
 on:
   push:
     branches: [main]
@@ -17,45 +16,78 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  android:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.changed.outputs.android }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          android=false
+          if ! files=$(git diff --name-only "$BASE" HEAD) || grep -qE '^(android|fixtures|lab/src|\.github/actions)/|^\.github/workflows/android\.yml$' <<< "$files"; then
+            android=true
+          fi
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+
+  # Every test class is in exactly one part: `ui` is the package of that name and `rest` everything else (testPart in
+  # android/app/build.gradle.kts). The two take about as long, and each starts fewer kinds of Robolectric sandbox.
+  tests:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ui, rest]
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: android
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/android-setup
         with:
-          fetch-depth: 0
-      - id: changed
-        working-directory: .
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if ! files=$(git diff --name-only "$BASE" HEAD) || grep -qE '^(android|fixtures|lab/src)/|^\.github/workflows/android\.yml$' <<< "$files"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.changed.outputs.run
-        uses: actions/setup-java@v6
+          job: tests
+          robolectric: ${{ matrix.part }}
+      # --rerun: the tests always run here, also when the cache of main holds a result for the same code.
+      - run: ./gradlew testDebugUnitTest --rerun -PtestPart=${{ matrix.part }}
+
+  # Away from the tests: lint used to share the machine with them, and some that wait for a page timed out.
+  build:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/android-setup
         with:
-          distribution: temurin
-          java-version: 21
-      - if: steps.changed.outputs.run
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          # The default cache of v6 is proprietary and has its own terms of use; this one is MIT.
-          cache-provider: basic
-      # Robolectric fetches ~700 MB of android-all-instrumented jars into ~/.m2 outside Gradle's cache.
-      - if: steps.changed.outputs.run
-        uses: actions/cache@v6
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/app/build.gradle.kts') }}
-          restore-keys: |
-            robolectric-${{ runner.os }}-
-      - if: steps.changed.outputs.run
-        run: ./gradlew ktlintCheck assembleDebug testDebugUnitTest lintDebug compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin
-      - if: steps.changed.outputs.run
-        uses: actions/upload-artifact@v7
+          job: build
+      - run: ./gradlew ktlintCheck assembleDebug lintDebug compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin
+      - uses: actions/upload-artifact@v7
         with:
           name: anteater-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  # The required check. It passes when every job passed, or when `changes` said there was nothing to build and the others
+  # were skipped. A failed, cancelled or unexpectedly skipped job fails it.
+  android:
+    needs: [changes, tests, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }} ${{ needs.changes.outputs.android }}
+          JOBS: ${{ needs.tests.result }} ${{ needs.build.result }}
+        run: |
+          echo "changes: $CHANGES, tests and build: $JOBS"
+          case "$CHANGES, $JOBS" in
+            "success true, success success" | "success false, skipped skipped") ;;
+            *) exit 1 ;;
+          esac

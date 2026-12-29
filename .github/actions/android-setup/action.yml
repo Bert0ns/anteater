@@ -1,0 +1,67 @@
+name: android-setup
+description: JDK 21, Gradle and the caches a job of the android workflow needs.
+
+# Only a push to main writes the caches: pull requests and the release read them. A save on main starts from nothing,
+# never from an older entry: an entry holds what one run needed, and does not grow with each version of a library.
+inputs:
+  job:
+    description: Names the job's Gradle cache. Jobs that resolve different libraries must not share one, since the first to end saves it.
+    required: true
+  robolectric:
+    description: Names the job's cache of Robolectric's Androids, for the same reason. Empty when the job runs no tests.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: 21
+    # Checks the wrapper and writes the job summary. Its own cache is off: the default one of v6 is proprietary and has
+    # its own terms of use, and the basic one has a single key for every workflow, so the release, which ends first,
+    # used to save it without the libraries of the tests.
+    - uses: gradle/actions/setup-gradle@v6
+      with:
+        cache-disabled: true
+    # Maven Central sometimes answers 429 (too many requests). Gradle gives up after three tries within a few seconds:
+    # eight take about two minutes.
+    - shell: bash
+      run: echo "GRADLE_OPTS=-Dorg.gradle.internal.network.retry.max.attempts=8" >> "$GITHUB_ENV"
+    - if: github.event_name == 'push'
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: gradle-${{ inputs.job }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+    - if: github.event_name != 'push'
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: gradle-${{ inputs.job }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+        restore-keys: gradle-${{ inputs.job }}-
+    # Robolectric fetches an instrumented Android of about 200 MB for each SDK the tests use, outside Gradle's cache. The
+    # key holds its version and those SDKs, so an unrelated library does not make a new copy.
+    - if: inputs.robolectric
+      id: robolectric
+      shell: bash
+      working-directory: android
+      run: |
+        version=$(sed -n 's/^robolectric = "\(.*\)"$/\1/p' gradle/libs.versions.toml)
+        sdks=$({ sed -n 's/^ *targetSdk = \([0-9]*\).*/\1/p' app/build.gradle.kts
+          grep -rhoE 'sdk = \[[0-9, ]+\]' app/src/test | grep -oE '[0-9]+'; } | sort -nu | paste -sd-)
+        echo "key=$version-$sdks" >> "$GITHUB_OUTPUT"
+    - if: inputs.robolectric && github.event_name == 'push'
+      uses: actions/cache@v6
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: robolectric-${{ inputs.robolectric }}-${{ steps.robolectric.outputs.key }}
+    - if: inputs.robolectric && github.event_name != 'push'
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: robolectric-${{ inputs.robolectric }}-${{ steps.robolectric.outputs.key }}
+        restore-keys: robolectric-${{ inputs.robolectric }}-
