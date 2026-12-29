@@ -57,7 +57,7 @@ internal class TotalWidget : GlanceAppWidget() {
         val ALL_TYPES: Set<MediaType> = MediaType.entries.toSet()
 
         /** Width threshold at which the widget switches from compact (2x2/3x2) to wide (4x2/5x2). */
-        internal val WIDE_THRESHOLD = 220.dp
+        internal val WIDE_THRESHOLD = 260.dp
 
         /** Start pill colors on the fixed dark tile: always light accent with dark ink so contrast stays >= 4.5:1 in both themes. */
         internal fun startButtonColors(context: Context): Pair<ColorProvider, ColorProvider> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -136,10 +136,10 @@ private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, modifier: Glanc
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
-            provider = ImageProvider(anteater(hasDot)),
+            provider = ImageProvider(if (hasDot) R.drawable.ic_widget_total_anteater_wide_dot else R.drawable.ic_widget_total_anteater_wide),
             contentDescription = null,
             contentScale = ContentScale.Fit,
-            modifier = GlanceModifier.fillMaxHeight().padding(top = 4.dp, bottom = 4.dp),
+            modifier = GlanceModifier.fillMaxHeight(),
         )
         Column(
             modifier = GlanceModifier
@@ -219,10 +219,10 @@ private fun CompactTotalLayout(state: WidgetState, hasDot: Boolean, modifier: Gl
             contentAlignment = Alignment.TopStart,
         ) {
             Image(
-                provider = ImageProvider(anteater(hasDot)),
+                provider = ImageProvider(if (hasDot) R.drawable.ic_widget_total_anteater_compact_dot else R.drawable.ic_widget_total_anteater_compact),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = GlanceModifier.fillMaxHeight().padding(top = 4.dp),
+                modifier = GlanceModifier.fillMaxHeight(),
             )
         }
         if (state !is WidgetState.Computing) {
