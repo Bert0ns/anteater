@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker preview for CategoryWidget below Android 15 (Android 15+ uses Glance providePreview). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="160dp"
+    android:viewportWidth="160"
+    android:viewportHeight="160">
+    <path
+        android:fillColor="@color/widget_drawing_bg"
+        android:pathData="M24,0 H136 A24,24 0 0 1 160,24 V136 A24,24 0 0 1 136,160 H24 A24,24 0 0 1 0,136 V24 A24,24 0 0 1 24,0 Z" />
+    <group
+        android:scaleX="0.95"
+        android:scaleY="0.95"
+        android:translateX="23"
+        android:translateY="14">
+        <group
+            android:pivotX="84"
+            android:pivotY="69"
+            android:rotation="15">
+            <path
+                android:fillColor="@color/widget_drawing_sky"
+                android:pathData="M71,13h26a10,10 0,0 1 10,10v36a10,10 0,0 1 -10,10h-26a10,10 0,0 1 -10,-10v-36a10,10 0,0 1 10,-10z"
+                android:strokeColor="@color/widget_drawing_red"
+                android:strokeWidth="3" />
+            <path
+                android:fillColor="@color/widget_drawing_red"
+                android:pathData="M87.5,24a8.5,8.5 0,1 1 17,0a8.5,8.5 0,1 1 -17,0z" />
+        </group>
+        <group
+            android:pivotX="59"
+            android:pivotY="64"
+            android:rotation="3">
+            <path
+                android:fillColor="@color/widget_drawing_sky"
+                android:pathData="M46,8h26a10,10 0,0 1 10,10v36a10,10 0,0 1 -10,10h-26a10,10 0,0 1 -10,-10v-36a10,10 0,0 1 10,-10z"
+                android:strokeColor="@color/widget_drawing_red"
+                android:strokeWidth="3" />
+            <path
+                android:fillColor="@color/widget_drawing_red"
+                android:pathData="M62.5,19a8.5,8.5 0,1 1 17,0a8.5,8.5 0,1 1 -17,0z" />
+        </group>
+        <group
+            android:pivotX="34"
+            android:pivotY="69"
+            android:rotation="-11">
+            <path
+                android:fillColor="@color/widget_drawing_sky"
+                android:pathData="M21,13h26a10,10 0,0 1 10,10v36a10,10 0,0 1 -10,10h-26a10,10 0,0 1 -10,-10v-36a10,10 0,0 1 10,-10z"
+                android:strokeColor="@color/widget_drawing_keep"
+                android:strokeWidth="3" />
+            <path
+                android:fillColor="@color/widget_drawing_keepc"
+                android:pathData="M37.5,24a8.5,8.5 0,1 1 17,0a8.5,8.5 0,1 1 -17,0z" />
+            <path
+                android:pathData="M42.14,24.39l2.7,2.7l5.02,-5.41"
+                android:strokeColor="@color/widget_drawing_onkeepc"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:strokeWidth="2.05" />
+        </group>
+    </group>
+    <!-- Stylized size and category name lines. -->
+    <path
+        android:fillColor="@color/widget_drawing_text"
+        android:pathData="M22,106 h64 a7,7 0 0 1 0,14 h-64 a7,7 0 0 1 0,-14 z" />
+    <path
+        android:fillAlpha="0.65"
+        android:fillColor="@color/widget_drawing_text"
+        android:pathData="M22,128 h92 a5,5 0 0 1 0,10 h-92 a5,5 0 0 1 0,-10 z" />
+</vector>

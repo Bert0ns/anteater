@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Placeholder picker preview on the dark logo tile (#790 finishes the picker preview). -->
+<!-- Picker preview for TotalWidget below Android 15 (Android 15+ uses Glance providePreview). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="160dp"
     android:height="160dp"
@@ -9,10 +9,10 @@
         android:fillColor="#121619"
         android:pathData="M24,0 H136 A24,24 0 0 1 160,24 V136 A24,24 0 0 1 136,160 H24 A24,24 0 0 1 0,136 V24 A24,24 0 0 1 24,0 Z" />
     <group
-        android:scaleX="0.52"
-        android:scaleY="0.52"
-        android:translateX="-24"
-        android:translateY="10">
+        android:scaleX="0.48"
+        android:scaleY="0.48"
+        android:translateX="-18"
+        android:translateY="6">
         <path
             android:fillColor="#F4F1EA"
             android:fillType="evenOdd"
@@ -21,4 +21,8 @@
             android:fillColor="#E53935"
             android:pathData="M150,126a25,25 0,1 1,50 0a25,25 0,1 1,-50 0" />
     </group>
+    <!-- Stylized total figure at bottom right. -->
+    <path
+        android:fillColor="#F4F1EA"
+        android:pathData="M78,124 h60 a8,8 0 0 1 0,16 h-60 a8,8 0 0 1 0,-16 z" />
 </vector>

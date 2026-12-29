@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker preview for NestWidget below Android 15 (Android 15+ uses Glance providePreview). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="196dp"
+    android:height="140dp"
+    android:viewportWidth="280"
+    android:viewportHeight="200">
+    <path
+        android:fillColor="#121619"
+        android:pathData="M24,0 H256 A24,24 0 0 1 280,24 V176 A24,24 0 0 1 256,200 H24 A24,24 0 0 1 0,176 V24 A24,24 0 0 1 24,0 Z" />
+    <!-- Top-left caption and total figure. -->
+    <path
+        android:fillColor="#B7B4AB"
+        android:pathData="M20,20 h56 a4,4 0 0 1 0,8 h-56 a4,4 0 0 1 0,-8 z" />
+    <path
+        android:fillColor="#F4F1EA"
+        android:pathData="M20,36 h72 a8,8 0 0 1 0,16 h-72 a8,8 0 0 1 0,-16 z" />
+    <!-- Bottom-left anteater with dot. -->
+    <group
+        android:scaleX="0.44"
+        android:scaleY="0.44"
+        android:translateX="-10"
+        android:translateY="102">
+        <path
+            android:fillColor="#F4F1EA"
+            android:fillType="evenOdd"
+            android:pathData="@string/widget_anteater_path" />
+        <path
+            android:fillColor="#E53935"
+            android:pathData="M150,126a25,25 0,1 1,50 0a25,25 0,1 1,-50 0" />
+    </group>
+    <!-- Primary bubble (largest). -->
+    <path
+        android:fillColor="@color/widget_nest_primary_fill"
+        android:pathData="M214,132 m-48,0 a48,48 0 1,1 96,0 a48,48 0 1,1 -96,0" />
+    <path
+        android:fillColor="@color/widget_nest_primary_text"
+        android:pathData="M192,120 h44 a5,5 0 0 1 0,10 h-44 a5,5 0 0 1 0,-10 z" />
+    <path
+        android:fillAlpha="0.8"
+        android:fillColor="@color/widget_nest_primary_text"
+        android:pathData="M188,136 h52 a3.5,3.5 0 0 1 0,7 h-52 a3.5,3.5 0 0 1 0,-7 z" />
+    <!-- Secondary bubbles. -->
+    <path
+        android:fillColor="@color/widget_nest_secondary_fill"
+        android:pathData="M226,50 m-34,0 a34,34 0 1,1 68,0 a34,34 0 1,1 -68,0" />
+    <path
+        android:fillColor="@color/widget_nest_secondary_text"
+        android:pathData="M210,42 h32 a4,4 0 0 1 0,8 h-32 a4,4 0 0 1 0,-8 z" />
+    <path
+        android:fillAlpha="0.8"
+        android:fillColor="@color/widget_nest_secondary_text"
+        android:pathData="M208,55 h36 a3,3 0 0 1 0,6 h-36 a3,3 0 0 1 0,-6 z" />
+
+    <path
+        android:fillColor="@color/widget_nest_secondary_fill"
+        android:pathData="M150,74 m-30,0 a30,30 0 1,1 60,0 a30,30 0 1,1 -60,0" />
+    <path
+        android:fillColor="@color/widget_nest_secondary_text"
+        android:pathData="M136,67 h28 a3.5,3.5 0 0 1 0,7 h-28 a3.5,3.5 0 0 1 0,-7 z" />
+    <path
+        android:fillAlpha="0.8"
+        android:fillColor="@color/widget_nest_secondary_text"
+        android:pathData="M134,79 h32 a2.5,2.5 0 0 1 0,5 h-32 a2.5,2.5 0 0 1 0,-5 z" />
+
+    <path
+        android:fillColor="@color/widget_nest_secondary_fill"
+        android:pathData="M134,146 m-24,0 a24,24 0 1,1 48,0 a24,24 0 1,1 -48,0" />
+    <path
+        android:fillColor="@color/widget_nest_secondary_text"
+        android:pathData="M122,140 h24 a3,3 0 0 1 0,6 h-24 a3,3 0 0 1 0,-6 z" />
+    <path
+        android:fillAlpha="0.8"
+        android:fillColor="@color/widget_nest_secondary_text"
+        android:pathData="M120,150 h28 a2.5,2.5 0 0 1 0,5 h-28 a2.5,2.5 0 0 1 0,-5 z" />
+</vector>

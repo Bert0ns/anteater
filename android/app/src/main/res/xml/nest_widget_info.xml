@@ -8,6 +8,7 @@
     android:minResizeHeight="110dp"
     android:minResizeWidth="250dp"
     android:minWidth="250dp"
+    android:previewImage="@drawable/ic_widget_nest_preview"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="3"
     android:targetCellWidth="4"
