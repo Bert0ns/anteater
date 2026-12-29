@@ -2,7 +2,6 @@ package io.github.bert0ns.anteater.widget
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
-import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import android.os.Process
@@ -90,19 +89,17 @@ internal suspend fun publishWidgetPreviews(context: Context) {
         context = context,
         stamp = currentPreviewStamp(context),
         receivers = previewReceivers,
-        hasHomePreview = { hasHomeScreenPreview(context, it) },
+        held = { receiversWithPreview(context) },
         publisher = { receiver -> manager.setWidgetPreviews(receiver) },
     )
 }
 
+/** The receivers whose home screen preview the system holds, by class name. */
 @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
-internal fun hasHomeScreenPreview(context: Context, receiver: KClass<out GlanceAppWidgetReceiver>): Boolean {
-    val component = ComponentName(context, receiver.java)
-    val info = AppWidgetManager.getInstance(context)
-        .getInstalledProvidersForPackage(context.packageName, Process.myUserHandle())
-        .firstOrNull { it.provider == component } ?: return false
-    return (info.generatedPreviewCategories and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0
-}
+internal fun receiversWithPreview(context: Context): Set<String> = AppWidgetManager.getInstance(context)
+    .getInstalledProvidersForPackage(context.packageName, Process.myUserHandle())
+    .filter { (it.generatedPreviewCategories and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0 }
+    .mapTo(mutableSetOf()) { it.provider.className }
 
 internal fun currentPreviewStamp(context: Context): String {
     val locale = context.resources.configuration.locales[0].toLanguageTag()
@@ -113,13 +110,20 @@ internal suspend fun publishWidgetPreviews(
     context: Context,
     stamp: String,
     receivers: List<KClass<out GlanceAppWidgetReceiver>>,
-    hasHomePreview: (KClass<out GlanceAppWidgetReceiver>) -> Boolean = { true },
+    held: () -> Set<String>,
     publisher: suspend (KClass<out GlanceAppWidgetReceiver>) -> Int,
 ) = publishMutex.withLock {
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val onSystem = try {
+        held()
+    } catch (e: Exception) {
+        // No widget service, or it did not answer. The next start tries again: a preview is not worth a crash.
+        Log.w(TAG, "Failed to read the previews the system holds", e)
+        return@withLock
+    }
     for (receiver in receivers) {
         val key = receiver.java.name
-        if (prefs.getString(key, null) == stamp && hasHomePreview(receiver)) continue
+        if (prefs.getString(key, null) == stamp && key in onSystem) continue
         val result = try {
             publisher(receiver)
         } catch (e: CancellationException) {
