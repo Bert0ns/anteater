@@ -1,0 +1,4 @@
+- Launch splash matching the app theme, predictive back gestures, and launcher shortcuts for Clean, Storage and Trash.
+- Interactive swipe-to-dismiss in the full-size viewer and subtle motion across marks, grids and screens.
+- Re-tap the active tab to scroll to the top, and drag horizontally across tiles to select or mark.
+- Theme mode (System, Light, Dark) and Material You toggle in Settings.
