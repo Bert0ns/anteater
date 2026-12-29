@@ -230,7 +230,9 @@ class NavigationPagesTest {
             assertEquals(1, compress.state.value.storageSelection.size) // Back still leads to it
             activity.model.selectCleanTab(CleanTab.VIDEOS)
 
-            await("the compare page closed") { compress.state.value.storageSelection.isEmpty() }
+            await("the compare page closed", { "${activity.model.state.value.run { "$screen, returnTo $returnTo, $cleanTab, loading $loading, loaded $cleanLoaded" }}, selection ${compress.state.value.storageSelection}" }) {
+                compress.state.value.storageSelection.isEmpty()
+            }
         }
     }
 
@@ -260,14 +262,14 @@ class NavigationPagesTest {
             compose.onAllNodes(hasText(page.text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun await(what: String, condition: () -> Boolean) {
+    private fun await(what: String, seen: () -> String = { "" }, condition: () -> Boolean) {
         repeat(400) {
             shadowOf(Looper.getMainLooper()).idle()
             compose.waitForIdle()
             if (condition()) return
             Thread.sleep(10)
         }
-        throw AssertionError("never saw: $what")
+        throw AssertionError("never saw: $what ${seen()}")
     }
 
     private fun changeSize(controller: ActivityController<MainActivity>, qualifiers: String) {

@@ -98,6 +98,8 @@ android {
             // Robolectric reaches into FileDescriptor on SDK 37
             it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
             it.maxHeapSize = "1536m"
+            // The CI log is all there is of a failed run, and the short format leaves the message out.
+            it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             it.maxParallelForks =
                 providers
                     .gradleProperty("testForks")
