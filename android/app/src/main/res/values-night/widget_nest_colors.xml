@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_nest_primary_fill">#9CBCED</color>
+    <color name="widget_nest_secondary_fill">#253C64</color>
+    <color name="widget_nest_primary_text">#102A54</color>
+    <color name="widget_nest_secondary_text">#D6E2F6</color>
+</resources>

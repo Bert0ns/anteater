@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** The size a widget draws a text at, and the height it then takes. */
-internal class FittedText(val size: TextUnit, val height: Dp)
+internal class FittedText(val size: TextUnit, val height: Dp, val fits: Boolean)
 
 /**
  * The largest size up to [maxSp] at which [text] fits in [width] and [height], in at most [maxLines] lines and with no
@@ -29,7 +29,7 @@ internal fun fitText(context: Context, text: String, maxSp: Int, width: Dp, heig
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, widthPx).build()
         val textHeight = (layout.height / metrics.density).dp
         val fits = layout.lineCount <= maxLines && textHeight <= height && text.split(' ').all { paint.measureText(it) <= widthPx }
-        if (fits || sp == 1 || paint.textSize <= MIN_DP * metrics.density) return FittedText(sp.sp, textHeight)
+        if (fits || sp == 1 || paint.textSize <= MIN_DP * metrics.density) return FittedText(sp.sp, textHeight, fits)
         sp--
     }
 }
