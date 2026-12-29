@@ -594,14 +594,20 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             // The model loads when the first batch needs it, and the session is closed when the scan ends.
             PeCore(::loadVision).use { embedder ->
                 app.lastScan.run(images = images, videos = videos) { imagesDone ->
+                    app.widgetFigures.refreshScanStateForPlacedWidget()
                     // Once, though a night pass hands the same stats to the report of its image steps and to the final one.
                     fun withTrash(stats: Stats) = stats.apply { if (!failures.containsAll(trashFailures)) failures += trashFailures }
                     val source = Indexing.deviceSource(applicationContext, app.index::indexedForWalk)
-                    withTrash(pipeline(app, embedder).run(source, images = images, videos = videos, progress = ::report, imagesDone = { imagesDone(withTrash(it)) }))
+                    withTrash(
+                        pipeline(app, embedder).run(source, images = images, videos = videos, progress = ::report, imagesDone = {
+                            imagesDone(withTrash(it))
+                            // These figures are complete even if the night pass stops in the video steps.
+                            app.widgetFigures.refreshForPlacedWidget()
+                        }),
+                    )
                 }
             }
             scanned = true
-            return Result.success()
         } finally {
             applicationContext.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
             // The pipeline has waited for all its workers, stopped or not, so no run is in progress. Left open, the two
@@ -609,6 +615,8 @@ open class IndexWorker(context: Context, parameters: WorkerParameters) : Corouti
             textRuntime.close()
             faceRuntime.close()
         }
+        app.widgetFigures.refreshForPlacedWidget()
+        return Result.success()
     }
 
     /** Purges the expired trash and forgets the paths it no longer holds. Returns the failure the scan's report keeps. */

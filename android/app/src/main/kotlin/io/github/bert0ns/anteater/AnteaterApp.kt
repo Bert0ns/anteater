@@ -15,6 +15,7 @@ import io.github.bert0ns.anteater.pipeline.DailyScanSetting
 import io.github.bert0ns.anteater.pipeline.ImageScanSetting
 import io.github.bert0ns.anteater.pipeline.LastScan
 import io.github.bert0ns.anteater.pipeline.VideoScanSetting
+import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.review.ReviewOrderSetting
 import io.github.bert0ns.anteater.review.Thresholds
 import io.github.bert0ns.anteater.sources.FavoritePathsCache
@@ -25,6 +26,8 @@ import io.github.bert0ns.anteater.ui.CleanTabSetting
 import io.github.bert0ns.anteater.ui.GridColumnsSetting
 import io.github.bert0ns.anteater.ui.HapticsSetting
 import io.github.bert0ns.anteater.ui.PanelSetting
+import io.github.bert0ns.anteater.widget.WidgetFiguresStore
+import java.time.temporal.WeekFields
 
 /** Remembers whether the app has already asked for the scan progress notification permission. */
 class NotificationPreferences(private val preferences: SharedPreferences) {
@@ -62,6 +65,24 @@ class AnteaterApp :
     val spaceFreed: SpaceFreed by lazy { SpaceFreed.forDevice(this) }
     val trash: AppTrash by lazy { AppTrash.forDevice(this, retention = { trashRetention.duration }) }
     val favoritesCache: FavoritePathsCache by lazy { FavoritePathsCache(contentResolver) }
+
+    val widgetFigures: WidgetFiguresStore by lazy {
+        WidgetFiguresStore(getSharedPreferences("widget_figures", MODE_PRIVATE), lastScan) { newReview().cleanOverviews() }
+    }
+
+    internal fun newReview() = Review(
+        index,
+        trash,
+        thresholds = { thresholds.values },
+        videoThresholds = { thresholds.videoValues },
+        audioThresholds = { thresholds.audioValues },
+        favorites = { favoritesCache.get() },
+        liveFavorites = { favoritesCache.live() },
+        // The locale the screen formats its date labels with (LocalConfiguration), so a week and its label agree.
+        firstDayOfWeek = { WeekFields.of(resources.configuration.locales[0]).firstDayOfWeek },
+        roots = { storageRoots(this) },
+        shownHidden = { hiddenFolders.shown },
+    )
 
     val crashes: Crashes by lazy { Crashes.forDevice(this) }
 

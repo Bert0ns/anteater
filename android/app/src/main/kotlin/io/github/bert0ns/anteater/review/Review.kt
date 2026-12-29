@@ -344,6 +344,12 @@ class Review(
         }
     }
 
+    /** The four tabs of Clean, including the rankings for files and audio. */
+    internal suspend fun cleanOverviews(): Map<MediaType, Overview> = overviews() + mapOf(
+        MediaType.FILE to fileOverview(),
+        MediaType.AUDIO to audioOverview(),
+    )
+
     private fun summarize(all: Map<Category, List<Candidate>>, mediaType: MediaType): Overview {
         val byCategory = all.mapValues { (_, candidates) -> candidates.of(mediaType) }
         val listed = when (mediaType) {

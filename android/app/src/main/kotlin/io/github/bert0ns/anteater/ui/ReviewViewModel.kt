@@ -36,9 +36,9 @@ import io.github.bert0ns.anteater.review.Review
 import io.github.bert0ns.anteater.review.ReviewGroup
 import io.github.bert0ns.anteater.review.ReviewOrder
 import io.github.bert0ns.anteater.review.StorageSnapshotKey
+import io.github.bert0ns.anteater.review.cleanCategories
 import io.github.bert0ns.anteater.sources.FavoriteRequests
 import io.github.bert0ns.anteater.sources.FavoriteResult
-import io.github.bert0ns.anteater.storageRoots
 import io.github.bert0ns.anteater.tracing.traceSuspend
 import io.github.bert0ns.anteater.trash.Freed
 import io.github.bert0ns.anteater.trash.TrashRetention
@@ -350,24 +350,15 @@ data class ReviewState(
         return raw.sortedWith(compareBy<CategorySummary> { rank[it.category] ?: Int.MAX_VALUE }.thenByDescending { it.bytes }.thenBy { it.category.ordinal })
     }
 
-    internal fun rawCleanCategoriesFor(tab: CleanTab): List<CategorySummary> {
-        val list = when (tab) {
+    internal fun rawCleanCategoriesFor(tab: CleanTab): List<CategorySummary> = cleanCategories(
+        tab.mediaType,
+        when (tab) {
             CleanTab.PHOTOS -> categories
             CleanTab.VIDEOS -> videoCategories
             CleanTab.AUDIO -> audioCategories
             CleanTab.FILES -> fileCategories
-        }
-        val priority = when (tab) {
-            CleanTab.PHOTOS -> listOf(Category.EXACT_DUPLICATE, Category.NEAR_DUPLICATE, Category.DOCUMENT, Category.BURST)
-            CleanTab.VIDEOS -> listOf(Category.EXACT_DUPLICATE, Category.NEAR_DUPLICATE, Category.TAKES, Category.SHORT_CLIPS, Category.BLURRY)
-            CleanTab.AUDIO, CleanTab.FILES -> emptyList()
-        }
-        return list.filter { it.hasDetector && it.count > 0 }
-            .sortedWith(
-                compareBy<CategorySummary> { priority.indexOf(it.category).let { index -> if (index < 0) Int.MAX_VALUE else index } }
-                    .thenByDescending { it.bytes }.thenBy { it.category.ordinal },
-            )
-    }
+        },
+    )
 
     /** Total freeable bytes for [tab], counting each file at most once. */
     fun freeableBytesFor(tab: CleanTab): Long = when (tab) {
@@ -387,21 +378,7 @@ data class ReviewState(
 
 class ReviewViewModel @JvmOverloads constructor(
     application: Application,
-    private val review: Review = (application as AnteaterApp).let {
-        Review(
-            it.index,
-            it.trash,
-            thresholds = { it.thresholds.values },
-            videoThresholds = { it.thresholds.videoValues },
-            audioThresholds = { it.thresholds.audioValues },
-            favorites = { it.favoritesCache.get() },
-            liveFavorites = { it.favoritesCache.live() },
-            // The locale the screen formats its date labels with (LocalConfiguration), so a week and its label agree.
-            firstDayOfWeek = { WeekFields.of(it.resources.configuration.locales[0]).firstDayOfWeek },
-            roots = { storageRoots(it) },
-            shownHidden = { it.hiddenFolders.shown },
-        )
-    },
+    private val review: Review = (application as AnteaterApp).newReview(),
     private val clock: Clock = Clock.systemDefaultZone(),
     /**
      * Asks the user to mark the image at the path as a favourite, or to take the mark off. True once they agreed.
@@ -594,7 +571,10 @@ class ReviewViewModel @JvmOverloads constructor(
      */
     private fun refreshPanelInBackground() {
         // On a phone a category hides Clean, and the home reads everything again when it comes back.
-        if (!panelShown && state.value.screen is Screen.Category) return
+        if (!panelShown && state.value.screen is Screen.Category) {
+            refreshWidgetFigures()
+            return
+        }
         panelRefreshJob?.cancel()
         panelRefreshJob = viewModelScope.launch {
             try {
@@ -615,6 +595,11 @@ class ReviewViewModel @JvmOverloads constructor(
                 Log.w(TAG, "Could not read the figures of Clean", e)
             }
         }
+    }
+
+    /** A change outside Clean can still affect a widget on the launcher. */
+    private fun refreshWidgetFigures() {
+        viewModelScope.launch { app.widgetFigures.refreshForPlacedWidget(review::cleanOverviews) }
     }
 
     /** The home loads itself when it comes up, which is what granting access does, so only another screen needs this. */
@@ -973,6 +958,7 @@ class ReviewViewModel @JvmOverloads constructor(
             }
             val decision = if (trash) review.apply(files, emptyList()) else review.apply(emptyList(), files)
             storagePage.reload(acted = paths)
+            refreshWidgetFigures()
             state.copy(lastDecision = decision)
         }
     }
@@ -1259,7 +1245,7 @@ class ReviewViewModel @JvmOverloads constructor(
             if (category == null && state.screen != Screen.Storage) return@load state
             val folder = review.excludeFolderOf(image)
             val shown = if (category != null) state.showing(pageFor(category, state), keepMarksOf = state) else state.also { storagePage.reload() }
-            if (category != null) refreshPanelInBackground()
+            if (category != null) refreshPanelInBackground() else refreshWidgetFigures()
             shown.copy(lastExclusion = folder)
         }
     }
@@ -1267,6 +1253,7 @@ class ReviewViewModel @JvmOverloads constructor(
     /** Hides the folder from the storage map and from the review, subfolders included. The map starts again from its root. */
     fun excludeFolder(folder: String) = load { state ->
         review.excludeFolder(folder)
+        refreshWidgetFigures()
         state.copy(storageMap = storageMapRoot(), lastExclusion = folder)
     }
 
@@ -1276,6 +1263,7 @@ class ReviewViewModel @JvmOverloads constructor(
             val folder = state.lastExclusion ?: return@load state
             review.removeExcludedFolder(folder)
             val undone = state.copy(lastExclusion = null)
+            if (state.screen != Screen.Home && state.screen !is Screen.Category) refreshWidgetFigures()
             when (val screen = state.screen) {
                 is Screen.Category -> {
                     refreshPanelInBackground()
@@ -1294,6 +1282,7 @@ class ReviewViewModel @JvmOverloads constructor(
 
     fun removeExcludedFolder(folder: String) = load { state ->
         review.removeExcludedFolder(folder)
+        refreshWidgetFigures()
         state.copy(excludedFolders = app.index.excludedFolders())
     }
 
@@ -1322,6 +1311,7 @@ class ReviewViewModel @JvmOverloads constructor(
 
     fun setHiddenFolder(rule: String, hidden: Boolean) {
         app.hiddenFolders.setShown(rule, !hidden)
+        refreshWidgetFigures()
         queue { it.copy(shownHiddenFolders = app.hiddenFolders.shown) }
         refreshIndexedFiles()
     }
@@ -1423,17 +1413,17 @@ class ReviewViewModel @JvmOverloads constructor(
     )
 
     /** The Files tab's categories and freeable total. */
-    private suspend fun ReviewState.withFileSummary(): ReviewState {
-        val overview = review.fileOverview()
+    private suspend fun ReviewState.withFileSummary(overview: Overview? = null): ReviewState {
+        val summary = overview ?: review.fileOverview()
         val hasFiles = review.hasFiles()
-        return copy(fileCategories = overview.categories, fileFreeableBytes = overview.freeableBytes, filesIndexed = hasFiles)
+        return copy(fileCategories = summary.categories, fileFreeableBytes = summary.freeableBytes, filesIndexed = hasFiles)
     }
 
     /** The Audio tab's categories and freeable total. */
-    private suspend fun ReviewState.withAudioSummary(): ReviewState {
-        val overview = review.audioOverview()
+    private suspend fun ReviewState.withAudioSummary(overview: Overview? = null): ReviewState {
+        val summary = overview ?: review.audioOverview()
         val hasAudio = review.hasAudio()
-        return copy(audioCategories = overview.categories, audioFreeableBytes = overview.freeableBytes, audioIndexed = hasAudio)
+        return copy(audioCategories = summary.categories, audioFreeableBytes = summary.freeableBytes, audioIndexed = hasAudio)
     }
 
     private fun ReviewState.withOverviews(overviews: Map<MediaType, Overview>): ReviewState {
@@ -1447,8 +1437,15 @@ class ReviewViewModel @JvmOverloads constructor(
         )
     }
 
+    private suspend fun ReviewState.withCleanOverviews(): ReviewState {
+        val overviews = app.widgetFigures.record(review::cleanOverviews)
+        return withOverviews(overviews).withVideos()
+            .withFileSummary(overviews.getValue(MediaType.FILE))
+            .withAudioSummary(overviews.getValue(MediaType.AUDIO))
+    }
+
     /** Every figure of Clean read again from the index. */
-    private suspend fun ReviewState.withSummaries(): ReviewState = withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary().withScanOutcome().copy(cleanLoaded = true)
+    private suspend fun ReviewState.withSummaries(): ReviewState = withCleanOverviews().withScanOutcome().copy(cleanLoaded = true)
 
     /** What Clean needs besides the index to say a type is clean, and the total it shows then. */
     private suspend fun ReviewState.withScanOutcome(): ReviewState = withContext(Dispatchers.IO) {
@@ -1727,6 +1724,7 @@ class ReviewViewModel @JvmOverloads constructor(
     }
 
     private suspend fun ReviewState.withThresholds(): ReviewState {
+        refreshWidgetFigures()
         val thresholds = app.thresholds.values
         val videoThresholds = app.thresholds.videoValues
         val audioThresholds = app.thresholds.audioValues
@@ -1900,9 +1898,12 @@ class ReviewViewModel @JvmOverloads constructor(
      */
     private suspend fun ReviewState.afterShareChange(): ReviewState = when (val screen = screen) {
         is Screen.Category -> showing(pageFor(screen.category, this), keepMarksOf = this)
-        Screen.Storage -> also { storagePage.reload() }
-        Screen.Home -> withOverviews(review.overviews()).withVideos().withFileSummary().withAudioSummary()
-        Screen.Trash -> withTrashed(review.trashed())
+        Screen.Storage -> also {
+            storagePage.reload()
+            refreshWidgetFigures()
+        }
+        Screen.Home -> withCleanOverviews()
+        Screen.Trash -> withTrashed(review.trashed()).also { refreshWidgetFigures() }
         else -> this
     }
 
@@ -1950,8 +1951,12 @@ class ReviewViewModel @JvmOverloads constructor(
                 if (state.screen is Screen.Category) refreshPanelInBackground()
                 return@load undone.afterShareChange()
             }
-            if (state.screen == Screen.Storage) return@load undone.also { storagePage.reload() }
+            if (state.screen == Screen.Storage) {
+                refreshWidgetFigures()
+                return@load undone.also { storagePage.reload() }
+            }
             if (state.screen is Screen.Trash) {
+                refreshWidgetFigures()
                 val trashed = review.trashed()
                 return@load undone.withTrashed(trashed).withLiveTrashSummary(trashFigures(trashed))
             }
@@ -2055,6 +2060,7 @@ class ReviewViewModel @JvmOverloads constructor(
             }
             if (targets.isEmpty()) return@load state
             val decision = review.restoreItems(targets)
+            if (decision.restored.isNotEmpty()) refreshWidgetFigures()
             val stayed = decision.failed.map { it.original }
             val trashed = review.trashed()
             val remainingPaths = trashed.mapTo(HashSet()) { it.file.path }
@@ -2079,6 +2085,7 @@ class ReviewViewModel @JvmOverloads constructor(
                 lastRestore = null,
                 undoRestoreFailedCount = failed.size,
             )
+            if (state.screen is Screen.Category) refreshPanelInBackground()
             updated.afterShareChange()
         }
     }

@@ -36,6 +36,8 @@ data class ScanReport(
     val filesFound: Int? = null,
 )
 
+internal data class ScanOutcome(val finishedAt: Long?, val unfinished: Boolean)
+
 /** The report of the last scan that finished, kept with the other settings. A scan that stops leaves the previous report. */
 class LastScan(private val preferences: SharedPreferences) {
     val report: ScanReport?
@@ -51,6 +53,16 @@ class LastScan(private val preferences: SharedPreferences) {
      * fills may be empty only because it did not get there.
      */
     fun unfinished(kind: ScanKind): Boolean = preferences.getBoolean(unfinishedKey(kind), false)
+
+    /** A single snapshot of the completion time and unfinished flag of each scan. */
+    internal fun outcomes(): Map<ScanKind, ScanOutcome> {
+        val saved = preferences.all
+        val report = (saved[KEY] as? String)?.let { runCatching { parse(JSONObject(it)) }.getOrNull() }
+        return ScanKind.entries.associateWith { kind ->
+            val finishedAt = if (kind == ScanKind.VIDEOS) report?.videosAt else report?.imagesAt
+            ScanOutcome(finishedAt, saved[unfinishedKey(kind)] == true)
+        }
+    }
 
     /** Set when a user-requested scan starts, so daily scans can run (docs/design.md §4). */
     var firstScanStarted: Boolean

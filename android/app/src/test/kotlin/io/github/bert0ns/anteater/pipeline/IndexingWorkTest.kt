@@ -765,6 +765,22 @@ class IndexingWorkTest {
     }
 
     @Test
+    fun `the daily worker records an empty completed scan and leaves videos to scan`() {
+        val figures = (app as AnteaterApp).widgetFigures
+        figures.isWidgetPlaced = { true }
+
+        reads(::nightPass)
+
+        val byType = figures.read()!!.byType
+        for (type in MediaType.entries) {
+            val media = byType.getValue(type)
+            assertEquals(type != MediaType.VIDEO, media.hasFinishedScan)
+            assertFalse(media.scanUnfinished)
+            assertEquals(0L, media.freeableBytes)
+        }
+    }
+
+    @Test
     fun `once Scan videos has run, the night pass reads the videos after the images`() {
         (app as AnteaterApp).videoScans.ran = true
 
@@ -778,6 +794,8 @@ class IndexingWorkTest {
         // A "Scan videos" ran before, and no photo scan has finished yet.
         appInstance.lastScan.record(Stats(), finishedAt = 100, images = false, videos = true)
         assertNull(appInstance.lastScan.report!!.imagesAt)
+        appInstance.widgetFigures.isWidgetPlaced = { true }
+        runBlocking { appInstance.widgetFigures.refreshForFirstWidget() }
 
         // The stop comes while the video is read, and the read ends after it, so the pipeline sees the cancel.
         readingVideo = { runBlocking { Indexing.stop(app) } }
@@ -789,6 +807,13 @@ class IndexingWorkTest {
         assertTrue(report.imagesAt!! > 100)
         assertEquals(100L, report.videosAt)
         assertFalse(report.videos)
+        val byType = appInstance.widgetFigures.read()!!.byType
+        assertTrue(byType.getValue(MediaType.VIDEO).hasFinishedScan)
+        assertTrue(byType.getValue(MediaType.VIDEO).scanUnfinished)
+        for (type in listOf(MediaType.IMAGE, MediaType.AUDIO, MediaType.FILE)) {
+            assertTrue(byType.getValue(type).hasFinishedScan)
+            assertFalse(byType.getValue(type).scanUnfinished)
+        }
     }
 
     @Test
