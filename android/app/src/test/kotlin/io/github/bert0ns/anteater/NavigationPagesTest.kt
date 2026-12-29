@@ -220,7 +220,9 @@ class NavigationPagesTest {
             val activity = controller.get()
             val compress = ViewModelProvider(activity)[CompressViewModel::class.java]
             activity.model.openStorage()
-            await("Storage") { activity.model.state.value.screen == Screen.Storage }
+            // Drawn, not only asked for: as it comes up, Storage drops the selection of an earlier compare page.
+            shows(activity, pages.single { it.screen == Screen.Storage }, "Storage")
+            compose.waitForIdle()
             compress.select(CompressTab.PHOTOS, setOf(File(folder.root, "DCIM/Camera/IMG_20261010_120000.jpg").path))
             activity.model.openOverStorage(Screen.Compare)
             await("the compare page") { activity.model.state.value.screen == Screen.Compare }
