@@ -52,7 +52,9 @@ class WidgetStateTest {
     fun `a type never scanned is named, before a scan that did not finish`() {
         val reading = reading(media(unfinished = true), videos = media(finished = false))
         assertEquals(WidgetState.NeverScanned(setOf(MediaType.VIDEO)), reading.state(all))
-        assertEquals(WidgetState.ScanNotFinished, reading.state(photos))
+        assertEquals(WidgetState.ScanNotFinished(photos), reading.state(photos))
+        // The widget opens the tab whose scan did not finish.
+        assertEquals(WidgetState.ScanNotFinished(setOf(MediaType.VIDEO)), reading(videos = media(unfinished = true)).state(all))
     }
 
     @Test
@@ -64,7 +66,7 @@ class WidgetStateTest {
     @Test
     fun `an empty category does not take the state of its type`() {
         assertEquals(WidgetState.NothingLeft, reading(media(blurry)).state(photos, Category.BURST))
-        assertEquals(WidgetState.ScanNotFinished, reading(media(blurry, unfinished = true)).state(photos, Category.BURST))
+        assertEquals(WidgetState.ScanNotFinished(photos), reading(media(blurry, unfinished = true)).state(photos, Category.BURST))
         assertEquals(WidgetState.Normal(mapOf(MediaType.IMAGE to media(blurry))), reading(media(blurry)).state(photos, Category.BLURRY))
     }
 }

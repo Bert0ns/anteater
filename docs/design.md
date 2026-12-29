@@ -795,7 +795,7 @@ The sizes are the ones a widget is added at. The user can resize it, and it pick
 | No access | All files access is missing | "Access needed" ("Serve l'accesso") | The page that asks for the access |
 | Never scanned | No scan of what the widget shows has ever finished, and there are no figures | "To scan" ("Da scansionare") | The tab of Clean, which offers the scan |
 | Normal | There is something to free, even if the last scan did not finish | The figures | As in the table above |
-| Scan not finished | Nothing to free, but the last scan failed or did not reach its end | "Scan not finished" ("Scansione non finita") | The tab of Clean |
+| Scan not finished | Nothing to free, but the last scan failed or did not reach its end | "Scan not finished" ("Scansione non finita") | The tab of Clean of the scan that did not finish, the first one if there are more |
 | Nothing left | The scans have finished and nothing is left. A phone with no videos has no video scan to do, as in Clean | "All done" ("A posto"), and the anteater has no dot | The tab of Clean |
 
 - "What the widget shows" is one type for a category, the nest and "Where to start". For the total it is all four, and so it is for the choices that follow the heaviest. Videos have their own scan, so with the photos done and the videos never scanned the total says "Videos to scan" ("Video da scansionare") and opens the Videos tab. "All done" would promise something nobody checked.

@@ -29,7 +29,8 @@ internal sealed interface WidgetState {
     /** There is something to free. [figures] holds only the types the widget shows. */
     data class Normal(val figures: Map<MediaType, WidgetMediaFigures>) : WidgetState
 
-    data object ScanNotFinished : WidgetState
+    /** Nothing to free, but the last scan of [types] failed or stopped. */
+    data class ScanNotFinished(val types: Set<MediaType>) : WidgetState
 
     data object NothingLeft : WidgetState
 }
@@ -41,11 +42,12 @@ internal data class WidgetReading(private val access: Boolean, private val figur
         if (!access) return WidgetState.NoAccess
         val shown = figures?.byType?.filterKeys { it in types } ?: return WidgetState.Computing
         val unscanned = shown.filterValues { !it.hasFinishedScan }.keys
+        val unfinished = shown.filterValues { it.scanUnfinished }.keys
         return when {
             // By the categories, not the bytes: an empty file is still there to delete.
             shown.values.any { media -> media.categories.any { category == null || it.category == category } } -> WidgetState.Normal(shown)
             unscanned.isNotEmpty() -> WidgetState.NeverScanned(unscanned)
-            shown.values.any { it.scanUnfinished } -> WidgetState.ScanNotFinished
+            unfinished.isNotEmpty() -> WidgetState.ScanNotFinished(unfinished)
             else -> WidgetState.NothingLeft
         }
     }
