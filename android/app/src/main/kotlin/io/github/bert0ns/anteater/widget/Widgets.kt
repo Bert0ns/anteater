@@ -6,10 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Process
 import androidx.annotation.DrawableRes
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -46,25 +42,13 @@ internal fun updatePlacedWidgets(context: Context) {
 }
 
 /** Counts the updates. Glance keeps a widget's composition for a while after a drawing, and the broadcast alone does not run it again. */
-private val updates = MutableStateFlow(0)
+internal val updates = MutableStateFlow(0)
 
-/** The figures a widget draws, read again at each update, or null without a record. Its caller is composed again too. */
-@Composable
-internal fun currentFigures(context: Context): WidgetFigures? {
-    val update by updates.collectAsState()
-    return remember(update) { (context.applicationContext as AnteaterApp).widgetFigures.read() }
-}
-
-/** What the receiver of each widget extends: the first copy placed, or a lost record, has the figures computed. */
+/** What the receiver of each widget extends: the first copy placed has the figures computed. */
 internal abstract class AnteaterWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
         FirstFiguresWorker.start(context)
-    }
-
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        super.onUpdate(context, appWidgetManager, appWidgetIds)
-        if ((context.applicationContext as AnteaterApp).widgetFigures.read() == null) FirstFiguresWorker.start(context)
     }
 }
 

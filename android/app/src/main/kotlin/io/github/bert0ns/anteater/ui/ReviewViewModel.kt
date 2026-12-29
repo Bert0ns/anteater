@@ -1653,8 +1653,8 @@ class ReviewViewModel @JvmOverloads constructor(
     fun openFromLink(tab: CleanTab, category: Category?) {
         storageRead?.cancel()
         trashRead?.cancel()
-        app.cleanTab.tab = tab
         load { state ->
+            withContext(Dispatchers.IO) { app.cleanTab.tab = tab }
             val target = category?.let { Screen.Category(it, tab.mediaType) }
                 ?.takeIf { pageFor(it.category, state, skipped = emptySet(), mediaType = it.mediaType).total > 0 }
             val current = state.screen
@@ -1664,6 +1664,8 @@ class ReviewViewModel @JvmOverloads constructor(
                 target == null && current == Screen.Home -> state.copy(cleanTab = tab)
                 else -> {
                     val shown = if (target != null) {
+                        // The open Fold shows Clean's figures beside it, which another destination left as they were.
+                        if (panelShown && state.destination != Destination.Clean) refreshPanelInBackground()
                         state.opened(target.category, target.mediaType, touched = true)
                     } else {
                         lastCleanScreen = Screen.Home

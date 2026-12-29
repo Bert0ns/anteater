@@ -16,7 +16,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.compress.CompressBatch
 import io.github.bert0ns.anteater.model.Category
+import io.github.bert0ns.anteater.model.GROUP_KEY
 import io.github.bert0ns.anteater.model.MediaRef
+import io.github.bert0ns.anteater.model.ROLE_KEY
+import io.github.bert0ns.anteater.model.Role
 import io.github.bert0ns.anteater.model.Signal
 import io.github.bert0ns.anteater.ui.CleanTab
 import io.github.bert0ns.anteater.ui.Destination
@@ -217,6 +220,71 @@ class WidgetLinkTest {
             controller.pause().resume()
             settle(controller.get().model) { it.screen == blurry && it.page.isNotEmpty() }
         }
+    }
+
+    @Test
+    fun `a link to copies waits for the access, through a recreation, and shows them with their marks`() {
+        access = false
+        val copies = listOf("best.jpg", "copy.jpg").map { File(folder.root, it) }
+        runBlocking {
+            for ((file, role) in copies.zip(listOf(Role.BEST, Role.INFERIOR))) {
+                app.index.record(MediaRef(file.path, 100, 1))
+                val evidence = mapOf(GROUP_KEY to "g", ROLE_KEY to role.value)
+                app.index.setSignals(file.path, "exact_duplicate", 1, listOf(Signal("exact_duplicate", 1, Category.EXACT_DUPLICATE, 1f, evidence)))
+            }
+        }
+        Robolectric.buildActivity(MainActivity::class.java, link(CleanTab.PHOTOS, Category.BLURRY)).use { controller ->
+            controller.setup()
+            controller.newIntent(link(CleanTab.PHOTOS, Category.EXACT_DUPLICATE)) // the last one counts
+            controller.recreate()
+            settle(controller.get().model)
+            assertEquals(Screen.Home, controller.get().model.state.value.screen)
+
+            // Without the access no file is seen on the phone.
+            for (file in copies) file.writeBytes(ByteArray(100))
+            access = true
+            controller.pause().resume()
+
+            settle(controller.get().model) { it.screen == Screen.Category(Category.EXACT_DUPLICATE) && it.page.isNotEmpty() }
+            assertEquals(setOf(copies[1].path), controller.get().model.state.value.marked)
+
+            // It opens once.
+            controller.get().model.back()
+            settle(controller.get().model) { it.screen == Screen.Home }
+            controller.pause().resume()
+            settle(controller.get().model)
+            assertEquals(Screen.Home, controller.get().model.state.value.screen)
+        }
+    }
+
+    @Test
+    fun `reopening the app from Recents does not follow the old tap again`() {
+        val notification = shadowOf(MainActivity.opening(app, NotificationTap.Compressions)).savedIntent
+        for (tap in listOf(link(CleanTab.VIDEOS), link(CleanTab.PHOTOS, Category.BLURRY), notification)) {
+            started(Intent(tap).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)) { model, _ ->
+                settle(model) { it.cleanLoaded }
+                assertEquals(Screen.Home, model.state.value.screen)
+                assertEquals(CleanTab.PHOTOS, model.state.value.cleanTab)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w750dp-h832dp-port-xhdpi")
+    fun `on the open Fold a link from another destination reads the panel again`() = started { model, send ->
+        settle(model) { it.cleanLoaded }
+        model.selectDestination(Destination.Trash)
+        settle(model) { it.screen == Screen.Trash }
+        val before = model.state.value.categories.single { it.category == Category.BLURRY }.count
+        runBlocking {
+            val path = File(folder.root, "new.jpg").path
+            app.index.record(MediaRef(path, 100, 1))
+            app.index.setSignals(path, "blur", 1, listOf(Signal("blur", 1, Category.BLURRY, 0.9f)))
+        }
+
+        send(link(CleanTab.PHOTOS, Category.BAD_EXPOSURE))
+
+        settle(model) { it.screen == dark && it.categories.single { row -> row.category == Category.BLURRY }.count == before + 1 }
     }
 
     @Test

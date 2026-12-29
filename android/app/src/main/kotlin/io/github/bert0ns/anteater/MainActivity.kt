@@ -61,6 +61,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import androidx.core.os.BundleCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -178,6 +179,9 @@ class MainActivity : ComponentActivity() {
     /** Checked again on every resume: the user grants it in the system settings, outside the app. */
     private var hasAllFilesAccess by mutableStateOf(false)
 
+    /** The last tap that came without All files access, opened once it is granted: a page read before finds no file on the phone. */
+    private var asked: Intent? = null
+
     /** Whether the permission page should explain the first scan. */
     private var firstScanAhead by mutableStateOf(false)
 
@@ -185,6 +189,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) {
             hasAllFilesAccess = savedInstanceState.getBoolean(KEY_ALL_FILES_ACCESS, false)
+            asked = BundleCompat.getParcelable(savedInstanceState, KEY_ASKED, Intent::class.java)
         } else {
             // Not on a recreation: the user may have moved on since the tap. A tap on an activity Android destroyed in the
             // background reaches onNewIntent once it is recreated.
@@ -217,11 +222,18 @@ class MainActivity : ComponentActivity() {
 
     /** Goes where the notification ([opening]) or the widget ([linking]) the user tapped asks to. Any other intent leaves the screen as it is. */
     private fun openAskedDestination(intent: Intent) {
-        val link = intent.data
-        if (link?.scheme == LINK_SCHEME) return openLink(link)
-        val name = intent.getStringExtra(EXTRA_DESTINATION) ?: return
+        // Reopened from Recents, Android gives the activity the intent of a tap already followed.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val link = intent.data?.takeIf { it.scheme == LINK_SCHEME }
+        val name = intent.getStringExtra(EXTRA_DESTINATION)
+        if (link == null && name == null) return
+        if (!permissions.hasAllFilesAccess()) {
+            asked = Intent().setData(link).putExtra(EXTRA_DESTINATION, name)
+            return
+        }
+        asked = null
         // A name of a version before this one, such as "Compress", opens Clean.
-        model.openFromNotification(compressions = name == NotificationTap.Compressions.name)
+        if (link != null) openLink(link) else model.openFromNotification(compressions = name == NotificationTap.Compressions.name)
     }
 
     /** Follows a [linking] intent. Any app can send one, so a tab it does not know opens Clean, and an unknown category its tab. */
@@ -238,6 +250,7 @@ class MainActivity : ComponentActivity() {
         if (granted && !hasAllFilesAccess) {
             model.refreshAfterAccessGranted()
         }
+        if (granted) asked?.let(::openAskedDestination)
         if (!granted || !hasAllFilesAccess) {
             // A widget says when the access is missing, and no figure changes with it.
             lifecycleScope.launch(Dispatchers.IO) { updatePlacedWidgets(applicationContext) }
@@ -253,10 +266,12 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(KEY_ALL_FILES_ACCESS, hasAllFilesAccess)
+        outState.putParcelable(KEY_ASKED, asked)
     }
 
     companion object {
         private const val KEY_ALL_FILES_ACCESS = "all_files_access"
+        private const val KEY_ASKED = "asked"
         internal const val EXTRA_DESTINATION = "destination"
         private const val LINK_SCHEME = "anteater"
         internal var permissions: Permissions = DefaultPermissions

@@ -14,23 +14,33 @@ import android.os.Process
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.content.edit
+import androidx.glance.ExperimentalGlanceApi
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.runComposition
+import androidx.glance.text.Text
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.bert0ns.anteater.AnteaterApp
+import io.github.bert0ns.anteater.DefaultPermissions
+import io.github.bert0ns.anteater.MainActivity
+import io.github.bert0ns.anteater.Permissions
+import io.github.bert0ns.anteater.model.MediaType
 import io.github.bert0ns.anteater.ui.DarkPalette
 import io.github.bert0ns.anteater.ui.LightPalette
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,7 +62,7 @@ class WidgetsTest {
 
     internal class FiguresReceiver : AnteaterWidgetReceiver() {
         override val glanceAppWidget = object : GlanceAppWidget() {
-            override suspend fun provideGlance(context: Context, id: GlanceId) = Unit
+            override suspend fun provideGlance(context: Context, id: GlanceId) = provideWidget(context) { Text("$it") }
         }
     }
 
@@ -76,6 +86,7 @@ class WidgetsTest {
         assertArrayEquals(intArrayOf(7, 8), checkNotNull(update.getIntArrayExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS)).sortedArray())
     }
 
+    @OptIn(ExperimentalGlanceApi::class)
     @Test
     fun `the app connects the figures to the placed widgets, with no activity`() = runBlocking {
         WorkManagerTestInitHelper.initializeTestWorkManager(context, WorkConfiguration.Builder().setExecutor(SynchronousExecutor()).build())
@@ -86,7 +97,7 @@ class WidgetsTest {
         assertNull(figures.read())
 
         // The launcher's broadcast for the first widget, which finds no record.
-        val filter = IntentFilter(AppWidgetManager.ACTION_APPWIDGET_ENABLED).apply { addAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE) }
+        val filter = IntentFilter(AppWidgetManager.ACTION_APPWIDGET_ENABLED)
         context.registerReceiver(FiguresReceiver(), filter, Context.RECEIVER_NOT_EXPORTED)
         context.sendBroadcast(Intent(AppWidgetManager.ACTION_APPWIDGET_ENABLED))
 
@@ -96,27 +107,47 @@ class WidgetsTest {
         waitFor { work().state == WorkInfo.State.SUCCEEDED }
         val first = work().id
 
-        val update = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(7))
-        context.sendBroadcast(update)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("a record that is there is not computed again", first, work().id)
+        // A drawing that finds the record there computes nothing, and one that finds it lost does.
+        val widget = FiguresReceiver().glanceAppWidget
+        widget.runComposition(context).first()
+        assertEquals(first, work().id)
         context.getSharedPreferences("widget_figures", Context.MODE_PRIVATE).edit(commit = true) { clear() }
-        context.sendBroadcast(update)
+        widget.runComposition(context).first()
         waitFor { figures.read() != null }
     }
 
     @Test
-    fun `a widget still composed reads the figures again at each update`() {
-        var shown: WidgetFigures? = null
-        compose.setContent { shown = currentFigures(context) }
-        compose.waitForIdle()
-        assertNull(shown)
+    fun `a widget still composed follows the access and the figures, though it showed neither before`() {
+        access = false
+        val photos = setOf(MediaType.IMAGE)
+        var state: WidgetState? = null
+        compose.setContent { state = currentReading(context, WidgetReading(false, null)).state(photos) }
+        shows { state == WidgetState.NoAccess }
+
+        access = true
+        updatePlacedWidgets(context)
+        shows { state == WidgetState.Computing }
 
         runBlocking { (context as AnteaterApp).widgetFigures.refreshForFirstWidget() }
-
-        compose.waitForIdle()
-        assertNotNull(shown)
+        shows { state is WidgetState.NeverScanned }
     }
+
+    private fun shows(condition: () -> Boolean) = waitFor {
+        compose.waitForIdle()
+        condition()
+    }
+
+    private var access = true
+
+    @Before
+    fun setUp() {
+        MainActivity.permissions = object : Permissions by DefaultPermissions {
+            override fun hasAllFilesAccess() = access
+        }
+    }
+
+    @After
+    fun tearDown() = MainActivity.resetPermissions()
 
     private fun place() {
         val receiver = ComponentName(context, One::class.java)
