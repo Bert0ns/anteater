@@ -19,10 +19,20 @@ import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.lifecycleScope
+import io.github.bert0ns.anteater.R
 import io.github.bert0ns.anteater.ui.AnteaterTheme
+import io.github.bert0ns.anteater.ui.CleanTab
+import io.github.bert0ns.anteater.ui.title
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** The options of a widget that shows one type: the one with the most to free, or each type. */
+@Composable
+internal fun typeOptions(): List<Pair<String?, List<WidgetOption>>> {
+    val options = listOf(WidgetOption(WidgetChoice(), stringResource(R.string.widget_type_heaviest))) + CleanTab.entries.map { WidgetOption(WidgetChoice(it.mediaType), stringResource(it.title)) }
+    return listOf(null to options)
+}
 
 /** The page a launcher opens when adding or reconfiguring a widget with a choice. */
 abstract class WidgetChoiceActivity(

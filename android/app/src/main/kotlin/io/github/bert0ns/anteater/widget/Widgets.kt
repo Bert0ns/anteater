@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Process
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -14,6 +15,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.bert0ns.anteater.AnteaterApp
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.ui.CleanTab
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -70,6 +72,15 @@ internal class FirstFiguresWorker(context: Context, parameters: WorkerParameters
         }
     }
 }
+
+/** The line over a total that says which type it is, in the widgets that show one. */
+internal val CleanTab.fromCaption: Int
+    @StringRes get() = when (this) {
+        CleanTab.PHOTOS -> R.string.widget_type_from_photos
+        CleanTab.VIDEOS -> R.string.widget_type_from_videos
+        CleanTab.AUDIO -> R.string.widget_type_from_audio
+        CleanTab.FILES -> R.string.widget_type_from_files
+    }
 
 /** The anteater of the logo, with the [dot] while something is left to clean. In the logo's own colors, for its dark ground. */
 @DrawableRes

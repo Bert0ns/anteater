@@ -75,14 +75,7 @@ internal fun NestWidgetContent(state: WidgetState, fixedTab: CleanTab? = null, s
     val context = LocalContext.current
     val tab = fixedTab ?: (state as? WidgetState.Normal)?.let { TotalWidget.heaviestTab(it.figures) } ?: CleanTab.PHOTOS
     val media = (state as? WidgetState.Normal)?.figures?.get(tab.mediaType)
-    val caption = context.getString(
-        when (tab) {
-            CleanTab.PHOTOS -> R.string.widget_nest_from_photos
-            CleanTab.VIDEOS -> R.string.widget_nest_from_videos
-            CleanTab.AUDIO -> R.string.widget_nest_from_audio
-            CleanTab.FILES -> R.string.widget_nest_from_files
-        },
-    )
+    val caption = context.getString(tab.fromCaption)
     val total = media?.let { Formatter.formatShortFileSize(context, it.freeableBytes) }
     val labels = media?.categories.orEmpty().sortedByDescending { it.bytes }.take(5).map {
         NestLabel(it.category, it.bytes, context.getString(categoryTitle(it.category, tab.mediaType)), Formatter.formatShortFileSize(context, it.bytes))

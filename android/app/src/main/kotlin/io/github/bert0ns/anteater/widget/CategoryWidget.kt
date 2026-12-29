@@ -167,7 +167,7 @@ private fun Wide(shown: CategoryOnShow, room: Room, modifier: GlanceModifier) {
             for ((line, fitted) in lines) line.Draw(fitted)
             if (startLeft) {
                 Spacer(GlanceModifier.defaultWeight())
-                Start(left)
+                Start(left.width)
             }
         }
         Spacer(GlanceModifier.width(GAP))
@@ -175,7 +175,7 @@ private fun Wide(shown: CategoryOnShow, room: Room, modifier: GlanceModifier) {
             if (drawing >= SMALLEST_DRAWING) Box(GlanceModifier.fillMaxWidth().height(drawing), Alignment.Center) { Drawing(shown, right, drawing) }
             if (start && !startLeft) {
                 Spacer(GlanceModifier.defaultWeight())
-                Start(Room(context, right, room.height))
+                Start(right)
             }
         }
     }
@@ -193,12 +193,13 @@ private fun Drawing(shown: CategoryOnShow, width: Dp, height: Dp) {
     }
 }
 
-/** Looks like a button, and the whole widget is its tap. */
+/** Looks like a button, at most [width] wide. It has no tap of its own. */
 @Composable
-private fun Start(room: Room) {
-    val text = Line(LocalContext.current.getString(R.string.clean_start), 14, FontWeight.Medium, WidgetColors.onpri, 1)
-    val alone = room.fit(text, room.width - 32.dp, BUTTON_HEIGHT)
-    val beside = room.fit(text, room.width - 52.dp, BUTTON_HEIGHT)
+internal fun Start(width: Dp) {
+    val context = LocalContext.current
+    val text = Line(context.getString(R.string.clean_start), 14, FontWeight.Medium, WidgetColors.onpri, 1)
+    val alone = fitText(context, text.text, text.maxSp, width - 32.dp, BUTTON_HEIGHT)
+    val beside = fitText(context, text.text, text.maxSp, width - 52.dp, BUTTON_HEIGHT)
     Row(
         GlanceModifier.height(BUTTON_HEIGHT).pill(R.drawable.widget_button, WidgetColors.pri).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -213,7 +214,7 @@ private fun Start(room: Room) {
 }
 
 /** A rounded [shape] in [color]. Glance rounds a plain color only from Android 12. */
-private fun GlanceModifier.pill(shape: Int, color: ColorProvider) = background(ImageProvider(shape), colorFilter = ColorFilter.tint(color))
+internal fun GlanceModifier.pill(shape: Int, color: ColorProvider) = background(ImageProvider(shape), colorFilter = ColorFilter.tint(color))
 
 private data class Line(val text: String, val maxSp: Int, val weight: FontWeight, val color: ColorProvider, val maxLines: Int) {
     @Composable
