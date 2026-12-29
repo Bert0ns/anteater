@@ -860,9 +860,11 @@ internal fun ViewerDialog(onClose: () -> Unit, page: Int, shareable: Boolean, co
     ClearFullSizeImagesOnExit()
     val bar = remember { FullSizeBarState() }
     val touchExploration = rememberTouchExploration()
+    val reducedMotion = isReducedMotion()
     val shareThenTrash = LocalShareThenTrash.current
     SideEffect {
         bar.screenReader = touchExploration
+        bar.reducedMotion = reducedMotion
         bar.offersTrashAfterShare = shareable && shareThenTrash != null
     }
     val close by rememberUpdatedState(onClose)
@@ -871,10 +873,11 @@ internal fun ViewerDialog(onClose: () -> Unit, page: Int, shareable: Boolean, co
     LaunchedEffect(page, touchExploration) {
         bar.hidden = false
         bar.pinned = false
+        bar.resetDismiss()
     }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalFullSizeBar provides bar) {
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dismissBackdropAlpha(bar.dismissProgress)))) {
                 // The view is black in either theme, so its controls take the dark one's colors.
                 AnteaterTheme(dark = true) {
                     content(bar)
@@ -1045,7 +1048,7 @@ internal fun ZoomableImage(
             fullSize = true,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
-                .swipeBar(bar, onClose, closesAtOnce = true, path = path)
+                .swipeBar(bar, onClose, closesAtOnce = true, path = path, isAtRest = { position.value.scale <= 1f })
                 .pointerInput(position, geometry) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
