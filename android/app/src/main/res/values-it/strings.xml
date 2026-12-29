@@ -1465,9 +1465,16 @@
     <string name="widget_total_description">Spazio che puoi liberare tra foto, video, audio e file</string>
     <string name="widget_total_you_can_free">Puoi liberare</string>
     <string name="widget_total_talkback_normal">Puoi liberare %1$s</string>
+    <string name="widget_category_name">Una categoria</string>
+    <string name="widget_category_description">Quanto puoi liberare in una categoria a scelta, o in quella più pesante</string>
+    <string name="widget_category_choice_title">Cosa mostra il widget</string>
+    <string name="widget_category_heaviest">La più pesante</string>
+    <string name="widget_category_heaviest_hint">La categoria che occupa più spazio. Quando è vuota, passa alla successiva.</string>
     <string name="widget_state_all_done">A posto</string>
     <string name="widget_state_access_needed">Serve l\'accesso</string>
     <string name="widget_state_to_scan">Da scansionare</string>
     <string name="widget_state_videos_to_scan">Video da scansionare</string>
     <string name="widget_state_scan_not_finished">Scansione non finita</string>
+    <string name="widget_state_computing">in caricamento</string>
+    <string name="widget_spoken_state">%1$s, %2$s.</string>
 </resources>

@@ -273,7 +273,8 @@ private fun CompactTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize
     }
 }
 
-private fun stateLabel(context: Context, state: WidgetState): String = when (state) {
+/** What a widget says in place of the figures. */
+internal fun stateLabel(context: Context, state: WidgetState): String = when (state) {
     WidgetState.NoAccess -> context.getString(R.string.widget_state_access_needed)
     is WidgetState.NeverScanned -> context.getString(
         if (state.types == setOf(MediaType.VIDEO)) R.string.widget_state_videos_to_scan else R.string.widget_state_to_scan,
