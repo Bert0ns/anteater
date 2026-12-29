@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Frames shot one after the other: the sun moves. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="80dp"
+    android:viewportWidth="120"
+    android:viewportHeight="80">
+    <group>
+        <clip-path android:pathData="M8,14h12.5a7,7 0,0 1 7,7v38a7,7 0,0 1 -7,7h-12.5a7,7 0,0 1 -7,-7v-38a7,7 0,0 1 7,-7z" />
+        <path
+            android:fillColor="@color/widget_drawing_sky"
+            android:pathData="M8,14h12.5a7,7 0,0 1 7,7v38a7,7 0,0 1 -7,7h-12.5a7,7 0,0 1 -7,-7v-38a7,7 0,0 1 7,-7z" />
+        <path
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M1.8,30.64a4.5,4.5 0,1 1 9.01,0a4.5,4.5 0,1 1 -9.01,0z" />
+        <path
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M0.21,53Q8.95,31.16 17.43,50.92T28.3,43.64V68H0.21z" />
+    </group>
+    <group>
+        <clip-path android:pathData="M38.5,14h12.5a7,7 0,0 1 7,7v38a7,7 0,0 1 -7,7h-12.5a7,7 0,0 1 -7,-7v-38a7,7 0,0 1 7,-7z" />
+        <path
+            android:fillColor="@color/widget_drawing_sky"
+            android:pathData="M38.5,14h12.5a7,7 0,0 1 7,7v38a7,7 0,0 1 -7,7h-12.5a7,7 0,0 1 -7,-7v-38a7,7 0,0 1 7,-7z" />
+        <path
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M37.59,30.64a4.5,4.5 0,1 1 9.01,0a4.5,4.5 0,1 1 -9.01,0z" />
+        <path
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M30.7,53Q39.45,31.16 47.93,50.92T58.8,43.64V68H30.7z" />
+    </group>
+    <group>
+        <clip-path android:pathData="M69,14h12.5a7,7 0,0 1 7,7v38a7,7 0,0 1 -7,7h-12.5a7,7 0,0 1 -7,-7v-38a7,7 0,0 1 7,-7z" />
+        <path
+            android:fillColor="@color/widget_drawing_sky"
+            android:pathData="M69,14h12.5a7,7 0,0 1 7,7v38a7,7 0,0 1 -7,7h-12.5a7,7 0,0 1 -7,-7v-38a7,7 0,0 1 7,-7z" />
+        <path
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M73.4,30.64a4.5,4.5 0,1 1 9.01,0a4.5,4.5 0,1 1 -9.01,0z" />
+        <path
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M61.2,53Q69.95,31.16 78.43,50.92T89.3,43.64V68H61.2z" />
+    </group>
+    <group>
+        <clip-path android:pathData="M99.5,14h12.5a7,7 0,0 1 7,7v38a7,7 0,0 1 -7,7h-12.5a7,7 0,0 1 -7,-7v-38a7,7 0,0 1 7,-7z" />
+        <path
+            android:fillColor="@color/widget_drawing_sky"
+            android:pathData="M99.5,14h12.5a7,7 0,0 1 7,7v38a7,7 0,0 1 -7,7h-12.5a7,7 0,0 1 -7,-7v-38a7,7 0,0 1 7,-7z" />
+        <path
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M109.2,30.64a4.5,4.5 0,1 1 9.01,0a4.5,4.5 0,1 1 -9.01,0z" />
+        <path
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M91.7,53Q100.45,31.16 108.93,50.92T119.8,43.64V68H91.7z" />
+    </group>
+</vector>

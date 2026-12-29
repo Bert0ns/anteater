@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The file of an app, and the app it installed. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="80dp"
+    android:viewportWidth="120"
+    android:viewportHeight="80">
+    <path
+        android:fillColor="@color/widget_drawing_sky"
+        android:pathData="M20,6H46L62,22V62a8,8 0,0 1 -8,8H20a8,8 0,0 1 -8,-8V14a8,8 0,0 1 8,-8z" />
+    <path
+        android:fillAlpha="0.55"
+        android:fillColor="@color/widget_drawing_hill"
+        android:pathData="M46,6V18a4,4 0,0 0 4,4H62z" />
+    <path
+        android:pathData="M31,26V46M22,38L31,47L40,38M21,57H41"
+        android:strokeColor="@color/widget_drawing_hill"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.5" />
+    <path
+        android:fillColor="@color/widget_drawing_bg"
+        android:pathData="M68,21.5h24a16.5,16.5 0,0 1 16.5,16.5v24a16.5,16.5 0,0 1 -16.5,16.5h-24a16.5,16.5 0,0 1 -16.5,-16.5v-24a16.5,16.5 0,0 1 16.5,-16.5z" />
+    <path
+        android:fillColor="@color/widget_drawing_hill"
+        android:pathData="M68,24h24a14,14 0,0 1 14,14v24a14,14 0,0 1 -14,14h-24a14,14 0,0 1 -14,-14v-24a14,14 0,0 1 14,-14z" />
+    <path
+        android:fillColor="@color/widget_drawing_sun"
+        android:pathData="M62.75,60.2A17.25,17.25 0,0 1 97.25,60.2z" />
+    <path
+        android:pathData="M71.38,45.25l-4.6,-6.9M88.62,45.25l4.6,-6.9"
+        android:strokeColor="@color/widget_drawing_sun"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.99" />
+    <path
+        android:fillColor="@color/widget_drawing_hill"
+        android:pathData="M70.91,53.3a2.18,2.18 0,1 1 4.37,0a2.18,2.18 0,1 1 -4.37,0z" />
+    <path
+        android:fillColor="@color/widget_drawing_hill"
+        android:pathData="M84.72,53.3a2.18,2.18 0,1 1 4.37,0a2.18,2.18 0,1 1 -4.37,0z" />
+</vector>

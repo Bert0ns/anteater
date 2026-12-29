@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A picture out of focus. A vector has no blur, so each edge is a stack of faint layers. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="80dp"
+    android:viewportWidth="120"
+    android:viewportHeight="80">
+    <group>
+        <clip-path android:pathData="M14,8h92a12,12 0,0 1 12,12v40a12,12 0,0 1 -12,12h-92a12,12 0,0 1 -12,-12v-40a12,12 0,0 1 12,-12z" />
+        <path
+            android:fillColor="@color/widget_drawing_sky"
+            android:pathData="M14,8h92a12,12 0,0 1 12,12v40a12,12 0,0 1 -12,12h-92a12,12 0,0 1 -12,-12v-40a12,12 0,0 1 12,-12z" />
+        <path
+            android:fillAlpha="0.11"
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M60,28a20,20 0,1 1 40,0a20,20 0,1 1 -40,0z" />
+        <path
+            android:fillAlpha="0.12"
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M61.4,28a18.6,18.6 0,1 1 37.2,0a18.6,18.6 0,1 1 -37.2,0z" />
+        <path
+            android:fillAlpha="0.14"
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M62.8,28a17.2,17.2 0,1 1 34.4,0a17.2,17.2 0,1 1 -34.4,0z" />
+        <path
+            android:fillAlpha="0.17"
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M64.2,28a15.8,15.8 0,1 1 31.6,0a15.8,15.8 0,1 1 -31.6,0z" />
+        <path
+            android:fillAlpha="0.2"
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M65.6,28a14.4,14.4 0,1 1 28.8,0a14.4,14.4 0,1 1 -28.8,0z" />
+        <path
+            android:fillAlpha="0.25"
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M67,28a13,13 0,1 1 26,0a13,13 0,1 1 -26,0z" />
+        <path
+            android:fillAlpha="0.33"
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M68.4,28a11.6,11.6 0,1 1 23.2,0a11.6,11.6 0,1 1 -23.2,0z" />
+        <path
+            android:fillAlpha="0.5"
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M69.8,28a10.2,10.2 0,1 1 20.4,0a10.2,10.2 0,1 1 -20.4,0z" />
+        <path
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M71.2,28a8.8,8.8 0,1 1 17.6,0a8.8,8.8 0,1 1 -17.6,0z" />
+        <path
+            android:fillAlpha="0.11"
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M-1.48,47.04Q36.8,20.16 73.92,44.48T121.48,35.52V74H-1.48z" />
+        <path
+            android:fillAlpha="0.12"
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M-1.48,48.96Q36.8,22.08 73.92,46.4T121.48,37.44V74H-1.48z" />
+        <path
+            android:fillAlpha="0.14"
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M-1.48,50.88Q36.8,24 73.92,48.32T121.48,39.36V74H-1.48z" />
+        <path
+            android:fillAlpha="0.17"
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M-1.48,52.8Q36.8,25.92 73.92,50.24T121.48,41.28V74H-1.48z" />
+        <path
+            android:fillAlpha="0.2"
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M-1.48,54.72Q36.8,27.84 73.92,52.16T121.48,43.2V74H-1.48z" />
+        <path
+            android:fillAlpha="0.25"
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M-1.48,56.64Q36.8,29.76 73.92,54.08T121.48,45.12V74H-1.48z" />
+        <path
+            android:fillAlpha="0.33"
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M-1.48,58.56Q36.8,31.68 73.92,56T121.48,47.04V74H-1.48z" />
+        <path
+            android:fillAlpha="0.5"
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M-1.48,60.48Q36.8,33.6 73.92,57.92T121.48,48.96V74H-1.48z" />
+        <path
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M-1.48,62.4Q36.8,35.52 73.92,59.84T121.48,50.88V74H-1.48z" />
+    </group>
+</vector>

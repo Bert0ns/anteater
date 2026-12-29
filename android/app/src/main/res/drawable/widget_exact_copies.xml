@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copies of one picture: the first is kept. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="80dp"
+    android:viewportWidth="120"
+    android:viewportHeight="80">
+    <path
+        android:fillColor="@color/widget_drawing_bg"
+        android:pathData="M74,1.5h32a13.5,13.5 0,0 1 13.5,13.5v32a13.5,13.5 0,0 1 -13.5,13.5h-32a13.5,13.5 0,0 1 -13.5,-13.5v-32a13.5,13.5 0,0 1 13.5,-13.5z" />
+    <group>
+        <clip-path android:pathData="M74,4h32a11,11 0,0 1 11,11v32a11,11 0,0 1 -11,11h-32a11,11 0,0 1 -11,-11v-32a11,11 0,0 1 11,-11z" />
+        <path
+            android:fillColor="@color/widget_drawing_sky"
+            android:pathData="M74,4h32a11,11 0,0 1 11,11v32a11,11 0,0 1 -11,11h-32a11,11 0,0 1 -11,-11v-32a11,11 0,0 1 11,-11z" />
+        <path
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M72.18,21.28a7.02,7.02 0,1 1 14.04,0a7.02,7.02 0,1 1 -14.04,0z" />
+        <path
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M61.38,44.5Q79.2,21.82 96.48,42.34T118.62,34.78V60H61.38z" />
+    </group>
+    <path
+        android:pathData="M74,4h32a11,11 0,0 1 11,11v32a11,11 0,0 1 -11,11h-32a11,11 0,0 1 -11,-11v-32a11,11 0,0 1 11,-11z"
+        android:strokeColor="@color/widget_drawing_red"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+    <path
+        android:fillColor="@color/widget_drawing_red"
+        android:pathData="M96.5,16a8.5,8.5 0,1 1 17,0a8.5,8.5 0,1 1 -17,0z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M101.91,14.07h6.18l-0.54,6.18h-5.1zM100.75,11.75h8.5v1.39h-8.5z" />
+    <path
+        android:fillColor="@color/widget_drawing_bg"
+        android:pathData="M44,10.5h32a13.5,13.5 0,0 1 13.5,13.5v32a13.5,13.5 0,0 1 -13.5,13.5h-32a13.5,13.5 0,0 1 -13.5,-13.5v-32a13.5,13.5 0,0 1 13.5,-13.5z" />
+    <group>
+        <clip-path android:pathData="M44,13h32a11,11 0,0 1 11,11v32a11,11 0,0 1 -11,11h-32a11,11 0,0 1 -11,-11v-32a11,11 0,0 1 11,-11z" />
+        <path
+            android:fillColor="@color/widget_drawing_sky"
+            android:pathData="M44,13h32a11,11 0,0 1 11,11v32a11,11 0,0 1 -11,11h-32a11,11 0,0 1 -11,-11v-32a11,11 0,0 1 11,-11z" />
+        <path
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M42.18,30.28a7.02,7.02 0,1 1 14.04,0a7.02,7.02 0,1 1 -14.04,0z" />
+        <path
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M31.38,53.5Q49.2,30.82 66.48,51.34T88.62,43.78V69H31.38z" />
+    </group>
+    <path
+        android:pathData="M44,13h32a11,11 0,0 1 11,11v32a11,11 0,0 1 -11,11h-32a11,11 0,0 1 -11,-11v-32a11,11 0,0 1 11,-11z"
+        android:strokeColor="@color/widget_drawing_red"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+    <path
+        android:fillColor="@color/widget_drawing_red"
+        android:pathData="M66.5,25a8.5,8.5 0,1 1 17,0a8.5,8.5 0,1 1 -17,0z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M71.91,23.07h6.18l-0.54,6.18h-5.1zM70.75,20.75h8.5v1.39h-8.5z" />
+    <path
+        android:fillColor="@color/widget_drawing_bg"
+        android:pathData="M14,19.5h32a13.5,13.5 0,0 1 13.5,13.5v32a13.5,13.5 0,0 1 -13.5,13.5h-32a13.5,13.5 0,0 1 -13.5,-13.5v-32a13.5,13.5 0,0 1 13.5,-13.5z" />
+    <group>
+        <clip-path android:pathData="M14,22h32a11,11 0,0 1 11,11v32a11,11 0,0 1 -11,11h-32a11,11 0,0 1 -11,-11v-32a11,11 0,0 1 11,-11z" />
+        <path
+            android:fillColor="@color/widget_drawing_sky"
+            android:pathData="M14,22h32a11,11 0,0 1 11,11v32a11,11 0,0 1 -11,11h-32a11,11 0,0 1 -11,-11v-32a11,11 0,0 1 11,-11z" />
+        <path
+            android:fillColor="@color/widget_drawing_sun"
+            android:pathData="M12.18,39.28a7.02,7.02 0,1 1 14.04,0a7.02,7.02 0,1 1 -14.04,0z" />
+        <path
+            android:fillColor="@color/widget_drawing_hill"
+            android:pathData="M1.38,62.5Q19.2,39.82 36.48,60.34T58.62,52.78V78H1.38z" />
+    </group>
+    <path
+        android:pathData="M14,22h32a11,11 0,0 1 11,11v32a11,11 0,0 1 -11,11h-32a11,11 0,0 1 -11,-11v-32a11,11 0,0 1 11,-11z"
+        android:strokeColor="@color/widget_drawing_keep"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3" />
+    <path
+        android:fillColor="@color/widget_drawing_keepc"
+        android:pathData="M36.5,34a8.5,8.5 0,1 1 17,0a8.5,8.5 0,1 1 -17,0z" />
+    <path
+        android:pathData="M41.14,34.39l2.7,2.7l5.02,-5.41"
+        android:strokeColor="@color/widget_drawing_onkeepc"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.05" />
+</vector>
