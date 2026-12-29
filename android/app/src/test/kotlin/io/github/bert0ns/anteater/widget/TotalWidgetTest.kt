@@ -142,7 +142,9 @@ class TotalWidgetTest {
         )
         val sizes = listOf(
             "2x2" to DpSize(156.dp, 156.dp),
+            "3x2" to DpSize(230.dp, 156.dp),
             "4x2" to DpSize(336.dp, 156.dp),
+            "5x2" to DpSize(420.dp, 156.dp),
         )
         val renderDir = (System.getenv("ANTEATER_RENDER_WIDGETS") ?: System.getProperty("anteater.renderWidgets"))
             ?.takeIf { it.isNotBlank() }
@@ -225,10 +227,46 @@ class TotalWidgetTest {
         return out
     }
 
-    private fun savePng(view: View, file: File) {
+    @Test
+    fun `anteater is flush with the left edge in all sizes and bottom edge in wide sizes`() = runBlocking {
+        val state = WidgetState.Normal(sampleFigures(photos = 1_000_000_000L, videos = 2_000_000_000L, audio = 50_000_000L, files = 50_000_000L))
+        val sizes = listOf(
+            "2x2" to DpSize(156.dp, 156.dp),
+            "3x2" to DpSize(230.dp, 156.dp),
+            "4x2" to DpSize(336.dp, 156.dp),
+            "5x2" to DpSize(420.dp, 156.dp),
+        )
+        for (fontScale in listOf(1.0f, 1.5f)) {
+            val ctx = configured(night = true, locale = Locale.ENGLISH, fontScale = fontScale)
+            for ((name, size) in sizes) {
+                val bitmap = renderBitmap(inflateWidget(ctx, state, size))
+                val leftHasBody = (0 until bitmap.height).any { y -> isAnteaterBody(bitmap.getPixel(0, y)) }
+                assertTrue("Expected anteater body on column 0 for $name at fontScale=$fontScale", leftHasBody)
+                if (size.width >= TotalWidget.WIDE_THRESHOLD) {
+                    val lastRow = bitmap.height - 1
+                    val bottomHasBody = (0 until bitmap.width).any { x -> isAnteaterBody(bitmap.getPixel(x, lastRow)) }
+                    assertTrue("Expected anteater body on last row for $name at fontScale=$fontScale", bottomHasBody)
+                }
+            }
+        }
+    }
+
+    private fun isAnteaterBody(argb: Int): Boolean {
+        val r = (argb shr 16) and 0xFF
+        val g = (argb shr 8) and 0xFF
+        val b = argb and 0xFF
+        // Anteater body color is #F4F1EA (244, 241, 234).
+        return r > 200 && g > 200 && b > 200
+    }
+
+    private fun renderBitmap(view: View): Bitmap {
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        view.draw(canvas)
+        view.draw(Canvas(bitmap))
+        return bitmap
+    }
+
+    private fun savePng(view: View, file: File) {
+        val bitmap = renderBitmap(view)
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 

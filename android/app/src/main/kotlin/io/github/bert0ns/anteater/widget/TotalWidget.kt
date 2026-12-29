@@ -29,9 +29,9 @@ import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.width
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
@@ -120,16 +120,21 @@ internal fun TotalWidgetContent(state: WidgetState, size: DpSize = LocalSize.cur
         .semantics { contentDescription = description }
 
     if (isWide) {
-        WideTotalLayout(state, hasDot, rootModifier)
+        WideTotalLayout(state, hasDot, size, rootModifier)
     } else {
-        CompactTotalLayout(state, hasDot, rootModifier)
+        CompactTotalLayout(state, hasDot, size, rootModifier)
     }
 }
 
+private const val WIDE_ANTEATER_RATIO = 164f / 160f
+private const val COMPACT_ANTEATER_RATIO = 100f / 128f
+
 @Composable
-private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, modifier: GlanceModifier) {
+private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, modifier: GlanceModifier) {
     val context = LocalContext.current
     val (buttonBg, buttonFg) = TotalWidget.startButtonColors(context)
+    val imageHeight = size.height
+    val imageWidth = imageHeight * WIDE_ANTEATER_RATIO
 
     Row(
         modifier = modifier,
@@ -138,8 +143,8 @@ private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, modifier: Glanc
         Image(
             provider = ImageProvider(if (hasDot) R.drawable.ic_widget_total_anteater_wide_dot else R.drawable.ic_widget_total_anteater_wide),
             contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = GlanceModifier.fillMaxHeight(),
+            contentScale = ContentScale.FillBounds,
+            modifier = GlanceModifier.width(imageWidth).height(imageHeight),
         )
         Column(
             modifier = GlanceModifier
@@ -208,27 +213,27 @@ private fun WideTotalLayout(state: WidgetState, hasDot: Boolean, modifier: Glanc
 }
 
 @Composable
-private fun CompactTotalLayout(state: WidgetState, hasDot: Boolean, modifier: GlanceModifier) {
+private fun CompactTotalLayout(state: WidgetState, hasDot: Boolean, size: DpSize, modifier: GlanceModifier) {
     val context = LocalContext.current
+    val fontScale = context.resources.configuration.fontScale.coerceAtLeast(1f)
+    val reservedBottom = when (state) {
+        is WidgetState.Normal -> (28.dp * fontScale) + 14.dp
+        WidgetState.Computing -> 16.dp
+        else -> (42.dp * fontScale) + 14.dp
+    }
+    val imageHeight = (size.height - reservedBottom).coerceAtLeast(48.dp)
+    val imageWidth = imageHeight * COMPACT_ANTEATER_RATIO
 
-    Column(
-        modifier = modifier.padding(bottom = 12.dp),
-    ) {
-        Box(
-            modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
-            contentAlignment = Alignment.TopStart,
-        ) {
-            Image(
-                provider = ImageProvider(if (hasDot) R.drawable.ic_widget_total_anteater_compact_dot else R.drawable.ic_widget_total_anteater_compact),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = GlanceModifier.fillMaxHeight(),
-            )
-        }
+    Box(modifier = modifier) {
+        Image(
+            provider = ImageProvider(if (hasDot) R.drawable.ic_widget_total_anteater_compact_dot else R.drawable.ic_widget_total_anteater_compact),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = GlanceModifier.width(imageWidth).height(imageHeight),
+        )
         if (state !is WidgetState.Computing) {
-            Spacer(modifier = GlanceModifier.height(4.dp))
             Box(
-                modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 12.dp),
+                modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 val isNormal = state is WidgetState.Normal
