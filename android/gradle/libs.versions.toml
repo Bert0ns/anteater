@@ -17,6 +17,7 @@ robolectric = "4.18.1"
 androidx-test-core = "1.7.0"
 androidx-test-runner = "1.7.0"
 heifwriter = "1.2.0"
+glance = "1.2.0"
 onnxruntime = "1.32.0"
 ktlint-gradle = "15.0.1"
 tracing = "1.3.0"
@@ -55,6 +56,7 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 androidx-test-core = { group = "androidx.test", name = "core-ktx", version.ref = "androidx-test-core" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidx-test-runner" }
 heifwriter = { group = "androidx.heifwriter", name = "heifwriter", version.ref = "heifwriter" }
+glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
 onnxruntime-jvm = { group = "com.microsoft.onnxruntime", name = "onnxruntime", version.ref = "onnxruntime" }
 tracing = { group = "androidx.tracing", name = "tracing", version.ref = "tracing" }

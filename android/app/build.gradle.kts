@@ -583,6 +583,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.exifinterface)
     implementation(libs.heifwriter)
+    implementation(libs.glance.appwidget)
     implementation(libs.cryptohash)
     implementation(libs.work.runtime)
     implementation(libs.lifecycle.runtime.compose)

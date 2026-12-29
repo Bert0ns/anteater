@@ -795,7 +795,7 @@ The sizes are the ones a widget is added at. The user can resize it, and it pick
 | No access | All files access is missing | "Access needed" ("Serve l'accesso") | The page that asks for the access |
 | Never scanned | No scan of what the widget shows has ever finished, and there are no figures | "To scan" ("Da scansionare") | The tab of Clean, which offers the scan |
 | Normal | There is something to free, even if the last scan did not finish | The figures | As in the table above |
-| Scan not finished | Nothing to free, but the last scan failed or did not reach its end | "Scan not finished" ("Scansione non finita") | The tab of Clean |
+| Scan not finished | Nothing to free, but the last scan failed or did not reach its end | "Scan not finished" ("Scansione non finita") | The tab of Clean of the scan that did not finish, the first one if there are more |
 | Nothing left | The scans have finished and nothing is left. A phone with no videos has no video scan to do, as in Clean | "All done" ("A posto"), and the anteater has no dot | The tab of Clean |
 
 - "What the widget shows" is one type for a category, the nest and "Where to start". For the total it is all four, and so it is for the choices that follow the heaviest. Videos have their own scan, so with the photos done and the videos never scanned the total says "Videos to scan" ("Video da scansionare") and opens the Videos tab. "All done" would promise something nobody checked.
@@ -810,6 +810,11 @@ The sizes are the ones a widget is added at. The user can resize it, and it pick
 - The figures are the ones Clean shows. A widget reads the small record of §7, never the index, and never runs the ranker, because the launcher can ask it to draw at any time.
 - A widget updates when a figure or a state changes. It has no periodic refresh, which would wake the phone to draw the same figures.
 - A tap opens its page over the current one, as a tap on a notification does, so it drops no marks and no review in progress. If the category is empty by then, its tab opens.
+- A link names its tab and category in its address. Another app can send one too, so an unknown tab opens Clean, an unknown category opens its tab, and a link never does anything but open a page.
+
+**The font.** The figures and all other text use the phone's font, not Bricolage Grotesque (#785). The launcher draws a widget, and Android gives it the app's resources in a restricted context, where `TextView` does not load a font file. Glance only takes the name of a font of the system. The alternative was to draw the large figures as an image. Text was chosen because it follows a new font size at once, while an image keeps the old size until the figures change. TalkBack also reads text without a second copy of it as a description. The drawings show the figures in Bricolage Grotesque, and there this text wins.
+
+**Drawing again.** `updatePlacedWidgets` sends each widget on the home screen the broadcast Android sends when one is added. It finds them from the manifest, so a new widget needs no registration. It runs when the record of the figures changes and when the app opens without All files access or with the access back. Glance keeps the composition of a widget for a while after a drawing, and an update in that time does not start it again. So a widget draws with `provideWidget`, which reads the access and the record again at each update, and `WidgetReading.state` applies the table of the states above. The first widget of a kind, or a lost record, has the figures computed in a job, because a large library can take longer than a broadcast may. Until the job ends the state is `Computing`, which is not in the table: "To scan" would be wrong on a phone already scanned. A category whose files are all empty still counts as something to free, as Clean lists it.
 
 ### The open Fold
 

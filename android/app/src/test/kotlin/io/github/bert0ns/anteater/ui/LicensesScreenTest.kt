@@ -58,6 +58,10 @@ class LicensesScreenTest {
         assertTrue(peCore.licenseText.contains("Version 2.0, January 2004"))
         assertEquals(peCore.licenseText.trim(), context.assets.open("pe_core_t16_256.LICENSE").bufferedReader().use { it.readText() }.trim())
 
+        val glance = byId.getValue("androidx.glance:glance-appwidget")
+        assertEquals(NoticeKind.LIBRARY, glance.kind)
+        assertEquals("Apache License 2.0", glance.licenseName)
+
         val ppocr = byId.getValue("ppocr-v4")
         assertEquals(NoticeKind.MODEL, ppocr.kind)
         assertEquals("Apache License 2.0", ppocr.licenseName)

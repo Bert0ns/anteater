@@ -1191,6 +1191,38 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `a widget's link keeps the Undo of a trashed page, in the list and in another category`() {
+        twoPages()
+        runBlocking { app.index.setSignals("/sdcard/b0.jpg", "exposure", 1, listOf(Signal("exposure", 1, Category.BAD_EXPOSURE, 0.9f))) }
+        val trash = RecordingTrash()
+        val model = ReviewViewModel(app, Review(app.index, trash))
+        model.showPanel(false)
+        model.open(Category.BLURRY)
+        settle(model) { paths(it).size == PAGE_SIZE }
+        applyShown(model)
+        settle(model) { it.state.value.lastDecision != null }
+        val decision = checkNotNull(model.state.value.lastDecision)
+
+        for ((category, screen) in listOf(null to Screen.Home, Category.BAD_EXPOSURE to Screen.Category(Category.BAD_EXPOSURE))) {
+            model.openFromLink(CleanTab.PHOTOS, category)
+            settle(model) { it.state.value.screen == screen }
+            assertEquals(decision, model.state.value.lastDecision)
+            model.back()
+            settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) }
+            assertEquals(decision, model.state.value.lastDecision)
+            assertEquals(listOf("/sdcard/b0.jpg"), paths(model))
+        }
+
+        // Undone from the other category, it is undone in its own.
+        model.openFromLink(CleanTab.PHOTOS, Category.BAD_EXPOSURE)
+        settle(model) { it.state.value.screen == Screen.Category(Category.BAD_EXPOSURE) }
+        model.undo(decision)
+        settle(model) { it.state.value.lastDecision == null }
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Category(Category.BLURRY) && paths(it).size == PAGE_SIZE }
+    }
+
+    @Test
     fun `a favourite the gallery marked after the page loaded is not trashed until the user has seen and confirmed it`() {
         blurry("/sdcard/a.jpg", 0.9f)
         blurry("/sdcard/b.jpg", 0.8f)

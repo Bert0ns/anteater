@@ -61,11 +61,11 @@ class WidgetFiguresStore(
         scope.launch { for (read in requests) refreshForPlacedWidget(read) }
     }
 
-    /** #785 sets this to check whether the launcher has any Anteater widget. The default skips background ranking. */
+    /** Whether the launcher has any Anteater widget. The default skips background ranking. */
     @Volatile
     var isWidgetPlaced: suspend () -> Boolean = { false }
 
-    /** #785 sets this to refresh the placed widgets after a changed record is on disk. Read the latest record in the callback. */
+    /** Draws the placed widgets again after a changed record is on disk. Read the latest record in the callback. */
     @Volatile
     var onFiguresChanged: suspend () -> Unit = {}
 
@@ -97,7 +97,7 @@ class WidgetFiguresStore(
         )
     }.getOrNull()
 
-    /** #785 calls this when the first widget is added, so it has figures even before the next scan or visit to Clean. */
+    /** For the first widget added, so it has figures even before the next scan or visit to Clean. */
     suspend fun refreshForFirstWidget(): Unit = refresh { readAndSave(readOverviews).second }
 
     /** Asks for a refresh and returns at once. The figures are read after the call, so the last change always counts. */

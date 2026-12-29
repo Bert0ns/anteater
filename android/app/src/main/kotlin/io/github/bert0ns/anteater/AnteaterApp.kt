@@ -27,6 +27,8 @@ import io.github.bert0ns.anteater.ui.GridColumnsSetting
 import io.github.bert0ns.anteater.ui.HapticsSetting
 import io.github.bert0ns.anteater.ui.PanelSetting
 import io.github.bert0ns.anteater.widget.WidgetFiguresStore
+import io.github.bert0ns.anteater.widget.isWidgetPlaced
+import io.github.bert0ns.anteater.widget.updatePlacedWidgets
 import java.time.temporal.WeekFields
 
 /** Remembers whether the app has already asked for the scan progress notification permission. */
@@ -67,7 +69,11 @@ class AnteaterApp :
     val favoritesCache: FavoritePathsCache by lazy { FavoritePathsCache(contentResolver) }
 
     val widgetFigures: WidgetFiguresStore by lazy {
-        WidgetFiguresStore({ getSharedPreferences("widget_figures", MODE_PRIVATE) }, { lastScan }) { newReview().cleanOverviews() }
+        WidgetFiguresStore({ getSharedPreferences("widget_figures", MODE_PRIVATE) }, { lastScan }) { newReview().cleanOverviews() }.apply {
+            // Here, so a worker or a widget's broadcast that starts the process has them with no activity.
+            isWidgetPlaced = { isWidgetPlaced(this@AnteaterApp) }
+            onFiguresChanged = { updatePlacedWidgets(this@AnteaterApp) }
+        }
     }
 
     internal fun newReview() = Review(
