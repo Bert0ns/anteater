@@ -149,24 +149,25 @@ private val SIDE_MIN_TILE = 104.dp
 
 /** The category's name, which agrees with [mediaType] where a language needs it: Italian says "Inoltrate" of photos and "Inoltrati" of videos. */
 @Composable
-fun categoryName(category: Category, mediaType: MediaType = MediaType.IMAGE): String = stringResource(
-    when (category) {
-        Category.EXACT_DUPLICATE -> R.string.category_exact_duplicate
-        Category.NEAR_DUPLICATE -> R.string.category_near_duplicate
-        Category.BURST -> R.string.category_burst
-        Category.BLURRY -> R.string.category_blurry
-        Category.BAD_EXPOSURE -> R.string.category_bad_exposure
-        Category.SCREENSHOT -> R.string.category_screenshot
-        Category.DOCUMENT -> R.string.category_document
-        Category.FORWARDED -> if (mediaType == MediaType.VIDEO) R.string.category_forwarded_videos else R.string.category_forwarded
-        Category.STICKER -> R.string.category_sticker
-        Category.TAKES -> R.string.category_takes
-        Category.SHORT_CLIPS -> R.string.category_short_clips
-        Category.EMPTY_TEMPORARY -> R.string.category_empty_temporary
-        Category.SHORT_AUDIO -> R.string.category_short_audio
-        Category.INSTALLED_APK -> R.string.category_installed_apk
-    },
-)
+fun categoryName(category: Category, mediaType: MediaType = MediaType.IMAGE): String = stringResource(categoryTitle(category, mediaType))
+
+@StringRes
+internal fun categoryTitle(category: Category, mediaType: MediaType): Int = when (category) {
+    Category.EXACT_DUPLICATE -> R.string.category_exact_duplicate
+    Category.NEAR_DUPLICATE -> R.string.category_near_duplicate
+    Category.BURST -> R.string.category_burst
+    Category.BLURRY -> R.string.category_blurry
+    Category.BAD_EXPOSURE -> R.string.category_bad_exposure
+    Category.SCREENSHOT -> R.string.category_screenshot
+    Category.DOCUMENT -> R.string.category_document
+    Category.FORWARDED -> if (mediaType == MediaType.VIDEO) R.string.category_forwarded_videos else R.string.category_forwarded
+    Category.STICKER -> R.string.category_sticker
+    Category.TAKES -> R.string.category_takes
+    Category.SHORT_CLIPS -> R.string.category_short_clips
+    Category.EMPTY_TEMPORARY -> R.string.category_empty_temporary
+    Category.SHORT_AUDIO -> R.string.category_short_audio
+    Category.INSTALLED_APK -> R.string.category_installed_apk
+}
 
 /** The control of the category screen's top bar: one menu with the review order to choose. */
 @Composable

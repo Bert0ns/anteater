@@ -3,6 +3,8 @@ package io.github.bert0ns.anteater.ui
 
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -281,7 +283,7 @@ private fun buildCleanTabs(state: ReviewState, progress: ScanProgress?): List<Si
     val doneText = stringResource(R.string.clean_tab_done)
     val toScanText = stringResource(R.string.clean_tab_to_scan)
     return CleanTab.entries.map { tab ->
-        val name = cleanTabName(tab)
+        val name = stringResource(tab.title)
         val categories = state.cleanCategoriesFor(tab)
         val bytes = state.freeableBytesFor(tab)
         when {
@@ -314,15 +316,14 @@ private fun buildCleanTabs(state: ReviewState, progress: ScanProgress?): List<Si
     }
 }
 
-@Composable
-private fun cleanTabName(tab: CleanTab): String = stringResource(
-    when (tab) {
+@get:StringRes
+internal val CleanTab.title: Int
+    get() = when (this) {
         CleanTab.PHOTOS -> R.string.tab_photos
         CleanTab.VIDEOS -> R.string.tab_videos
         CleanTab.AUDIO -> R.string.tab_audio
         CleanTab.FILES -> R.string.tab_files
-    },
-)
+    }
 
 @Composable
 private fun freeableLabel(tab: CleanTab, hasProgress: Boolean, foundSoFar: Boolean): String = stringResource(
@@ -344,16 +345,16 @@ private fun freeableLabel(tab: CleanTab, hasProgress: Boolean, foundSoFar: Boole
 )
 
 @Composable
-private fun countLabel(mediaType: MediaType, count: Int): String = pluralStringResource(
-    when (mediaType) {
-        MediaType.IMAGE -> R.plurals.review_photos
-        MediaType.VIDEO -> R.plurals.review_videos
-        MediaType.AUDIO -> R.plurals.review_audio
-        MediaType.FILE -> R.plurals.review_files
-    },
-    count,
-    count,
-)
+private fun countLabel(mediaType: MediaType, count: Int): String = pluralStringResource(countPlural(mediaType), count, count)
+
+/** "42 photos" and the like. */
+@PluralsRes
+internal fun countPlural(mediaType: MediaType): Int = when (mediaType) {
+    MediaType.IMAGE -> R.plurals.review_photos
+    MediaType.VIDEO -> R.plurals.review_videos
+    MediaType.AUDIO -> R.plurals.review_audio
+    MediaType.FILE -> R.plurals.review_files
+}
 
 @Composable
 private fun CleanPhoneContent(
