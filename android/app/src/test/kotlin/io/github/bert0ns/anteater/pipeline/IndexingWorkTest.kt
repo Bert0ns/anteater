@@ -765,6 +765,22 @@ class IndexingWorkTest {
     }
 
     @Test
+    fun `the daily worker records an empty completed scan, with no video scan to do when it finds no video`() {
+        val figures = (app as AnteaterApp).widgetFigures
+        figures.isWidgetPlaced = { true }
+
+        reads(::nightPass)
+
+        val byType = figures.read()!!.byType
+        for (type in MediaType.entries) {
+            val media = byType.getValue(type)
+            assertTrue(media.hasFinishedScan)
+            assertFalse(media.scanUnfinished)
+            assertEquals(0L, media.freeableBytes)
+        }
+    }
+
+    @Test
     fun `once Scan videos has run, the night pass reads the videos after the images`() {
         (app as AnteaterApp).videoScans.ran = true
 
@@ -778,6 +794,8 @@ class IndexingWorkTest {
         // A "Scan videos" ran before, and no photo scan has finished yet.
         appInstance.lastScan.record(Stats(), finishedAt = 100, images = false, videos = true)
         assertNull(appInstance.lastScan.report!!.imagesAt)
+        appInstance.widgetFigures.isWidgetPlaced = { true }
+        runBlocking { appInstance.widgetFigures.refreshForFirstWidget() }
 
         // The stop comes while the video is read, and the read ends after it, so the pipeline sees the cancel.
         readingVideo = { runBlocking { Indexing.stop(app) } }
@@ -789,6 +807,13 @@ class IndexingWorkTest {
         assertTrue(report.imagesAt!! > 100)
         assertEquals(100L, report.videosAt)
         assertFalse(report.videos)
+        val byType = appInstance.widgetFigures.read()!!.byType
+        assertTrue(byType.getValue(MediaType.VIDEO).hasFinishedScan)
+        assertTrue(byType.getValue(MediaType.VIDEO).scanUnfinished)
+        for (type in listOf(MediaType.IMAGE, MediaType.AUDIO, MediaType.FILE)) {
+            assertTrue(byType.getValue(type).hasFinishedScan)
+            assertFalse(byType.getValue(type).scanUnfinished)
+        }
     }
 
     @Test
@@ -999,10 +1024,18 @@ class IndexingWorkTest {
         }
     }
 
+    /** Has a widget show "All done", so a test can tell that a scan failing before its first step reaches it. */
+    private fun placeWidget(app: AnteaterApp) {
+        app.widgetFigures.isWidgetPlaced = { true }
+        runBlocking { app.widgetFigures.refreshForFirstWidget() }
+        assertTrue(app.widgetFigures.read()!!.byType.values.none { it.scanUnfinished })
+    }
+
     @Test
     fun `a crashing scan records failure and pins the next night`() {
         val appInstance = app as AnteaterApp
         appInstance.lastScan.record(Stats(), finishedAt = 100)
+        placeWidget(appInstance)
         assertFalse(appInstance.lastScan.failed)
         val done = CompletableDeferred<Unit>()
 
@@ -1024,6 +1057,7 @@ class IndexingWorkTest {
 
         assertEquals(1, scans.get())
         assertTrue(appInstance.lastScan.failed)
+        assertTrue(appInstance.widgetFigures.read()!!.byType.values.all { it.scanUnfinished })
         assertEquals(listOf("java.lang.OutOfMemoryError"), appInstance.crashes.recent().filter { it.failedJob }.map { it.trace.lines().first() })
         assertEquals(millis(at(23, 2)), nightly().nextScheduleTimeMillis)
         assertFalse(IndexWorker.running.isLocked)
@@ -1033,6 +1067,7 @@ class IndexingWorkTest {
     fun `missing storage permission fails the scan, records failure and pins the next night`() {
         val appInstance = app as AnteaterApp
         appInstance.lastScan.record(Stats(), finishedAt = 100)
+        placeWidget(appInstance)
         assertFalse(appInstance.lastScan.failed)
         val done = CompletableDeferred<Unit>()
 
@@ -1053,6 +1088,7 @@ class IndexingWorkTest {
         waitForScan(done)
 
         assertTrue(appInstance.lastScan.failed)
+        assertTrue(appInstance.widgetFigures.read()!!.byType.values.all { it.scanUnfinished })
         assertEquals(millis(at(23, 2)), nightly().nextScheduleTimeMillis)
     }
 

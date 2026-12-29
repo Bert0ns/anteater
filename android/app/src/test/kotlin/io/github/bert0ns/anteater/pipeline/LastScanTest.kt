@@ -266,4 +266,15 @@ class LastScanTest {
         assertNull(LastScan(preferences).report!!.audioFound)
         assertNull(LastScan(preferences).report!!.filesFound)
     }
+
+    @Test
+    fun `a photo scan that finds no video leaves no video scan to do`() {
+        val scans = LastScan(preferences)
+
+        scans.record(Stats(videos = 2), finishedAt = 1)
+        assertEquals(ScanOutcome(finished = false, unfinished = false), scans.outcomes().getValue(ScanKind.VIDEOS))
+
+        scans.record(Stats(videos = 0), finishedAt = 2)
+        assertEquals(ScanOutcome(finished = true, unfinished = false), scans.outcomes().getValue(ScanKind.VIDEOS))
+    }
 }

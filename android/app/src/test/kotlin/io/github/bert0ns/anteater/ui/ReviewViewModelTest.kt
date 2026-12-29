@@ -88,6 +88,8 @@ class ReviewViewModelTest {
 
     private fun paths(model: ReviewViewModel) = model.state.value.page.flatMap { group -> group.images.map { it.image.path } }
 
+    private fun widgetPhotoBytes() = app.widgetFigures.read()?.byType?.getValue(MediaType.IMAGE)?.freeableBytes
+
     /** The view model changes state on its own scope: run the main looper until the change is done. */
     private fun settle(model: ReviewViewModel, done: (ReviewViewModel) -> Boolean) {
         repeat(500) {
@@ -710,7 +712,68 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun `the widgets have the rows, the order and the totals of each tab of Clean`() {
+        fun file(name: String, size: Long, type: MediaType, category: Category, evidence: Map<String, String> = emptyMap()) = runBlocking {
+            app.index.record(MediaRef("/sdcard/$name", size, 1, type))
+            app.index.setSignals("/sdcard/$name", category.value, 1, listOf(Signal(category.value, 1, category, 0.95f, evidence)))
+        }
+        fun copies(name: String, size: Long, type: MediaType) {
+            file("1-$name", size, type, Category.EXACT_DUPLICATE, mapOf(GROUP_KEY to name, ROLE_KEY to Role.BEST.value))
+            file("2-$name", size, type, Category.EXACT_DUPLICATE, mapOf(GROUP_KEY to name, ROLE_KEY to Role.INFERIOR.value))
+        }
+        copies("a.jpg", 10, MediaType.IMAGE)
+        file("b.jpg", 500, MediaType.IMAGE, Category.BLURRY)
+        file("c.jpg", 900, MediaType.IMAGE, Category.SCREENSHOT)
+        copies("a.mp4", 20, MediaType.VIDEO)
+        file("b.mp4", 700, MediaType.VIDEO, Category.SHORT_CLIPS)
+        copies("a.opus", 30, MediaType.AUDIO)
+        file("b.opus", 5, MediaType.AUDIO, Category.SHORT_AUDIO)
+        copies("a.bin", 40, MediaType.FILE)
+        file("b.apk", 50, MediaType.FILE, Category.INSTALLED_APK)
+        val model = ReviewViewModel(app)
+        model.refresh()
+        settle(model) { it.state.value.cleanLoaded }
+
+        val state = model.state.value
+        val figures = app.widgetFigures.read()!!
+        for (tab in CleanTab.entries) {
+            val media = figures.byType.getValue(tab.mediaType)
+            assertTrue("$tab has one row", media.categories.size > 1)
+            assertEquals(state.cleanCategoriesFor(tab).map { Triple(it.category, it.count, it.bytes) }, media.categories.map { Triple(it.category, it.count, it.bytes) })
+            assertEquals(state.freeableBytesFor(tab), media.freeableBytes)
+        }
+    }
+
+    @Test
+    fun `trashing and keeping on a phone updates widget figures before leaving the category, and Undo brings them back`() {
+        app.widgetFigures.isWidgetPlaced = { true }
+        val kept = MediaRef("/sdcard/keep.jpg", 1_000, 1)
+        blurry(kept.path, 0.9f)
+        blurry("/sdcard/trash.jpg", 0.9f)
+        val model = ReviewViewModel(app, Review(app.index, RecordingTrash()))
+        model.refresh()
+        settle(model) { it.state.value.freeableBytes == 2_000L }
+        assertEquals(2_000L, widgetPhotoBytes())
+        model.showPanel(false)
+        model.open(Category.BLURRY)
+        settle(model) { paths(it).size == 2 }
+
+        model.toggle(kept)
+        settle(model) { it.state.value.marked == setOf("/sdcard/trash.jpg") }
+        model.applyPage(model.state.value.marked, setOf(kept.path))
+        settle(model) { it.state.value.lastDecision != null && widgetPhotoBytes() == 0L }
+
+        model.undo(model.state.value.lastDecision!!)
+        settle(model) { it.state.value.page.isNotEmpty() && widgetPhotoBytes() == 2_000L }
+        model.back()
+        settle(model) { it.state.value.screen == Screen.Home }
+        assertEquals(2_000L, widgetPhotoBytes())
+        assertEquals(model.state.value.freeableBytes, widgetPhotoBytes())
+    }
+
+    @Test
     fun `a threshold set in settings changes the lists at once, is stored, and reset restores the defaults`() {
+        app.widgetFigures.isWidgetPlaced = { true }
         blurry("/sdcard/a.jpg", 0.9f)
         blurry("/sdcard/b.jpg", 0.6f)
         blurry("/sdcard/c.jpg", 0.45f)
@@ -722,7 +785,7 @@ class ReviewViewModelTest {
         assertEquals(3, model.state.value.thresholdCounts[Category.BLURRY])
 
         model.setThreshold(Category.BLURRY, 0.7f)
-        settle(model) { it.state.value.thresholds[Category.BLURRY] == 0.7f }
+        settle(model) { it.state.value.thresholds[Category.BLURRY] == 0.7f && widgetPhotoBytes() == 1_000L }
 
         assertEquals(1, model.state.value.thresholdCounts[Category.BLURRY])
         assertEquals(3, model.state.value.defaultCounts[Category.BLURRY])
@@ -738,7 +801,7 @@ class ReviewViewModelTest {
         model.openSettingsPage(Screen.Thresholds)
         settle(model) { it.state.value.screen == Screen.Thresholds }
         model.resetThresholds()
-        settle(model) { it.state.value.thresholds == THRESHOLDS }
+        settle(model) { it.state.value.thresholds == THRESHOLDS && widgetPhotoBytes() == 3_000L }
 
         assertEquals(3, model.state.value.thresholdCounts[Category.BLURRY])
         assertEquals(THRESHOLDS, app.thresholds.values)
@@ -1635,11 +1698,12 @@ class ReviewViewModelTest {
 
     @Test
     fun `an exclusion undone on Clean brings the folder back into the rows`() {
+        app.widgetFigures.isWidgetPlaced = { true }
         blurry("/sdcard/Family/a.jpg", 0.9f)
         blurry("/sdcard/b.jpg", 0.8f)
         val model = onStorage(StorageTab.PHOTOS, 2)
         model.excludeFolder(MediaRef("/sdcard/Family/a.jpg", 1_000, 1L))
-        settle(model) { it.state.value.lastExclusion != null }
+        settle(model) { it.state.value.lastExclusion != null && widgetPhotoBytes() == 1_000L }
         model.selectDestination(Destination.Clean)
         settle(model) { it.state.value.screen == Screen.Home && it.state.value.categories.sumOf { row -> row.count } == 1 }
 
@@ -2836,6 +2900,7 @@ class ReviewViewModelTest {
 
     @Test
     fun `undoing a restore from the snackbar after leaving Trash refreshes Home figures`() {
+        app.widgetFigures.isWidgetPlaced = { true }
         val vol = folder.newFolder("undo-home")
         val file = File(vol, "DCIM/blurry.jpg").apply {
             parentFile!!.mkdirs()
@@ -2855,7 +2920,7 @@ class ReviewViewModelTest {
 
         // Restore (marks KEPT), go back to Home, then Undo (moves back to TRASHED).
         model.restoreTrashItems(listOf(item))
-        settle(model) { it.state.value.lastRestore != null }
+        settle(model) { it.state.value.lastRestore != null && widgetPhotoBytes() == 0L }
         val decision = model.state.value.lastRestore!!
         model.back()
         settle(model) { it.state.value.screen == Screen.Home }
@@ -2864,6 +2929,7 @@ class ReviewViewModelTest {
         settle(model) { it.state.value.lastRestore == null && it.state.value.trashed.size == 1 }
         assertEquals(Screen.Home, model.state.value.screen)
         assertEquals(0, model.state.value.categories.firstOrNull { it.category == Category.BLURRY }?.count ?: 0)
+        assertEquals(model.state.value.freeableBytes, widgetPhotoBytes())
     }
 
     @Test

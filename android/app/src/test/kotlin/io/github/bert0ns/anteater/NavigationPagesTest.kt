@@ -220,7 +220,9 @@ class NavigationPagesTest {
             val activity = controller.get()
             val compress = ViewModelProvider(activity)[CompressViewModel::class.java]
             activity.model.openStorage()
-            await("Storage") { activity.model.state.value.screen == Screen.Storage }
+            // Drawn, not only asked for: as it comes up, Storage drops the selection of an earlier compare page.
+            shows(activity, pages.single { it.screen == Screen.Storage }, "Storage")
+            compose.waitForIdle()
             compress.select(CompressTab.PHOTOS, setOf(File(folder.root, "DCIM/Camera/IMG_20261010_120000.jpg").path))
             activity.model.openOverStorage(Screen.Compare)
             await("the compare page") { activity.model.state.value.screen == Screen.Compare }
@@ -230,7 +232,9 @@ class NavigationPagesTest {
             assertEquals(1, compress.state.value.storageSelection.size) // Back still leads to it
             activity.model.selectCleanTab(CleanTab.VIDEOS)
 
-            await("the compare page closed") { compress.state.value.storageSelection.isEmpty() }
+            await("the compare page closed", { "${activity.model.state.value.run { "$screen, returnTo $returnTo, $cleanTab, loading $loading, loaded $cleanLoaded" }}, selection ${compress.state.value.storageSelection}" }) {
+                compress.state.value.storageSelection.isEmpty()
+            }
         }
     }
 
@@ -260,14 +264,14 @@ class NavigationPagesTest {
             compose.onAllNodes(hasText(page.text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun await(what: String, condition: () -> Boolean) {
+    private fun await(what: String, seen: () -> String = { "" }, condition: () -> Boolean) {
         repeat(400) {
             shadowOf(Looper.getMainLooper()).idle()
             compose.waitForIdle()
             if (condition()) return
             Thread.sleep(10)
         }
-        throw AssertionError("never saw: $what")
+        throw AssertionError("never saw: $what ${seen()}")
     }
 
     private fun changeSize(controller: ActivityController<MainActivity>, qualifiers: String) {

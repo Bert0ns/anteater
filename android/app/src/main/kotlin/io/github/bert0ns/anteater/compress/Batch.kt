@@ -534,7 +534,11 @@ object CompressBatch {
      */
     suspend fun undo(context: Context, result: BatchResult): List<MediaRef> {
         val app = context.applicationContext as AnteaterApp
-        return undo(Review(app.index, app.trash), result)
+        return try {
+            undo(Review(app.index, app.trash), result)
+        } finally {
+            app.widgetFigures.requestRefresh()
+        }
     }
 
     internal suspend fun undo(review: Review, result: BatchResult): List<MediaRef> {
@@ -797,20 +801,26 @@ open class CompressWorker(context: Context, parameters: WorkerParameters) : Coro
                 }
             }
             val byPath = images.associateBy { it.path }
-            // A pause from the page cancels only this, and the job goes on with the next batch.
-            val done = coroutineScope {
-                val work = async { files(request, byPath) }
-                CompressBatch.track(applicationContext, request.id, work)
-                try {
-                    work.await()
-                } catch (e: CancellationException) {
-                    currentCoroutineContext().ensureActive()
-                    null
+            val before = index.version
+            try {
+                // A pause from the page cancels only this, and the job goes on with the next batch.
+                val done = coroutineScope {
+                    val work = async { files(request, byPath) }
+                    CompressBatch.track(applicationContext, request.id, work)
+                    try {
+                        work.await()
+                    } catch (e: CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                        null
+                    }
                 }
+                // After the result, so the page that shows it can say a declined request. Returns at once: the scan wait is not the worker's.
+                val result = if (done != null) CompressBatch.completed(applicationContext, done) else CompressBatch.left(applicationContext, request.id)
+                if (result != null && result.favorites.isNotEmpty()) askFavorites(result)
+            } finally {
+                // Once per batch, however it ended. A stopped job does not wait for it.
+                if (index.version != before) app.widgetFigures.refreshForPlacedWidget()
             }
-            // After the result, so the page that shows it can say a declined request. Returns at once: the scan wait is not the worker's.
-            val result = if (done != null) CompressBatch.completed(applicationContext, done) else CompressBatch.left(applicationContext, request.id)
-            if (result != null && result.favorites.isNotEmpty()) askFavorites(result)
         }
     }
 
