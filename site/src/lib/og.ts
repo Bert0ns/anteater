@@ -33,10 +33,10 @@ function loadLogoDataUri(): string {
   return `data:image/png;base64,${readFileSync(path).toString("base64")}`;
 }
 
-const displayBold = loadFont("@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-700-normal.woff");
-const textRegular = loadFont("@fontsource/instrument-sans/files/instrument-sans-latin-400-normal.woff");
-const textMedium = loadFont("@fontsource/instrument-sans/files/instrument-sans-latin-500-normal.woff");
-const textSemibold = loadFont("@fontsource/instrument-sans/files/instrument-sans-latin-600-normal.woff");
+const displayBold = loadFont("@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-700-normal.woff2");
+const textRegular = loadFont("@fontsource/instrument-sans/files/instrument-sans-latin-400-normal.woff2");
+const textMedium = loadFont("@fontsource/instrument-sans/files/instrument-sans-latin-500-normal.woff2");
+const textSemibold = loadFont("@fontsource/instrument-sans/files/instrument-sans-latin-600-normal.woff2");
 const logoDataUri = loadLogoDataUri();
 
 type SatoriElement = Exclude<Parameters<typeof satori>[0], string | number | boolean | Iterable<unknown> | null | undefined>;
