@@ -1461,4 +1461,13 @@
         <item quantity="other">%1$d colonne per riga, passa a %2$d</item>
         <item quantity="many">%1$d colonne per riga, passa a %2$d</item>
     </plurals>
+    <string name="widget_total_name">Totale</string>
+    <string name="widget_total_description">Spazio che puoi liberare tra foto, video, audio e file</string>
+    <string name="widget_total_you_can_free">Puoi liberare</string>
+    <string name="widget_total_talkback_normal">Puoi liberare %1$s</string>
+    <string name="widget_state_all_done">A posto</string>
+    <string name="widget_state_access_needed">Serve l\'accesso</string>
+    <string name="widget_state_to_scan">Da scansionare</string>
+    <string name="widget_state_videos_to_scan">Video da scansionare</string>
+    <string name="widget_state_scan_not_finished">Scansione non finita</string>
 </resources>

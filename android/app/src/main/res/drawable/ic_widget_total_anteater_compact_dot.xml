@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cropped anteater with dot for the compact total widget (2x2, 3x2), flush to the left edge. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="100dp"
+    android:height="128dp"
+    android:viewportWidth="100"
+    android:viewportHeight="128">
+    <group
+        android:scaleX="0.52"
+        android:scaleY="0.52"
+        android:translateX="-24"
+        android:translateY="10">
+        <path
+            android:fillColor="#F4F1EA"
+            android:fillType="evenOdd"
+            android:pathData="@string/widget_anteater_path" />
+        <path
+            android:fillColor="#E53935"
+            android:pathData="M150,126a25,25 0,1 1,50 0a25,25 0,1 1,-50 0" />
+    </group>
+</vector>
