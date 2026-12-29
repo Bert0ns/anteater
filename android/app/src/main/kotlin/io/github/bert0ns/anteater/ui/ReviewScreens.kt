@@ -590,6 +590,7 @@ fun CategoryScreen(
             else -> GridCells.Fixed(fit)
         }
         val gap = if (files) 0.dp else Spacing.tile
+        val reduced = isReducedMotion()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyVerticalGrid(
                 columns,
@@ -658,11 +659,12 @@ fun CategoryScreen(
                                 fullSizePath = item.image.path
                             }
                         }
+                        val itemModifier = if (reduced) Modifier else Modifier.animateItem()
                         if (files) {
-                            CategoryRow(item, item.image.path in marked, playback, onTap, onOpen)
+                            Box(itemModifier) { CategoryRow(item, item.image.path in marked, playback, onTap, onOpen) }
                         } else {
                             val copy = copies.indexOf(item) + 1 to copies.size
-                            Tile(item, item.image.path in marked, grouped, copy, motion, onTap, onOpen)
+                            Box(itemModifier) { Tile(item, item.image.path in marked, grouped, copy, motion, onTap, onOpen) }
                         }
                     }
                 }

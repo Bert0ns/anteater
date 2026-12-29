@@ -1,5 +1,9 @@
 package io.github.bert0ns.anteater.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,10 +21,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,7 +51,15 @@ val MarkInset = 6.dp
 
 /** The ring of a marked or selected tile, [color] inside the tile's edge and a line of the background inside that, so it shows on any photo. */
 @Composable
-fun Modifier.ring(color: Color): Modifier = border(2.dp, color, TileShape).border(3.dp, MaterialTheme.colorScheme.background, TileShape)
+fun Modifier.ring(color: Color): Modifier {
+    val reduced = isReducedMotion()
+    val animated by animateColorAsState(
+        targetValue = color,
+        animationSpec = if (reduced) snap() else tween(SHORT_MOTION_MS),
+        label = "ringColor",
+    )
+    return border(2.dp, animated, TileShape).border(3.dp, MaterialTheme.colorScheme.background, TileShape)
+}
 
 /** The red bin of what goes to the trash. Decorative: the tile's description says it. */
 @Composable
@@ -59,7 +75,26 @@ internal fun SelectedCheck(modifier: Modifier = Modifier) = Badge(Icons.Filled.C
 
 @Composable
 private fun Badge(icon: ImageVector, color: Color, tint: Color, modifier: Modifier, size: Dp = 26.dp) {
-    Box(modifier.size(size).background(color, CircleShape), Alignment.Center) {
+    val reduced = isReducedMotion()
+    val progress = remember(reduced) { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(reduced) {
+        if (!reduced && progress.value < 1f) {
+            progress.animateTo(1f, tween(SHORT_MOTION_MS))
+        }
+    }
+    Box(
+        modifier
+            .size(size)
+            .graphicsLayer {
+                val p = progress.value
+                val scale = 0.85f + 0.15f * p
+                scaleX = scale
+                scaleY = scale
+                alpha = p
+            }
+            .background(color, CircleShape),
+        Alignment.Center,
+    ) {
         Icon(icon, null, Modifier.size(16.dp), tint = tint)
     }
 }

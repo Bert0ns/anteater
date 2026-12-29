@@ -281,6 +281,7 @@ fun StorageScreen(
                 }
             }
         }
+        val reduced = isReducedMotion()
         LazyVerticalGrid(
             cells,
             Modifier.weight(1f),
@@ -310,9 +311,12 @@ fun StorageScreen(
                 val path = item.file.path
                 item(key = path) {
                     val selected = path in state.selected
-                    when (tab) {
-                        StorageTab.PHOTOS, StorageTab.VIDEOS -> StorageTile(item, selected, motion, { toggle(path) }) { open(path) }
-                        StorageTab.AUDIO, StorageTab.FILES -> StorageRow(item, selected, playback.takeIf { tab == StorageTab.AUDIO }, externalRoot, { toggle(path) }) { open(path) }
+                    val itemModifier = if (reduced) Modifier else Modifier.animateItem()
+                    Box(itemModifier) {
+                        when (tab) {
+                            StorageTab.PHOTOS, StorageTab.VIDEOS -> StorageTile(item, selected, motion, { toggle(path) }) { open(path) }
+                            StorageTab.AUDIO, StorageTab.FILES -> StorageRow(item, selected, playback.takeIf { tab == StorageTab.AUDIO }, externalRoot, { toggle(path) }) { open(path) }
+                        }
                     }
                 }
             }

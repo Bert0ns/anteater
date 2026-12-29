@@ -1,7 +1,6 @@
 // The live spectrum of the audio full size view (docs/design.md §8, #635): the player's own decoded sound, never the microphone.
 package io.github.bert0ns.anteater.ui
 
-import android.provider.Settings
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -19,7 +18,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -207,10 +205,7 @@ internal class AudioSpectrum : TeeAudioProcessor.AudioBufferSink {
 
 /** Whether the system plays animations: off when "Remove animations" is on. Read when the screen opens. */
 @Composable
-internal fun rememberAnimations(): Boolean {
-    val context = LocalContext.current
-    return remember(context) { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f }
-}
+internal fun rememberAnimations(): Boolean = !isReducedMotion()
 
 /**
  * The picture of an audio page: the bars of [spectrum] while the file is [playing], at its [speed], and the audio icon while it

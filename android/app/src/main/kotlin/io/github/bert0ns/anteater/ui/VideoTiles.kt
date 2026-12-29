@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
-import android.provider.Settings
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.util.LruCache
@@ -443,7 +442,7 @@ internal val LocalPreviewSettleMs = staticCompositionLocalOf { PREVIEW_SETTLE_MS
 @Composable
 internal fun rememberTileMotion(grid: LazyGridState, movers: List<Mover>, open: Boolean, canPlay: Boolean, players: LoopPlayers): TileMotion {
     val context = LocalContext.current
-    val animations = remember(context) { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f }
+    val animations = !isReducedMotion()
     val started = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
     val moves = animations && started && !open
     val clips = LocalClips.current
