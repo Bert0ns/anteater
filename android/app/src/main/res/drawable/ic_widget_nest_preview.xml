@@ -8,13 +8,22 @@
     <path
         android:fillColor="#121619"
         android:pathData="M24,0 H256 A24,24 0 0 1 280,24 V176 A24,24 0 0 1 256,200 H24 A24,24 0 0 1 0,176 V24 A24,24 0 0 1 24,0 Z" />
-    <!-- Top-left caption and total figure. -->
+    <!-- Top-left caption bar and sample total "2 GB". -->
     <path
         android:fillColor="#B7B4AB"
-        android:pathData="M20,20 h56 a4,4 0 0 1 0,8 h-56 a4,4 0 0 1 0,-8 z" />
-    <path
-        android:fillColor="#F4F1EA"
-        android:pathData="M20,36 h72 a8,8 0 0 1 0,16 h-72 a8,8 0 0 1 0,-16 z" />
+        android:pathData="M20,18 h52 a3.5,3.5 0 0 1 0,7 h-52 a3.5,3.5 0 0 1 0,-7 z" />
+    <group
+        android:scaleX="1.6"
+        android:scaleY="1.6"
+        android:translateX="20"
+        android:translateY="34">
+        <path
+            android:pathData="M1.5,5 A3.5,3 0 1 1 8,7 L1.5,14 H8.5 M24.5,4.2 A4.5,6 0 1 0 24.5,10.5 V8.2 H21.2 M29.5,2 V14 H34 A2.8,2.8 0 0 0 34,8 H29.5 M34,8 A2.5,3 0 0 0 34,2 H29.5"
+            android:strokeColor="#F4F1EA"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.4" />
+    </group>
     <!-- Bottom-left anteater with dot. -->
     <group
         android:scaleX="0.44"
@@ -29,17 +38,26 @@
             android:fillColor="#E53935"
             android:pathData="M150,126a25,25 0,1 1,50 0a25,25 0,1 1,-50 0" />
     </group>
-    <!-- Primary bubble (largest). -->
+    <!-- Primary bubble (largest) with sample amount "1 GB". -->
     <path
         android:fillColor="@color/widget_nest_primary_fill"
         android:pathData="M214,132 m-48,0 a48,48 0 1,1 96,0 a48,48 0 1,1 -96,0" />
+    <group
+        android:scaleX="1.25"
+        android:scaleY="1.25"
+        android:translateX="190"
+        android:translateY="118">
+        <path
+            android:pathData="M3.5,4.5 L6,2 V14 M24.5,4.2 A4.5,6 0 1 0 24.5,10.5 V8.2 H21.2 M29.5,2 V14 H34 A2.8,2.8 0 0 0 34,8 H29.5 M34,8 A2.5,3 0 0 0 34,2 H29.5"
+            android:strokeColor="@color/widget_nest_primary_text"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.4" />
+    </group>
     <path
+        android:fillAlpha="0.75"
         android:fillColor="@color/widget_nest_primary_text"
-        android:pathData="M192,120 h44 a5,5 0 0 1 0,10 h-44 a5,5 0 0 1 0,-10 z" />
-    <path
-        android:fillAlpha="0.8"
-        android:fillColor="@color/widget_nest_primary_text"
-        android:pathData="M188,136 h52 a3.5,3.5 0 0 1 0,7 h-52 a3.5,3.5 0 0 1 0,-7 z" />
+        android:pathData="M190,143 h48 a3,3 0 0 1 0,6 h-48 a3,3 0 0 1 0,-6 z" />
     <!-- Secondary bubbles. -->
     <path
         android:fillColor="@color/widget_nest_secondary_fill"

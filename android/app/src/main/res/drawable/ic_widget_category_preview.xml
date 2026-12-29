@@ -9,10 +9,10 @@
         android:fillColor="@color/widget_drawing_bg"
         android:pathData="M24,0 H136 A24,24 0 0 1 160,24 V136 A24,24 0 0 1 136,160 H24 A24,24 0 0 1 0,136 V24 A24,24 0 0 1 24,0 Z" />
     <group
-        android:scaleX="0.95"
-        android:scaleY="0.95"
-        android:translateX="23"
-        android:translateY="14">
+        android:scaleX="0.92"
+        android:scaleY="0.92"
+        android:translateX="25"
+        android:translateY="12">
         <group
             android:pivotX="84"
             android:pivotY="69"
@@ -59,12 +59,21 @@
                 android:strokeWidth="2.05" />
         </group>
     </group>
-    <!-- Stylized size and category name lines. -->
-    <path
-        android:fillColor="@color/widget_drawing_text"
-        android:pathData="M22,106 h64 a7,7 0 0 1 0,14 h-64 a7,7 0 0 1 0,-14 z" />
+    <!-- Sample amount "1 GB" (locale-independent) and a subtle category label line. -->
+    <group
+        android:scaleX="1.45"
+        android:scaleY="1.45"
+        android:translateX="22"
+        android:translateY="102">
+        <path
+            android:pathData="M3.5,4.5 L6,2 V14 M24.5,4.2 A4.5,6 0 1 0 24.5,10.5 V8.2 H21.2 M29.5,2 V14 H34 A2.8,2.8 0 0 0 34,8 H29.5 M34,8 A2.5,3 0 0 0 34,2 H29.5"
+            android:strokeColor="@color/widget_drawing_text"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.4" />
+    </group>
     <path
         android:fillAlpha="0.65"
         android:fillColor="@color/widget_drawing_text"
-        android:pathData="M22,128 h92 a5,5 0 0 1 0,10 h-92 a5,5 0 0 1 0,-10 z" />
+        android:pathData="M22,133 h86 a4.5,4.5 0 0 1 0,9 h-86 a4.5,4.5 0 0 1 0,-9 z" />
 </vector>

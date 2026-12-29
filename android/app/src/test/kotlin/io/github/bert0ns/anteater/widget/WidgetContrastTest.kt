@@ -1,78 +1,93 @@
 package io.github.bert0ns.anteater.widget
 
 import android.content.Context
-import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.glance.GlanceModifier
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.R
+import io.github.bert0ns.anteater.ui.CleanTab
 import io.github.bert0ns.anteater.ui.DarkPalette
-import io.github.bert0ns.anteater.ui.LightPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-/** WCAG AA (>= 4.5:1) contrast checks for every text/background pair in the widgets (docs/design.md §8). */
+/**
+ * WCAG AA (>= 4.5:1) contrast checks on real inflated widgets (docs/design.md §8).
+ * Renders each widget with its TextViews hidden to sample the actual background drawn behind every TextView,
+ * in both light and dark themes and on both API 30 (fallback accent) and API 36 (dynamic accent).
+ */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [30, 36])
 class WidgetContrastTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test
-    fun `every widget text meets 4_5 to 1 contrast on its background`() {
-        // Total and Nest tiles stay on DarkPalette.bg in both themes.
-        assertContrast("Total/Nest primary text on dark tile", DarkPalette.text, DarkPalette.bg)
-        assertContrast("Total/Nest muted text on dark tile", DarkPalette.muted, DarkPalette.bg)
+    fun `every rendered widget text meets 4_5 to 1 contrast against the background drawn behind it`() {
+        // Nest XML colors stay aligned with DarkPalette.
+        assertEquals(DarkPalette.pri, Color(context.getColor(R.color.widget_nest_primary_fill)))
+        assertEquals(DarkPalette.onpri, Color(context.getColor(R.color.widget_nest_primary_text)))
+        assertEquals(DarkPalette.pric, Color(context.getColor(R.color.widget_nest_secondary_fill)))
+        assertEquals(DarkPalette.onpric, Color(context.getColor(R.color.widget_nest_secondary_text)))
 
-        // Nest bubble colors come from one resource file matching DarkPalette.
-        val nestPrimaryFill = Color(context.getColor(R.color.widget_nest_primary_fill))
-        val nestPrimaryText = Color(context.getColor(R.color.widget_nest_primary_text))
-        val nestSecondaryFill = Color(context.getColor(R.color.widget_nest_secondary_fill))
-        val nestSecondaryText = Color(context.getColor(R.color.widget_nest_secondary_text))
-        assertEquals(DarkPalette.pri, nestPrimaryFill)
-        assertEquals(DarkPalette.onpri, nestPrimaryText)
-        assertEquals(DarkPalette.pric, nestSecondaryFill)
-        assertEquals(DarkPalette.onpric, nestSecondaryText)
-        assertContrast("Nest primary bubble text", nestPrimaryText, nestPrimaryFill)
-        assertContrast("Nest secondary bubble text", nestSecondaryText, nestSecondaryFill)
+        val totalSize = DpSize(336.dp, 156.dp)
+        val categorySize = DpSize(336.dp, 156.dp)
+        val nestSize = DpSize(420.dp, 320.dp)
+        val items: List<Triple<String, Int, Pair<DpSize, @Composable () -> Unit>>> = listOf(
+            Triple("Total 4x2", 3, totalSize to { TotalWidgetContent(previewTotalState(), totalSize) }),
+            Triple("Category 4x2", 4, categorySize to { CategoryContent(previewCategory(), GlanceModifier) }),
+            Triple("Nest 5x4", 6, nestSize to { NestWidgetContent(previewNestState(), CleanTab.PHOTOS, nestSize) }),
+        )
 
-        // Category and Start colors in both light and dark themes (API 30 fallback and API 36 dynamic accents).
         for (night in listOf(false, true)) {
             val theme = if (night) "dark" else "light"
-            val ctx = themed(night)
-            assertContrast("WidgetColors text on bg ($theme)", WidgetColors.text.getColor(ctx), WidgetColors.bg.getColor(ctx))
-            assertContrast("WidgetColors muted on bg ($theme)", WidgetColors.muted.getColor(ctx), WidgetColors.bg.getColor(ctx))
-            assertContrast("WidgetColors Start onpri on pri ($theme)", WidgetColors.onpri.getColor(ctx), WidgetColors.pri.getColor(ctx))
-            assertContrast("WidgetColors onpric on pric ($theme)", WidgetColors.onpric.getColor(ctx), WidgetColors.pric.getColor(ctx))
+            val views = inflateWidgetBatch(context, items.map { it.third }, Locale.ENGLISH, fontScale = 1f, night = night)
+            for ((index, root) in views.withIndex()) {
+                val (widgetName, minTexts, _) = items[index]
+                val textViews = descendants(root).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotBlank() }
+                assertTrue("$widgetName ($theme) rendered ${textViews.size} TextViews, expected >= $minTexts", textViews.size >= minTexts)
 
-            val (totalStartBg, totalStartFg) = TotalWidget.startButtonColors(ctx)
-            assertContrast("TotalWidget Start fg on bg ($theme)", totalStartFg.getColor(ctx), totalStartBg.getColor(ctx))
-        }
+                // Draw only the background layers (tile, buttons, ovals) so we sample the real pixels behind each text.
+                for (tv in textViews) tv.visibility = View.INVISIBLE
+                val bg = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+                root.draw(Canvas(bg))
+                for (tv in textViews) tv.visibility = View.VISIBLE
 
-        // Static palettes used by widget choice pages and fallback themes.
-        for ((name, palette) in listOf("LightPalette" to LightPalette, "DarkPalette" to DarkPalette)) {
-            assertContrast("$name text on bg", palette.text, palette.bg)
-            assertContrast("$name muted on bg", palette.muted, palette.bg)
-            assertContrast("$name onpri on pri", palette.onpri, palette.pri)
-            assertContrast("$name onpric on pric", palette.onpric, palette.pric)
+                for (tv in textViews) {
+                    val rect = Rect(0, 0, tv.width, tv.height)
+                    (root as ViewGroup).offsetDescendantRectToMyCoords(tv, rect)
+                    val cx = rect.centerX().coerceIn(0, bg.width - 1)
+                    val cy = rect.centerY().coerceIn(0, bg.height - 1)
+                    val bgColor = Color(bg.getPixel(cx, cy))
+                    val fgColor = Color(tv.currentTextColor)
+                    val ratio = contrastRatio(fgColor, bgColor)
+                    assertTrue(
+                        "$widgetName ($theme) text \"${tv.text}\" contrast is %.2f:1 (fg=$fgColor, bg=$bgColor, expected >= %.1f:1)".format(ratio, MIN_CONTRAST),
+                        ratio >= MIN_CONTRAST,
+                    )
+                }
+            }
         }
     }
 
-    private fun themed(night: Boolean): Context = context.createConfigurationContext(
-        Configuration(context.resources.configuration).apply {
-            uiMode = if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
-        },
-    )
-
-    private fun assertContrast(label: String, fg: Color, bg: Color) {
-        val ratio = contrastRatio(fg, bg)
-        assertTrue("$label contrast is %.2f:1 (expected >= %.1f:1)".format(ratio, MIN_CONTRAST), ratio >= MIN_CONTRAST)
-    }
+    private fun descendants(view: View): List<View> = listOf(view) + if (view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
 
     private fun contrastRatio(fg: Color, bg: Color): Double {
         val l1 = relativeLuminance(fg)

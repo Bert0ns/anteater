@@ -1,22 +1,32 @@
 package io.github.bert0ns.anteater.widget
 
+import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.XmlResourceParser
+import android.os.Process
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.test.core.app.ApplicationProvider
 import io.github.bert0ns.anteater.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.reflect.KClass
 
 /** Picker previews, names, descriptions and updatePeriodMillis for every widget (docs/design.md §8). */
@@ -26,42 +36,91 @@ class WidgetPreviewsTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test
-    fun `previews publish once per version and locale, and retry after rate limiting`() = runBlocking {
+    fun `previews publish once while system keeps them, republish after reboot, and continue past per-provider rate limit`() = runBlocking {
+        val systemHasPreview = mutableSetOf<KClass<out GlanceAppWidgetReceiver>>()
         val published = mutableListOf<KClass<out GlanceAppWidgetReceiver>>()
-        publishWidgetPreviews(context, "100:en-US", previewReceivers) { receiver ->
+        publishWidgetPreviews(context, "100:en-US", previewReceivers, hasHomePreview = { it in systemHasPreview }) { receiver ->
             published.add(receiver)
+            systemHasPreview.add(receiver)
             GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
         }
         assertEquals(previewReceivers, published)
 
-        // Second launch at the same version and locale does nothing.
+        // Same version and locale while system still reports a home screen preview: skips all.
         published.clear()
-        publishWidgetPreviews(context, "100:en-US", previewReceivers) { receiver ->
+        publishWidgetPreviews(context, "100:en-US", previewReceivers, hasHomePreview = { it in systemHasPreview }) { receiver ->
             published.add(receiver)
             GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
         }
         assertTrue(published.isEmpty())
 
-        // A new version or locale publishes again, and stops on rate limit so the rest retry later.
-        var calls = 0
-        publishWidgetPreviews(context, "101:it-IT", previewReceivers) { receiver ->
-            calls++
-            if (calls == 2) {
+        // After a reboot the system drops in-memory previews even though the stamp still matches: republishes all.
+        systemHasPreview.clear()
+        publishWidgetPreviews(context, "100:en-US", previewReceivers, hasHomePreview = { it in systemHasPreview }) { receiver ->
+            published.add(receiver)
+            systemHasPreview.add(receiver)
+            GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
+        }
+        assertEquals(previewReceivers, published)
+
+        // Rate limit is per provider: a rate-limited provider does not block the remaining providers.
+        published.clear()
+        val rateLimited = previewReceivers[1]
+        publishWidgetPreviews(context, "101:it-IT", previewReceivers, hasHomePreview = { it in systemHasPreview }) { receiver ->
+            if (receiver == rateLimited) {
                 GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_RATE_LIMITED
             } else {
                 published.add(receiver)
+                systemHasPreview.add(receiver)
                 GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
             }
         }
-        assertEquals(listOf(previewReceivers.first()), published)
+        assertEquals(listOf(previewReceivers[0], previewReceivers[2]), published)
 
-        // Next launch skips the first (already saved) and publishes the remaining two.
+        // Next launch retries only the provider that was rate-limited.
         published.clear()
-        publishWidgetPreviews(context, "101:it-IT", previewReceivers) { receiver ->
+        publishWidgetPreviews(context, "101:it-IT", previewReceivers, hasHomePreview = { it in systemHasPreview }) { receiver ->
             published.add(receiver)
+            systemHasPreview.add(receiver)
             GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
         }
-        assertEquals(previewReceivers.drop(1), published)
+        assertEquals(listOf(rateLimited), published)
+    }
+
+    @Test
+    fun `concurrent starts serialize under one mutex and publish each provider once`() = runBlocking {
+        val systemHasPreview = CopyOnWriteArrayList<KClass<out GlanceAppWidgetReceiver>>()
+        val published = CopyOnWriteArrayList<KClass<out GlanceAppWidgetReceiver>>()
+        val jobs = List(2) {
+            async(Dispatchers.Default) {
+                publishWidgetPreviews(context, "200:en-US", previewReceivers, hasHomePreview = { it in systemHasPreview }) { receiver ->
+                    delay(20)
+                    published.add(receiver)
+                    systemHasPreview.add(receiver)
+                    GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
+                }
+            }
+        }
+        jobs.awaitAll()
+        assertEquals(previewReceivers, published.toList())
+    }
+
+    @Test
+    fun `hasHomeScreenPreview reads generatedPreviewCategories from AppWidgetManager`() {
+        val manager = AppWidgetManager.getInstance(context)
+        val total = AppWidgetProviderInfo().apply {
+            provider = ComponentName(context, TotalWidgetReceiver::class.java)
+            generatedPreviewCategories = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
+        }
+        val nest = AppWidgetProviderInfo().apply {
+            provider = ComponentName(context, NestWidgetReceiver::class.java)
+            generatedPreviewCategories = 0
+        }
+        shadowOf(manager).addInstalledProvidersForProfile(Process.myUserHandle(), total)
+        shadowOf(manager).addInstalledProvidersForProfile(Process.myUserHandle(), nest)
+        assertTrue(hasHomeScreenPreview(context, TotalWidgetReceiver::class))
+        assertFalse(hasHomeScreenPreview(context, NestWidgetReceiver::class))
+        assertFalse(hasHomeScreenPreview(context, CategoryWidgetReceiver::class))
     }
 
     @Test
@@ -101,7 +160,6 @@ class WidgetPreviewsTest {
             val widget = receiver.java.getDeclaredConstructor().newInstance().glanceAppWidget
             assertNotNull(widget.previewSizeMode)
         }
-        // Check widget category constant used by Glance previews is valid.
         assertEquals(AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, 1)
     }
 

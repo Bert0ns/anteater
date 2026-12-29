@@ -21,8 +21,17 @@
             android:fillColor="#E53935"
             android:pathData="M150,126a25,25 0,1 1,50 0a25,25 0,1 1,-50 0" />
     </group>
-    <!-- Stylized total figure at bottom right. -->
-    <path
-        android:fillColor="#F4F1EA"
-        android:pathData="M78,124 h60 a8,8 0 0 1 0,16 h-60 a8,8 0 0 1 0,-16 z" />
+    <!-- Sample amount "4 GB" (locale-independent). -->
+    <group
+        android:scaleX="1.45"
+        android:scaleY="1.45"
+        android:translateX="82"
+        android:translateY="118">
+        <path
+            android:pathData="M7,14 V2 L1,9.5 H9 M24.5,4.2 A4.5,6 0 1 0 24.5,10.5 V8.2 H21.2 M29.5,2 V14 H34 A2.8,2.8 0 0 0 34,8 H29.5 M34,8 A2.5,3 0 0 0 34,2 H29.5"
+            android:strokeColor="#F4F1EA"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.4" />
+    </group>
 </vector>

@@ -87,6 +87,7 @@ class UiGalleryWidgets(private val widgetId: String) {
         private val SIZES = listOf(
             "2x2" to DpSize(156.dp, 156.dp),
             "4x2" to DpSize(336.dp, 156.dp),
+            "4x3" to DpSize(336.dp, 224.dp),
             "5x4" to DpSize(420.dp, 320.dp),
             "fold" to DpSize(680.dp, 430.dp),
         )
@@ -103,6 +104,7 @@ class UiGalleryWidgets(private val widgetId: String) {
 
         private fun categoryShown(state: WidgetState): CategoryOnShow = when (state) {
             is WidgetState.Normal -> previewCategory()
+            is WidgetState.NeverScanned if state.types == setOf(MediaType.VIDEO) -> CategoryOnShow(state, WidgetChoice(), CleanTab.VIDEOS)
             else -> CategoryOnShow(state, WidgetChoice(MediaType.IMAGE, Category.NEAR_DUPLICATE), CleanTab.PHOTOS)
         }
 

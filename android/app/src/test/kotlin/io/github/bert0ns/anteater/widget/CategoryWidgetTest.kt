@@ -151,6 +151,7 @@ class CategoryWidgetTest {
             }
             assertTrue("$what ends at $bottom of ${root.height}", bottom <= root.height)
         }
+        assertEquals("expected one clickable view at $where", 1, views(root).count { it.hasOnClickListeners() })
         if (shown.state is WidgetState.Normal) assertEquals(where, root.width >= 240 * root.resources.displayMetrics.density, texts(root).any { it == "Start" || it == "Inizia" })
     }
 
