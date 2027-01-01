@@ -15,14 +15,14 @@
     "check": "npm run build && npm run check:i18n && npm run check:links && npm run check:contrast"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^6.0.0",
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
     "@fontsource-variable/instrument-sans": "^6.0.0",
-    "astro": "^7.5.3"
+    "astro": "^7.5.5"
   },
   "devDependencies": {
-    "@fontsource/bricolage-grotesque": "^6.0.0",
+    "@fontsource/bricolage-grotesque": "^6.0.2",
     "@fontsource/instrument-sans": "^6.0.0",
-    "satori": "^0.67.1",
+    "satori": "^0.67.2",
     "sharp": "^0.35.6"
   }
 }
